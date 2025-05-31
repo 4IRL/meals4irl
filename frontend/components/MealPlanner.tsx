@@ -1,7 +1,7 @@
 import React, { JSX, useState } from 'react';
 import { X, Plus, Calendar, Coffee, Utensils, Moon, Sun, ChevronRight, Edit, ShoppingCart, Package } from 'lucide-react';
+// import { Meal, CellPosition, MealPlanMap } from '@types/index'
 
-// Type definitions
 interface Meal {
     id: number;
     title: string;
@@ -266,7 +266,7 @@ const MealPlanner: React.FC = () => {
 
     const renderMealsTab = (): JSX.Element => (
         <div className="h-full flex flex-col overflow-hidden">
-            <div className="flex mb-6 space-x-4">
+            <div id="mealsHeader" className="flex mb-6 space-x-4">
                 {getVisibleColumns().map((column) => (
                     <div
                         key={column.id}
@@ -283,38 +283,36 @@ const MealPlanner: React.FC = () => {
                 ))}
             </div>
 
-            <div className="flex-grow overflow-y-auto">
-                <div className="grid grid-rows-7 gap-6">
-                    {days.map((day, dayIndex) => (
-                        <div key={`row-${dayIndex}`} className="flex space-x-4 h-full">
-                            {/* Day cell */}
-                            <div className={`${getColumnWidth('days')} transition-all duration-300 ease-in-out`}>
-                                {!hiddenColumns.days && (
-                                    <div className="h-full bg-gray-800 rounded-lg flex items-center justify-center border border-gray-700">
-                                        <p className="font-medium">{day}</p>
+            <div className="flex-grow flex flex-col overflow-y-auto" style={{ gap: '0.5rem' }}>
+                {days.map((day, dayIndex) => (
+                    <div key={`row-${dayIndex}`} className="flex space-x-2 flex-1 min-h-0">
+                        {/* Day cell */}
+                        <div className={`${getColumnWidth('days')} transition-all duration-300 ease-in-out`}>
+                            {!hiddenColumns.days && (
+                                <div className="h-full bg-gray-800 rounded-lg flex items-center justify-center border border-gray-700">
+                                    <p className="font-medium">{day}</p>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Meal cells */}
+                        {mealTypes.map((type, typeIndex) => (
+                            <div
+                                key={`${day}-${type}`}
+                                className={`${getColumnWidth(type)} transition-all duration-300 ease-in-out`}
+                            >
+                                {!hiddenColumns[type] && (
+                                    <div
+                                        className="h-full cursor-pointer"
+                                        onClick={() => handleCellClick(day, type)}
+                                    >
+                                        {getCellContent(day, type)}
                                     </div>
                                 )}
                             </div>
-
-                            {/* Meal cells */}
-                            {mealTypes.map((type, typeIndex) => (
-                                <div
-                                    key={`${day}-${type}`}
-                                    className={`${getColumnWidth(type)} transition-all duration-300 ease-in-out`}
-                                >
-                                    {!hiddenColumns[type] && (
-                                        <div
-                                            className="h-full cursor-pointer"
-                                            onClick={() => handleCellClick(day, type)}
-                                        >
-                                            {getCellContent(day, type)}
-                                        </div>
-                                    )}
-                                </div>
-                            ))}
-                        </div>
-                    ))}
-                </div>
+                        ))}
+                    </div>
+                ))}
             </div>
         </div>
     );
@@ -425,7 +423,7 @@ const MealPlanner: React.FC = () => {
     return (
         <div className="flex flex-col h-screen bg-gray-900 text-white">
             {/* Tabs */}
-            <div className="border-b border-gray-700">
+            <div id="NavBar" className="border-b border-gray-700">
                 <div className="container mx-auto flex space-x-1">
                     <button
                         className={`px-6 py-4 font-medium flex items-center ${activeTab === 'meals' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}
@@ -453,9 +451,7 @@ const MealPlanner: React.FC = () => {
 
             {/* Main Content */}
             <main className="flex-grow container mx-auto p-6 overflow-hidden">
-                <div className="h-full">
-                    {renderActiveTab()}
-                </div>
+                {renderActiveTab()}
             </main>
 
             {/* Side Panel for Meal Selection */}
