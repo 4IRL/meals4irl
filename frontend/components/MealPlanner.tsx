@@ -1,9 +1,14 @@
-import React, { JSX, useState } from 'react';
-import { X, Plus, Calendar, Coffee, Utensils, Moon, Sun, ChevronRight, Edit, ShoppingCart, Package } from 'lucide-react';
+import React, { JSX, useEffect, useState } from 'react';
+import { X, Plus, Calendar, Coffee, Utensils, Moon, Sun, ChevronRight, Edit } from 'lucide-react';
+
+import NavBar from './NavBar';
+
 import { CellPosition, HiddenColumnsState, ColumnInfo } from '../types/UITypes.ts';
 import { DensityUnit, Meal } from '../types/MealTypes.ts';
-import { massUnits, volumeUnits } from '../assets/constants.ts';
+import { massUnits, volumeUnits, mealTypeColors, days, mealTypes } from '../assets/constants.ts';
 import { sampleMeals, sampleInventory, sampleGrocery } from '../assets/database.ts';
+import MealSearchBar from './MealSearchBar.tsx';
+import MealTag from './MealTag.tsx';
 
 interface MealPlanMap {
     [key: string]: Meal;
@@ -17,35 +22,31 @@ function generateDensityUnits(): DensityUnit[] {
 // Every allowable density unit permutation
 const densityUnits = generateDensityUnits();
 
-
-// Meal type colors
-const mealTypeColors: Record<string, string> = {
-    dairy: 'bg-blue-500',
-    meat: 'bg-red-500',
-    veg: 'bg-green-400',
-    other: 'bg-purple-500',
-    empty: 'bg-gray-700'
-};
-
-
 const MealPlanner: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'meals' | 'inventory' | 'groceries'>('meals');
     const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
-    const [showSidePanel, setShowSidePanel] = useState<boolean>(false);
-    const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
+
+    // Assigning or Creating meals
+    const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
     const [showAddRecipeModal, setShowAddRecipeModal] = useState<boolean>(false);
+
+    // Read or Update meals
+    const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
+    const [selectedRecipe, setSelectedRecipe] = useState<Meal | null>(null);
+
     const [searchQuery, setSearchQuery] = useState<string>('');
+
+    // Object with `day-mealType` as keys and Meal Objects as values
     const [mealPlan, setMealPlan] = useState<MealPlanMap>({});
+
     const [hiddenColumns, setHiddenColumns] = useState<HiddenColumnsState>({
         days: false,
         Breakfast: false,
         Lunch: false,
         Dinner: false
     });
-    const [selectedRecipe, setSelectedRecipe] = useState<Meal | null>(null);
 
-    const days: string[] = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const mealTypes: string[] = ['Breakfast', 'Lunch', 'Dinner'];
+
     const headerIcons: Record<string, JSX.Element> = {
         days: <Calendar size={20} />,
         Breakfast: <Coffee size={20} />,
@@ -53,9 +54,11 @@ const MealPlanner: React.FC = () => {
         Dinner: <Moon size={20} />
     };
 
+    // If no meal is selected, offer user opportunity to assign or create new meal. If meal is selected, offer user recipe or ability to edit selection
     const handleCellClick = (day: string, mealType: string): void => {
         const key = `${day}-${mealType}`;
         const meal = mealPlan[key];
+        console.log(mealPlan)
 
         if (meal) {
             setSelectedCell({ day, mealType });
@@ -63,10 +66,11 @@ const MealPlanner: React.FC = () => {
             setShowRecipePanel(true);
         } else {
             setSelectedCell({ day, mealType });
-            setShowSidePanel(true);
+            setShowMealSelectionPanel(true);
         }
     };
 
+    // Once user selects a meal from the side panel list, adjust mealPlan Object accordingly
     const handleMealSelect = (meal: Meal): void => {
         if (selectedCell) {
             const key = `${selectedCell.day}-${selectedCell.mealType}`;
@@ -74,19 +78,38 @@ const MealPlanner: React.FC = () => {
                 ...mealPlan,
                 [key]: meal
             });
-            setShowSidePanel(false);
+            setShowMealSelectionPanel(false);
         }
     };
 
+    // If user had a meal selected and elects to change it, close recipe panel and offer selection panel
     const handleChangeMeal = (): void => {
         setShowRecipePanel(false);
-        setShowSidePanel(true);
+        setShowMealSelectionPanel(true);
     };
 
+    // Close any panels if Escape key is pressed (not really needed in final touchscreen-based app)
+    useEffect(() => {
+        const handleEsc = (event) => {
+            if (event.key === 'Escape') {
+                setShowMealSelectionPanel(false);
+                setShowRecipePanel(false);
+            }
+        };
+
+        window.addEventListener('keydown', handleEsc);
+
+        return () => {
+            window.removeEventListener('keydown', handleEsc);
+        };
+    }, []);
+
+    // Sorts meals by lastAssigned date value in Meal Object. TODO: update `...sampleMeals` with database input
     const sortedMeals = [...sampleMeals].sort((a, b) => {
         return new Date(a.lastAssigned).getTime() - new Date(b.lastAssigned).getTime();
     });
 
+    // Filters meals by substring entered by user
     const filteredMeals = sortedMeals.filter(meal =>
         meal.title.toLowerCase().includes(searchQuery.toLowerCase())
     );
@@ -296,89 +319,58 @@ const MealPlanner: React.FC = () => {
     return (
         <div className="flex flex-col h-screen bg-gray-900 text-white">
             {/* Tabs */}
-            <div id="NavBar" className="border-b border-gray-700">
-                <div className="container mx-auto flex space-x-1">
-                    <button
-                        className={`px-6 py-4 font-medium flex items-center ${activeTab === 'meals' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}
-                        onClick={() => setActiveTab('meals')}
-                    >
-                        <Utensils size={18} className="mr-2" />
-                        Meals
-                    </button>
-                    <button
-                        className={`px-6 py-4 font-medium flex items-center ${activeTab === 'inventory' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}
-                        onClick={() => setActiveTab('inventory')}
-                    >
-                        <Package size={18} className="mr-2" />
-                        Inventory
-                    </button>
-                    <button
-                        className={`px-6 py-4 font-medium flex items-center ${activeTab === 'groceries' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}
-                        onClick={() => setActiveTab('groceries')}
-                    >
-                        <ShoppingCart size={18} className="mr-2" />
-                        Groceries
-                    </button>
-                </div>
-            </div>
+            <NavBar view={activeTab} onClick={setActiveTab} />
 
             {/* Main Content */}
             <main className="flex-grow container mx-auto p-6 overflow-hidden">
                 {renderActiveTab()}
             </main>
 
-            {/* Side Panel for Meal Selection */}
-            {showSidePanel && (
-                <div className="fixed inset-y-0 right-0 w-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-l border-gray-700">
-                    <div className="p-6">
-                        <div className="flex justify-between items-center mb-6">
-                            <h2 className="text-xl font-bold">Select a Meal</h2>
-                            <button onClick={() => setShowSidePanel(false)} className="p-2 rounded-full hover:bg-gray-700">
-                                <X size={24} />
-                            </button>
-                        </div>
-
-                        {/* Search Input */}
-                        <div className="relative mb-6">
-                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                                <Utensils size={18} className="text-gray-400" />
-                            </div>
-                            <input
-                                type="text"
-                                className="w-full pl-10 pr-4 py-2 border rounded-lg bg-gray-700 border-gray-600 text-white placeholder-gray-400"
-                                placeholder="Search meals..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                        </div>
-
-                        {/* Meal List */}
-                        <div className="mb-6">
-                            <div className="grid grid-cols-1 gap-2">
-                                {filteredMeals.map(meal => (
-                                    <div
-                                        key={meal.id}
-                                        className={`${mealTypeColors[meal.type]} p-4 text-white rounded-lg cursor-pointer hover:opacity-90 transition-opacity`}
-                                        onClick={() => handleMealSelect(meal)}
-                                    >
-                                        <div className="flex justify-between items-center">
-                                            <p className="font-medium">{meal.title}</p>
-                                            <p className="text-xs opacity-80">Last used: {new Date(meal.lastAssigned).toLocaleDateString()}</p>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Add New Recipe Button */}
-                        <button
-                            onClick={() => setShowAddRecipeModal(true)}
-                            className="w-full bg-indigo-600 text-white py-3 rounded-lg font-medium flex items-center justify-center hover:bg-indigo-700 transition-colors"
-                        >
-                            <Plus size={18} className="mr-2" />
-                            Add New Recipe
+            {/* Meal Selection Side Panel */}
+            {showMealSelectionPanel && (
+                <div className="fixed inset-y-0 right-0 w-1/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 p-6 overflow-auto border-l border-gray-700">
+                    {/* Meal Selection Panel Header */}
+                    <div id="mealSelectionPanelHeader" className="flex justify-between items-center mb-6">
+                        <h2 className="text-xl font-bold">Select a Meal</h2>
+                        <button onClick={() => setShowMealSelectionPanel(false)} className="p-2 rounded-full hover:bg-gray-700">
+                            <X size={24} />
                         </button>
                     </div>
+
+                    {/* Search Input */}
+                    <MealSearchBar value={searchQuery} onChange={setSearchQuery} />
+
+                    {/* Meal List */}
+                    <div className="mb-6 grid grid-cols-1 gap-2">
+                        {filteredMeals.map(meal => (
+                            <div
+                                key={meal.id}
+                                className={`${mealTypeColors[meal.type]} p-4 text-white rounded-lg cursor-pointer hover:opacity-90 transition-opacity`}
+                                onClick={() => handleMealSelect(meal)}
+                            >
+                                <div className="flex justify-between items-center">
+                                    <p className="font-medium">{meal.title}</p>
+                                    <p className="text-xs opacity-80">Last used: {new Date(meal.lastAssigned).toLocaleDateString()}</p>
+                                </div>
+                                {/* TODO 05/DD/25 suggestion from EM: Add "tags" (e.g. 'cheesy', 'creamy', etc) by which to allow user to filter meals by desire too */}
+                                <div className="mealTagsContainer flex-row flex-start">
+                                    {meal.tags?.map(tag => (
+                                        <MealTag tagText={tag} />
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Add New Recipe Button */}
+                    <button
+                        onClick={() => setShowAddRecipeModal(true)}
+                        className="w-full bg-indigo-600 text-white py-3 rounded-lg font-medium flex items-center justify-center hover:bg-indigo-700 transition-colors"
+                    >
+                        <Plus size={18} className="mr-2" />
+                        Add New Recipe
+                    </button>
+
                 </div>
             )}
 

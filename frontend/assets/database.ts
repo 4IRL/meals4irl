@@ -279,6 +279,7 @@ export const sampleMeals: Meal[] = [
         type: 'dairy',
         lastAssigned: '2025-04-01',
         notes: 'Fluffy pancakes perfect for breakfast',
+        tags: ['Sweet'],
         ingredients: samplePancakesIngredients,
         instructions: ['Mix dry ingredients in a bowl', 'Whisk eggs, milk, and butter in another bowl', 'Combine wet and dry ingredients until just mixed', 'Heat a non-stick pan over medium heat', 'Pour 1/4 cup of batter for each pancake', 'Cook until bubbles form, then flip', 'Cook other side until golden brown']
     },
@@ -297,6 +298,7 @@ export const sampleMeals: Meal[] = [
         type: 'veg',
         lastAssigned: '2025-03-20',
         notes: 'Quick and nutritious vegetable stir-fry',
+        tags: ['Asian'],
         ingredients: sampleVegStirfryIngredients,
         instructions: ['Heat vegetable oil in a wok or large pan', 'Add garlic and ginger, stir for 30 seconds', 'Add vegetables, starting with the firmest ones', 'Stir-fry for 5-7 minutes until crisp-tender', 'Add soy sauce and sesame oil', 'Toss to combine and serve hot']
     },
@@ -333,6 +335,7 @@ export const sampleMeals: Meal[] = [
         type: 'other',
         lastAssigned: '2025-04-20',
         notes: 'Homemade pizza with your favorite toppings',
+        tags: ['Italian', 'Dough'],
         ingredients: samplePizzaIngredients,
         instructions: ['Preheat oven to 475°F', 'Roll out pizza dough on a floured surface', 'Transfer to a baking sheet or pizza stone', 'Spread tomato sauce over dough', 'Sprinkle with cheese and add toppings', 'Drizzle with olive oil and sprinkle with herbs', 'Bake for 12-15 minutes until crust is golden']
     },

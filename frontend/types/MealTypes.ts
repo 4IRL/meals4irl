@@ -69,7 +69,8 @@ export interface Meal {
     title: string;
     type: 'dairy' | 'meat' | 'veg' | 'other';
     lastAssigned: string;
-    notes: string;
+    notes?: string;
+    tags?: string[];
     ingredients: MealIngredient[];
     instructions: string[];
 }
