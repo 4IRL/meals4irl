@@ -1,4 +1,5 @@
-import {Ingredient, PantryIngredient, MealIngredient, Meal, InventoryItem, GroceryItem} from '../types/MealTypes.ts';
+import { Ingredient, PantryIngredient, RecipeIngredient, Recipe, InventoryItem, GroceryItem } from '../types/MealPlanTypes.ts';
+import { addDays } from 'date-fns';
 
 export const sampleIngredients: Ingredient[] = [
     {
@@ -60,71 +61,317 @@ export const sampleIngredients: Ingredient[] = [
     {
         id: 9,
         name: "milk",
-        qualifiers: [],
+        qualifiers: ["whole"],
         density: 1.03,
         densityUnit: "g/cm^3"
     },
-]
+    {
+        id: 10,
+        name: "sauce",
+        qualifiers: ["pasta", "tomato", "red", "marinara"]
+    },
+    {
+        id: 11,
+        name: "mustard",
+        qualifiers: ["Dijon"]
+    },
+    {
+        id: 12,
+        name: "chili oil",
+        qualifiers: ["crunchy", "onion"]
+    },
+    {
+        id: 13,
+        name: "tuna",
+        qualifiers: ["canned"],
+    },
+    {
+        id: 14,
+        name: "chicken",
+        qualifiers: ["breasts", "boneless", "skinless"],
+    },
+    {
+        id: 15,
+        name: "mixed greens",
+    },
+    {
+        id: 16,
+        name: "butter",
+        qualifiers: ["unsalted"],
+        density: 113 / 8,
+        densityUnit: "g/tbsp"
+    },
+    {
+        id: 17,
+        name: "cucumber",
+        density: 150,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 18,
+        name: "tomato",
+        density: 180,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 19,
+        name: "onion",
+        qualifiers: ["red"],
+        density: 115,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 20,
+        name: "bell pepper",
+        qualifiers: ["red"],
+        density: 92,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 21,
+        name: "carrot",
+        density: 122,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 22,
+        name: "broccoli",
+        qualifiers: ["florets"],
+        density: 71,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 23,
+        name: "snap peas",
+        density: 98,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 24,
+        name: "garlic",
+        density: 136,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 25,
+        name: "ginger",
+        density: 118,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 26,
+        name: "sauce",
+        qualifiers: ["soy"],
+        density: 255,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 27,
+        name: "oil",
+        qualifiers: ["sesame"],
+        density: 218,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 28,
+        name: "oil",
+        qualifiers: ["vegetable"],
+        density: 218,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 29,
+        name: "oats",
+        qualifiers: ["rolled"],
+        density: 81,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 30,
+        name: "water",
+        density: 236,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 31,
+        name: "honey",
+        density: 340,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 32,
+        name: "cinnamon",
+        density: 132,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 33,
+        name: "maple syrup",
+        density: 322,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 34,
+        name: "ribeye steaks"
+        // no density data provided
+    },
+    {
+        id: 35,
+        name: "potatoes",
+        qualifiers: ["cubed"],
+        density: 133,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 36,
+        name: "oil",
+        qualifiers: ["olive"],
+        density: 216,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 37,
+        name: "oil",
+        qualifiers: ["olive", "extra-virgin"],
+        density: 216,
+        densityUnit: "g/cup"
+    },
+    {
+        id: 38,
+        name: "rosemary",
+        qualifiers: ["fresh"],
+        density: 21,
+        densityUnit: "g/cup"
+    }
+];
+
 
 export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[0],
         qty: 1.75,
-        containerQty: 16,
-        unit: "ozm"
+        containerQty: 5,
+        unit: "lbm",
+        inStock: true,
+        lastStocked: new Date('2025-01-15'),
     },
     {
         ingredient: sampleIngredients[1],
         qty: 1.75,
         containerQty: 16,
-        unit: "ozm"
+        unit: "ozm",
+        inStock: true,
+        lastStocked: new Date('2025-02-10'),
     },
     {
         ingredient: sampleIngredients[2],
         qty: 1,
         containerQty: 5,
-        unit: "lbm"
+        unit: "lbm",
+        inStock: true,
+        lastStocked: new Date('2025-03-05'),
     },
     {
         ingredient: sampleIngredients[3],
         qty: 1,
         containerQty: 12,
-        unit: "ozm"
+        unit: "ozm",
+        inStock: true,
+        lastStocked: new Date('2025-02-20'),
     },
     {
         ingredient: sampleIngredients[4],
         qty: 1,
         containerQty: 5,
-        unit: "lbm"
+        unit: "lbm",
+        inStock: true,
+        lastStocked: new Date('2025-01-30'),
     },
     {
         ingredient: sampleIngredients[5],
         qty: 2,
         containerQty: 32,
-        unit: "ozm"
+        unit: "ozm",
+        inStock: true,
+        lastStocked: new Date('2025-03-01'),
     },
     {
         ingredient: sampleIngredients[6],
         qty: 0,
         containerQty: 1,
-        unit: "lbm"
+        unit: "lbm",
+        inStock: false,
     },
     {
         ingredient: sampleIngredients[7],
-        qty: 1,
-        containerQty: 12,
-        unit: "ea"
+        qty: 0.3,
+        containerQty: 30,
+        unit: "ea",
+        inStock: true,
+        lastStocked: new Date('2025-04-01'),
+        expiryDate: addDays(new Date('2025-04-01'), 14) // Assuming eggs last 2 weeks
     },
     {
         ingredient: sampleIngredients[8],
         qty: 0.75,
         containerQty: 0.5,
-        unit: "gal"
+        unit: "gal",
+        inStock: true,
+        lastStocked: new Date('2025-03-15'),
+    },
+    {
+        ingredient: sampleIngredients[9],
+        qty: 2,
+        containerQty: 28,
+        unit: "ozm",
+        brand: "Rao's",
+        store: "Costco",
+        inStock: true,
+        lastStocked: new Date('2025-02-25'),
+    },
+    {
+        ingredient: sampleIngredients[10],
+        qty: 1.0,
+        containerQty: 16,
+        unit: "ozm",
+        brand: "Grey Poupon",
+        store: "Costco",
+        inStock: true,
+        lastStocked: new Date('2025-03-10'),
+    },
+    {
+        ingredient: sampleIngredients[11],
+        qty: 2,
+        containerQty: 6,
+        unit: "ozm",
+        brand: "Trader Joe's",
+        store: "Trader Joe's",
+        inStock: true,
+        lastStocked: new Date('2025-03-20'),
+    },
+    {
+        ingredient: sampleIngredients[12],
+        qty: 8,
+        containerQty: 5.4,
+        unit: "ozm",
+        brand: "Kirkland",
+        store: "Costco",
+        inStock: true,
+        lastStocked: new Date('2025-03-25'),
+    },
+    {
+        ingredient: sampleIngredients[12],
+        qty: 4,
+        containerQty: 4.0,
+        unit: "ozm",
+        brand: "Trader Joe's",
+        store: "Trader Joe's",
+        inStock: true,
+        lastStocked: new Date('2025-03-30'),
     },
 ];
 
-// ['2 cups flour', '2 tbsp sugar', '1 tsp baking powder', '1/2 tsp salt', '2 eggs', '1.5 cups milk', '2 tbsp melted butter']
-const samplePancakesIngredients: MealIngredient[] = [
+const samplePancakesIngredients: RecipeIngredient[] = [
     {
         ingredient: sampleIngredients[0],
         qty: 2,
@@ -142,7 +389,7 @@ const samplePancakesIngredients: MealIngredient[] = [
     },
     {
         ingredient: sampleIngredients[4],
-        qty: 1/2,
+        qty: 1 / 2,
         unit: "tsp"
     },
     {
@@ -155,48 +402,104 @@ const samplePancakesIngredients: MealIngredient[] = [
         qty: 1.5,
         unit: "cup"
     },
-];
-
-// ['2 chicken breasts', 'Mixed greens', '1 cucumber, sliced', '1 tomato, diced', '1/4 red onion, sliced', 'Olive oil', 'Balsamic vinegar', 'Salt and pepper']
-const sampleChixSaladIngredients: MealIngredient[] = [
     {
-        ingredient: sampleIngredients[0],
-        qty: 2,
-        unit: "cup"
-    },
-    {
-        ingredient: sampleIngredients[2],
-        qty: 2,
-        unit: "tbsp"
-    },
-    {
-        ingredient: sampleIngredients[3],
+        ingredient: sampleIngredients[15],
         qty: 2,
         unit: "tbsp"
     },
 ];
 
-// ['1 bell pepper, sliced', '1 carrot, julienned', '1 cup broccoli florets', '1 cup snap peas', '2 cloves garlic, minced', '1 tbsp ginger, grated', '3 tbsp soy sauce', '1 tbsp sesame oil', '2 tbsp vegetable oil']
-const sampleVegStirfryIngredients: MealIngredient[] = [
+const sampleChixSaladIngredients: RecipeIngredient[] = [
     {
-        ingredient: sampleIngredients[0],
+        ingredient: sampleIngredients[13],
         qty: 2,
-        unit: "cup"
+        unit: "x"
     },
     {
-        ingredient: sampleIngredients[2],
+        ingredient: sampleIngredients[14],
         qty: 2,
         unit: "tbsp"
     },
     {
-        ingredient: sampleIngredients[3],
+        ingredient: sampleIngredients[16],
+        qty: 1,
+        unit: "x",
+        modifiers: ["sliced"],
+    },
+    {
+        ingredient: sampleIngredients[17],
+        qty: 1,
+        unit: "x",
+        modifiers: ["diced"],
+    },
+    {
+        ingredient: sampleIngredients[18],
+        qty: 0.25,
+        unit: "x",
+        modifiers: ["sliced"],
+    },
+    {
+        ingredient: sampleIngredients[35],
+        qty: 1,
+        unit: "tbsp",
+    },
+];
+
+const sampleVegStirfryIngredients: RecipeIngredient[] = [
+    {
+        ingredient: sampleIngredients[19],
+        qty: 1,
+        unit: "x",
+        modifiers: ["sliced"],
+    },
+    {
+        ingredient: sampleIngredients[20],
+        qty: 1,
+        unit: "x",
+        modifiers: ["julienned"],
+    },
+    {
+        ingredient: sampleIngredients[21],
+        qty: 1,
+        unit: "cup",
+        modifiers: ["julienned"],
+    },
+    {
+        ingredient: sampleIngredients[22],
+        qty: 1,
+        unit: "cup",
+    },
+    {
+        ingredient: sampleIngredients[23],
         qty: 2,
-        unit: "tbsp"
+        unit: "x",
+        modifiers: ["minced"],
+    },
+    {
+        ingredient: sampleIngredients[24],
+        qty: 1,
+        unit: "tbsp",
+        modifiers: ["grated"],
+    },
+    {
+        ingredient: sampleIngredients[25],
+        qty: 3,
+        unit: "tbsp",
+    },
+    {
+        ingredient: sampleIngredients[26],
+        qty: 1,
+        unit: "tbsp",
+    },
+    {
+        ingredient: sampleIngredients[27],
+        qty: 2,
+        unit: "tbsp",
     },
 ];
 
 // ['1 cup rolled oats', '2 cups water or milk', '1 tbsp honey or maple syrup', '1/2 tsp cinnamon', 'Toppings: banana, berries, nuts']
-const sampleOatmealIngredients: MealIngredient[] = [
+const sampleOatRecipeIngredients: RecipeIngredient[] = [
     {
         ingredient: sampleIngredients[0],
         qty: 2,
@@ -215,7 +518,7 @@ const sampleOatmealIngredients: MealIngredient[] = [
 ];
 
 // ['2 ribeye steaks', '4 medium potatoes, cubed', '2 tbsp olive oil', '2 cloves garlic, minced', 'Fresh rosemary', 'Salt and pepper', '2 tbsp butter']
-const sampleSteakIngredients: MealIngredient[] = [
+const sampleSteakIngredients: RecipeIngredient[] = [
     {
         ingredient: sampleIngredients[0],
         qty: 2,
@@ -234,7 +537,7 @@ const sampleSteakIngredients: MealIngredient[] = [
 ];
 
 // ['1 frozen banana', '1 cup frozen berries', '1/2 cup Greek yogurt', '1/4 cup milk', 'Toppings: granola, fresh fruit, chia seeds']
-const sampleSmoothieIngredients: MealIngredient[] = [
+const sampleSmoothieIngredients: RecipeIngredient[] = [
     {
         ingredient: sampleIngredients[0],
         qty: 2,
@@ -253,7 +556,7 @@ const sampleSmoothieIngredients: MealIngredient[] = [
 ];
 
 // ['Pizza dough', 'Tomato sauce', 'Mozzarella cheese', 'Toppings of choice', 'Olive oil', 'Italian herbs']
-const samplePizzaIngredients: MealIngredient[] = [
+const samplePizzaIngredients: RecipeIngredient[] = [
     {
         ingredient: sampleIngredients[0],
         qty: 2,
@@ -272,7 +575,7 @@ const samplePizzaIngredients: MealIngredient[] = [
 ];
 
 // Sample meals with last assigned dates and recipe details
-export const sampleMeals: Meal[] = [
+export const sampleMeals: Recipe[] = [
     {
         id: 1,
         title: 'Pancakes',
@@ -280,8 +583,8 @@ export const sampleMeals: Meal[] = [
         lastAssigned: '2025-04-01',
         notes: 'Fluffy pancakes perfect for breakfast',
         tags: ['Sweet'],
-        ingredients: samplePancakesIngredients,
-        instructions: ['Mix dry ingredients in a bowl', 'Whisk eggs, milk, and butter in another bowl', 'Combine wet and dry ingredients until just mixed', 'Heat a non-stick pan over medium heat', 'Pour 1/4 cup of batter for each pancake', 'Cook until bubbles form, then flip', 'Cook other side until golden brown']
+        recipeIngredients: samplePancakesIngredients,
+        recipeInstructions: ['Mix dry ingredients in a bowl', 'Whisk eggs, milk, and butter in another bowl', 'Combine wet and dry ingredients until just mixed', 'Heat a non-stick pan over medium heat', 'Pour 1/4 cup of batter for each pancake', 'Cook until bubbles form, then flip', 'Cook other side until golden brown']
     },
     {
         id: 2,
@@ -289,8 +592,8 @@ export const sampleMeals: Meal[] = [
         type: 'meat',
         lastAssigned: '2025-04-15',
         notes: 'A healthy and filling salad with grilled chicken',
-        ingredients: sampleChixSaladIngredients,
-        instructions: ['Season chicken with salt and pepper', 'Grill chicken for 6-7 minutes per side', 'Let chicken rest for 5 minutes, then slice', 'Combine mixed greens, cucumber, tomato, and onion', 'Top with sliced chicken', 'Drizzle with olive oil and balsamic vinegar']
+        recipeIngredients: sampleChixSaladIngredients,
+        recipeInstructions: ['Season chicken with salt and pepper', 'Grill chicken for 6-7 minutes per side', 'Let chicken rest for 5 minutes, then slice', 'Combine mixed greens, cucumber, tomato, and onion', 'Top with sliced chicken', 'Drizzle with olive oil and balsamic vinegar']
     },
     {
         id: 3,
@@ -299,8 +602,8 @@ export const sampleMeals: Meal[] = [
         lastAssigned: '2025-03-20',
         notes: 'Quick and nutritious vegetable stir-fry',
         tags: ['Asian'],
-        ingredients: sampleVegStirfryIngredients,
-        instructions: ['Heat vegetable oil in a wok or large pan', 'Add garlic and ginger, stir for 30 seconds', 'Add vegetables, starting with the firmest ones', 'Stir-fry for 5-7 minutes until crisp-tender', 'Add soy sauce and sesame oil', 'Toss to combine and serve hot']
+        recipeIngredients: sampleVegStirfryIngredients,
+        recipeInstructions: ['Heat vegetable oil in a wok or large pan', 'Add garlic and ginger, stir for 30 seconds', 'Add vegetables, starting with the firmest ones', 'Stir-fry for 5-7 minutes until crisp-tender', 'Add soy sauce and sesame oil', 'Toss to combine and serve hot']
     },
     {
         id: 4,
@@ -308,8 +611,8 @@ export const sampleMeals: Meal[] = [
         type: 'veg',
         lastAssigned: '2025-04-25',
         notes: 'Hearty breakfast oatmeal with toppings',
-        ingredients: sampleOatmealIngredients,
-        instructions: ['Combine oats and liquid in a pot', 'Bring to a boil, then reduce heat', 'Simmer for 5 minutes, stirring occasionally', 'Remove from heat and let stand for 2 minutes', 'Add sweetener and cinnamon', 'Top with fresh fruit and nuts']
+        recipeIngredients: sampleOatRecipeIngredients,
+        recipeInstructions: ['Combine oats and liquid in a pot', 'Bring to a boil, then reduce heat', 'Simmer for 5 minutes, stirring occasionally', 'Remove from heat and let stand for 2 minutes', 'Add sweetener and cinnamon', 'Top with fresh fruit and nuts']
     },
     {
         id: 5,
@@ -317,8 +620,8 @@ export const sampleMeals: Meal[] = [
         type: 'meat',
         lastAssigned: '2025-04-10',
         notes: 'Classic steak dinner with roasted potatoes',
-        ingredients: sampleSteakIngredients,
-        instructions: ['Preheat oven to 400°F', 'Toss potatoes with olive oil, garlic, rosemary, salt, and pepper', 'Spread on baking sheet and roast for 30-35 minutes', 'Season steaks generously with salt and pepper', 'Heat a cast-iron skillet until very hot', 'Cook steaks 3-5 minutes per side for medium-rare', 'Let steaks rest for 5 minutes before serving', 'Top with butter and serve with potatoes']
+        recipeIngredients: sampleSteakIngredients,
+        recipeInstructions: ['Preheat oven to 400°F', 'Toss potatoes with olive oil, garlic, rosemary, salt, and pepper', 'Spread on baking sheet and roast for 30-35 minutes', 'Season steaks generously with salt and pepper', 'Heat a cast-iron skillet until very hot', 'Cook steaks 3-5 minutes per side for medium-rare', 'Let steaks rest for 5 minutes before serving', 'Top with butter and serve with potatoes']
     },
     {
         id: 6,
@@ -326,8 +629,8 @@ export const sampleMeals: Meal[] = [
         type: 'dairy',
         lastAssigned: '2025-03-15',
         notes: 'Refreshing smoothie bowl packed with nutrients',
-        ingredients: sampleSmoothieIngredients,
-        instructions: ['Blend banana, berries, yogurt, and milk until smooth', 'Pour into a bowl', 'Top with granola, fresh fruit, and chia seeds']
+        recipeIngredients: sampleSmoothieIngredients,
+        recipeInstructions: ['Blend banana, berries, yogurt, and milk until smooth', 'Pour into a bowl', 'Top with granola, fresh fruit, and chia seeds']
     },
     {
         id: 7,
@@ -336,8 +639,8 @@ export const sampleMeals: Meal[] = [
         lastAssigned: '2025-04-20',
         notes: 'Homemade pizza with your favorite toppings',
         tags: ['Italian', 'Dough'],
-        ingredients: samplePizzaIngredients,
-        instructions: ['Preheat oven to 475°F', 'Roll out pizza dough on a floured surface', 'Transfer to a baking sheet or pizza stone', 'Spread tomato sauce over dough', 'Sprinkle with cheese and add toppings', 'Drizzle with olive oil and sprinkle with herbs', 'Bake for 12-15 minutes until crust is golden']
+        recipeIngredients: samplePizzaIngredients,
+        recipeInstructions: ['Preheat oven to 475°F', 'Roll out pizza dough on a floured surface', 'Transfer to a baking sheet or pizza stone', 'Spread tomato sauce over dough', 'Sprinkle with cheese and add toppings', 'Drizzle with olive oil and sprinkle with herbs', 'Bake for 12-15 minutes until crust is golden']
     },
 ];
 

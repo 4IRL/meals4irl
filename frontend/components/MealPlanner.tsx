@@ -1,26 +1,19 @@
 import React, { JSX, useEffect, useState } from 'react';
-import { X, Plus, Calendar, Coffee, Utensils, Moon, Sun, ChevronRight, Edit } from 'lucide-react';
+import { X, Plus, Calendar, Coffee, Moon, Sun, ChevronRight, Edit } from 'lucide-react';
 
 import NavBar from './NavBar';
 
 import { CellPosition, HiddenColumnsState, ColumnInfo } from '../types/UITypes.ts';
-import { DensityUnit, Meal } from '../types/MealTypes.ts';
-import { massUnits, volumeUnits, mealTypeColors, days, mealTypes } from '../assets/constants.ts';
-import { sampleMeals, sampleInventory, sampleGrocery } from '../assets/database.ts';
-import MealSearchBar from './MealSearchBar.tsx';
-import MealTag from './MealTag.tsx';
+import { Recipe } from '../types/MealPlanTypes.ts';
+import { mealTypeColors, days, mealTypes } from '../assets/constants.ts';
+import { sampleInventory, sampleGrocery } from '../assets/database.ts';
+import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel.tsx';
+import RecipePanel from './RecipePanel/_RecipePanel.tsx';
 
 interface MealPlanMap {
-    [key: string]: Meal;
+    [key: string]: Recipe;
 }
 
-
-function generateDensityUnits(): DensityUnit[] {
-    return massUnits.flatMap(m => volumeUnits.map(v => `${m}/${v}` as DensityUnit));
-}
-
-// Every allowable density unit permutation
-const densityUnits = generateDensityUnits();
 
 const MealPlanner: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'meals' | 'inventory' | 'groceries'>('meals');
@@ -32,9 +25,8 @@ const MealPlanner: React.FC = () => {
 
     // Read or Update meals
     const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
-    const [selectedRecipe, setSelectedRecipe] = useState<Meal | null>(null);
+    const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
 
-    const [searchQuery, setSearchQuery] = useState<string>('');
 
     // Object with `day-mealType` as keys and Meal Objects as values
     const [mealPlan, setMealPlan] = useState<MealPlanMap>({});
@@ -58,7 +50,11 @@ const MealPlanner: React.FC = () => {
     const handleCellClick = (day: string, mealType: string): void => {
         const key = `${day}-${mealType}`;
         const meal = mealPlan[key];
-        console.log(mealPlan)
+        console.log(showRecipePanel)
+
+        // Only one panel open at a time
+        if(showRecipePanel) return;
+        if(showMealSelectionPanel) return;
 
         if (meal) {
             setSelectedCell({ day, mealType });
@@ -71,12 +67,12 @@ const MealPlanner: React.FC = () => {
     };
 
     // Once user selects a meal from the side panel list, adjust mealPlan Object accordingly
-    const handleMealSelect = (meal: Meal): void => {
+    const handleMealSelect = (recipe: Recipe): void => {
         if (selectedCell) {
             const key = `${selectedCell.day}-${selectedCell.mealType}`;
             setMealPlan({
                 ...mealPlan,
-                [key]: meal
+                [key]: recipe
             });
             setShowMealSelectionPanel(false);
         }
@@ -94,6 +90,7 @@ const MealPlanner: React.FC = () => {
             if (event.key === 'Escape') {
                 setShowMealSelectionPanel(false);
                 setShowRecipePanel(false);
+                setShowAddRecipeModal(false);
             }
         };
 
@@ -104,15 +101,6 @@ const MealPlanner: React.FC = () => {
         };
     }, []);
 
-    // Sorts meals by lastAssigned date value in Meal Object. TODO: update `...sampleMeals` with database input
-    const sortedMeals = [...sampleMeals].sort((a, b) => {
-        return new Date(a.lastAssigned).getTime() - new Date(b.lastAssigned).getTime();
-    });
-
-    // Filters meals by substring entered by user
-    const filteredMeals = sortedMeals.filter(meal =>
-        meal.title.toLowerCase().includes(searchQuery.toLowerCase())
-    );
 
     const toggleColumn = (column: string): void => {
         setHiddenColumns({
@@ -328,110 +316,12 @@ const MealPlanner: React.FC = () => {
 
             {/* Meal Selection Side Panel */}
             {showMealSelectionPanel && (
-                <div className="fixed inset-y-0 right-0 w-1/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 p-6 overflow-auto border-l border-gray-700">
-                    {/* Meal Selection Panel Header */}
-                    <div id="mealSelectionPanelHeader" className="flex justify-between items-center mb-6">
-                        <h2 className="text-xl font-bold">Select a Meal</h2>
-                        <button onClick={() => setShowMealSelectionPanel(false)} className="p-2 rounded-full hover:bg-gray-700">
-                            <X size={24} />
-                        </button>
-                    </div>
-
-                    {/* Search Input */}
-                    <MealSearchBar value={searchQuery} onChange={setSearchQuery} />
-
-                    {/* Meal List */}
-                    <div className="mb-6 grid grid-cols-1 gap-2">
-                        {filteredMeals.map(meal => (
-                            <div
-                                key={meal.id}
-                                className={`${mealTypeColors[meal.type]} p-4 text-white rounded-lg cursor-pointer hover:opacity-90 transition-opacity`}
-                                onClick={() => handleMealSelect(meal)}
-                            >
-                                <div className="flex justify-between items-center">
-                                    <p className="font-medium">{meal.title}</p>
-                                    <p className="text-xs opacity-80">Last used: {new Date(meal.lastAssigned).toLocaleDateString()}</p>
-                                </div>
-                                {/* TODO 05/DD/25 suggestion from EM: Add "tags" (e.g. 'cheesy', 'creamy', etc) by which to allow user to filter meals by desire too */}
-                                <div className="mealTagsContainer flex-row flex-start">
-                                    {meal.tags?.map(tag => (
-                                        <MealTag tagText={tag} />
-                                    ))}
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Add New Recipe Button */}
-                    <button
-                        onClick={() => setShowAddRecipeModal(true)}
-                        className="w-full bg-indigo-600 text-white py-3 rounded-lg font-medium flex items-center justify-center hover:bg-indigo-700 transition-colors"
-                    >
-                        <Plus size={18} className="mr-2" />
-                        Add New Recipe
-                    </button>
-
-                </div>
+                <MealSelectionPanel hidePanel={setShowMealSelectionPanel} selectMeal={handleMealSelect} addMeal={setShowAddRecipeModal} />
             )}
 
             {/* Bottom Panel for Recipe Details */}
             {showRecipePanel && selectedRecipe && (
-                <div className="fixed inset-x-0 bottom-0 h-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-t border-gray-700 rounded-t-xl">
-                    <div className="p-6">
-                        <div className="flex justify-between items-center mb-6">
-                            <div className="flex items-center">
-                                <div className={`w-6 h-6 rounded-md ${mealTypeColors[selectedRecipe.type]} mr-3`}></div>
-                                <h2 className="text-xl font-bold">{selectedRecipe.title}</h2>
-                            </div>
-                            <div className="flex items-center">
-                                <button
-                                    onClick={handleChangeMeal}
-                                    className="p-2 mr-2 rounded-full hover:bg-gray-700 flex items-center"
-                                    title="Change meal"
-                                >
-                                    <Edit size={20} />
-                                </button>
-                                <button
-                                    onClick={() => setShowRecipePanel(false)}
-                                    className="p-2 rounded-full hover:bg-gray-700"
-                                >
-                                    <X size={24} />
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Recipe notes */}
-                        <p className="text-gray-300 mb-6">{selectedRecipe.notes}</p>
-
-                        {/* Ingredients */}
-                        <div className="mb-6">
-                            <h3 className="text-lg font-medium mb-3 text-indigo-400">Ingredients</h3>
-                            <ul className="list-disc pl-5 space-y-1">
-                                {selectedRecipe.ingredients.map((ingredient, index) => (
-                                    <li key={index}>
-                                        {
-                                            ingredient.qty + ' ' + ingredient.unit + ' ' + ingredient.ingredient.name +
-                                            ingredient.ingredient.qualifiers.reduce(
-                                                (accumulator, currentValue) => accumulator + ', ' + currentValue,
-                                                '',
-                                            )
-                                        }
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-
-                        {/* Instructions */}
-                        <div>
-                            <h3 className="text-lg font-medium mb-3 text-indigo-400">Instructions</h3>
-                            <ol className="list-decimal pl-5 space-y-2">
-                                {selectedRecipe.instructions.map((instruction, index) => (
-                                    <li key={index} className="text-gray-300">{instruction}</li>
-                                ))}
-                            </ol>
-                        </div>
-                    </div>
-                </div>
+                <RecipePanel recipe={selectedRecipe} changeMeal={handleChangeMeal} hidePanel={setShowRecipePanel} />
             )}
 
             {/* Add Recipe Modal */}
