@@ -1,8 +1,7 @@
-import { Recipe } from '../../types/MealPlanTypes.ts';
+import { Recipe } from '../../../types/MealPlanTypes.ts';
 import RecipePanelHeader from "./RecipePanelHeader.tsx";
 import IngredientsList from "./IngredientsList.tsx";
-import InstructionsList from "./InstructionsList.tsx";
-
+// import InstructionsList from "./InstructionsList.tsx";
 
 interface RecipePanelProps {
     recipe: Recipe;

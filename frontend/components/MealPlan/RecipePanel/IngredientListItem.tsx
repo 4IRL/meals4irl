@@ -1,5 +1,5 @@
-import { RecipeIngredient } from '../../types/MealPlanTypes.ts';
-import { massUnits, volumeUnits } from '../../assets/constants.ts';
+import { RecipeIngredient } from '../../../types/MealPlanTypes.ts';
+import { massUnits, volumeUnits } from '../../../assets/constants.ts';
 import IngredientUnitConverter from './IngredientUnitConverter.tsx';
 
 type MassUnit = typeof massUnits[number];
@@ -11,7 +11,7 @@ interface IngredientLIProps {
     index: number;
 }
 
-function InstructionsLI({ ingredient, index }: IngredientLIProps) {
+function IngredientLI({ ingredient, index }: IngredientLIProps) {
     const ingredientName = ingredient.ingredient.name;
     const ingredientQualifiers = ingredient.ingredient.qualifiers ? ingredient.ingredient.qualifiers : [];
 
@@ -24,4 +24,4 @@ function InstructionsLI({ ingredient, index }: IngredientLIProps) {
     )
 }
 
-export default InstructionsLI;
+export default IngredientLI;

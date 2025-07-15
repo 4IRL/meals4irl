@@ -1,5 +1,5 @@
-import { Recipe } from '../../types/MealPlanTypes.ts';
-import { mealTypeColors } from '../../assets/constants.ts';
+import { Recipe } from '../../../types/MealPlanTypes.ts';
+import { mealTypeColors } from '../../../assets/constants.ts';
 import MealTag from './MealTag.tsx';
 
 interface MealOptionListItemProps {

@@ -1,4 +1,4 @@
-import { Recipe } from '../../types/MealPlanTypes.ts';
+import { Recipe } from '../../../types/MealPlanTypes.ts';
 import MealOptionListItem from './MealOptionListItem.tsx';
 
 interface MealOptionsListProps {

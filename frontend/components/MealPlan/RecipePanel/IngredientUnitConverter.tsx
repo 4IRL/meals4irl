@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import { RecipeIngredient } from '../../types/MealPlanTypes.ts';
-import { massUnits, massUnitConversion, volumeUnits, volumeUnitConversion } from '../../assets/constants.ts';
+import { RecipeIngredient } from '../../../types/MealPlanTypes.ts';
+import { massUnits, massUnitConversion, volumeUnits, volumeUnitConversion } from '../../../assets/constants.ts';
 
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];

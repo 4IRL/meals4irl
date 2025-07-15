@@ -1,4 +1,4 @@
-import { RecipeIngredient } from '../../types/MealPlanTypes.ts';
+import { RecipeIngredient } from '../../../types/MealPlanTypes.ts';
 import InstructionsLI from './InstructionsListItem.tsx';
 
 function InstructionsList({ recipe }) {

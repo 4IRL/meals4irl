@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Edit, X } from "lucide-react";
-import { mealTypeColors } from '../../assets/constants';
+import { mealTypeColors } from '../../../assets/constants';
 
 const RecipePanelHeader = ({ recipe, changeMeal, hidePanel }) => {
     

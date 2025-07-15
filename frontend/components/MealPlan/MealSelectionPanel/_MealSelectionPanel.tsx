@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-import { sampleMeals } from '../../assets/database.ts';
+import { sampleMeals } from '../../../assets/database.ts';
 
-import { Recipe } from '../../types/MealPlanTypes.ts';
+import { Recipe } from '../../../types/MealPlanTypes.ts';
 import MealSelectionPanelHeader from "./MealSelectionPanelHeader.tsx";
 import MealSearchBar from './MealSearchBar.tsx';
 import MealOptionsList from './MealOptionsList.tsx';
