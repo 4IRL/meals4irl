@@ -1,4 +1,4 @@
-import { Utensils, ShoppingCart, Package } from 'lucide-react';
+import { Utensils, ShoppingCart, Package, SquareUserRound } from 'lucide-react';
 
 function NavBar({ view, onClick }) {
     return (
@@ -24,6 +24,13 @@ function NavBar({ view, onClick }) {
                 >
                     <ShoppingCart size={18} className="mr-2" />
                     Groceries
+                </button>
+                <button
+                    className={`px-6 py-4 font-medium flex items-center ${view === 'groceries' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}
+                    onClick={() => onClick('users')}
+                >
+                    <SquareUserRound size={18} className="mr-2" />
+                    Users
                 </button>
             </div>
         </div>

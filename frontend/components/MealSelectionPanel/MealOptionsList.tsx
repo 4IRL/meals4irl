@@ -10,7 +10,8 @@ function MealOptionsList({ meals, selectMeal }: MealOptionsListProps) {
     return (
         <div id="MealOptionList" className="mb-6 grid grid-cols-1 gap-2">
             {meals.map((meal: Recipe, index: number) => (
-                <MealOptionListItem meal={meal} selectMeal={selectMeal} />
+                <MealOptionListItem 
+            key={meal.id} meal={meal} selectMeal={selectMeal} />
             ))}
         </div>
     )

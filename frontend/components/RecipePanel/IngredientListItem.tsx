@@ -16,13 +16,11 @@ function IngredientLI({ ingredient, index }: IngredientLIProps) {
     const ingredientQualifiers = ingredient.ingredient.qualifiers ? ingredient.ingredient.qualifiers : [];
 
     return (
-        <li key={index}>
-            {
-                <IngredientUnitConverter ingredient={ingredient} />
-                    + ' ' + ingredientName + ', '
-                + (ingredientQualifiers ?? []).join(', ')
-            }
-        </li>
+        <div className='flex items-center'>
+            <IngredientUnitConverter key={index} ingredient={ingredient} />
+            {' '}{ingredientName}
+            {ingredientQualifiers.length > 0 && ', ' + ingredientQualifiers.join(', ')}
+        </div>
     )
 }
 
