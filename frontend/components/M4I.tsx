@@ -10,7 +10,6 @@ import MealPlan from './MealPlan/MealPlan.tsx';
 const Meals4IRL: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'meals' | 'inventory' | 'groceries' | 'users'>('meals');
 
-
     const renderMealsTab = (): JSX.Element => (
         <MealPlan />
     )

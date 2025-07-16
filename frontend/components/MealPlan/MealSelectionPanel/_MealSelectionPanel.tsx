@@ -7,7 +7,7 @@ import MealSelectionPanelHeader from "./MealSelectionPanelHeader.tsx";
 import MealSearchBar from './MealSearchBar.tsx';
 import MealOptionsList from './MealOptionsList.tsx';
 import AddMealButton from './AddMealButton.tsx';
-
+import SplitMealButton from './SplitMealButton.tsx';
 
 interface MealSelectionPanelProps {
     hidePanel: (useState: boolean) => void;
@@ -40,8 +40,11 @@ const MealSelectionPanel = ({ hidePanel, selectMeal, addMeal }: MealSelectionPan
             {/* Meal List */}
             <MealOptionsList meals={filteredMeals} selectMeal={selectMeal} />
 
-            {/* Add New Recipe Button */}
+            {/* Assign Meal for Day Button */}
             <AddMealButton onClick={addMeal} />
+
+            {/* Assign Different Meals for Users for Day Button */}
+            <SplitMealButton onClick={addMeal} />
 
         </div>
     )
