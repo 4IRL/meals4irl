@@ -1,4 +1,4 @@
-import React, { JSX, useState } from 'react';
+import { JSX, useState } from 'react';
 import { X, Plus, Edit } from 'lucide-react';
 
 import NavBar from './NavBar.tsx';
