@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from sqlmodel import create_engine, select, Session, SQLModel
 
-from models import Ingredient 
+from backend.models.auxiliary import Ingredient 
 
 # Load environment variables from .env file
 load_dotenv()
@@ -29,19 +29,19 @@ async def lifespan(app: FastAPI):
 def read_root():
     return {"Hello": "World"}
 
+@app.post("/ingredient/")
+def create_ingredient(ingredient: Ingredient):
+    with Session(engine) as session:
+        session.add(ingredient)
+        session.commit()
+        session.refresh(ingredient)
+        return ingredient
+
 @app.get("/ingredient/{ingredient_id}")
 def read_ingredient():
     with Session(engine) as session:
         ingredients = session.exec(select(Ingredient)).all()
         return ingredients
-
-# @app.post("/ingredient/")
-# def create_ingredient(ingredient: Ingredient):
-#     with Session(engine) as session:
-#         session.add(ingredient)
-#         session.commit()
-#         session.refresh(ingredient)
-#         return ingredient
 
 def create_ingredients():
     with Session(engine) as session:

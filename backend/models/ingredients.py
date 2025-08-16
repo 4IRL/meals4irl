@@ -3,8 +3,9 @@ from datetime import date
 from pydantic import BaseModel
 from sqlite3.dbapi2 import Timestamp
 from sqlalchemy.dialects.postgresql import ENUM as PgEnum
-from sqlmodel import Column, create_engine, Enum as SqlEnum, Field, SQLModel 
+from sqlmodel import Column, Relationship, create_engine, Enum as SqlEnum, Field, SQLModel 
 
+from backend.models.meals import Recipe, RecipeIngredientLink
 from enums import densityUnitsEnum
 
 # TODO: some way to capture the unit type (mass, volume, density) in the database
@@ -29,20 +30,24 @@ from enums import densityUnitsEnum
 # density_unit: "g/ml"
 # qualifiers: "dried"
 class Ingredient(SQLModel, table=True):
+    __tablename__ = "ingredient"
     id: int | None = Field(default=None, primary_key=True)
     name: str
+    qualifiers: str | None = None
     density: float | None 
     # mass_unit_id: int | None 
     # mass_unit: str | None 
     # volume_unit: str | None 
     density_unit: str | None 
-    qualifiers: str | None = None
+
+    # One (ingredient) -to-many (recipe ingredients)
+    recipes_used_in: list["RecipeIngredientLink"] = Relationship(back_populates="ingredient")
 # CREATE TABLE "ingredient" (
 # 	"id"	INTEGER,
 # 	"name"	TEXT NOT NULL,
+# 	"qualifiers"	TEXT,
 # 	"density"	REAL,
 # 	"density_unit"	TEXT,
-# 	"qualifiers"	TEXT,
 # 	PRIMARY KEY("id"),
 # 	CONSTRAINT "chk_density_unit_not_null" CHECK("density_unit" IS NOT NULL OR "density" IS NULL)
 # );

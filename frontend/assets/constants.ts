@@ -27,7 +27,7 @@ export const volumeUnitConversion: Record<string, number> = {
 };
 
 // Meal type colors
-export const mealTypeColors: Record<string, string> = {
+export const mealCategoryColors: Record<string, string> = {
     dairy: 'bg-blue-500',
     meat: 'bg-red-500',
     veg: 'bg-green-400',

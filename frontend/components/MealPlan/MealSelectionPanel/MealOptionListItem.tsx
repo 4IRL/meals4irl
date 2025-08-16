@@ -1,5 +1,5 @@
 import { Recipe } from '../../../types/MealPlanTypes.ts';
-import { mealTypeColors } from '../../../assets/constants.ts';
+import { mealCategoryColors } from '../../../assets/constants.ts';
 import MealTag from './MealTag.tsx';
 
 interface MealOptionListItemProps {
@@ -10,7 +10,7 @@ interface MealOptionListItemProps {
 function MealOptionListItem({ meal, selectMeal }: MealOptionListItemProps) {
     return (
         <div
-            className={`${mealTypeColors[meal.type]} p-4 text-white rounded-lg cursor-pointer hover:opacity-90 transition-opacity`}
+            className={`${mealCategoryColors[meal.type]} p-4 text-white rounded-lg cursor-pointer hover:opacity-90 transition-opacity`}
             onClick={() => selectMeal(meal)}
         >
             <div className="flex justify-between items-center">

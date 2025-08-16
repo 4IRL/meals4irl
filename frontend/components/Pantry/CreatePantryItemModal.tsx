@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { units } from '../../assets/constants';
+import { massUnits, volumeUnits, units } from '../../assets/constants';
 
 function CreatePantryItemModal({ setShowCreateIngredientModal }) {
     const [showMore, setShowMore] = useState(false);
@@ -21,23 +21,50 @@ function CreatePantryItemModal({ setShowCreateIngredientModal }) {
                     </button>
                 </div>
 
-                <div className="mb-4">
-                    <label className="block text-sm font-medium mb-1">Ingredient Name</label>
-                    <input type="text" className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white" />
+
+                <div className="flex mb-4">
+                    <div className="mx-1">
+                        <label className="block text-sm font-medium mb-1">Ingredient Name</label>
+                        <input type="text" className="w-50 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white" />
+                    </div>
+                    {/* TODO: Need to sanitize user inputs to be comma-delimited, disallowed characters like ')(.?' */}
+                    <div className="mx-1">
+                        <label className="block text-sm font-medium mb-1">Ingredient Qualifiers</label>
+                        <input type="text" className="w-50 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white" />
+                    </div>
                 </div>
-                {/* TODO: Need to sanitize user inputs to be comma-delimited, disallowed characters like ')(.?' */}
-                <div className="mb-4">
-                    <label className="block text-sm font-medium mb-1">Ingredient Qualifiers</label>
-                    <input type="text" className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white" />
+                <div className="flex mb-4">
+                    <div className="mx-1">
+                        <label className="block text-sm font-medium mb-1">Ingredient Density</label>
+                        <input type="number" className="w-50 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white" />
+                    </div>
+                    {/* TODO: Need to sanitize user inputs to be comma-delimited, disallowed characters like ')(.?' */}
+                    <div className="mx-1">
+                        <label className="block text-sm font-medium mb-1">Density Unit</label>
+                        <div className='flex space-x-2'>
+                            <select className="w-20 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white">
+                                {massUnits.map(unit => (
+                                    <option key={unit} value={unit}>{unit}</option>
+                                ))}
+                            </select>
+                            <span className="slash-separator">/</span>
+                            <select className="w-20 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white">
+                                {volumeUnits.map(unit => (
+                                    <option key={unit} value={unit}>{unit}</option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
                 </div>
+
                 <div className="flex mb-4">
                     <input
                         type="checkbox"
-                        className="mx-2 border rounded-sm bg-gray-700 border-gray-600 text-white"
+                        className="mx-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                         checked={showMore}
                         onChange={handleCheckboxChange}
                     />
-                    <label className="block text-sm font-medium mb-1" onClick={() => setShowMore(!showMore)}>Adding to Pantry</label>
+                    <label className="block text-sm font-medium mb-1" onClick={() => setShowMore(!showMore)}>Add to Pantry</label>
                 </div>
                 {/* TODO: On showMore, open extra options on side, rather than under. Toggle two column view. Above inputs should be 50% modal width */}
                 {showMore && (

@@ -63,6 +63,12 @@ button:focus-visible {
   outline: 4px auto -webkit-focus-ring-color;
 }
 
+.slash-separator {
+  font-size: 25px;
+  font-weight: bold;
+  color: #1a1a1a;
+}
+
 @media (prefers-color-scheme: light) {
   :root {
     color: #213547;
