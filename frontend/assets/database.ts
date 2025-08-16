@@ -1,5 +1,32 @@
-import { Ingredient, PantryIngredient, RecipeIngredient, Recipe, InventoryItem, GroceryItem } from '../types/MealPlanTypes.ts';
+import { Ingredient, PantryIngredient, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User } from '../types/MealPlanTypes.ts';
 import { addDays } from 'date-fns';
+
+export const sampleUsers: User[] = [
+    {
+        id: 1,
+        name: "Emily",
+    },
+    {
+        id: 2,
+        name: "Rehan",
+    },
+    {
+        id: 3,
+        name: "Kiddo1",
+    },
+    {
+        id: 4,
+        name: "Kiddo2",
+    },
+    {
+        id: 5,
+        name: "Kiddo3",
+    },
+    {
+        id: 6,
+        name: "Kiddo4",
+    }
+];
 
 export const sampleIngredients: Ingredient[] = [
     {
@@ -245,7 +272,6 @@ export const sampleIngredients: Ingredient[] = [
     }
 ];
 
-
 export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[0],
@@ -409,6 +435,22 @@ const samplePancakesIngredients: RecipeIngredient[] = [
     },
 ];
 
+const samplePancakesInstructions: RecipeInstruction[] = [
+    {
+        order: 1,
+        instruction: "Mis en place cold, wet ingredients. Allow 30 min to come to room temperature."
+    },
+    {
+        order: 2,
+        instruction: "Mix dry ingredients and wet ingredients separately til homogeneous. Fold together. "
+    },
+    {
+        order: 3,
+        instruction: "Pan fry in butter. Griddle temp (375F), approx 3 min first side, 2 min other side "
+    },
+
+];
+
 const sampleChixSaladIngredients: RecipeIngredient[] = [
     {
         ingredient: sampleIngredients[13],
@@ -443,6 +485,22 @@ const sampleChixSaladIngredients: RecipeIngredient[] = [
         qty: 1,
         unit: "tbsp",
     },
+];
+
+const sampleChixSaladInstructions: RecipeInstruction[] = [
+    {
+        order: 1,
+        instruction: "Mis en place cold, wet ingredients. Allow 30 min to come to room temperature."
+    },
+    {
+        order: 2,
+        instruction: "Mix dry ingredients and wet ingredients separately til homogeneous. Fold together. "
+    },
+    {
+        order: 3,
+        instruction: "Pan fry in butter. Griddle temp (375F), approx 3 min first side, 2 min other side "
+    },
+
 ];
 
 const sampleVegStirfryIngredients: RecipeIngredient[] = [
@@ -584,7 +642,7 @@ export const sampleMeals: Recipe[] = [
         notes: 'Fluffy pancakes perfect for breakfast',
         tags: ['Sweet'],
         recipeIngredients: samplePancakesIngredients,
-        recipeInstructions: ['Mix dry ingredients in a bowl', 'Whisk eggs, milk, and butter in another bowl', 'Combine wet and dry ingredients until just mixed', 'Heat a non-stick pan over medium heat', 'Pour 1/4 cup of batter for each pancake', 'Cook until bubbles form, then flip', 'Cook other side until golden brown']
+        recipeInstructions: samplePancakesInstructions
     },
     {
         id: 2,
@@ -646,17 +704,169 @@ export const sampleMeals: Recipe[] = [
 
 // TODO: Replace with updated PantryItem
 // Sample inventory items
-export const sampleInventory: InventoryItem[] = [
-    { id: 1, name: 'Flour', quantity: '3 cups', expiryDate: '2025-09-15', category: 'Dry Goods' },
-    { id: 2, name: 'Sugar', quantity: '2 cups', expiryDate: '2025-12-01', category: 'Dry Goods' },
-    { id: 3, name: 'Eggs', quantity: '6', expiryDate: '2025-05-12', category: 'Dairy' },
-    { id: 4, name: 'Milk', quantity: '1 quart', expiryDate: '2025-05-07', category: 'Dairy' },
-    { id: 5, name: 'Chicken Breasts', quantity: '4', expiryDate: '2025-05-06', category: 'Meat' },
-    { id: 6, name: 'Bell Peppers', quantity: '2', expiryDate: '2025-05-10', category: 'Produce' },
-    { id: 7, name: 'Carrots', quantity: '1 bag', expiryDate: '2025-05-15', category: 'Produce' },
-    { id: 8, name: 'Rolled Oats', quantity: '2 cups', expiryDate: '2025-11-20', category: 'Dry Goods' },
-    { id: 9, name: 'Greek Yogurt', quantity: '16 oz', expiryDate: '2025-05-09', category: 'Dairy' },
-    { id: 10, name: 'Potatoes', quantity: '5', expiryDate: '2025-05-25', category: 'Produce' },
+export const samplePantry: PantryIngredient[] = [
+    {
+        ingredient: {
+            id: 1,
+            name: 'flour',
+        },
+        qty: 1.5,
+        containerQty: 5,
+        unit: 'lbm',
+        inStock: true,
+        lastStocked: new Date('2025-09-15'),
+    },
+    {
+        ingredient: {
+            id: 2,
+            name: 'sugar',
+            qualifiers: ['white', 'granulated'],
+            density: 1.59,
+            densityUnit: 'g/cm^3',
+        },
+        qty: 1,
+        containerQty: 2,
+        unit: 'lbm',
+        inStock: true,
+        lastStocked: new Date('2024-02-15'),
+    },
+    {
+        ingredient: {
+            id: 3,
+            name: 'eggs'
+        },
+        qty: 12,
+        unit: 'x',
+        inStock: true,
+        lastStocked: addDays(new Date(), -7), 
+        // Assume eggs were stocked a week ago
+    },
+    {
+        ingredient: {
+            id: 4,
+            name: 'milk'
+        },
+        qty: 1,
+        containerQty: 0.5,
+        unit: 'gal',
+        inStock: true,
+        lastStocked: addDays(new Date(), -2), 
+        // Assume milk were stocked 2 days ago
+        expiryDate: new Date('2025-09-07'),
+    },
+    {
+        ingredient: {
+            id: 5,
+            name: 'bell peppers',
+            qualifiers: ['red'],
+        },
+        qty: 3,
+        inStock: true,
+        lastStocked: new Date('2025-08-07')
+    },
+    {
+        ingredient: {
+            id: 6,
+            name: 'chicken',
+            qualifiers: ['breasts', 'boneless', 'skinless'],
+        },
+        qty: 3,
+        containerQty: 1.0,
+        unit: 'lbm',
+        inStock: true,
+        lastStocked: new Date('2025-08-07'),
+    },
+    {
+        ingredient: {
+            id: 7,
+            name: 'chicken',
+            qualifiers: ['thighs', 'boneless', 'skinless'],
+        },
+        qty: 3,
+        containerQty: 1.0,
+        unit: 'lbm',
+        inStock: true,
+        lastStocked: new Date('2025-09-07'),
+    },
+    {
+        ingredient: {
+            id: 8,
+            name: 'carrots',
+        },
+        qty: 1,
+        containerQty: 1,
+        unit: 'lbm',
+        inStock: true,
+        lastStocked: new Date('2025-09-07'),
+    },
+    {
+        ingredient: {
+            id: 9,
+            name: 'oats',
+            qualifiers: ['rolled'],
+        },
+        qty: 1.5,
+        containerQty: 32,
+        unit: 'ozm',
+        inStock: true,
+        lastStocked: new Date('2025-09-07'),
+    },
+    {
+        ingredient: {
+            id: 10,
+            name: 'yogurt',
+            qualifiers: ['Greek'],
+        },
+        qty: 3,
+        containerQty: 16,
+        unit: 'fl oz',
+        inStock: true,
+        lastStocked: new Date('2025-09-07'),
+    },
+    {
+        ingredient: {
+            id: 11,
+            name: 'potatoes',
+            qualifiers: ['russet'],
+        },
+        qty: 1,
+        containerQty: 5,
+        unit: 'lbm',
+        inStock: true,
+        lastStocked: new Date('2025-09-07'),
+    },
+    {
+        ingredient: {
+            id: 12,
+            name: 'berries',
+            qualifiers: ['strawberries'],
+        },
+        qty: 0,
+        containerQty: 8,
+        unit: 'ozm',
+        inStock: false,
+    },
+    {
+        ingredient: {
+            id: 13,
+            name: 'berries',
+            qualifiers: ['blueberries'],
+        },
+        qty: 0,
+        containerQty: 6,
+        unit: 'ozm',
+        inStock: false,
+    },
+    {
+        ingredient: {
+            id: 14,
+            name: 'oregano',
+        },
+        qty: 0,
+        containerQty: 141,
+        unit: 'g',
+        inStock: false,
+    },
 ];
 
 // Sample grocery items

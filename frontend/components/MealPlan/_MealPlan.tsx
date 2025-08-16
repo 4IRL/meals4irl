@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { X } from 'lucide-react';
 
+// TODO: Figure out how to import these types correctly using aliases
 import { Recipe } from '../../types/MealPlanTypes.ts';
 import { CellPosition  } from '../../types/UITypes.ts';
 
-import MealPlanGrid from './MealPlanGrid/_MealPlanGrid.tsx';
+import MealPlanGrid from './MealPlanGrid.tsx';
 import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel.tsx';
 import RecipePanel from "./RecipePanel/_RecipePanel.tsx";
+import CreateRecipeModal from "./CreateRecipeModal.tsx";
 
 interface MealPlanMap {
     [key: string]: Recipe;
@@ -20,13 +21,11 @@ const MealPlan = () => {
 
     // Assigning or Creating meals
     const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
-    const [showAddRecipeModal, setShowAddRecipeModal] = useState<boolean>(false);
+    const [showCreateRecipeModal, setShowCreateRecipeModal] = useState<boolean>(false);
 
     // Read or Update meals
     const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
     const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
-
-
 
     // Once user selects a meal from the side panel list, adjust mealPlan Object accordingly
     const handleMealSelect = (recipe: Recipe): void => {
@@ -49,7 +48,7 @@ const MealPlan = () => {
     const closeAllPanels = (): void => {
         setShowMealSelectionPanel(false);
         setShowRecipePanel(false);
-        setShowAddRecipeModal(false);
+        setShowCreateRecipeModal(false);
     };
 
     // Close any panels if Escape key is pressed (not really needed in final touchscreen-based app)
@@ -101,7 +100,7 @@ const MealPlan = () => {
 
             {/* Meal Selection Side Panel */}
             {showMealSelectionPanel && (
-                <MealSelectionPanel hidePanel={setShowMealSelectionPanel} selectMeal={handleMealSelect} addMeal={setShowAddRecipeModal} />
+                <MealSelectionPanel hidePanel={setShowMealSelectionPanel} selectMeal={handleMealSelect} addMeal={setShowCreateRecipeModal} />
             )
             }
             {/* Bottom Panel for Recipe Details */}
@@ -110,41 +109,8 @@ const MealPlan = () => {
             )}
 
             {/* Add Recipe Modal */}
-            {showAddRecipeModal && (
-                <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-20">
-                    <div className="bg-gray-800 rounded-lg p-6 w-full max-w-md border border-gray-700">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-xl font-bold">Add New Recipe</h3>
-                            <button onClick={() => setShowAddRecipeModal(false)} className="p-2 rounded-full hover:bg-gray-700">
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <div className="mb-4">
-                            <label className="block text-sm font-medium mb-1">Recipe Name</label>
-                            <input type="text" className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white" />
-                        </div>
-
-                        <div className="mb-6">
-                            <label className="block text-sm font-medium mb-1">Recipe Type</label>
-                            <select className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white">
-                                <option value="dairy">Dairy</option>
-                                <option value="meat">Meat</option>
-                                <option value="veg">Vegetable</option>
-                                <option value="other">Other</option>
-                            </select>
-                        </div>
-
-                        <div className="flex justify-end">
-                            <button onClick={() => setShowAddRecipeModal(false)} className="bg-gray-600 text-white px-4 py-2 rounded-lg mr-2 hover:bg-gray-500 transition-colors">
-                                Cancel
-                            </button>
-                            <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors">
-                                Add Recipe
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            {showCreateRecipeModal && (
+                <CreateRecipeModal setShowCreateRecipeModal={setShowCreateRecipeModal} />
             )}
         </div>
 

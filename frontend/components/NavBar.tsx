@@ -12,11 +12,11 @@ function NavBar({ view, onClick }) {
                     Meals
                 </button>
                 <button
-                    className={`px-6 py-4 font-medium flex items-center ${view === 'inventory' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}
-                    onClick={() => onClick('inventory')}
+                    className={`px-6 py-4 font-medium flex items-center ${view === 'pantry' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}
+                    onClick={() => onClick('pantry')}
                 >
                     <Package size={18} className="mr-2" />
-                    Inventory
+                    Pantry
                 </button>
                 <button
                     className={`px-6 py-4 font-medium flex items-center ${view === 'groceries' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}

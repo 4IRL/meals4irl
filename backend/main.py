@@ -1,17 +1,20 @@
-from typing import Union
+import os
 from contextlib import asynccontextmanager
 
+from dotenv import load_dotenv
 from fastapi import FastAPI
-from pydantic import BaseModel
 from sqlmodel import create_engine, select, Session, SQLModel
 
 from models import Ingredient 
 
-sqlite_file_name = "database.db"
-sqlite_url = f"sqlite:///{sqlite_file_name}"
+# Load environment variables from .env file
+load_dotenv()
+
+# Access the DATABASE_URL
+DATABASE_URL = os.getenv("DATABASE_URL", "")
 
 connect_args = {"check_same_thread": False}
-engine = create_engine(sqlite_url, echo=True, connect_args=connect_args)
+engine = create_engine(DATABASE_URL, echo=True, connect_args=connect_args)
 
 def create_db_and_tables():
     SQLModel.metadata.create_all(engine)
