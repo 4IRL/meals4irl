@@ -38,6 +38,7 @@ export interface Ingredient extends IngredientBase {
 export interface RecipeIngredient extends IngredientBase {
   qty: number;
   unit: MassUnit | VolumeUnit;
+  order: number;
   modifiers?: string[];
 }
 export interface RecipeInstruction {

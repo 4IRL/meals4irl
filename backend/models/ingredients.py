@@ -3,10 +3,10 @@ from datetime import date
 from pydantic import BaseModel
 from sqlite3.dbapi2 import Timestamp
 # from sqlalchemy.dialects.postgresql import ENUM as PgEnum
-from sqlmodel import Relationship, Field, SQLModel 
+from sqlmodel import Relationship, Field, SQLModel
 
-from backend.models.auxiliary import Unit
-from backend.models.recipes import RecipeIngredientLink
+from backend.models.recipes import RecipeIngredientLink 
+
 # from enums import densityUnitsEnum
 
 # id: 1
@@ -18,10 +18,10 @@ from backend.models.recipes import RecipeIngredientLink
 # qualifiers: "dried"
 class Ingredient(SQLModel, table=True):
     __tablename__ = "ingredient"
-    __table_args__ = (
-        # Check constraint to ensure density_unit is not null if density is provided
-        {"sqlite_autoincrement": True, "sqlite_check_constraint": "density_unit IS NOT NULL OR density IS NULL"},
-    )
+    # __table_args__ = (
+    #     # Check constraint to ensure density_unit is not null if density is provided
+    #     {"sqlite_autoincrement": True, "sqlite_check_constraint": "density_unit IS NOT NULL OR density IS NULL"},
+    # )
 
     id: int | None = Field(default=None, primary_key=True)
     name: str
@@ -32,7 +32,7 @@ class Ingredient(SQLModel, table=True):
     # volume_unit: str | None 
     density_unit: str | None 
     # TODO: some way to capture the unit type (mass, volume, density) in the database
-    unit: Unit | None 
+    # unit: Unit | None 
     # unit: densityUnitsEnum = Field(sa_column=Column(PgEnum(densityUnitsEnum, name="role_enum", create_type=True)))
 
     # One (ingredient) -to-many (recipe ingredients)

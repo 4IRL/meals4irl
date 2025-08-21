@@ -23,7 +23,7 @@ class Recipe(SQLModel, table=True):
     __tablename__ = "recipe"
     id: int | None = Field(default=None, primary_key=True)
     title: str
-    type: str
+    category: str
     lastAssigned: date | None = None
     notes: str | None = None
     recipeInstructions: str # Serialized JSON string of unique recipe instructions

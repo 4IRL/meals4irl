@@ -399,39 +399,46 @@ export const samplePantryIngredients: PantryIngredient[] = [
 
 const samplePancakesIngredients: RecipeIngredient[] = [
     {
-        ingredient: sampleIngredients[0],
+        ...sampleIngredients[0],
         qty: 2,
-        unit: "cup"
+        unit: "cup",
+        order: 1,
     },
     {
-        ingredient: sampleIngredients[2],
+        ...sampleIngredients[2],
         qty: 2,
-        unit: "tbsp"
+        unit: "tbsp",
+        order: 2,
     },
     {
-        ingredient: sampleIngredients[3],
+        ...sampleIngredients[3],
         qty: 1,
-        unit: "tsp"
+        unit: "tsp",
+        order: 3,
     },
     {
-        ingredient: sampleIngredients[4],
+        ...sampleIngredients[4],
         qty: 1 / 2,
-        unit: "tsp"
+        unit: "tsp",
+        order: 4,
     },
     {
-        ingredient: sampleIngredients[7],
+        ...sampleIngredients[7],
         qty: 2,
-        unit: "ea"
+        unit: "ea",
+        order: 5,
     },
     {
-        ingredient: sampleIngredients[8],
+        ...sampleIngredients[8],
         qty: 1.5,
-        unit: "cup"
+        unit: "cup",
+        order: 6,
     },
     {
-        ingredient: sampleIngredients[15],
+        ...sampleIngredients[15],
         qty: 2,
-        unit: "tbsp"
+        unit: "tbsp",
+        order: 7,
     },
 ];
 

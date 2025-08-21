@@ -5,11 +5,13 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from sqlmodel import create_engine, select, Session, SQLModel
 
-from backend.models.ingredients import Ingredient 
+from models.ingredients import Ingredient 
+from models.recipes import Recipe_Tag, Recipe, RecipeIngredientLink 
 
 # Load environment variables from .env file
 load_dotenv()
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./database.db")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./M4I.db")
+print(f"Using database URL: {DATABASE_URL}")
 
 connect_args = {"check_same_thread": False}
 engine = create_engine(DATABASE_URL, echo=True, connect_args=connect_args)
@@ -35,11 +37,17 @@ def create_ingredient(ingredient: Ingredient):
         session.refresh(ingredient)
         return ingredient
 
-@app.get("/ingredient/{ingredient_id}")
-def read_ingredient():
+@app.get("/ingredients/")
+def read_ingredients():
     with Session(engine) as session:
         ingredients = session.exec(select(Ingredient)).all()
         return ingredients
+    
+@app.get("/ingredient/{ingredient_id}")
+def read_ingredient(ingredient_id: int):
+    with Session(engine) as session:
+        ingredient = session.get(Ingredient, ingredient_id)
+        return ingredient
 
 def create_ingredients():
     with Session(engine) as session:
@@ -51,6 +59,13 @@ def create_ingredients():
         session.add(ingredient_2)
         session.add(ingredient_3)
 
+        session.commit()
+
+def create_recipes():
+    with Session(engine) as session:
+        recipe_1 = Recipe(title="Pancakes", category='dairy', recipeInstructions='{order: 1, instruction: "Mis en place cold, wet ingredients. Allow 30 min to come to room temperature." }, { order: 2, instruction: "Mix dry ingredients and wet ingredients separately til homogeneous. Fold together. "}, {order: 3, instruction: "Pan fry in butter. Griddle temp (375F), approx 3 min first side, 2 min other side "}')
+
+        session.add(recipe_1)
         session.commit()
 
 # @app.get("/items/{item_id}")
@@ -72,3 +87,4 @@ def create_ingredients():
 if __name__ == "__main__":
     create_db_and_tables()
     create_ingredients()
+    create_recipes()

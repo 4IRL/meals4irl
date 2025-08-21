@@ -3,7 +3,7 @@ import { Calendar, Coffee, Moon, Sun, ChevronRight } from 'lucide-react';
 
 // TODO: Figure out how to import these types correctly using aliases
 import { ColumnInfo, HiddenColumnsState } from '../../types/UITypes.ts';
-import { days, mealCategoryColors, mealCategories } from '../../assets/constants.ts';
+import { days, mealCategoryColors, mealsOfDay } from '../../assets/constants.ts';
 
 function MealPlanGrid({ mealPlan, setSelectedCell, showMealSelectionPanel, setShowMealSelectionPanel, showRecipePanel, setShowRecipePanel, setSelectedRecipe }) {
 
@@ -57,7 +57,7 @@ function MealPlanGrid({ mealPlan, setSelectedCell, showMealSelectionPanel, setSh
         const columns: ColumnInfo[] = [];
         columns.push({ id: 'days', label: 'Days', hidden: hiddenColumns.days });
 
-        mealCategories.forEach(type => {
+        mealsOfDay.forEach(type => {
             columns.push({
                 id: type,
                 label: type,
@@ -119,7 +119,7 @@ function MealPlanGrid({ mealPlan, setSelectedCell, showMealSelectionPanel, setSh
                         </div>
 
                         {/* Meal cells */}
-                        {mealCategories.map((type, typeIndex) => (
+                        {mealsOfDay.map((type, typeIndex) => (
                             <div
                                 key={`${day}-${type}`}
                                 className={`${getColumnWidth(type)} transition-all duration-300 ease-in-out`}
