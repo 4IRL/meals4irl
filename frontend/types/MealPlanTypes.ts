@@ -21,19 +21,21 @@ export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 // {density}{unit}"
 // Ex. butter, unsalted, Kerrygold
 // 113 g / 8 tbsp --> {density = 113/8}{unit = g/tbsp}
-export interface Ingredient {
+interface IngredientBase {
   id: number;
   name: string;
-  qualifiers?: string[];
+  qualifiers?: string[] | null; // e.g. unsalted
   density?: number;
   densityUnit?: string;
 }
+export interface Ingredient extends IngredientBase {
 
-// "{qty}{unit} {Ingredient.name}',' {Ingredient.qualifiers[i]}, {RecipeIngredient.modifiers[i]},...
-// Ex. 3g ginger, minced
+}
+
+// "{qty}{unit} {IngredientBase.name}',' {IngredientBase.qualifiers[i]}, {RecipeIngredient.modifiers[i]},...
+// Ex. 3 g ginger, minced
 // Ex. 2 cups flour, all-purpose, sifted
-export interface RecipeIngredient {
-  ingredient: Ingredient;
+export interface RecipeIngredient extends IngredientBase {
   qty: number;
   unit: MassUnit | VolumeUnit;
   modifiers?: string[];
@@ -41,8 +43,7 @@ export interface RecipeIngredient {
 export interface RecipeInstruction {
   instruction: string;
   order: number;
-  ingredient?: Ingredient;
-  unit?: MassUnit | VolumeUnit;
+  ingredient?: RecipeIngredient;
   notes?: string;
 }
 
@@ -50,8 +51,8 @@ export interface Recipe {
   id: number;
   title: string;
   // TODO: Customizable meal types/colors
-  type: 'dairy' | 'meat' | 'veg' | 'other'; 
-  lastAssigned: string;
+  kind: string; // meat, milk, fish, veg, vegan, other
+  lastAssigned: Date;
   notes?: string;
   tags?: string[];
   recipeIngredients: RecipeIngredient[];
@@ -68,7 +69,7 @@ export interface MealPlan {
 // "{containerQty}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""
 // Ex. 1.75x 16 oz seed, flax, ground
 interface PantryIngredientBase {
-  ingredient: Ingredient;
+  ingredient: IngredientBase;
   containerQty?: number; // quantity of ingredient per container
   unit?: MassUnit | VolumeUnit;
   brand?: string;

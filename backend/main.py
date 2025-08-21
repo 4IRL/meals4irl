@@ -5,13 +5,11 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from sqlmodel import create_engine, select, Session, SQLModel
 
-from backend.models.auxiliary import Ingredient 
+from backend.models.ingredients import Ingredient 
 
 # Load environment variables from .env file
 load_dotenv()
-
-# Access the DATABASE_URL
-DATABASE_URL = os.getenv("DATABASE_URL", "")
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./database.db")
 
 connect_args = {"check_same_thread": False}
 engine = create_engine(DATABASE_URL, echo=True, connect_args=connect_args)
