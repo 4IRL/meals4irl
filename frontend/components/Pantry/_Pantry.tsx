@@ -1,24 +1,57 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X, Plus, Edit } from 'lucide-react';
 
-import { samplePantry } from '../../assets/database.ts';
 import PantrySearchBar from "./PantrySearchBar.tsx";
-import CreatePantryItemModal from "./CreatePantryItemModal.tsx";
+import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal.tsx";
+import { Ingredient, PantryItem } from "../../types/MealPlanTypes.ts";
+import { pantryAPI } from "../../apiServiceClasses/pantryAPI.ts";
+import { ingredientsAPI } from "../../apiServiceClasses/ingredientsAPI.ts";
 
-const Pantry = () => {
+const Pantry = ({checkDBForIngredient}) => {
+    const [pantry, setPantry] = useState<PantryItem[]>([]);
+    const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
     const [searchQuery, setSearchQuery] = useState<string>('');
     const [showOutOfStock, setShowOutOfStock] = useState<boolean>(false);
     const [showCreateIngredientModal, setShowCreateIngredientModal] = useState<boolean>(false);
 
-
     // Filters pantry by substring entered by user
-    const filteredPantryItems = samplePantry.filter(item => {
-        let searchStrings = [item.ingredient.name, ...(item.ingredient.qualifiers || [])];
-        return searchStrings.some(searchString =>
-            searchString.toLowerCase().includes(searchQuery.toLowerCase()) &&
-            (showOutOfStock || item.inStock)
-        );
+    const filteredPantryItems: PantryItem[] = pantry.filter(item => {
+        const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
+
+        if (!ingredient) return false;
+        else {
+            let searchStrings: string[] = [ingredient.name]
+            if (ingredient.qualifiers) searchStrings = searchStrings.concat(ingredient.qualifiers);
+            return searchStrings.some(searchString =>
+                typeof searchString === 'string' &&
+                searchString.toLowerCase().includes(searchQuery.toLowerCase()) &&
+                (showOutOfStock || item.qty > 0)
+            );
+        }
     })
+
+    const fetchPantry = async () => {
+        try {
+            setLoading(true);
+            const pantry = await pantryAPI.getPantry();
+            const ingredients = await ingredientsAPI.getIngredients();
+            setPantry(pantry);
+            setIngredients(ingredients);
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchPantry();
+    }, []);
+
+    if (loading) return <p>Loading...</p>;
+    if (error) return <p>Error: {error}</p>;
 
     return (
         <div className="h-full flex flex-col overflow-hidden">
@@ -34,9 +67,11 @@ const Pantry = () => {
                         className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
                         onClick={() => setShowOutOfStock(!showOutOfStock)}
                     >
-                        <input type="checkbox"
+                        <input
+                            type="checkbox"
                             className="text-gray-300 mr-2"
                             checked={showOutOfStock}
+                            onChange={() => setShowOutOfStock(!showOutOfStock)}
                             aria-label="Show Out of Stock"
                         />
                         Show Out of Stock
@@ -64,16 +99,24 @@ const Pantry = () => {
 
                     <div className="overflow-y-auto h-100">
                         {filteredPantryItems.map(item => (
-                            <div key={item.ingredient.id} className="grid grid-cols-5 items-center">
+                            <div key={item.ingredient_id} className="grid grid-cols-5 items-center">
                                 <div>
                                     <button className="m-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
                                         <Edit size={16} />
                                     </button>
                                     {item.qty}x
                                 </div>
-                                <div>{(item.containerQty && item.unit) ? item.containerQty + " " + item.unit : ""}</div>
-                                <div className="font-medium">{item.ingredient.qualifiers ? item.ingredient.name + " (" + item.ingredient.qualifiers.join(", ") + ")" : item.ingredient.name}</div>
-                                <div>{item.inStock ? new Date(item.lastStocked).toLocaleDateString() : ""}
+                                <div>{(item.containerSize && item.containerUnit) ? item.containerSize + " " + item.containerUnit : ""}</div>
+                                <div className="font-medium">{
+                                    (() => {
+                                        const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
+                                        // return ingredient?.qualifiers && ingredient.qualifiers.length > 0
+                                        //     ? ingredient.name + " (" + ingredient.qualifiers.join(", ") + ")"
+                                        //     : ingredient?.name;
+                                        return ingredient?.name;
+                                    })()
+                                }</div>
+                                <div>{item.qty > 0 ? new Date(item.lastStocked).toLocaleDateString() : ""}
                                 </div>
                                 <div className="flex justify-end space-x-2">
                                     <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
@@ -92,7 +135,11 @@ const Pantry = () => {
 
             {/* Create Ingredient Modal */}
             {showCreateIngredientModal && (
-                <CreatePantryItemModal setShowCreateIngredientModal={setShowCreateIngredientModal} />
+                <CreatePantryItemModal
+                    setShowCreateIngredientModal={setShowCreateIngredientModal}
+                    checkDBForIngredient={checkDBForIngredient}
+                    refreshPantry={fetchPantry}
+                />
             )}
         </div>
 

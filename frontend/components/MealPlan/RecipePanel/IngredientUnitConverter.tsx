@@ -18,19 +18,16 @@ function IngredientUnitConverter({ ingredient }: IngredientUnitConverterProps) {
     const [selectedUnit, setSelectedUnit] = useState<UnitOption>(ingredient.unit);
     const [showUnitDropdown, setShowUnitDropdown] = useState<boolean>(false);
 
-    const density = ingredient.ingredient.density;
-    const densityUnit = ingredient.ingredient.densityUnit;
-    const densityMassUnit = densityUnit?.split('/')[0];
-    const m = massUnitConversion[densityMassUnit ? densityMassUnit : ''];
-    const densityVolumeUnit = densityUnit?.split('/')[1];
-    const v = volumeUnitConversion[densityVolumeUnit ? densityVolumeUnit : ''];
+    const density = ingredient.density;
+    const massUnit = ingredient.massUnit;
+    const volumeUnit = ingredient.volumeUnit;
+    const v = volumeUnitConversion[volumeUnit ? volumeUnit : ''];
     const standardDensity = density ? density / m * v : 0;
 
     const units = [...massUnits, ...volumeUnits];
 
     // 
     const handleUnitClick = (): void => {
-        console.log(density)
         if (density) {
             setShowUnitDropdown(true);
         }
@@ -45,7 +42,6 @@ function IngredientUnitConverter({ ingredient }: IngredientUnitConverterProps) {
     // 216 g / 1 cup * 1 kg / 1000 g * 2.2 lbm/ * 16 cup / 256 tbsp = 0.0135 kg / tbsp
     // 0.0135 kg / tbsp
     const convertUnit = (selectedQty: number): number => {
-        console.log(standardDensity)
         if (massUnits.includes(selectedUnit)) return Math.floor(selectedQty * standardDensity / m);
         else if (volumeUnits.includes(selectedUnit)) return Math.floor(selectedQty * standardDensity * v);
         else return 0;
@@ -57,9 +53,6 @@ function IngredientUnitConverter({ ingredient }: IngredientUnitConverterProps) {
             setSelectedUnit(event.target.value);
             setSelectedQty(convertUnit(selectedQty));
             setShowUnitDropdown(false);
-            console.log(selectedQty);
-            console.log(selectedUnit);
-            console.log(showUnitDropdown);
         };
 
         window.addEventListener('change', handleUnitSelect);

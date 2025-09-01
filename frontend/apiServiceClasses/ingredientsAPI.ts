@@ -1,6 +1,6 @@
-import { Ingredient } from "../types/MealPlanTypes";
+import { Ingredient, IngredientCreate } from "../types/MealPlanTypes";
 
-const API_BASE_URL = 'http://localhost:8000/api';
+const API_BASE_URL = 'http://localhost:8000';
 
 class IngredientsAPI {
     private async request<T>(
@@ -32,6 +32,13 @@ class IngredientsAPI {
             throw error;
         }
     }
+    
+    async createIngredient(ingredient: IngredientCreate): Promise<Ingredient> {
+        return this.request<Ingredient>('/ingredient', {
+            method: 'POST',
+            body: JSON.stringify(ingredient),
+        });
+    }
 
     async getIngredients(): Promise<Ingredient[]> {
         return this.request<Ingredient[]>('/ingredients/');
@@ -39,13 +46,6 @@ class IngredientsAPI {
 
     async getIngredient(ingredientId: number): Promise<Ingredient> {
         return this.request<Ingredient>(`/ingredients/${ingredientId}`);
-    }
-
-    async createIngredient(ingredient: Omit<Ingredient, 'id'>): Promise<Ingredient> {
-        return this.request<Ingredient>('/ingredients/', {
-            method: 'POST',
-            body: JSON.stringify(ingredient),
-        });
     }
 
     async updateIngredient(ingredientId: number, ingredient: Partial<Ingredient>): Promise<Ingredient> {

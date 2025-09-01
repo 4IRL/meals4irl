@@ -3,17 +3,14 @@ import { X, Plus, Edit } from 'lucide-react';
 
 import NavBar from './NavBar.tsx';
 
-import { samplePantry, sampleGrocery, sampleUsers } from '../assets/database.ts';
+import { sampleGrocery, sampleUsers } from '../assets/database.ts';
 import MealPlan from './MealPlan/_MealPlan.tsx';
 import Pantry from './Pantry/_Pantry.tsx';
-
+import { Ingredient, IngredientCreate, Recipe, RecipeCreate } from '../types/MealPlanTypes.ts';
+import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI.ts';
 
 const Meals4IRL: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'meals' | 'pantry' | 'groceries' | 'users'>('meals');
-
-    const renderMealsTab = (): JSX.Element => (
-        <MealPlan />
-    )
 
     const renderUsersTab = (): JSX.Element => (
         <div className="h-full flex flex-col overflow-hidden">
@@ -48,10 +45,6 @@ const Meals4IRL: React.FC = () => {
                 </div>
             </div>
         </div>
-    );
-
-    const renderPantryTab = (): JSX.Element => (
-        <Pantry />
     );
 
     const getUrgencyColor = (urgency: 'low' | 'medium' | 'high'): string => {
@@ -104,17 +97,31 @@ const Meals4IRL: React.FC = () => {
     const renderActiveTab = (): JSX.Element => {
         switch (activeTab) {
             case 'meals':
-                return renderMealsTab();
+                return <MealPlan />;
             case 'pantry':
-                return renderPantryTab();
+                return <Pantry checkDBForIngredient={getIngredientID} />;
             case 'groceries':
                 return renderGroceriesTab();
             case 'users':
                 return renderUsersTab();
             default:
-                return renderMealsTab();
+                return <MealPlan />;
         }
     };
+
+    const getIngredientID = async (ingredientFormData: IngredientCreate): Promise<number> => {
+        const ingredientName: string = ingredientFormData.name;
+        const ingredientQuals: string = ingredientFormData.qualifiers ? ingredientFormData.qualifiers : '';
+        const searchStrings: string = ingredientName + ", " + ingredientQuals
+
+        const ingredients: Ingredient[] = await ingredientsAPI.getIngredients();
+        const foundIng = ingredients.find(ing => {
+            const ingredientStringsInDB = ing.name + ", " + (ing.qualifiers ? ing.qualifiers : '');
+            return ingredientStringsInDB === searchStrings;
+        });
+
+        return foundIng ? foundIng.id : 0;
+    }
 
     return (
         <div className="flex flex-col h-screen bg-gray-900 text-white">

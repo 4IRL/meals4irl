@@ -1,4 +1,4 @@
-import { Ingredient, PantryIngredient, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User } from '../types/MealPlanTypes.ts';
+import { Ingredient, PantryItem, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User } from '../types/MealPlanTypes.ts';
 import { addDays } from 'date-fns';
 
 export const sampleUsers: User[] = [
@@ -39,16 +39,18 @@ export const sampleIngredients: Ingredient[] = [
     {
         id: 2,
         name: "seed",
-        qualifiers: ["flax", "ground"],
+        qualifiers: "flax, ground",
         density: 0.7,
-        densityUnit: "g/cm^3"
+        massUnit: "g",
+        volumeUnit: "cm^3"
     },
     {
         id: 3,
         name: "sugar",
-        qualifiers: ["white", "granulated"],
+        qualifiers: "white, granulated",
         density: 1.59,
-        densityUnit: "g/cm^3"
+        massUnit: "g",
+        volumeUnit: "cm^3"
     },
     {
         id: 4,
@@ -272,35 +274,32 @@ export const sampleIngredients: Ingredient[] = [
     }
 ];
 
-export const samplePantryIngredients: PantryIngredient[] = [
+export const samplePantryItems: PantryItem[] = [
     {
-        ingredient: sampleIngredients[0],
+        ingredient_id: 1,
         qty: 1.75,
-        containerQty: 5,
-        unit: "lbm",
-        inStock: true,
+        containerSize: 5,
+        containerUnit: "lbm",
         lastStocked: new Date('2025-01-15'),
     },
     {
-        ingredient: sampleIngredients[1],
+        ingredient_id: 2,
         qty: 1.75,
-        containerQty: 16,
-        unit: "ozm",
-        inStock: true,
+        containerSize: 16,
+        containerUnit: "ozm",
         lastStocked: new Date('2025-02-10'),
     },
     {
-        ingredient: sampleIngredients[2],
+        ingredient_id: 3,
         qty: 1,
-        containerQty: 5,
-        unit: "lbm",
-        inStock: true,
+        containerSize: 5,
+        containerUnit: "lbm",
         lastStocked: new Date('2025-03-05'),
     },
     {
         ingredient: sampleIngredients[3],
         qty: 1,
-        containerQty: 12,
+        containerSize: 12,
         unit: "ozm",
         inStock: true,
         lastStocked: new Date('2025-02-20'),
@@ -308,7 +307,7 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[4],
         qty: 1,
-        containerQty: 5,
+        containerSize: 5,
         unit: "lbm",
         inStock: true,
         lastStocked: new Date('2025-01-30'),
@@ -316,7 +315,7 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[5],
         qty: 2,
-        containerQty: 32,
+        containerSize: 32,
         unit: "ozm",
         inStock: true,
         lastStocked: new Date('2025-03-01'),
@@ -324,14 +323,14 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[6],
         qty: 0,
-        containerQty: 1,
+        containerSize: 1,
         unit: "lbm",
         inStock: false,
     },
     {
         ingredient: sampleIngredients[7],
         qty: 0.3,
-        containerQty: 30,
+        containerSize: 30,
         unit: "ea",
         inStock: true,
         lastStocked: new Date('2025-04-01'),
@@ -340,7 +339,7 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[8],
         qty: 0.75,
-        containerQty: 0.5,
+        containerSize: 0.5,
         unit: "gal",
         inStock: true,
         lastStocked: new Date('2025-03-15'),
@@ -348,7 +347,7 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[9],
         qty: 2,
-        containerQty: 28,
+        containerSize: 28,
         unit: "ozm",
         brand: "Rao's",
         store: "Costco",
@@ -358,7 +357,7 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[10],
         qty: 1.0,
-        containerQty: 16,
+        containerSize: 16,
         unit: "ozm",
         brand: "Grey Poupon",
         store: "Costco",
@@ -368,7 +367,7 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[11],
         qty: 2,
-        containerQty: 6,
+        containerSize: 6,
         unit: "ozm",
         brand: "Trader Joe's",
         store: "Trader Joe's",
@@ -378,7 +377,7 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[12],
         qty: 8,
-        containerQty: 5.4,
+        containerSize: 5.4,
         unit: "ozm",
         brand: "Kirkland",
         store: "Costco",
@@ -388,7 +387,7 @@ export const samplePantryIngredients: PantryIngredient[] = [
     {
         ingredient: sampleIngredients[12],
         qty: 4,
-        containerQty: 4.0,
+        containerSize: 4.0,
         unit: "ozm",
         brand: "Trader Joe's",
         store: "Trader Joe's",
@@ -711,37 +710,25 @@ export const sampleMeals: Recipe[] = [
 
 // TODO: Replace with updated PantryItem
 // Sample inventory items
-export const samplePantry: PantryIngredient[] = [
+export const samplePantry: PantryItem[] = [
     {
-        ingredient: {
-            id: 1,
-            name: 'flour',
-        },
+        ingredientID: 1,
         qty: 1.5,
-        containerQty: 5,
+        containerSize: 5,
         unit: 'lbm',
         inStock: true,
         lastStocked: new Date('2025-09-15'),
     },
     {
-        ingredient: {
-            id: 2,
-            name: 'sugar',
-            qualifiers: ['white', 'granulated'],
-            density: 1.59,
-            densityUnit: 'g/cm^3',
-        },
+        ingredientID: 2,
         qty: 1,
-        containerQty: 2,
+        containerSize: 2,
         unit: 'lbm',
         inStock: true,
         lastStocked: new Date('2024-02-15'),
     },
     {
-        ingredient: {
-            id: 3,
-            name: 'eggs'
-        },
+        ingredientID: 3,
         qty: 12,
         unit: 'x',
         inStock: true,
@@ -749,12 +736,9 @@ export const samplePantry: PantryIngredient[] = [
         // Assume eggs were stocked a week ago
     },
     {
-        ingredient: {
-            id: 4,
-            name: 'milk'
-        },
+        ingredientID: 4,
         qty: 1,
-        containerQty: 0.5,
+        containerSize: 0.5,
         unit: 'gal',
         inStock: true,
         lastStocked: addDays(new Date(), -2), 
@@ -762,11 +746,7 @@ export const samplePantry: PantryIngredient[] = [
         expiryDate: new Date('2025-09-07'),
     },
     {
-        ingredient: {
-            id: 5,
-            name: 'bell peppers',
-            qualifiers: ['red'],
-        },
+        ingredientID: 5,
         qty: 3,
         inStock: true,
         lastStocked: new Date('2025-08-07')
@@ -778,7 +758,7 @@ export const samplePantry: PantryIngredient[] = [
             qualifiers: ['breasts', 'boneless', 'skinless'],
         },
         qty: 3,
-        containerQty: 1.0,
+        containerSize: 1.0,
         unit: 'lbm',
         inStock: true,
         lastStocked: new Date('2025-08-07'),
@@ -790,7 +770,7 @@ export const samplePantry: PantryIngredient[] = [
             qualifiers: ['thighs', 'boneless', 'skinless'],
         },
         qty: 3,
-        containerQty: 1.0,
+        containerSize: 1.0,
         unit: 'lbm',
         inStock: true,
         lastStocked: new Date('2025-09-07'),
@@ -801,7 +781,7 @@ export const samplePantry: PantryIngredient[] = [
             name: 'carrots',
         },
         qty: 1,
-        containerQty: 1,
+        containerSize: 1,
         unit: 'lbm',
         inStock: true,
         lastStocked: new Date('2025-09-07'),
@@ -813,7 +793,7 @@ export const samplePantry: PantryIngredient[] = [
             qualifiers: ['rolled'],
         },
         qty: 1.5,
-        containerQty: 32,
+        containerSize: 32,
         unit: 'ozm',
         inStock: true,
         lastStocked: new Date('2025-09-07'),
@@ -825,7 +805,7 @@ export const samplePantry: PantryIngredient[] = [
             qualifiers: ['Greek'],
         },
         qty: 3,
-        containerQty: 16,
+        containerSize: 16,
         unit: 'fl oz',
         inStock: true,
         lastStocked: new Date('2025-09-07'),
@@ -837,7 +817,7 @@ export const samplePantry: PantryIngredient[] = [
             qualifiers: ['russet'],
         },
         qty: 1,
-        containerQty: 5,
+        containerSize: 5,
         unit: 'lbm',
         inStock: true,
         lastStocked: new Date('2025-09-07'),
@@ -849,7 +829,7 @@ export const samplePantry: PantryIngredient[] = [
             qualifiers: ['strawberries'],
         },
         qty: 0,
-        containerQty: 8,
+        containerSize: 8,
         unit: 'ozm',
         inStock: false,
     },
@@ -860,7 +840,7 @@ export const samplePantry: PantryIngredient[] = [
             qualifiers: ['blueberries'],
         },
         qty: 0,
-        containerQty: 6,
+        containerSize: 6,
         unit: 'ozm',
         inStock: false,
     },
@@ -870,7 +850,7 @@ export const samplePantry: PantryIngredient[] = [
             name: 'oregano',
         },
         qty: 0,
-        containerQty: 141,
+        containerSize: 141,
         unit: 'g',
         inStock: false,
     },

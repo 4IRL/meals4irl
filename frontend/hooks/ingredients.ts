@@ -8,24 +8,23 @@ export const ingredientsAPIHook = () => {
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<boolean>(false);
 
-    const createIngredient = useCallback(async (formData: Omit<Ingredient, 'id'>): Promise<MealResponse | null> => {
+    const createIngredient = useCallback(async (formData: Ingredient): Promise<Ingredient | null> => {
         try {
             setLoading(true);
             setError(null);
             setSuccess(false);
 
             // Format form data for API request
-            const apiRequestData: MealCreateRequest = {
-                title: formData.name.trim(),
-                type: formData.type,
-                description: formData.description.trim(),
+            const apiRequestData: IngredientCreate = {
+                name: formData.name.trim(),
+                
                 // Convert arrays to JSON strings for backend storage
-                qualifiers: JSON.stringify(formData.qualifiers.filter(ingredient => ingredient.trim())),
-                instructions: JSON.stringify(formData.instructions.filter(instruction => instruction.trim())),
-                last_assigned: null,
+                qualifiers: JSON.stringify(
+                    Array.isArray(formData.qualifiers)
+                        ? formData.qualifiers.filter(ingredient => ingredient.trim())
+                        : []
+                )
             };
-
-            console.log('Sending POST request with data:', apiRequestData);
 
             const newMeal = await ingredientsAPI.createIngredient(apiRequestData);
 

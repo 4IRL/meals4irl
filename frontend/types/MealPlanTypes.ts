@@ -5,30 +5,35 @@ type VolumeUnit = typeof volumeUnits[number];
 export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 
 // Ingredient 
-// |-PantryIngredient
+// |-PantryItem
 // ||-GroceryIngredient
 // |-MealIngredient
 
 // Ingredient is the most general component.
-// PantryIngredients are containerized, purchaseable qtys of Ingredients
+// PantryItems are containerized, purchaseable qtys of Ingredients
 // MealIngredients are specific, small qtys of Ingredients used in Meals
-// GroceryIngredients are autopopulated (and manually amendable) by cross-referencing the MealPlan MealIngredients with PantryIngredients. 
+// GroceryIngredients are autopopulated (and manually amendable) by cross-referencing the MealPlan MealIngredients with PantryItems. 
 // // e.g. if a Meal in MealPlan needs MealIngredient "2 tbsp butter", and PantryIngrdients contains >= "28.25 g butter", then "4x 113 g butter" is not added to GroceryIngredients
 // // e.g. if a Meal in MealPlan needs MealIngredient "2 cups flour, all-purpose", and PantryIngrdients contains < "240 g flour, all-purpose", "1x 5 lbm flour, all-purpose" is not added to GroceryIngredients
 // // e.g. if "1x 100g chocolate, melting" is not in a Meal in MealPlan, user should be able to manually add it to GroceryIngredients. Should appear as a suggest from substring search
 
-// "{name}',' {qualifier[i]},...
-// {density}{unit}"
-// Ex. butter, unsalted, Kerrygold
-// 113 g / 8 tbsp --> {density = 113/8}{unit = g/tbsp}
+// "{name}',' {qualifier[i]},...""
+// {density}{densityUnit}"
+// Ex. "butter, unsalted"
+// 113 g / 8 tbsp --> {density = 113/8}{densityUnit = g/tbsp}
 interface IngredientBase {
-  id: number;
   name: string;
-  qualifiers?: string[] | null; // e.g. unsalted
+  qualifiers?: string; // e.g. red (bell pepper), unsalted (butter)
   density?: number;
-  densityUnit?: string;
+  massUnit?: string;
+  volumeUnit?: string;
 }
+
 export interface Ingredient extends IngredientBase {
+  id: number;
+}
+
+export interface IngredientCreate extends IngredientBase {
 
 }
 
@@ -39,7 +44,7 @@ export interface RecipeIngredient extends IngredientBase {
   qty: number;
   unit: MassUnit | VolumeUnit;
   order: number;
-  modifiers?: string[];
+  modifiers?: string[]; // e.g. minced (garlic), sifted (flour), melted (butter)
 }
 export interface RecipeInstruction {
   instruction: string;
@@ -47,63 +52,69 @@ export interface RecipeInstruction {
   ingredient?: RecipeIngredient;
   notes?: string;
 }
+export interface RecipeKind {
+  kind: string; // meat, milk, fish, veg, vegan, other
+  color: string; // Hex codes
+}
 
-export interface Recipe {
-  id: number;
+interface RecipeBase {
   title: string;
   // TODO: Customizable meal types/colors
   kind: string; // meat, milk, fish, veg, vegan, other
-  lastAssigned: Date;
+  lastAssigned: string;
   notes?: string;
   tags?: string[];
-  recipeIngredients: RecipeIngredient[];
-  recipeInstructions: RecipeInstruction[];
+  recipeIngredients?: RecipeIngredient[];
+  recipeInstructions?: RecipeInstruction[];
+}
+
+export interface Recipe extends RecipeBase {
+  id: number;
+}
+
+export interface RecipeCreate extends RecipeBase {
+
 }
 
 export interface MealPlan {
   id: number;
-  date: Date;
+  string: string;
   meal: Recipe;
   user_id: number;
 }
 
-// "{containerQty}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""
+// "{containerSize}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""
 // Ex. 1.75x 16 oz seed, flax, ground
-interface PantryIngredientBase {
-  ingredient: IngredientBase;
-  containerQty?: number; // quantity of ingredient per container
-  unit?: MassUnit | VolumeUnit;
+export interface PantryItemBase {
+  ingredient_id: number;
+  containerSize?: number; // quantity of ingredient per container
+  containerUnit?: MassUnit | VolumeUnit;
+  qty: number; // number of containers
+  expiryDate?: string;
+  lastStocked: string;
   brand?: string;
   store?: string;
 }
 
-interface PantryIngredientInStock extends PantryIngredientBase {
-  qty: number; // quantity of containers
-  inStock: true;
-  lastStocked: Date;
-  expiryDate?: Date;
+export interface PantryItem extends PantryItemBase {
+  id: number;
 }
 
-interface PantryIngredientOutOfStock extends PantryIngredientBase {
-  qty: 0; // quantity of containers
-  inStock: false;
-  lastStocked?: never;
-  expiryDate?: never;
-}
+export interface PantryItemCreate extends PantryItemBase {
 
-export type PantryIngredient = PantryIngredientInStock | PantryIngredientOutOfStock;
+}
 
 export interface User {
   id: number;
   name: string;
 }
 
-// Legacy PantryIngredient
+// Legacy PantryItem
 export interface InventoryItem {
   id: number;
   name: string;
   quantity: string;
-  expiryDate: Date;
+  expiryDate: string;
   category: string;
 }
 

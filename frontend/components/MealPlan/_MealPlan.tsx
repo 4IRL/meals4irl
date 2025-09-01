@@ -7,7 +7,7 @@ import { CellPosition  } from '../../types/UITypes.ts';
 import MealPlanGrid from './MealPlanGrid.tsx';
 import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel.tsx';
 import RecipePanel from "./RecipePanel/_RecipePanel.tsx";
-import CreateRecipeModal from "./CreateRecipeModal.tsx";
+import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal.tsx";
 
 interface MealPlanMap {
     [key: string]: Recipe;
@@ -50,6 +50,7 @@ const MealPlan = () => {
         setShowRecipePanel(false);
         setShowCreateRecipeModal(false);
     };
+    
 
     // Close any panels if Escape key is pressed (not really needed in final touchscreen-based app)
     useEffect(() => {
