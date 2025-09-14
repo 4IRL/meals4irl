@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 
 // TODO: Figure out how to import these types correctly using aliases
 import { Recipe } from '../../types/MealPlanTypes.ts';
-import { CellPosition  } from '../../types/UITypes.ts';
+import { CellPosition } from '../../types/UITypes.ts';
 
-import MealPlanGrid from './MealPlanGrid.tsx';
+import MealPlanGrid from './MealPlanGrid/_MealPlanGrid.tsx';
 import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel.tsx';
 import RecipePanel from "./RecipePanel/_RecipePanel.tsx";
 import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal.tsx";
@@ -14,7 +14,7 @@ interface MealPlanMap {
 }
 
 const MealPlan = () => {
-    // Object with `day-mealType` as keys and Meal Objects as values
+    // Object with `day-mealCategory` as keys and Meal Objects as values
     const [mealPlan, setMealPlan] = useState<MealPlanMap>({});
 
     const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
@@ -50,11 +50,11 @@ const MealPlan = () => {
         setShowRecipePanel(false);
         setShowCreateRecipeModal(false);
     };
-    
+
 
     // Close any panels if Escape key is pressed (not really needed in final touchscreen-based app)
     useEffect(() => {
-        const handleEsc = (event) => {
+        const handleEsc = (event: { key: string; }) => {
             if (event.key === 'Escape') {
                 closeAllPanels();
             }
@@ -70,12 +70,12 @@ const MealPlan = () => {
     // TODO: Close all panels if user clicks outside of them
     // https://react.dev/reference/react/useRef
     useEffect(() => {
-        const handleClickOutside = (event) => {
+        const handleClickOutside = (event: MouseEvent) => {
             const mealSelectionPanel = document.getElementById('mealSelectionPanelHeader');
             const recipePanel = document.getElementById('recipePanelHeader');
 
-            if (mealSelectionPanel && !mealSelectionPanel.contains(event.target) &&
-                recipePanel && !recipePanel.contains(event.target)) {
+            if (mealSelectionPanel && !mealSelectionPanel.contains(event.target as Node) &&
+                recipePanel && !recipePanel.contains(event.target as Node)) {
                 closeAllPanels();
             }
         };
@@ -101,12 +101,20 @@ const MealPlan = () => {
 
             {/* Meal Selection Side Panel */}
             {showMealSelectionPanel && (
-                <MealSelectionPanel hidePanel={setShowMealSelectionPanel} selectMeal={handleMealSelect} addMeal={setShowCreateRecipeModal} />
+                <MealSelectionPanel
+                    setShowMealSelectionPanel={setShowMealSelectionPanel}
+                    selectMeal={handleMealSelect}
+                    setShowCreateRecipeModal={setShowCreateRecipeModal}
+                />
             )
             }
             {/* Bottom Panel for Recipe Details */}
             {showRecipePanel && selectedRecipe && (
-                <RecipePanel recipe={selectedRecipe} changeMeal={handleChangeMeal} hidePanel={setShowRecipePanel} />
+                <RecipePanel
+                    recipe={selectedRecipe}
+                    changeMeal={handleChangeMeal}
+                    hidePanel={setShowRecipePanel}
+                />
             )}
 
             {/* Add Recipe Modal */}
@@ -114,7 +122,6 @@ const MealPlan = () => {
                 <CreateRecipeModal setShowCreateRecipeModal={setShowCreateRecipeModal} />
             )}
         </div>
-
     )
 }
 

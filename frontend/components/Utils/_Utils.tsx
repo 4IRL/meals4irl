@@ -1,0 +1,139 @@
+import { useEffect, useState } from "react";
+import { Edit, Plus, X } from "lucide-react";
+
+// TODO: Figure out how to import these types correctly using aliases
+import { RecipeKind } from '../../types/MealPlanTypes.ts';
+import { CellPosition } from '../../types/UITypes.ts';
+
+import { sampleUsers, sampleKinds } from "../../assets/database.ts";
+import CreateRecipeKindModal from "./CreateRecipeKindModal.tsx";
+
+interface MealPlanMap {
+    [key: string]: RecipeKind;
+}
+
+const Utils = () => {
+    // Object with `day-mealType` as keys and Meal Objects as values
+    const [mealPlan, setMealPlan] = useState<MealPlanMap>({});
+
+    const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
+
+    // Creation modals
+    const [showCreateUserModal, setShowCreateUserModal] = useState<boolean>(false);
+    const [showCreateRecipeKindModal, setShowCreateRecipeKindModal] = useState<boolean>(false);
+
+    // Read or Update meals
+    const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
+    const [selectedRecipeKind, setSelectedRecipeKind] = useState<RecipeKind | null>(null);
+
+    const closeAllPanels = (): void => {
+        setShowCreateUserModal(false);
+        setShowCreateRecipeKindModal(false);
+    };
+
+
+    // Close any panels if Escape key is pressed (not really needed in final touchscreen-based app)
+    useEffect(() => {
+        const handleEsc = (event: { key: string; }) => {
+            if (event.key === 'Escape') {
+                closeAllPanels();
+            }
+        };
+
+        window.addEventListener('keydown', handleEsc);
+
+        return () => {
+            window.removeEventListener('keydown', handleEsc);
+        };
+    }, []);
+
+    // TODO: Close all panels if user clicks outside of them
+    // https://react.dev/reference/react/useRef
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            const mealSelectionPanel = document.getElementById('mealSelectionPanelHeader');
+            const recipePanel = document.getElementById('recipePanelHeader');
+
+            if (mealSelectionPanel && !mealSelectionPanel.contains(event.target as Node) &&
+                recipePanel && !recipePanel.contains(event.target as Node)) {
+                closeAllPanels();
+            }
+        };
+
+        window.addEventListener('click', handleClickOutside);
+
+        return () => {
+            window.removeEventListener('click', handleClickOutside);
+        };
+    }, []);
+
+    return (
+        <div id="utilsContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
+            <div className="h-full flex flex-col overflow-hidden">
+                <div className="flex justify-between items-center mb-6">
+                    <h2 className="text-xl font-bold">Users</h2>
+                    <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
+                        <Plus size={18} className="mr-2" />
+                        Add User
+                    </button>
+                </div>
+
+                <div className="bg-gray-800 rounded-lg p-4 mb-4">
+                    <div className="flex-grow overflow-y-auto">
+                        <div className="grid grid-cols-5 gap-4 font-medium text-gray-300 pb-2 border-b border-gray-700">
+                            <div>Name</div>
+                            <div className="text-right">Actions</div>
+                        </div>
+
+                        {sampleUsers.map(user => (
+                            <div key={user.id} className="grid grid-cols-5 gap-4 items-center">
+                                <div className="font-medium">{user.name}</div>
+                                <div className="flex justify-end space-x-2">
+                                    <button className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
+                                        <Edit size={16} />
+                                    </button>
+                                    <button className="p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors">
+                                        <X size={16} />
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="flex justify-between items-center mb-6">
+                    <h2 className="text-xl font-bold">Meal Kinds</h2>
+                    <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
+                        <Plus size={18} className="mr-2" />
+                        Add Kind
+                    </button>
+                </div>
+
+                <div className="bg-gray-800 rounded-lg p-4 mb-4">
+                    <div className="flex-grow overflow-y-auto">
+                        <div className="grid grid-cols-5 gap-4 font-medium text-gray-300 pb-2 border-b border-gray-700">
+                            <div>Name</div>
+                            <div className="text-right">Actions</div>
+                        </div>
+
+                        {sampleKinds.map(kind => (
+                            <div key={kind.id} className="grid grid-cols-5 gap-4 items-center">
+                                <div className="font-medium">{kind.kind}</div>
+                                <div className="flex justify-end space-x-2">
+                                    <button className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
+                                        <Edit size={16} />
+                                    </button>
+                                    <button className="p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors">
+                                        <X size={16} />
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </div>
+    )
+}
+
+export default Utils;

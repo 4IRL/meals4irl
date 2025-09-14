@@ -1,6 +1,6 @@
 export const days: string[] = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const mealsOfDay: string[] = ['Breakfast', 'Lunch', 'Dinner'];
-export const mealKinds: string[] = ['Dairy', 'Meat', 'Vegetable', 'Other'];
+// export const mealKinds: string[] = ['Dairy', 'Meat', 'Vegetable', 'Other'];
 // export const massUnits: Tuple[] = [('kg', 1), ('g', 1000),('lbm', 2.2), ('ozm', 35.2), ('x', 0)] as const;
 export const massUnits: string[] = ['kg', 'g', 'lbm', 'ozm', 'x'] as const;
 export const massConversion: number[] = [1, 1000, 2.2, 35.2, 0] as const;
@@ -28,7 +28,7 @@ export const volumeUnitConversion: Record<string, number> = {
 
 // Meal type colors
 export const mealCategoryColors: Record<string, string> = {
-    dairy: 'bg-blue-500',
+    dairy: '#477eee',
     meat: 'bg-red-500',
     veg: 'bg-green-400',
     other: 'bg-purple-500',

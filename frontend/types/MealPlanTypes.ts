@@ -52,9 +52,18 @@ export interface RecipeInstruction {
   ingredient?: RecipeIngredient;
   notes?: string;
 }
-export interface RecipeKind {
-  kind: string; // meat, milk, fish, veg, vegan, other
+
+interface RecipeKindBase {
+  name: string; // meat, milk, fish, veg, vegan, other
   color: string; // Hex codes
+}
+
+export interface RecipeKind extends RecipeKindBase {
+  id: number;
+}
+
+export interface RecipeKindCreate extends RecipeKindBase {
+
 }
 
 interface RecipeBase {
@@ -74,13 +83,6 @@ export interface Recipe extends RecipeBase {
 
 export interface RecipeCreate extends RecipeBase {
 
-}
-
-export interface MealPlan {
-  id: number;
-  string: string;
-  meal: Recipe;
-  user_id: number;
 }
 
 // "{containerSize}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""

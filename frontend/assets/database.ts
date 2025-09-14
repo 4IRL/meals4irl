@@ -1,4 +1,4 @@
-import { Ingredient, PantryItem, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User } from '../types/MealPlanTypes.ts';
+import { Ingredient, PantryItem, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User, RecipeKind } from '../types/MealPlanTypes.ts';
 import { addDays } from 'date-fns';
 
 export const sampleUsers: User[] = [
@@ -28,13 +28,37 @@ export const sampleUsers: User[] = [
     }
 ];
 
+export const sampleKinds: RecipeKind[] = [
+    {
+        id: 1,
+        name: 'Dairy',
+        color: '50d71e' //bg-[#50d71e]
+    },
+    {
+        id: 2,
+        name: 'Meat',
+        color: 'bg-red-500',
+    },
+    {
+        id: 3,
+        name: 'Pareve',
+        color: 'bg-green-400',
+    },
+    {
+        id: 4,
+        name: 'Other',
+        color: 'bg-purple-500',
+    },
+];
+
 export const sampleIngredients: Ingredient[] = [
     {
         id: 1,
         name: "flour",
-        qualifiers: ["all-purpose"],
+        qualifiers: "all-purpose",
         density: 120,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 2,

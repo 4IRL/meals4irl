@@ -2,10 +2,20 @@ import { JSX, useState } from "react";
 import { Calendar, Coffee, Moon, Sun, ChevronRight } from 'lucide-react';
 
 // TODO: Figure out how to import these types correctly using aliases
-import { ColumnInfo, HiddenColumnsState } from '../../types/UITypes.ts';
-import { days, mealCategoryColors, mealsOfDay } from '../../assets/constants.ts';
+import { ColumnInfo, HiddenColumnsState } from '../../../types/UITypes.ts';
+import { days, mealCategoryColors, mealsOfDay } from '../../../assets/constants.ts';
 
-function MealPlanGrid({ mealPlan, setSelectedCell, showMealSelectionPanel, setShowMealSelectionPanel, showRecipePanel, setShowRecipePanel, setSelectedRecipe }) {
+type MealPlanGridProps = {
+    mealPlan: , 
+    setSelectedCell: , 
+    showMealSelectionPanel: , 
+    setShowMealSelectionPanel: , 
+    showRecipePanel: , 
+    setShowRecipePanel: , 
+    setSelectedRecipe: 
+}
+
+function MealPlanGrid({ mealPlan, setSelectedCell, showMealSelectionPanel, setShowMealSelectionPanel, showRecipePanel, setShowRecipePanel, setSelectedRecipe }: MealPlanGridProps) {
 
     // Start with all columns visible
     const [hiddenColumns, setHiddenColumns] = useState<HiddenColumnsState>({

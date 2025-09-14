@@ -3,15 +3,19 @@ import { X, Plus, Edit } from 'lucide-react';
 
 import PantrySearchBar from "./PantrySearchBar.tsx";
 import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal.tsx";
-import { Ingredient, PantryItem } from "../../types/MealPlanTypes.ts";
+import { Ingredient, IngredientCreate, PantryItem } from "../../types/MealPlanTypes.ts";
 import { pantryAPI } from "../../apiServiceClasses/pantryAPI.ts";
 import { ingredientsAPI } from "../../apiServiceClasses/ingredientsAPI.ts";
 
-const Pantry = ({checkDBForIngredient}) => {
+type PantryProps = {
+    checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
+}
+
+const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [pantry, setPantry] = useState<PantryItem[]>([]);
     const [ingredients, setIngredients] = useState<Ingredient[]>([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState(null);
+    const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState<string>('');
     const [showOutOfStock, setShowOutOfStock] = useState<boolean>(false);
     const [showCreateIngredientModal, setShowCreateIngredientModal] = useState<boolean>(false);
@@ -40,7 +44,9 @@ const Pantry = ({checkDBForIngredient}) => {
             setPantry(pantry);
             setIngredients(ingredients);
         } catch (err) {
-            setError(err.message);
+            setError(err instanceof Error ? err.message : 'Failed to load ingredients');
+            console.error('Load ingredients error:', err);
+            return null;
         } finally {
             setLoading(false);
         }

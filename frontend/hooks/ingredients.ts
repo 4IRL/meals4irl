@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { ingredientsAPI } from '../apiServiceClasses/ingredients';
-import { Ingredient } from '../types/MealPlanTypes';
+import { Ingredient, IngredientCreate } from '../types/MealPlanTypes';
+import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI';
 
 export const ingredientsAPIHook = () => {
     const [ingredients, setIngredients] = useState<Ingredient[]>([]);
@@ -30,9 +30,8 @@ export const ingredientsAPIHook = () => {
 
             setSuccess(true);
             return newMeal;
-        } catch (err) {
-            const errorMessage = err instanceof Error ? err.message : 'Failed to create meal';
-            setError(errorMessage);
+        } catch (err) {            
+            setError(err instanceof Error ? err.message : 'Failed to create meal');
             console.error('Create meal error:', err);
             return null;
         } finally {
@@ -53,6 +52,8 @@ export const ingredientsAPIHook = () => {
             setIngredients(data);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to load ingredients');
+            console.error('Load ingredients error:', err);
+            return null;
         } finally {
             setLoading(false);
         }

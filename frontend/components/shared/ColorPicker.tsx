@@ -1,15 +1,20 @@
-import { useState } from "react";
+import { ChangeEvent, useState } from "react";
 import reactCSS from 'reactcss'
-import { SketchPicker } from 'react-color'
+import { CirclePicker, ColorChangeHandler, ColorResult, SketchPicker } from 'react-color'
 // https://casesandberg.github.io/react-color/#usage-install
 
-const ColorPicker = () => {
+
+type ColorPickerProps = {
+    onChangeComplete: (show: boolean) => void;
+};
+
+const ColorPicker = ({ onChangeComplete }: ColorPickerProps) => {
     const [showColorPicker, setShowColorPicker] = useState<boolean>(false);
     const [color, setColor] = useState({
-            r: '241',
-            g: '112',
-            b: '19',
-            a: '1'
+        r: 241,
+        g: 112,
+        b: 19,
+        a: 1
     });
 
     const handleClick = () => {
@@ -20,11 +25,17 @@ const ColorPicker = () => {
         setShowColorPicker(false)
     };
 
-    const handleChange = (color) => {
-        setColor(color.rgb)
+    const handleChangeComplete: ColorChangeHandler = (color: ColorResult, event: ChangeEvent<HTMLInputElement>) => {
+        const c = color.rgb;
+        setColor({
+            r: c.r,
+            g: c.g,
+            b: c.b,
+            a: c.a ?? 1
+        });
     };
 
-    const styles = reactCSS({
+    const styles: { [key: string]: React.CSSProperties } = reactCSS({
         'default': {
             color: {
                 width: '36px',
@@ -59,10 +70,11 @@ const ColorPicker = () => {
             <div style={styles.swatch} onClick={handleClick}>
                 <div style={styles.color} />
             </div>
-            {showColorPicker ? <div style={styles.popover}>
-                <div style={styles.cover} onClick={handleClose} />
-                <SketchPicker color={color} onChange={handleChange} />
-            </div> : null}
+            {showColorPicker &&
+                <div style={styles.popover}>
+                    <div style={styles.cover} onClick={handleClose} />
+                    <CirclePicker color={color} onChangeComplete={handleChangeComplete} />
+                </div>}
 
         </div>
     )

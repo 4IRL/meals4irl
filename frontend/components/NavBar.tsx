@@ -1,6 +1,12 @@
 import { Utensils, ShoppingCart, Package, SquareUserRound } from 'lucide-react';
+import { Dispatch, SetStateAction } from 'react';
 
-function NavBar({ view, onClick }) {
+interface NavBarProps {
+    view: string,
+    onClick: Dispatch<SetStateAction<string>>
+}
+
+function NavBar({ view, onClick }: NavBarProps) {
     return (
         <div id="NavBar" className="border-b border-gray-700">
             <div className="container mx-auto flex space-x-1">
@@ -27,10 +33,10 @@ function NavBar({ view, onClick }) {
                 </button>
                 <button
                     className={`px-6 py-4 font-medium flex items-center ${view === 'groceries' ? 'border-b-2 border-indigo-500 text-indigo-400' : 'text-gray-400 hover:text-gray-200'}`}
-                    onClick={() => onClick('users')}
+                    onClick={() => onClick('utils')}
                 >
                     <SquareUserRound size={18} className="mr-2" />
-                    Users
+                    Utilities
                 </button>
             </div>
         </div>

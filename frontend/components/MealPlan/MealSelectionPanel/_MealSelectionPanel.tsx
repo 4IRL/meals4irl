@@ -10,12 +10,12 @@ import AddMealButton from './AddMealButton.tsx';
 import SplitMealButton from './SplitMealButton.tsx';
 
 interface MealSelectionPanelProps {
-    hidePanel: (useState: boolean) => void;
+    setShowMealSelectionPanel: (useState: boolean) => void;
     selectMeal: (recipe: Recipe) => void;
-    addMeal: (useState: boolean) => void;
+    setShowCreateRecipeModal: (useState: boolean) => void;
 }
 
-const MealSelectionPanel = ({ hidePanel, selectMeal, addMeal }: MealSelectionPanelProps) => {
+const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCreateRecipeModal }: MealSelectionPanelProps) => {
     
     const [searchQuery, setSearchQuery] = useState<string>('');
     
@@ -32,7 +32,7 @@ const MealSelectionPanel = ({ hidePanel, selectMeal, addMeal }: MealSelectionPan
     return (
         <div className="fixed inset-y-0 right-0 w-1/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 p-6 overflow-auto border-l border-gray-700">
             {/* Meal Selection Panel Header */}
-            <MealSelectionPanelHeader hidePanel={hidePanel} />
+            <MealSelectionPanelHeader showMealSelectionPanel={setShowMealSelectionPanel} />
 
             {/* Search Input */}
             <MealSearchBar value={searchQuery} onChange={setSearchQuery} />
@@ -40,11 +40,11 @@ const MealSelectionPanel = ({ hidePanel, selectMeal, addMeal }: MealSelectionPan
             {/* Meal List */}
             <MealOptionsList meals={filteredMeals} selectMeal={selectMeal} />
 
-            {/* Assign Meal for Day Button */}
-            <AddMealButton onClick={addMeal} />
+            {/* Assign Meal for Selected Slot */}
+            <AddMealButton setShowCreateRecipeModal={setShowCreateRecipeModal} />
 
-            {/* Assign Different Meals for Users for Day Button */}
-            <SplitMealButton onClick={addMeal} />
+            {/* Assign Different Meals for Users for Selected Slot */}
+            <SplitMealButton setShowCreateRecipeModal={setShowCreateRecipeModal} />
 
         </div>
     )

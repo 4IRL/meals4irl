@@ -1,51 +1,18 @@
 import { JSX, useState } from 'react';
 import { X, Plus, Edit } from 'lucide-react';
 
-import NavBar from './NavBar.tsx';
+// TODO: Figure out how to import these types correctly using aliases
+import { Ingredient, IngredientCreate } from '../types/MealPlanTypes.ts';
 
-import { sampleGrocery, sampleUsers } from '../assets/database.ts';
+import { sampleGrocery } from '../assets/database.ts';
+import NavBar from './NavBar.tsx';
 import MealPlan from './MealPlan/_MealPlan.tsx';
 import Pantry from './Pantry/_Pantry.tsx';
-import { Ingredient, IngredientCreate, Recipe, RecipeCreate } from '../types/MealPlanTypes.ts';
+import Utils from './Utils/_Utils.tsx';
 import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI.ts';
 
 const Meals4IRL: React.FC = () => {
-    const [activeTab, setActiveTab] = useState<'meals' | 'pantry' | 'groceries' | 'users'>('meals');
-
-    const renderUsersTab = (): JSX.Element => (
-        <div className="h-full flex flex-col overflow-hidden">
-            <div className="flex justify-between items-center mb-6">
-                <h2 className="text-xl font-bold">Users</h2>
-                <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
-                    <Plus size={18} className="mr-2" />
-                    Add User
-                </button>
-            </div>
-
-            <div className="bg-gray-800 rounded-lg p-4 mb-4">
-                <div className="flex-grow overflow-y-auto">
-                    <div className="grid grid-cols-5 gap-4 font-medium text-gray-300 pb-2 border-b border-gray-700">
-                        <div>Name</div>
-                        <div className="text-right">Actions</div>
-                    </div>
-
-                    {sampleUsers.map(user => (
-                        <div key={user.id} className="grid grid-cols-5 gap-4 items-center">
-                            <div className="font-medium">{user.name}</div>
-                            <div className="flex justify-end space-x-2">
-                                <button className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
-                                    <Edit size={16} />
-                                </button>
-                                <button className="p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors">
-                                    <X size={16} />
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        </div>
-    );
+    const [activeTab, setActiveTab] = useState<string>('meals');
 
     const getUrgencyColor = (urgency: 'low' | 'medium' | 'high'): string => {
         switch (urgency) {
@@ -102,8 +69,8 @@ const Meals4IRL: React.FC = () => {
                 return <Pantry checkDBForIngredient={getIngredientID} />;
             case 'groceries':
                 return renderGroceriesTab();
-            case 'users':
-                return renderUsersTab();
+            case 'utils':
+                return <Utils />;
             default:
                 return <MealPlan />;
         }

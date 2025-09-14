@@ -1,15 +1,20 @@
-import { useState } from 'react';
+import { ChangeEvent, ChangeEventHandler, useState } from 'react';
 import { X } from 'lucide-react';
 import { TailSpin } from 'react-loader-spinner';
 import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
-import { mealKinds } from '../../../assets/constants.ts';
 import { Recipe, RecipeCreate } from '../../../types/MealPlanTypes.ts';
 import { recipesAPI } from '../../../apiServiceClasses/recipesAPI.ts';
+import { keyframes } from '@emotion/react';
+import { sampleKinds } from '../../../assets/database.ts';
 
-const CreateRecipeModal = ({ setShowCreateRecipeModal }) => {
+type CreateRecipeModalProps = {
+    setShowCreateRecipeModal: (show: boolean) => void;
+};
+
+const CreateRecipeModal = ({ setShowCreateRecipeModal }: CreateRecipeModalProps) => {
     const recipeFormDataClean: RecipeCreate = {
         title: '',
         kind: '', // meat, milk, fish, veg, vegan, other
@@ -21,16 +26,45 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal }) => {
     const [recipeFormData, setRecipeFormData] = useState<RecipeCreate>(recipeFormDataClean);
     const [loading, setLoading] = useState<boolean>(false);
 
-    const updateFormData = (e): void => {
-        const { name, value } = e.target;
-        if (Object.keys(recipeFormData).includes(name)) {
+    // Annoying that this doesn't work for some reason...
+    // const updateFormDataStreamlined = (e: ChangeEvent) => {
+    //     const target = e.target;
+    //     const key = target.name;
+    //     const value = target.value;
+
+    //     if (Object.keys(recipeFormData).includes(key)) {
+    //         setRecipeFormData((prevFormData) => ({
+    //             ...prevFormData,
+    //             [key]: value,
+    //         }));
+    //     }
+    // };
+
+    const updateFormData = (key: string, value: string) => {
+        if (Object.keys(recipeFormData).includes(key)) {
             setRecipeFormData((prevFormData) => ({
                 ...prevFormData,
-                [name]: value,
+                [key]: value,
             }));
         }
+        console.log(recipeFormData)
     };
 
+    const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+        const target = e.target;
+        const key = target.name;
+        const value = target.value;
+        updateFormData(key, value)
+    }
+
+    const handleSelectChange = (e: ChangeEvent<HTMLSelectElement>) => {
+        const target = e.target;
+        const key = target.name;
+        const value = target.value;
+        updateFormData(key, value)
+    }
+
+    // If recipe with the same title exists already, prevent CreateRecipe operation
     const getRecipeID = async (recipeFormData: RecipeCreate): Promise<number> => {
         const recipeTitle: string = recipeFormData.title;
 
@@ -58,6 +92,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal }) => {
             console.log(recipeID)
 
             if (!recipeID) {
+                console.log("New recipe!")
                 const newRecipe: Recipe = await recipesAPI.createRecipe(recipeFormData);
                 console.log(newRecipe)
             }
@@ -96,13 +131,12 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal }) => {
                         type="text"
                         name='title'
                         className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                        onChange={updateFormData}
+                        onChange={handleInputChange}
                     />
                 </div>
 
                 <div className="mb-6">
                     <label
-
                         htmlFor='kind'
                         className="block text-sm font-medium mb-1">
                         Recipe Kind
@@ -110,11 +144,14 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal }) => {
                     <select
                         name='kind'
                         className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                        onChange={updateFormData}
+                        onChange={handleSelectChange}
                         defaultValue=""
+                        required
                     >
-                        {mealKinds.map(kind => (
-                            <option key={kind} value={kind}>{kind}</option>
+
+                        <option value="" disabled selected hidden>Categorize this meal...</option>
+                        {sampleKinds.map(kind => (
+                            <option key={kind.name} value={kind.name}>{kind.name}</option>
                         ))}
                     </select>
                 </div>

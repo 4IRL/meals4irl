@@ -1,3 +1,5 @@
+// import { Recipe } from "./MealPlanTypes";
+
 export interface CellPosition {
     day: string;
     mealType: string;
@@ -14,4 +16,13 @@ export interface ColumnInfo {
     id: string;
     label: string;
     hidden: boolean;
+}
+
+export interface MealPlanCell {
+  id: number;
+  key: string; //{`${day}-${type}`}
+  meal: string; // Recipe.title
+  
+  recipe_id: number;
+  user_id: number;
 }

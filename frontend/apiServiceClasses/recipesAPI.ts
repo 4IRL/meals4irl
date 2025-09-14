@@ -34,6 +34,8 @@ class RecipesAPI {
     }
 
     async createRecipe(recipeItem: RecipeCreate): Promise<Recipe> {
+        console.log(recipeItem)
+        console.log(JSON.stringify(recipeItem))
         return this.request<Recipe>('/recipe', {
             method: 'POST',
             body: JSON.stringify(recipeItem),
