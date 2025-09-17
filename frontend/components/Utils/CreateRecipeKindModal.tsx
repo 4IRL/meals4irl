@@ -6,42 +6,38 @@ import { RecipeKind, RecipeKindCreate } from '../../types/MealPlanTypes.ts';
 import { keyframes } from '@emotion/react';
 import { recipeKindsAPI } from '../../apiServiceClasses/recipeKindsAPI.ts';
 import ColorPicker from '../shared/ColorPicker.tsx';
+import { ColorChangeHandler, ColorResult } from 'react-color';
+import { undefinedRecipeKindColor } from '../../assets/constants.ts';
 
 type CreateRecipeKindModal = {
     setShowCreateRecipeKindModal: (show: boolean) => void;
 };
 
-const CreateRecipeModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKindModal) => {
+const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKindModal) => {
     const recipeKindFormDataClean: RecipeKindCreate = {
         name: '', // meat, milk, fish, veg, vegan, other
         color: '' // hex, or bg-{color}-{transparency}
     }
     const [recipeKindFormData, setRecipeKindFormData] = useState<RecipeKindCreate>(recipeKindFormDataClean);
-    const [loading, setLoading] = useState<boolean>(false);
+    const [color, setColor] = useState<string>(undefinedRecipeKindColor);
 
-    const updateFormData = (key: string, value: string) => {
-        if (Object.keys(recipeKindFormData).includes(key)) {
-            setRecipeKindFormData((prevFormData) => ({
-                ...prevFormData,
-                [key]: value,
-            }));
-        }
-        console.log(recipeKindFormData)
-    };
+    const [loading, setLoading] = useState<boolean>(false);
 
     const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
         setRecipeKindFormData((prevFormData) => ({
             ...prevFormData,
-            'kind': e.target.value,
+            'name': e.target.value,
         }));
     }
 
-    const handleColorChange = (e: ChangeEvent<HTMLSelectElement>) => {
-        const target = e.target;
-        const key = target.name;
-        const value = target.value;
-        updateFormData(key, value)
-    }
+    const handleChangeComplete: ColorChangeHandler = (color: ColorResult, event: ChangeEvent<HTMLInputElement>) => {
+        const newColor = color.hex;
+        setColor(newColor);
+        setRecipeKindFormData((prevFormData) => ({
+            ...prevFormData,
+            'color': newColor,
+        }));
+    };
 
     // If recipe with the same title exists already, prevent CreateRecipe operation
     const getRecipeKindID = async (recipeKindFormData: RecipeKindCreate): Promise<number> => {
@@ -49,7 +45,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKindMod
 
         const recipeKinds: RecipeKind[] = await recipeKindsAPI.getRecipeKinds();
         const foundRec = recipeKinds.find(kind => {
-            return kind.kind === recipeKindName;
+            return kind.name === recipeKindName;
         });
 
         return foundRec ? foundRec.id : 0;
@@ -67,19 +63,19 @@ const CreateRecipeModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKindMod
 
         try {
             // Check if submitted recipe exists in DB
-            let recipeID: number = await getRecipeID(recipeKindFormData);
-            console.log(recipeID)
+            let recipeKindID: number = await getRecipeKindID(recipeKindFormData);
+            console.log(recipeKindID)
 
-            if (!recipeID) {
-                console.log("New recipe!")
-                const newRecipe: RecipeKind = await recipeKindsAPI.createRecipeKind(recipeKindFormData);
-                console.log(newRecipe)
+            if (!recipeKindID) {
+                console.log("New recipe kind!")
+                const newRecipeKind: RecipeKind = await recipeKindsAPI.createRecipeKind(recipeKindFormData);
+                console.log(newRecipeKind)
             }
 
             setLoading(false);
             setShowCreateRecipeKindModal(false);
         } catch (error) {
-            console.error('Error handling ingredient/pantry item:', error);
+            console.error('Error handling recipe kind:', error);
         }
     };
     return (
@@ -117,15 +113,12 @@ const CreateRecipeModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKindMod
                     <label
                         htmlFor='color'
                         className="block text-sm font-medium mb-1">
-                        Recipe Kind
+                        Kind Color
                     </label>
                     <ColorPicker
-                        onChangeComplete={handleColorChange}
-                    />
-                    <input
-                        type="text"
-                        name='color'
-                        className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                        onChangeComplete={handleChangeComplete}
+                        color={color}
+                        pickerOn={true}
                     />
                 </div>
 
@@ -149,4 +142,4 @@ const CreateRecipeModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKindMod
     )
 }
 
-export default CreateRecipeModal;
+export default CreateRecipeKindModal;

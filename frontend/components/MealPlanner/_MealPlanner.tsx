@@ -1,42 +1,48 @@
 import { useEffect, useState } from "react";
 
 // TODO: Figure out how to import these types correctly using aliases
-import { Recipe } from '../../types/MealPlanTypes.ts';
-import { CellPosition } from '../../types/UITypes.ts';
+import { MealPlan, Recipe, RecipeKind } from '../../types/MealPlanTypes.ts';
+import { daysOfWeek, undefinedRecipeKindColor } from '../../assets/constants.ts';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid.tsx';
 import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel.tsx';
 import RecipePanel from "./RecipePanel/_RecipePanel.tsx";
 import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal.tsx";
+import { recipeKindsAPI } from "../../apiServiceClasses/recipeKindsAPI.ts";
+import { recipesAPI } from "../../apiServiceClasses/recipesAPI.ts";
 
-interface MealPlanMap {
-    [key: string]: Recipe;
-}
-
-const MealPlan = () => {
-    // Object with `day-mealCategory` as keys and Meal Objects as values
-    const [mealPlan, setMealPlan] = useState<MealPlanMap>({});
-
-    const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
+const MealPlanner = () => {
+    const [recipes, setRecipes] = useState<Recipe[]>([]);
+    const [recipeKinds, setRecipeKinds] = useState<RecipeKind[]>([]);
 
     // Assigning or Creating meals
     const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
     const [showCreateRecipeModal, setShowCreateRecipeModal] = useState<boolean>(false);
 
     // Read or Update meals
+    const [selectedCell, setSelectedCell] = useState<MealPlan | null>(null);
+
+    // Recipe Panel
     const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
     const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
 
-    // Once user selects a meal from the side panel list, adjust mealPlan Object accordingly
-    const handleMealSelect = (recipe: Recipe): void => {
-        if (selectedCell) {
-            const key = `${selectedCell.day}-${selectedCell.mealType}`;
-            setMealPlan({
-                ...mealPlan,
-                [key]: recipe
-            });
-            setShowMealSelectionPanel(false);
-        }
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+
+    // Once user selects a meal from the side panel list, adjust the corresponding MealPlan Object accordingly
+    const handleMealSelect = (recipe_id: number): void => {
+        console.log("Assigning recipe: ", recipe_id)
+        // const mealPlanCell: MealPlan | undefined = getMealCell(day, mealOfDay);
+
+        // if (selectedCell) {
+        //     const key = `${selectedCell.day}-${selectedCell.mealType}`;
+        //     setMealPlan({
+        //         ...mealPlan,
+        //         [key]: recipe_id
+        //     });
+        //     setShowMealSelectionPanel(false);
+        // }
     };
 
     // If user had a meal selected and elects to change it, close recipe panel and offer selection panel
@@ -50,7 +56,6 @@ const MealPlan = () => {
         setShowRecipePanel(false);
         setShowCreateRecipeModal(false);
     };
-
 
     // Close any panels if Escape key is pressed (not really needed in final touchscreen-based app)
     useEffect(() => {
@@ -87,16 +92,61 @@ const MealPlan = () => {
         };
     }, []);
 
+    const fetchRecipes = async () => {
+        try {
+            // const recipeTitlesAndKindIds = await recipesAPI.getRecipeTitlesAndKindIds();
+            const recipes = await recipesAPI.getRecipes();
+            setRecipes(recipes);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to load recipes');
+            console.error('Load recipes error:', err);
+            return null;
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchRecipeKinds = async () => {
+        try {
+            const recipeKinds = await recipeKindsAPI.getRecipeKinds();
+            setRecipeKinds(recipeKinds);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to load recipe kinds');
+            console.error('Load recipe kinds error:', err);
+            return null;
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Initialize on-load
+    useEffect(() => {
+        fetchRecipes();
+        fetchRecipeKinds();
+    }, []);
+
+
+    const getRecipeFromId = (recipe_id: number | undefined): Recipe | null => {
+        return recipes.find(recipe => recipe.id === recipe_id) ?? null;
+    }
+
+    const getRecipeKindColorFromRecipe = (recipe: Recipe): string => {
+        const kind = recipeKinds.find(recipeKind => recipeKind.id === recipe.recipe_kind_id);
+        const recipeKindColor = kind ? kind.color : undefinedRecipeKindColor;
+        return recipeKindColor
+    }
+
     return (
         <div id="mealPlanContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
             <MealPlanGrid
-                mealPlan={mealPlan}
-                setSelectedCell={setSelectedCell}
-                showMealSelectionPanel={showMealSelectionPanel}
                 setShowMealSelectionPanel={setShowMealSelectionPanel}
-                showRecipePanel={showRecipePanel}
                 setShowRecipePanel={setShowRecipePanel}
                 setSelectedRecipe={setSelectedRecipe}
+                getRecipe={getRecipeFromId}
+                getRecipeKindColor={getRecipeKindColorFromRecipe}
+                recipeTitles={recipes.map(recipe => recipe.title)}
+                showMealSelectionPanel={showMealSelectionPanel}
+                showRecipePanel={showRecipePanel}
             />
 
             {/* Meal Selection Side Panel */}
@@ -105,6 +155,10 @@ const MealPlan = () => {
                     setShowMealSelectionPanel={setShowMealSelectionPanel}
                     selectMeal={handleMealSelect}
                     setShowCreateRecipeModal={setShowCreateRecipeModal}
+                    getRecipeKindColor={getRecipeKindColorFromRecipe}
+                    recipes={recipes}
+                    day={daysOfWeek[selectedCell?.date.getDay() ?? 0]}
+                    meal={selectedCell?.mealOfDay ?? ''}
                 />
             )
             }
@@ -119,10 +173,13 @@ const MealPlan = () => {
 
             {/* Add Recipe Modal */}
             {showCreateRecipeModal && (
-                <CreateRecipeModal setShowCreateRecipeModal={setShowCreateRecipeModal} />
+                <CreateRecipeModal
+                    setShowCreateRecipeModal={setShowCreateRecipeModal}
+                    recipeKinds={recipeKinds}
+                />
             )}
         </div>
     )
 }
 
-export default MealPlan;
+export default MealPlanner;

@@ -69,12 +69,13 @@ export interface RecipeKindCreate extends RecipeKindBase {
 interface RecipeBase {
   title: string;
   // TODO: Customizable meal types/colors
-  kind: string; // meat, milk, fish, veg, vegan, other
   lastAssigned: string;
   notes?: string;
   tags?: string[];
   recipeIngredients?: RecipeIngredient[];
   recipeInstructions?: RecipeInstruction[];
+
+  recipe_kind_id: number; // meat, milk, fish, veg, vegan, other
 }
 
 export interface Recipe extends RecipeBase {
@@ -82,6 +83,22 @@ export interface Recipe extends RecipeBase {
 }
 
 export interface RecipeCreate extends RecipeBase {
+
+}
+
+interface MealPlanBase {
+  date: Date;
+  mealOfDay: string;
+
+  recipe_id?: number | undefined;
+  user_id?: number | undefined;
+}
+
+export interface MealPlan extends MealPlanBase {
+  id: number;
+}
+
+export interface MealPlanCreate extends MealPlanBase {
 
 }
 
@@ -106,25 +123,25 @@ export interface PantryItemCreate extends PantryItemBase {
 
 }
 
-export interface User {
-  id: number;
+export interface UserBase {
   name: string;
 }
-
-// Legacy PantryItem
-export interface InventoryItem {
+export interface User extends UserBase {
   id: number;
-  name: string;
-  quantity: string;
-  expiryDate: string;
-  category: string;
 }
 
-// Legacy. No replacement yet. Should probably end up being an array subset of Pantry 
-export interface GroceryItem {
+export interface UserCreate extends UserBase {
+
+}
+
+export interface DayNotesCellBase {
+    date: Date;
+    notes?: string | undefined;
+}
+export interface DayNotesCell extends DayNotesCellBase {
   id: number;
-  name: string;
-  quantity: string;
-  category: string;
-  urgency: 'low' | 'medium' | 'high';
+}
+
+export interface DayNotesCellCreate extends DayNotesCellBase {
+
 }

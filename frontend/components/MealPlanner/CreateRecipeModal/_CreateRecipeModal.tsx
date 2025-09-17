@@ -5,25 +5,30 @@ import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
-import { Recipe, RecipeCreate } from '../../../types/MealPlanTypes.ts';
+import { Recipe, RecipeCreate, RecipeKind } from '../../../types/MealPlanTypes.ts';
 import { recipesAPI } from '../../../apiServiceClasses/recipesAPI.ts';
 import { keyframes } from '@emotion/react';
-import { sampleKinds } from '../../../assets/database.ts';
+import ColorPicker from '../../shared/ColorPicker.tsx';
+import { ColorChangeHandler, ColorResult } from 'react-color';
+import { undefinedRecipeKindColor } from '../../../assets/constants.ts';
 
 type CreateRecipeModalProps = {
     setShowCreateRecipeModal: (show: boolean) => void;
+    recipeKinds: RecipeKind[];
 };
 
-const CreateRecipeModal = ({ setShowCreateRecipeModal }: CreateRecipeModalProps) => {
+const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateRecipeModalProps) => {
     const recipeFormDataClean: RecipeCreate = {
         title: '',
-        kind: '', // meat, milk, fish, veg, vegan, other
         lastAssigned: dayjs().format("YYYY-MM-DD"),
         notes: '',
         tags: [],
-        recipeInstructions: []
+        recipeInstructions: [],
+
+        recipe_kind_id: 0 // meat, milk, fish, veg, vegan, other
     }
     const [recipeFormData, setRecipeFormData] = useState<RecipeCreate>(recipeFormDataClean);
+    const [color, setColor] = useState<string | undefined>(undefinedRecipeKindColor);
     const [loading, setLoading] = useState<boolean>(false);
 
     // Annoying that this doesn't work for some reason...
@@ -61,8 +66,14 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal }: CreateRecipeModalProps)
         const target = e.target;
         const key = target.name;
         const value = target.value;
-        updateFormData(key, value)
+        updateFormData(key, value);
+        handleChangeComplete(value)
     }
+
+    const handleChangeComplete  = (value: string) => {
+        const recipeKind: RecipeKind | null = recipeKinds.find(kind => kind.name == value) ?? null;
+        setColor(recipeKind?.color)
+    };
 
     // If recipe with the same title exists already, prevent CreateRecipe operation
     const getRecipeID = async (recipeFormData: RecipeCreate): Promise<number> => {
@@ -141,19 +152,31 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal }: CreateRecipeModalProps)
                         className="block text-sm font-medium mb-1">
                         Recipe Kind
                     </label>
-                    <select
-                        name='kind'
-                        className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                        onChange={handleSelectChange}
-                        defaultValue=""
-                        required
-                    >
-
-                        <option value="" disabled selected hidden>Categorize this meal...</option>
-                        {sampleKinds.map(kind => (
-                            <option key={kind.name} value={kind.name}>{kind.name}</option>
-                        ))}
-                    </select>
+                    <div className="flex">
+                        <select
+                            name='kind'
+                            className="w-[calc(100%-30px)] p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                            onChange={handleSelectChange}
+                            defaultValue=""
+                            required
+                        >
+                            <option value="" disabled selected hidden>Categorize this meal...</option>
+                            {recipeKinds.map(kind => (
+                                <option
+                                    key={kind.name}
+                                    value={kind.name}
+                                >
+                                    {kind.name}
+                                </option>
+                            ))}
+                        </select>
+                        <div className="mx-2">
+                            <ColorPicker
+                                color={color}
+                                pickerOn={false}
+                            />
+                        </div>
+                    </div>
                 </div>
 
                 {/* Footer Buttons */}

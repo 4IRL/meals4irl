@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from .ingredient import Ingredient
     # from .recipe_ingredient import Recipe_Ingredient
     from .recipe_tag import Recipe_Tag
+    from .recipe_kind import Recipe_Kind
 
 class RecipeBase(SQLModel):
     title: str

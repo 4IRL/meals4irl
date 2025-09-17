@@ -103,7 +103,9 @@ const Utils = () => {
 
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-xl font-bold">Meal Kinds</h2>
-                    <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
+                    <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                    onClick={() => setShowCreateRecipeKindModal(true)}
+                    >
                         <Plus size={18} className="mr-2" />
                         Add Kind
                     </button>
@@ -118,7 +120,7 @@ const Utils = () => {
 
                         {sampleKinds.map(kind => (
                             <div key={kind.id} className="grid grid-cols-5 gap-4 items-center">
-                                <div className="font-medium">{kind.kind}</div>
+                                <div className="font-medium">{kind.name}</div>
                                 <div className="flex justify-end space-x-2">
                                     <button className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
                                         <Edit size={16} />
@@ -132,6 +134,13 @@ const Utils = () => {
                     </div>
                 </div>
             </div>
+            
+            {/* Create Ingredient Modal */}
+            {showCreateRecipeKindModal && (
+                <CreateRecipeKindModal
+                    setShowCreateRecipeKindModal={setShowCreateRecipeKindModal}
+                />
+            )}
         </div>
     )
 }

@@ -1,53 +1,13 @@
-You have already addressed the most common CORS issue (trailing slash mismatch) by registering both /pantry_item and /pantry_item/. If the CORS error persists, here are additional things to check and debug:
+Create Users
 
-1. CORS Middleware Placement
-CORS middleware must be added before any routes are registered.
-In your code, you add CORS middleware right after creating the FastAPI app, which is correct.
-But double-check that no routes are registered before app.add_middleware(...).
-2. Preflight (OPTIONS) Requests
-Browsers send an OPTIONS request before POST for CORS.
-If your backend does not handle OPTIONS requests, or if an error occurs before CORS middleware runs, the CORS headers may not be present.
-FastAPI's CORS middleware should handle this automatically.
-Check your browser's network tab:
-Is the OPTIONS request returning a 200 status and the correct CORS headers?
-If not, check your backend logs for errors on OPTIONS requests.
-3. Backend Errors Before CORS
-If your backend route raises an exception before the CORS middleware can add headers (e.g., due to a bug in your route), the CORS headers will not be present.
-Check your backend logs for errors when you POST to /pantry_item.
-Try a simple route (like /) and see if CORS headers are present in the response.
-4. Network/Proxy Issues
-If you are running your frontend and backend in Docker, WSL, or behind a proxy, localhost may not resolve as expected.
-Try using 127.0.0.1 instead of localhost in both your backend and frontend URLs and in your CORS origins.
-5. Frontend Fetch URL
-Your frontend is calling /pantry_item (relative path) or http://localhost:8000/pantry_item.
-Make sure the URL matches exactly what your backend expects (including protocol, host, and port).
-6. Multiple FastAPI Apps or Servers
-Ensure you are not running multiple FastAPI/Uvicorn instances or an old server on a different port.
-7. CORS Headers in Response
-Use your browser's network inspector to check the actual response headers for the failed request.
-The response should include:
-Access-Control-Allow-Origin: http://localhost:5173
-If not, the CORS middleware is not being applied, or an error is occurring before it can be applied.
-8. FastAPI/Starlette Version
-Some older versions of FastAPI/Starlette had CORS bugs.
-Upgrade FastAPI and Starlette:
-9. Check for Redirects
-If your POST request is being redirected (e.g., from /pantry_item/ to /pantry_item), CORS headers may not be included in the redirect response.
-Make sure your frontend is not following a redirect that loses CORS headers.
-10. Test with OpenAPI Docs
-Go to http://localhost:8000/docs and try the /pantry_item/ POST endpoint.
-If it works there, the backend is fine and the issue is likely with your frontend request.
-Debug Checklist
- CORS middleware is added before routes.
- No backend errors before CORS middleware runs.
- OPTIONS preflight requests return 200 and correct CORS headers.
- No network/proxy issues (try 127.0.0.1).
- FastAPI and Starlette are up to date.
- No redirects that strip CORS headers.
- CORS headers are present in all responses (check browser network tab).
-If you still have issues, please provide:
+MealPlan schema
 
-The full response headers from the failed request (from browser dev tools).
-Any error logs from your backend terminal when the request is made.
-The exact fetch/axios code from your frontend making the POST request.
-This will help pinpoint the root cause.
+Manage clicks on cells
+If empty:
+-Open selection panel
+-Assign meals
+-POST to MealPlan table
+If populated:
+-Open recipe panel
+If day cell:
+-Daily notes

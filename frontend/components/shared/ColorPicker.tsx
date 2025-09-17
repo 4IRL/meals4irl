@@ -5,48 +5,38 @@ import { CirclePicker, ColorChangeHandler, ColorResult, SketchPicker } from 'rea
 
 
 type ColorPickerProps = {
-    onChangeComplete: (show: boolean) => void;
+    onChangeComplete?: (color: ColorResult, event: ChangeEvent<HTMLInputElement>) => void;
+    pickerOn: boolean;
+    color: string | undefined;
 };
 
-const ColorPicker = ({ onChangeComplete }: ColorPickerProps) => {
+const ColorPicker = ({ onChangeComplete, color, pickerOn }: ColorPickerProps) => {
     const [showColorPicker, setShowColorPicker] = useState<boolean>(false);
-    const [color, setColor] = useState({
-        r: 241,
-        g: 112,
-        b: 19,
-        a: 1
-    });
+    // const [selectedColor, setSelectedColor] = useState<string | undefined>(color);
 
     const handleClick = () => {
-        setShowColorPicker(!showColorPicker)
+        if (pickerOn) {
+            setShowColorPicker(!showColorPicker)
+        }
+        // setSelectedColor(color ?? '')
     };
 
     const handleClose = () => {
         setShowColorPicker(false)
     };
 
-    const handleChangeComplete: ColorChangeHandler = (color: ColorResult, event: ChangeEvent<HTMLInputElement>) => {
-        const c = color.rgb;
-        setColor({
-            r: c.r,
-            g: c.g,
-            b: c.b,
-            a: c.a ?? 1
-        });
-    };
-
     const styles: { [key: string]: React.CSSProperties } = reactCSS({
         'default': {
             color: {
-                width: '36px',
-                height: '14px',
-                borderRadius: '2px',
-                background: `rgba(${color.r}, ${color.g}, ${color.b}, ${color.a})`,
+                width: '28px',
+                height: '28px',
+                borderRadius: '14px',
+                background: `${color}`,
             },
             swatch: {
-                padding: '5px',
+                padding: '2px',
                 background: '#fff',
-                borderRadius: '1px',
+                borderRadius: '16px',
                 boxShadow: '0 0 0 1px rgba(0,0,0,.1)',
                 display: 'inline-block',
                 cursor: 'pointer',
@@ -67,13 +57,20 @@ const ColorPicker = ({ onChangeComplete }: ColorPickerProps) => {
 
     return (
         <div>
-            <div style={styles.swatch} onClick={handleClick}>
+            <div
+                style={styles.swatch}
+                onClick={handleClick}
+            >
                 <div style={styles.color} />
             </div>
             {showColorPicker &&
                 <div style={styles.popover}>
                     <div style={styles.cover} onClick={handleClose} />
-                    <CirclePicker color={color} onChangeComplete={handleChangeComplete} />
+                    <CirclePicker
+                        color={color}
+                        onChange={() => setShowColorPicker(false)}
+                        onChangeComplete={onChangeComplete}
+                    />
                 </div>}
 
         </div>

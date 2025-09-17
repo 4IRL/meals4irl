@@ -1,7 +1,7 @@
 from enum import Enum
 
 # import { DensityUnit } from './frontend/types/MealTypes.ts';
-# import { massUnits, volumeUnits, mealCategoryColors, days, mealsOfDay } from './assets/constants.ts';
+# import { massUnits, volumeUnits, daysOfWeek, mealsOfDay } from './assets/constants.ts';
 
 class massUnitsEnum(str, Enum):
     GRAMS = "g"

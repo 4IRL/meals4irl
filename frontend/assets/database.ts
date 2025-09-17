@@ -766,7 +766,7 @@ export const samplePantry: PantryItem[] = [
         unit: 'gal',
         inStock: true,
         lastStocked: addDays(new Date(), -2), 
-        // Assume milk were stocked 2 days ago
+        // Assume milk were stocked 2 day(s) ago
         expiryDate: new Date('2025-09-07'),
     },
     {

@@ -1,21 +1,21 @@
 import { Recipe } from '../../../types/MealPlanTypes.ts';
-import { mealCategoryColors } from '../../../assets/constants.ts';
-import MealTag from './MealTag.tsx';
 
 interface MealOptionListItemProps {
-    meal: Recipe;
-    selectMeal: (meal: Recipe) => void;
+    selectMeal: (recipe_id: number) => void;
+    recipe: Recipe;
+    recipeKindColor: string | undefined;
 }
 
-function MealOptionListItem({ meal, selectMeal }: MealOptionListItemProps) {
+function MealOptionListItem({ selectMeal, recipe, recipeKindColor }: MealOptionListItemProps) {
     return (
         <div
-            className={`${mealCategoryColors[meal.type]} p-4 text-white rounded-lg cursor-pointer hover:opacity-90 transition-opacity`}
-            onClick={() => selectMeal(meal)}
+            className={`p-4 text-white rounded-lg cursor-pointer hover:opacity-90 transition-opacity`}
+            style={{ backgroundColor: `${recipeKindColor}` }}
+            onClick={() => selectMeal(recipe.id)}
         >
             <div className="flex justify-between items-center">
-                <p className="font-medium">{meal.title}</p>
-                <p className="text-xs opacity-80">Last used: {new Date(meal.lastAssigned).toLocaleDateString()}</p>
+                <p className="font-medium">{recipe.title}</p>
+                <p className="text-xs opacity-80">Last used: {new Date(recipe.lastAssigned).toLocaleDateString()}</p>
             </div>
             {/* TODO 05/DD/25 suggestion from EM: Add "tags" (e.g. 'cheesy', 'creamy', etc) by which to allow user to filter meals by desire too */}
             {/* <div className="mealTagsContainer flex-row flex-start">

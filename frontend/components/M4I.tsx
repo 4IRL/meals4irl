@@ -6,7 +6,7 @@ import { Ingredient, IngredientCreate } from '../types/MealPlanTypes.ts';
 
 import { sampleGrocery } from '../assets/database.ts';
 import NavBar from './NavBar.tsx';
-import MealPlan from './MealPlan/_MealPlan.tsx';
+import MealPlanner from './MealPlanner/_MealPlanner.tsx';
 import Pantry from './Pantry/_Pantry.tsx';
 import Utils from './Utils/_Utils.tsx';
 import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI.ts';
@@ -64,7 +64,7 @@ const Meals4IRL: React.FC = () => {
     const renderActiveTab = (): JSX.Element => {
         switch (activeTab) {
             case 'meals':
-                return <MealPlan />;
+                return <MealPlanner />;
             case 'pantry':
                 return <Pantry checkDBForIngredient={getIngredientID} />;
             case 'groceries':
@@ -72,7 +72,7 @@ const Meals4IRL: React.FC = () => {
             case 'utils':
                 return <Utils />;
             default:
-                return <MealPlan />;
+                return <MealPlanner />;
         }
     };
 
