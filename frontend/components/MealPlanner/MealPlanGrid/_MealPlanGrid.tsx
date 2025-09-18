@@ -14,7 +14,7 @@ type MealPlanGridProps = {
     setShowMealSelectionPanel: (show: boolean) => void,
     setShowRecipePanel: (show: boolean) => void,
     setSelectedRecipe: (meal: Recipe | null) => void,
-    getRecipe: (recipe_id: number | undefined) => Recipe | null;
+    getRecipe: (recipe_id: number) => Recipe | null;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipeTitles: string[],
     showMealSelectionPanel: boolean,
@@ -39,20 +39,19 @@ function MealPlanGrid({ setShowMealSelectionPanel, setShowRecipePanel, setSelect
     const [error, setError] = useState<string | null>(null);
 
 
-    const thisWeekStartsWith = () => {
+    const findDateWeekStartsWith = () => {
         const today = new Date();
         const thisSunday = new Date();
         const day: number = today.getDay();
         thisSunday.setDate(today.getDate() - day);
         return thisSunday;
     }
-    const [dateWeekStartsWith, setDateWeekStartsWith] = useState<Date>(thisWeekStartsWith())
+    const [dateWeekStartsWith, setDateWeekStartsWith] = useState<Date>(findDateWeekStartsWith())
 
     const fetchMealPlan = async () => {
         try {
             const mealPlan = await mealPlanAPI.getMealPlansDateBounded(dateWeekStartsWith);
             setMealPlan(mealPlan);
-            console.log(mealPlan)
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to load meal plan');
             console.error('Load meal plan error:', err);
@@ -62,30 +61,19 @@ function MealPlanGrid({ setShowMealSelectionPanel, setShowRecipePanel, setSelect
         }
     };
 
-
-    // const thisWeeksMealPlan = (): MealPlan[] => {
-    //     const initializedMealPlan: MealPlan[] = [];
-    //     const year = dateWeekStartsWith.getFullYear();
-    //     const month = dateWeekStartsWith.getMonth();
-    //     daysOfWeek.forEach((day, i) => {
-    //         for (let j = 0; j < 3; j++) {
-    //             let remainder = j % 3;
-    //             let meal = remainder == 0 ? 'Breakfast' : remainder == 1 ? 'Lunch' : 'Dinner'
-    //             initializedMealPlan.push({
-    //                 id: 3 * i + j,
-    //                 date: new Date(year, month, dateWeekStartsWith.getDate() + i),
-    //                 mealOfDay: meal
-    //             })
-    //         }
-    //     })
-    //     return initializedMealPlan
-    // }
-
-    const getMealCell = (day: string, mealOfDay: string): MealPlan | undefined => {
+    const getMealCell = (day: string, mealOfDay: string): MealPlan | null => {
         return mealPlan.find(cell => {
-            const mealPlanDay = new Date(cell.date);
-            daysOfWeek[mealPlanDay.getDay()] == day && cell.mealOfDay == mealOfDay
-        });
+            let cellDate: Date = cell.date;
+            // Even though ^Date, v string
+            // console.log(typeof cellDate)
+            // Hence "typecasting...sorta" to Date
+            cellDate = new Date(cellDate)
+            const year = cellDate.getUTCFullYear();
+            const month = cellDate.getMonth();
+            const cellDay = cellDate.getDate();
+            const mealPlanDay = new Date(year, month-1, cellDay);
+            return daysOfWeek[mealPlanDay.getDay()] == day && cell.mealOfDay == mealOfDay
+        }) ?? null;
     }
 
     const getColumnWidth = (column: string): string => {
@@ -134,11 +122,10 @@ function MealPlanGrid({ setShowMealSelectionPanel, setShowRecipePanel, setSelect
     }
     // Initialize on-load
     useEffect(() => {
-        thisWeekStartsWith();
         fetchMealPlan();
     }, []);
 
-    // Re-initialize mealPlan on week change
+    // Re-initialize mealPlan on week change as up-down click scroll, left of Days column
     // TODO: Implement week changes
     // useEffect(() => fetchMealPlan(), [dateWeekStartsWith])
 
@@ -179,12 +166,17 @@ function MealPlanGrid({ setShowMealSelectionPanel, setShowRecipePanel, setSelect
                                 key={`day-${dayIndex}-meal-${mealOfDayIndex}`}
                                 className={`${getColumnWidth(mealOfDay)} transition-all duration-300 ease-in-out`}
                             >
-                                {!hiddenColumns[mealOfDay] && (
-                                    <MealPlanCell
-                                        clickCell={clickCell}
-                                        recipeTitle={getRecipe(getMealCell(day, mealOfDay)?.recipe_id)?.title}
-                                    />
-                                )}
+                                {!hiddenColumns[mealOfDay] && (() => {
+                                    const mealCell = getMealCell(day, mealOfDay);
+                                    const recipe = mealCell ? getRecipe(mealCell.recipe_id ?? 0) : null;
+                                    return (
+                                        <MealPlanCell
+                                            clickCell={clickCell}
+                                            recipeTitle={recipe?.title}
+                                            recipeKindColor={recipe ? getRecipeKindColor(recipe) : ''}
+                                        />
+                                    );
+                                })()}
                             </div>
                         ))}
                     </div>

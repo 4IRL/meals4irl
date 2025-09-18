@@ -326,6 +326,7 @@ origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    # allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"]
@@ -523,22 +524,22 @@ def create_meal_plan(meal_plan: MealPlan):
             session.close()
     
 @app.get("/meal_plans/", response_model=list[MealPlan])
+def read_meal_plans_date_bounded(start_date: date):
+    end_date = start_date + timedelta(days=7)
+    with Session(engine) as session:
+        meal_plans = session.exec(
+            select(MealPlan)
+            .where(MealPlan.date >= start_date)
+            .where(MealPlan.date < end_date)
+        ).all()
+        return meal_plans
+    
+@app.get("/meal_plans/", response_model=list[MealPlan])
 def read_meal_plans():
     with Session(engine) as session:
         meal_plans = session.exec(select(MealPlan)).all()
         return meal_plans
-    
-@app.get("/meal_plans/", response_model=list[MealPlan])
-def read_meal_plans_date_bounded(start_date: str):
-    print(start_date)
-    print(type(start_date))
-    with Session(engine) as session:
-        end_date = start_date + timedelta(days=7)
-        meal_plans = session.exec(select(MealPlan)
-                               .where(MealPlan.date > start_date)
-                               .where(MealPlan.date < end_date)).all()
-        return meal_plans
-    
+       
 @app.get("/meal_plan/{meal_plan_id}", response_model=MealPlanPublic)
 def read_meal_plan(meal_plan_id: int):
     with Session(engine) as session:

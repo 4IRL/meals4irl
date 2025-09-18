@@ -16,7 +16,7 @@ class MealPlanAPI extends BaseAPI {
     }
 
     async getMealPlansDateBounded(startDate: Date): Promise<MealPlan[]> {
-        const formattedDateString = startDate.toISOString().split('T')[0];
+        const formattedDateString = startDate.toLocaleDateString("en-CA"); 
         return this.request<MealPlan[]>(`/meal_plans/?start_date=${formattedDateString}`);
     }
 

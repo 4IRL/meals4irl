@@ -2,22 +2,19 @@ import { useEffect, useState } from "react";
 import { Edit, Plus, X } from "lucide-react";
 
 // TODO: Figure out how to import these types correctly using aliases
-import { RecipeKind } from '../../types/MealPlanTypes.ts';
-import { CellPosition } from '../../types/UITypes.ts';
+import { RecipeKind, User } from '../../types/MealPlanTypes.ts';
 
-import { sampleUsers, sampleKinds } from "../../assets/database.ts";
 import CreateRecipeKindModal from "./CreateRecipeKindModal.tsx";
+import ColorPicker from "../shared/ColorPicker.tsx";
 
-interface MealPlanMap {
-    [key: string]: RecipeKind;
-}
+interface UtilsProps {
+    fetchUsers: () => void;
+    fetchRecipeKinds: () => void;
+    users: User[];
+    recipeKinds: RecipeKind[];
+};
 
-const Utils = () => {
-    // Object with `day-mealType` as keys and Meal Objects as values
-    const [mealPlan, setMealPlan] = useState<MealPlanMap>({});
-
-    const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
-
+const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) => {
     // Creation modals
     const [showCreateUserModal, setShowCreateUserModal] = useState<boolean>(false);
     const [showCreateRecipeKindModal, setShowCreateRecipeKindModal] = useState<boolean>(false);
@@ -67,6 +64,12 @@ const Utils = () => {
         };
     }, []);
 
+    // Initialize on-load
+    useEffect(() => {
+        fetchUsers();
+        fetchRecipeKinds();
+    }, []);
+
     return (
         <div id="utilsContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
             <div className="h-full flex flex-col overflow-hidden">
@@ -85,7 +88,7 @@ const Utils = () => {
                             <div className="text-right">Actions</div>
                         </div>
 
-                        {sampleUsers.map(user => (
+                        {users.map(user => (
                             <div key={user.id} className="grid grid-cols-5 gap-4 items-center">
                                 <div className="font-medium">{user.name}</div>
                                 <div className="flex justify-end space-x-2">
@@ -104,7 +107,7 @@ const Utils = () => {
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-xl font-bold">Meal Kinds</h2>
                     <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
-                    onClick={() => setShowCreateRecipeKindModal(true)}
+                        onClick={() => setShowCreateRecipeKindModal(true)}
                     >
                         <Plus size={18} className="mr-2" />
                         Add Kind
@@ -118,9 +121,13 @@ const Utils = () => {
                             <div className="text-right">Actions</div>
                         </div>
 
-                        {sampleKinds.map(kind => (
+                        {recipeKinds.map(kind => (
                             <div key={kind.id} className="grid grid-cols-5 gap-4 items-center">
                                 <div className="font-medium">{kind.name}</div>
+                                <ColorPicker
+                                    pickerOn={false}
+                                    color={kind.color}
+                                />
                                 <div className="flex justify-end space-x-2">
                                     <button className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
                                         <Edit size={16} />
@@ -134,7 +141,7 @@ const Utils = () => {
                     </div>
                 </div>
             </div>
-            
+
             {/* Create Ingredient Modal */}
             {showCreateRecipeKindModal && (
                 <CreateRecipeKindModal

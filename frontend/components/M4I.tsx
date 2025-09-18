@@ -2,7 +2,7 @@ import { JSX, useState } from 'react';
 import { X, Plus, Edit } from 'lucide-react';
 
 // TODO: Figure out how to import these types correctly using aliases
-import { Ingredient, IngredientCreate } from '../types/MealPlanTypes.ts';
+import { Ingredient, IngredientCreate, RecipeKind, User } from '../types/MealPlanTypes.ts';
 
 import { sampleGrocery } from '../assets/database.ts';
 import NavBar from './NavBar.tsx';
@@ -10,9 +10,17 @@ import MealPlanner from './MealPlanner/_MealPlanner.tsx';
 import Pantry from './Pantry/_Pantry.tsx';
 import Utils from './Utils/_Utils.tsx';
 import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI.ts';
+import { recipeKindsAPI } from '../apiServiceClasses/recipeKindsAPI.ts';
+import { usersAPI } from '../apiServiceClasses/usersAPI.ts';
 
 const Meals4IRL: React.FC = () => {
     const [activeTab, setActiveTab] = useState<string>('meals');
+
+    const [users, setUsers] = useState<User[]>([]);
+    const [recipeKinds, setRecipeKinds] = useState<RecipeKind[]>([]);
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     const getUrgencyColor = (urgency: 'low' | 'medium' | 'high'): string => {
         switch (urgency) {
@@ -64,15 +72,30 @@ const Meals4IRL: React.FC = () => {
     const renderActiveTab = (): JSX.Element => {
         switch (activeTab) {
             case 'meals':
-                return <MealPlanner />;
+                return <MealPlanner
+                    fetchRecipeKinds={fetchRecipeKinds}
+                    fetchUsers={fetchUsers}
+                    recipeKinds={recipeKinds}
+                    users={users}
+                />;
             case 'pantry':
                 return <Pantry checkDBForIngredient={getIngredientID} />;
             case 'groceries':
                 return renderGroceriesTab();
             case 'utils':
-                return <Utils />;
+                return <Utils
+                    fetchRecipeKinds={fetchRecipeKinds}
+                    fetchUsers={fetchUsers}
+                    recipeKinds={recipeKinds}
+                    users={users}
+                />;
             default:
-                return <MealPlanner />;
+                return <MealPlanner
+                    fetchRecipeKinds={fetchRecipeKinds}
+                    fetchUsers={fetchUsers}
+                    recipeKinds={recipeKinds}
+                    users={users}
+                />;
         }
     };
 
@@ -89,6 +112,32 @@ const Meals4IRL: React.FC = () => {
 
         return foundIng ? foundIng.id : 0;
     }
+
+    const fetchRecipeKinds = async () => {
+        try {
+            const recipeKinds = await recipeKindsAPI.getRecipeKinds();
+            setRecipeKinds(recipeKinds);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to load recipe kinds');
+            console.error('Load recipe kinds error:', err);
+            return null;
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const fetchUsers = async () => {
+        try {
+            const users = await usersAPI.getUsers();
+            setUsers(users);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to load recipe kinds');
+            console.error('Load recipe kinds error:', err);
+            return null;
+        } finally {
+            setLoading(false);
+        }
+    };
 
     return (
         <div className="flex flex-col h-screen bg-gray-900 text-white">

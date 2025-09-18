@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 // TODO: Figure out how to import these types correctly using aliases
-import { MealPlan, Recipe, RecipeKind } from '../../types/MealPlanTypes.ts';
+import { MealPlan, Recipe, RecipeKind, User } from '../../types/MealPlanTypes.ts';
 import { daysOfWeek, undefinedRecipeKindColor } from '../../assets/constants.ts';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid.tsx';
@@ -11,9 +11,15 @@ import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal.tsx";
 import { recipeKindsAPI } from "../../apiServiceClasses/recipeKindsAPI.ts";
 import { recipesAPI } from "../../apiServiceClasses/recipesAPI.ts";
 
-const MealPlanner = () => {
+type MealPlannerProps = {
+    fetchUsers: () => void;
+    fetchRecipeKinds: () => void;
+    users: User[];
+    recipeKinds: RecipeKind[];
+};
+
+const MealPlanner = ({fetchRecipeKinds, recipeKinds}: MealPlannerProps) => {
     const [recipes, setRecipes] = useState<Recipe[]>([]);
-    const [recipeKinds, setRecipeKinds] = useState<RecipeKind[]>([]);
 
     // Assigning or Creating meals
     const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
@@ -56,6 +62,34 @@ const MealPlanner = () => {
         setShowRecipePanel(false);
         setShowCreateRecipeModal(false);
     };
+    
+    const getRecipeFromId = (recipe_id: number): Recipe | null => {
+        if (recipe_id === 0) return null;
+        return recipes.find(recipe => {
+            return recipe.id === recipe_id
+        }) ?? null
+    }
+
+    const getRecipeKindColorFromRecipe = (recipe: Recipe): string => {
+        if (recipe == null) return '';
+        const kind = recipeKinds.find(recipeKind => recipeKind.id === recipe.recipe_kind_id);
+        const recipeKindColor = kind ? kind.color : undefinedRecipeKindColor;
+        return recipeKindColor
+    }
+
+    const fetchRecipes = async () => {
+        try {
+            // const recipeTitlesAndKindIds = await recipesAPI.getRecipeTitlesAndKindIds();
+            const recipes = await recipesAPI.getRecipes();
+            setRecipes(recipes);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to load recipes');
+            console.error('Load recipes error:', err);
+            return null;
+        } finally {
+            setLoading(false);
+        }
+    };
 
     // Close any panels if Escape key is pressed (not really needed in final touchscreen-based app)
     useEffect(() => {
@@ -92,49 +126,11 @@ const MealPlanner = () => {
         };
     }, []);
 
-    const fetchRecipes = async () => {
-        try {
-            // const recipeTitlesAndKindIds = await recipesAPI.getRecipeTitlesAndKindIds();
-            const recipes = await recipesAPI.getRecipes();
-            setRecipes(recipes);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to load recipes');
-            console.error('Load recipes error:', err);
-            return null;
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchRecipeKinds = async () => {
-        try {
-            const recipeKinds = await recipeKindsAPI.getRecipeKinds();
-            setRecipeKinds(recipeKinds);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to load recipe kinds');
-            console.error('Load recipe kinds error:', err);
-            return null;
-        } finally {
-            setLoading(false);
-        }
-    };
-
     // Initialize on-load
     useEffect(() => {
         fetchRecipes();
         fetchRecipeKinds();
     }, []);
-
-
-    const getRecipeFromId = (recipe_id: number | undefined): Recipe | null => {
-        return recipes.find(recipe => recipe.id === recipe_id) ?? null;
-    }
-
-    const getRecipeKindColorFromRecipe = (recipe: Recipe): string => {
-        const kind = recipeKinds.find(recipeKind => recipeKind.id === recipe.recipe_kind_id);
-        const recipeKindColor = kind ? kind.color : undefinedRecipeKindColor;
-        return recipeKindColor
-    }
 
     return (
         <div id="mealPlanContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
