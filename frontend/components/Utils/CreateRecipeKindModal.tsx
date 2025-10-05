@@ -64,10 +64,8 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
         try {
             // Check if submitted recipe exists in DB
             let recipeKindID: number = await getRecipeKindID(recipeKindFormData);
-            console.log(recipeKindID)
 
             if (!recipeKindID) {
-                console.log("New recipe kind!")
                 const newRecipeKind: RecipeKind = await recipeKindsAPI.createRecipeKind(recipeKindFormData);
                 console.log(newRecipeKind)
             }
@@ -107,6 +105,7 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
                         name='kind'
                         className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                         onChange={handleInputChange}
+                        required
                     />
                 </div>
                 <div className="mb-4">
@@ -119,6 +118,7 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
                         onChangeComplete={handleChangeComplete}
                         color={color}
                         pickerOn={true}
+                        
                     />
                 </div>
 

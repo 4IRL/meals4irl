@@ -5,79 +5,44 @@ import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
-import { Recipe, RecipeCreate } from '../../types/MealPlanTypes.ts';
-import { recipesAPI } from '../../apiServiceClasses/recipesAPI.ts';
+import { User, UserCreate } from '../../types/MealPlanTypes.ts';
+import { usersAPI } from '../../apiServiceClasses/usersAPI.ts';
 import { keyframes } from '@emotion/react';
 
-type CreateRecipeModalProps = {
-    setShowCreateRecipeModal: (show: boolean) => void;
+type CreateUserModalProps = {
+    setShowCreateUserModal: (show: boolean) => void;
 };
 
-const CreateRecipeModal = ({setShowCreateRecipeModal}: CreateRecipeModalProps) => {
-    const recipeFormDataClean: RecipeCreate = {
-        title: '',
-        kind: '', // meat, milk, fish, veg, vegan, other
-        lastAssigned: dayjs().format("YYYY-MM-DD"),
-        notes: '',
-        tags: [],
-        recipeInstructions: []
+const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
+    const userFormDataClean: UserCreate = {
+        name: ''
     }
-    const [recipeFormData, setRecipeFormData] = useState<RecipeCreate>(recipeFormDataClean);
+    const [userFormData, setUserFormData] = useState<UserCreate>(userFormDataClean);
     const [loading, setLoading] = useState<boolean>(false);
 
-    // Annoying that this doesn't work for some reason...
-    // const updateFormDataStreamlined = (e: ChangeEvent) => {
-    //     const target = e.target;
-    //     const key = target.name;
-    //     const value = target.value;
-
-    //     if (Object.keys(recipeFormData).includes(key)) {
-    //         setRecipeFormData((prevFormData) => ({
-    //             ...prevFormData,
-    //             [key]: value,
-    //         }));
-    //     }
-    // };
-
-    const updateFormData = (key: string, value: string) => {
-        if (Object.keys(recipeFormData).includes(key)) {
-            setRecipeFormData((prevFormData) => ({
-                ...prevFormData,
-                [key]: value,
-            }));
-        }
-    };
-
     const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
-        const target = e.target;
-        const key = target.name;
-        const value = target.value;
-        updateFormData(key, value)
+        setUserFormData((prevFormData) => ({
+            ...prevFormData,
+            'name': e.target.value,
+        }));
     }
 
-    const handleSelectChange = (e: ChangeEvent<HTMLSelectElement>) => {
-        const target = e.target;
-        const key = target.name;
-        const value = target.value;
-        updateFormData(key, value)
-    }
+    // If user with the same name exists already, prevent CreateRecipe operation
+    const getUserID = async (userFormData: UserCreate): Promise<number> => {
+        const userName: string = userFormData.name;
 
-    // If recipe with the same title exists already, prevent CreateRecipe operation
-    const getRecipeID = async (recipeFormData: RecipeCreate): Promise<number> => {
-        const recipeTitle: string = recipeFormData.title;
-
-        const recipes: Recipe[] = await recipesAPI.getRecipes();
-        const foundRec = recipes.find(recipe => {
-            return recipe.title === recipeTitle;
+        const users: User[] = await usersAPI.getUsers();
+        const foundUser = users.find(user => {
+            return user.name === userName;
         });
 
-        return foundRec ? foundRec.id : 0;
+        return foundUser ? foundUser.id : 0;
     }
 
     const handleCancel = () => {
-        setShowCreateRecipeModal(false);
+        setShowCreateUserModal(false);
         setLoading(false);
-        setRecipeFormData(recipeFormDataClean);
+        setUserFormData(userFormDataClean);
     }
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -86,17 +51,17 @@ const CreateRecipeModal = ({setShowCreateRecipeModal}: CreateRecipeModalProps) =
 
         try {
             // Check if submitted recipe exists in DB
-            let recipeID: number = await getRecipeID(recipeFormData);
+            let recipeID: number = await getUserID(userFormData);
             console.log(recipeID)
             
             if (!recipeID) {
-                console.log("New recipe!")
-                const newRecipe: Recipe = await recipesAPI.createRecipe(recipeFormData);
-                console.log(newRecipe)
+                console.log("New user!")
+                const newUser: User = await usersAPI.createUser(userFormData);
+                console.log(newUser)
             }
 
             setLoading(false);
-            setShowCreateRecipeModal(false);
+            setShowCreateUserModal(false);
         } catch (error) {
             console.error('Error handling recipe item:', error);
         }
@@ -121,13 +86,13 @@ const CreateRecipeModal = ({setShowCreateRecipeModal}: CreateRecipeModalProps) =
 
                 <div className="mb-4">
                     <label
-                        htmlFor='title'
+                        htmlFor='name'
                         className="block text-sm font-medium mb-1">
                         New User's Name
                     </label>
                     <input
                         type="text"
-                        name='title'
+                        name='name'
                         className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                         onChange={handleInputChange}
                     />
@@ -145,7 +110,7 @@ const CreateRecipeModal = ({setShowCreateRecipeModal}: CreateRecipeModalProps) =
                         type="submit"
                         className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors"
                     >
-                        Add Recipe
+                        Add User
                     </button>
                 </div>
             </form>
@@ -153,4 +118,4 @@ const CreateRecipeModal = ({setShowCreateRecipeModal}: CreateRecipeModalProps) =
     )
 }
 
-export default CreateRecipeModal;
+export default CreateUserModal;

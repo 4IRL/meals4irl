@@ -9,15 +9,15 @@ import SplitMealButton from './SplitMealButton.tsx';
 
 interface MealSelectionPanelProps {
     setShowMealSelectionPanel: (useState: boolean) => void;
-    selectMeal: (recipe_id: number) => void;
+    selectMeal: (recipe_id: number, user_id?: number) => void;
     setShowCreateRecipeModal: (useState: boolean) => void;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipes: Recipe[];
-    day: string;
-    meal: string;
+    dayOfWeek: string;
+    mealOfDay: string;
 }
 
-const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCreateRecipeModal, getRecipeKindColor, recipes, day, meal }: MealSelectionPanelProps) => {
+const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCreateRecipeModal, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
     const [searchQuery, setSearchQuery] = useState<string>('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -37,8 +37,8 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCrea
             {/* Meal Selection Panel Header */}
             <MealSelectionPanelHeader
                 showMealSelectionPanel={setShowMealSelectionPanel}
-                day={day}
-                meal={meal}
+                dayOfWeek={dayOfWeek}
+                mealOfDay={mealOfDay}
             />
 
             {/* Search Input */}

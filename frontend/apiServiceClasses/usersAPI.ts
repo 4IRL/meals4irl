@@ -2,26 +2,26 @@ import { User, UserCreate } from "../types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class UsersAPI extends BaseAPI {
-    async createUser(recipeItem: UserCreate): Promise<User> {
-        return this.request<User>('/recipe_kind', {
+    async createUser(user: UserCreate): Promise<User> {
+        return this.request<User>('/user', {
             method: 'POST',
-            body: JSON.stringify(recipeItem),
+            body: JSON.stringify(user),
         });
     }
 
     async getUsers(): Promise<User[]> {
-        return this.request<User[]>('/recipe_kinds/');
+        return this.request<User[]>('/users/');
     }
 
-    async updateUser(UserId: number, User: Partial<User>): Promise<User> {
-        return this.request<User>(`/recipe_kind/${UserId}`, {
+    async updateUser(userId: number, user: Partial<User>): Promise<User> {
+        return this.request<User>(`/user/${userId}`, {
             method: 'PUT',
-            body: JSON.stringify(User),
+            body: JSON.stringify(user),
         });
     }
 
-    async deleteUser(UserId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/recipe_kind/${UserId}`, {
+    async deleteUser(userId: number): Promise<{ message: string }> {
+        return this.request<{ message: string }>(`/user/${userId}`, {
             method: 'DELETE',
         });
     }

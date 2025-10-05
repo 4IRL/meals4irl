@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { ChangeEvent, useEffect, useState } from 'react';
 
 import { RecipeIngredient } from '../../../types/MealPlanTypes.ts';
 import { massUnits, massUnitConversion, volumeUnits, volumeUnitConversion } from '../../../assets/constants.ts';
@@ -9,18 +9,19 @@ type UnitOption = MassUnit | VolumeUnit;
 export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 
 interface IngredientUnitConverterProps {
-    ingredient: RecipeIngredient;
+    recipeIngredient: RecipeIngredient;
 }
 
 // TODO: Selection is changing all instances of IngredientUnitConverter, not just the one clicked
-function IngredientUnitConverter({ ingredient }: IngredientUnitConverterProps) {
-    const [selectedQty, setSelectedQty] = useState<number>(ingredient.qty);
-    const [selectedUnit, setSelectedUnit] = useState<UnitOption>(ingredient.unit);
+function IngredientUnitConverter({ recipeIngredient }: IngredientUnitConverterProps) {
+    const [selectedQty, setSelectedQty] = useState<number>(recipeIngredient.qty);
+    const [selectedUnit, setSelectedUnit] = useState<UnitOption>(recipeIngredient.unit);
     const [showUnitDropdown, setShowUnitDropdown] = useState<boolean>(false);
 
-    const density = ingredient.density;
-    const massUnit = ingredient.massUnit;
-    const volumeUnit = ingredient.volumeUnit;
+    const density = recipeIngredient.density;
+    const massUnit = recipeIngredient.massUnit;
+    const volumeUnit = recipeIngredient.volumeUnit;
+    const m = massUnitConversion[massUnit ? massUnit : ''];
     const v = volumeUnitConversion[volumeUnit ? volumeUnit : ''];
     const standardDensity = density ? density / m * v : 0;
 
@@ -48,19 +49,19 @@ function IngredientUnitConverter({ ingredient }: IngredientUnitConverterProps) {
     }
 
     // If unit selection is changed on Ingredient, updated values
-    useEffect(() => {
-        const handleUnitSelect = (event): void => {
-            setSelectedUnit(event.target.value);
-            setSelectedQty(convertUnit(selectedQty));
-            setShowUnitDropdown(false);
-        };
+    // useEffect(() => {
+    //     const handleUnitSelect = (e: ChangeEvent<HTMLSelectElement>): void => {
+    //         setSelectedUnit(e.target.value);
+    //         setSelectedQty(convertUnit(selectedQty));
+    //         setShowUnitDropdown(false);
+    //     };
 
-        window.addEventListener('change', handleUnitSelect);
+    //     window.addEventListener('change', handleUnitSelect);
 
-        return () => {
-            window.removeEventListener('change', handleUnitSelect);
-        };
-    }, [selectedUnit]);
+    //     return () => {
+    //         window.removeEventListener('change', handleUnitSelect);
+    //     };
+    // }, [selectedUnit]);
 
 
     if (showUnitDropdown) {

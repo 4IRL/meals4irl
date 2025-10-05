@@ -23,7 +23,7 @@ export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 // 113 g / 8 tbsp --> {density = 113/8}{densityUnit = g/tbsp}
 interface IngredientBase {
   name: string;
-  qualifiers?: string; // e.g. red (bell pepper), unsalted (butter)
+  qualifiers?: string[]; // e.g. red (bell pepper), unsalted (butter)
   density?: number;
   massUnit?: string;
   volumeUnit?: string;
@@ -90,8 +90,8 @@ interface MealPlanBase {
   date: Date;
   mealOfDay: string;
 
-  recipe_id?: number | undefined;
-  user_id?: number | undefined;
+  recipe_id?: number;
+  user_id?: number;
 }
 
 export interface MealPlan extends MealPlanBase {

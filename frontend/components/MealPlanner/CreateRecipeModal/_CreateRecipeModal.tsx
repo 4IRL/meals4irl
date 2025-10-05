@@ -11,6 +11,7 @@ import { keyframes } from '@emotion/react';
 import ColorPicker from '../../shared/ColorPicker.tsx';
 import { ColorChangeHandler, ColorResult } from 'react-color';
 import { undefinedRecipeKindColor } from '../../../assets/constants.ts';
+import { mealPlanAPI } from '../../../apiServiceClasses/mealPlanAPI.ts';
 
 type CreateRecipeModalProps = {
     setShowCreateRecipeModal: (show: boolean) => void;
@@ -23,7 +24,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateReci
         lastAssigned: dayjs().format("YYYY-MM-DD"),
         notes: '',
         tags: [],
-        recipeInstructions: [],
+        // recipeInstructions: [],
 
         recipe_kind_id: 0 // meat, milk, fish, veg, vegan, other
     }
@@ -45,14 +46,13 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateReci
     //     }
     // };
 
-    const updateFormData = (key: string, value: string) => {
+    const updateFormData = (key: string, value: string | number) => {
         if (Object.keys(recipeFormData).includes(key)) {
             setRecipeFormData((prevFormData) => ({
                 ...prevFormData,
                 [key]: value,
             }));
         }
-        console.log(recipeFormData)
     };
 
     const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -65,14 +65,14 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateReci
     const handleSelectChange = (e: ChangeEvent<HTMLSelectElement>) => {
         const target = e.target;
         const key = target.name;
-        const value = target.value;
+        const value: number = +target.value;
         updateFormData(key, value);
         handleChangeComplete(value)
     }
 
-    const handleChangeComplete  = (value: string) => {
-        const recipeKind: RecipeKind | null = recipeKinds.find(kind => kind.name == value) ?? null;
-        setColor(recipeKind?.color)
+    const handleChangeComplete  = (value: number) => {
+        const recipeKind: RecipeKind | undefined = recipeKinds.find(kind => kind.id == value);
+        setColor(recipeKind?.color ?? '')
     };
 
     // If recipe with the same title exists already, prevent CreateRecipe operation
@@ -93,27 +93,25 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateReci
         setRecipeFormData(recipeFormDataClean);
     }
 
-    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
         e.preventDefault();
         setLoading(true);
 
         try {
             // Check if submitted recipe exists in DB
             let recipeID: number = await getRecipeID(recipeFormData);
-            console.log(recipeID)
 
             if (!recipeID) {
-                console.log("New recipe!")
-                const newRecipe: Recipe = await recipesAPI.createRecipe(recipeFormData);
-                console.log(newRecipe)
+                await recipesAPI.createRecipe(recipeFormData);
             }
-
+            
             setLoading(false);
             setShowCreateRecipeModal(false);
         } catch (error) {
-            console.error('Error handling ingredient/pantry item:', error);
+            console.error('Error handling recipe item:', error);
         }
     };
+    
     return (
         <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-20">
             <form
@@ -148,23 +146,23 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateReci
 
                 <div className="mb-6">
                     <label
-                        htmlFor='kind'
+                        htmlFor='recipe_kind_id'
                         className="block text-sm font-medium mb-1">
                         Recipe Kind
                     </label>
                     <div className="flex">
                         <select
-                            name='kind'
+                            name='recipe_kind_id'
                             className="w-[calc(100%-30px)] p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                             onChange={handleSelectChange}
                             defaultValue=""
                             required
                         >
-                            <option value="" disabled selected hidden>Categorize this meal...</option>
+                            <option value="" disabled hidden>Categorize this meal...</option>
                             {recipeKinds.map(kind => (
                                 <option
-                                    key={kind.name}
-                                    value={kind.name}
+                                    key={kind.id}
+                                    value={kind.id}
                                 >
                                     {kind.name}
                                 </option>

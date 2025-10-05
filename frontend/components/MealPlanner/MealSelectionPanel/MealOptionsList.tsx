@@ -2,7 +2,7 @@ import { Recipe, RecipeKind } from '../../../types/MealPlanTypes.ts';
 import MealOptionListItem from './MealOptionListItem.tsx';
 
 interface MealOptionsListProps {
-    selectMeal: (recipe_id: number) => void;
+    selectMeal: (recipe_id: number, user_id?: number) => void;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipes: Recipe[];
 }

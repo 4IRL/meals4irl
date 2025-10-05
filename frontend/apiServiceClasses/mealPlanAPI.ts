@@ -1,13 +1,22 @@
+import dayjs from "dayjs";
+
 import { MealPlan, MealPlanCreate } from "../types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class MealPlanAPI extends BaseAPI {
-    async createMeal(mealPlan: MealPlanCreate): Promise<MealPlan> {
+    async createMealPlan(mealPlan: MealPlanCreate): Promise<MealPlan> {
         console.log(mealPlan)
         console.log(JSON.stringify(mealPlan))
+        
+        const formattedMealPlan = {
+            ...mealPlan,
+            date: dayjs(mealPlan.date).format("YYYY-MM-DD"),
+        };
+        console.log(JSON.stringify(formattedMealPlan))
+
         return this.request<MealPlan>('/meal_plan', {
             method: 'POST',
-            body: JSON.stringify(mealPlan),
+            body: JSON.stringify(formattedMealPlan),
         });
     }
 
@@ -16,7 +25,7 @@ class MealPlanAPI extends BaseAPI {
     }
 
     async getMealPlansDateBounded(startDate: Date): Promise<MealPlan[]> {
-        const formattedDateString = startDate.toLocaleDateString("en-CA"); 
+        const formattedDateString = startDate.toLocaleDateString("en-CA");
         return this.request<MealPlan[]>(`/meal_plans/?start_date=${formattedDateString}`);
     }
 

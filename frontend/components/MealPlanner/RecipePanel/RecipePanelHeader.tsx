@@ -1,12 +1,21 @@
 import { ArrowLeftRight, Edit, X } from "lucide-react";
 
-const RecipePanelHeader = ({ recipe, changeMeal, hidePanel }) => {
+import { Recipe } from "../../../types/MealPlanTypes";
+
+interface RecipePanelHeaderProps {
+    hidePanel: (useState: boolean) => void;
+    changeMeal: () => void;
+    recipeTitle?: string;
+    recipeKindColor?: string;
+}
+
+const RecipePanelHeader = ({ hidePanel, changeMeal, recipeTitle, recipeKindColor }: RecipePanelHeaderProps) => {
     
     return (
         <div className="flex justify-between items-center mb-6">
             <div className="flex items-center">
-                <div className={`w-6 h-6 rounded-md ${mealCategoryColors[recipe.type]} mr-3`}></div>
-                <h2 className="text-xl font-bold">{recipe.title}</h2>
+                <div className={`w-6 h-6 rounded-md ${recipeKindColor} mr-3`}></div>
+                <h2 className="text-xl font-bold">{recipeTitle}</h2>
                 <button
                     // onClick={TODO: implement edit functionality}
                     className="p-2 ml-2 rounded-full hover:bg-gray-700 flex items-center"

@@ -6,6 +6,7 @@ import { RecipeKind, User } from '../../types/MealPlanTypes.ts';
 
 import CreateRecipeKindModal from "./CreateRecipeKindModal.tsx";
 import ColorPicker from "../shared/ColorPicker.tsx";
+import CreateUserModal from "./CreateUserModal.tsx";
 
 interface UtilsProps {
     fetchUsers: () => void;
@@ -75,7 +76,9 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
             <div className="h-full flex flex-col overflow-hidden">
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-xl font-bold">Users</h2>
-                    <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
+                    <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                        onClick={() => setShowCreateUserModal(true)}
+                        >
                         <Plus size={18} className="mr-2" />
                         Add User
                     </button>
@@ -142,10 +145,16 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
                 </div>
             </div>
 
-            {/* Create Ingredient Modal */}
+            {/* Create Recipe Kind Modal */}
             {showCreateRecipeKindModal && (
                 <CreateRecipeKindModal
                     setShowCreateRecipeKindModal={setShowCreateRecipeKindModal}
+                />
+            )}
+            {/* Create Recipe Kind Modal */}
+            {showCreateUserModal && (
+                <CreateUserModal
+                    setShowCreateUserModal={setShowCreateUserModal}
                 />
             )}
         </div>

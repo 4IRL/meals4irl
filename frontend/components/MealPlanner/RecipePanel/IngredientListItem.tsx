@@ -7,17 +7,20 @@ type VolumeUnit = typeof volumeUnits[number];
 export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 
 interface IngredientLIProps {
-    ingredient: RecipeIngredient;
+    recipeIngredient: RecipeIngredient;
     index: number;
 }
 
-function IngredientLI({ ingredient, index }: IngredientLIProps) {
-    const ingredientName = ingredient.ingredient.name;
-    const ingredientQualifiers = ingredient.ingredient.qualifiers ? ingredient.ingredient.qualifiers : [];
+function IngredientLI({ recipeIngredient, index }: IngredientLIProps) {
+    const ingredientName = recipeIngredient.name;
+    const ingredientQualifiers = recipeIngredient.qualifiers ? recipeIngredient.qualifiers : [];
 
     return (
         <div className='flex items-center'>
-            <IngredientUnitConverter key={index} ingredient={ingredient} />
+            <IngredientUnitConverter
+                key={index}
+                recipeIngredient={recipeIngredient}
+            />
             {' '}{ingredientName}
             {ingredientQualifiers.length > 0 && ', ' + ingredientQualifiers.join(', ')}
         </div>

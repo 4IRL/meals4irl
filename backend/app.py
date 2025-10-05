@@ -4,6 +4,7 @@ import os
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Column, Date, DateTime, Relationship, Field, SQLModel, Session, create_engine, select
 
@@ -18,6 +19,12 @@ class Recipe_Ingredient(SQLModel, table=True):
     ingredient_id: int | None = Field(default=None, foreign_key="ingredient.id", primary_key=True)
     recipe_id: int | None = Field(default=None, foreign_key="recipe.id", primary_key=True)
 
+class Recipe_Instruction(SQLModel, table=True):
+    order: int
+
+    recipe_id: int | None = Field(default=None, foreign_key="recipe.id", primary_key=True)
+    recipe_instruction_id: int | None = Field(default=None, foreign_key="recipeinstruction.id", primary_key=True)
+
 class MealPlanBase(SQLModel):
     date: date
     mealOfDay: str
@@ -29,6 +36,15 @@ class MealPlan(MealPlanBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
 
 class MealPlanCreate(MealPlanBase):
+    @field_validator("date", mode="before")
+    def parse_date(cls, v):
+        if isinstance(v, str):
+            try:
+                # Handles ISO8601 datetime strings
+                return datetime.fromisoformat(v.replace("Z", "+00:00")).date()
+            except ValueError:
+                pass
+        return v
     pass
 
 class MealPlanPublic(MealPlanBase):
@@ -101,11 +117,10 @@ class RecipeKindPublic(RecipeKindBase):
 
 class RecipeBase(SQLModel):
     title: str
-    recipeInstructions: str | None = None
     lastAssigned: date | None = None
     notes: str | None = None
 
-    recipe_kind_id: int | None = Field(default=None, foreign_key="recipekind.id")
+    recipe_kind_id: int = Field(default=None, foreign_key="recipekind.id")
 
 class Recipe(RecipeBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
@@ -114,12 +129,36 @@ class Recipe(RecipeBase, table=True):
         back_populates="used_in_recipes",
         link_model=Recipe_Ingredient
     )
+    instructions: list["RecipeInstruction"] = Relationship(
+        back_populates="used_in_recipes",
+        link_model=Recipe_Instruction
+    )
     # tags: list["Recipe_Tag"] | None = Relationship(back_populates="recipe")
 
 class RecipeCreate(RecipeBase):
     pass
 
 class RecipePublic(RecipeBase):
+    id: int
+
+class RecipeInstructionBase(SQLModel):
+    instruction: str | None
+
+    recipe_id: int = Field(default=None, foreign_key="recipe.id")
+
+class RecipeInstruction(RecipeInstructionBase, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+
+    used_in_recipes: list["Recipe"] = Relationship(
+        back_populates="instructions",
+        link_model=Recipe_Instruction,
+    )
+    # tags: list["Recipe_Tag"] | None = Relationship(back_populates="recipe")
+
+class RecipeInstructionCreate(RecipeInstructionBase):
+    pass
+
+class RecipeInstructionPublic(RecipeInstructionBase):
     id: int
 
 class DailyNoteBase(SQLModel):
@@ -261,25 +300,25 @@ def instantiate_db_users():
 def instantiate_db_meal_plan():
     with Session(engine) as session:
         meal_plan_1 = MealPlan(
-            date = date(2025, 9, 16),
+            date = date(2025, 10, 5),
             mealOfDay = "Breakfast",
             user_id = 1,
             recipe_id = 2
         )
         meal_plan_2 = MealPlan(
-            date = date(2025, 9, 15),
+            date = date(2025, 10, 6),
             mealOfDay="Lunch",
             user_id = 2,
             recipe_id = 2
         )
         meal_plan_3 = MealPlan(
-            date = date(2025, 9, 14),
+            date = date(2025, 10, 7),
             mealOfDay="Dinner",
             user_id = 2,
             recipe_id = 1
         )
         meal_plan_4 = MealPlan(
-            date = date(2025, 9, 12),
+            date = date(2025, 10, 8),
             mealOfDay="Lunch",
             user_id = 1,
             recipe_id = 1
@@ -482,25 +521,19 @@ def create_recipe_kind(recipe_kind: RecipeKind):
             session.close()
 
 @app.get("/recipe_kinds/", response_model=list[RecipeKind])
-def read_ingredients():
+def read_recipe_kinds():
     with Session(engine) as session:
         recipe_kinds = session.exec(select(RecipeKind)).all()
         return recipe_kinds
-    
-@app.get("/recipe_kind/{recipe_kind_id}", response_model=RecipeKindPublic)
-def read_ingredient(recipe_kind_id: int):
-    with Session(engine) as session:
-        recipe_kind = session.get(RecipeKind, recipe_kind_id)
-        return recipe_kind
-    
+
 @app.put("/recipe_kind/{recipe_kind_id}", response_model=RecipeKindPublic)
-def update_ingredient(recipe_kind_id: int):
+def update_recipe_kind(recipe_kind_id: int):
     with Session(engine) as session:
         recipe_kind = session.get(Ingredient, recipe_kind_id)
         return recipe_kind
 
 @app.delete("/recipe_kind/{recipe_kind_id}", response_model=RecipeKindPublic)
-def delete_ingredient(recipe_kind_id: int):
+def delete_recipe_kind(recipe_kind_id: int):
     with Session(engine) as session:
         recipe_kind = session.delete(Ingredient, recipe_kind_id)
         return recipe_kind
@@ -551,3 +584,44 @@ def delete_meal_plan(meal_plan_id: int):
     with Session(engine) as session:
         recipe = session.delete(Recipe, meal_plan_id)
         return recipe
+
+@app.post("/user", response_model=UserCreate)
+def create_user(user: User):
+    with Session(engine) as session:
+        try:
+            session.add(user)
+            session.commit()
+            session.refresh(user)
+            return user
+        except IntegrityError:
+            session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail=f"'{user.name}' '{user.id}' already exists in DB."
+            )
+        finally:
+            session.close()
+
+@app.get("/users/", response_model=list[UserPublic])
+def read_users():
+    with Session(engine) as session:
+        users = session.exec(select(User)).all()
+        return users
+    
+@app.get("/user/{user_id}", response_model=UserPublic)
+def read_user(user_id: int):
+    with Session(engine) as session:
+        ingredient = session.get(User, user_id)
+        return ingredient
+    
+@app.put("/user/{user_id}", response_model=UserPublic)
+def update_user(user_id: int):
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        return user
+
+@app.delete("/user/{user_id}", response_model=UserPublic)
+def delete_user(user_id: int):
+    with Session(engine) as session:
+        user = session.delete(User, user_id)
+        return user
