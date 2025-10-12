@@ -5,14 +5,11 @@ import { BaseAPI } from "./baseAPI";
 
 class MealPlanAPI extends BaseAPI {
     async createMealPlan(mealPlan: MealPlanCreate): Promise<MealPlan> {
-        console.log(mealPlan)
-        console.log(JSON.stringify(mealPlan))
         
         const formattedMealPlan = {
             ...mealPlan,
             date: dayjs(mealPlan.date).format("YYYY-MM-DD"),
         };
-        console.log(JSON.stringify(formattedMealPlan))
 
         return this.request<MealPlan>('/meal_plan', {
             method: 'POST',

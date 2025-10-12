@@ -85,6 +85,8 @@ const MealPlanner = ({ fetchRecipeKinds, recipeKinds }: MealPlannerProps) => {
                                 user_id: user.id,
                             }
                         );
+                        await fetchMealPlans();
+                        closeAllPanels();
                     } catch (error) {
                         console.error('Error handling meal plan item:', error);
     
@@ -122,7 +124,7 @@ const MealPlanner = ({ fetchRecipeKinds, recipeKinds }: MealPlannerProps) => {
             const year = cellDate.getUTCFullYear();
             const month = cellDate.getMonth();
             const cellDay = cellDate.getDate();
-            const mealPlanDay = new Date(year, month - 1, cellDay);
+            const mealPlanDay = new Date(year, month, cellDay + 1);
 
             return daysOfWeek[mealPlanDay.getDay()] == dayOfWeek && cell.mealOfDay == mealOfDay
         }) ?? null;
@@ -264,6 +266,7 @@ const MealPlanner = ({ fetchRecipeKinds, recipeKinds }: MealPlannerProps) => {
             {showCreateRecipeModal && (
                 <CreateRecipeModal
                     setShowCreateRecipeModal={setShowCreateRecipeModal}
+                    fetchRecipes={fetchRecipes}
                     recipeKinds={recipeKinds}
                 />
             )}

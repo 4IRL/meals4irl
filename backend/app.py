@@ -259,9 +259,19 @@ def instantiate_db_recipe_kinds():
             name="Meat",
             color="#ef4444",
         )
+        recipe_kind_3 = RecipeKind(
+            name="Pareve",
+            color="#009688",
+        )
+        recipe_kind_4 = RecipeKind(
+            name="Other",
+            color="#9c27b0",
+        )
 
         session.add(recipe_kind_1)
         session.add(recipe_kind_2)
+        session.add(recipe_kind_3)
+        session.add(recipe_kind_4)
         session.commit()
 
 def instantiate_db_recipes():
@@ -300,9 +310,15 @@ def instantiate_db_users():
 def instantiate_db_meal_plan():
     with Session(engine) as session:
         meal_plan_1 = MealPlan(
-            date = date(2025, 10, 5),
+            date = date(2025, 10, 12),
             mealOfDay = "Breakfast",
             user_id = 1,
+            recipe_id = 2
+        )
+        meal_plan_5 = MealPlan(
+            date = date(2025, 10, 12),
+            mealOfDay = "Breakfast",
+            user_id = 2,
             recipe_id = 2
         )
         meal_plan_2 = MealPlan(
@@ -328,6 +344,7 @@ def instantiate_db_meal_plan():
         session.add(meal_plan_2)
         session.add(meal_plan_3)
         session.add(meal_plan_4)
+        session.add(meal_plan_5)
         session.commit()
 
 @asynccontextmanager

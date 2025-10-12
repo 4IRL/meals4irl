@@ -15,10 +15,11 @@ import { mealPlanAPI } from '../../../apiServiceClasses/mealPlanAPI.ts';
 
 type CreateRecipeModalProps = {
     setShowCreateRecipeModal: (show: boolean) => void;
+    fetchRecipes: () => void;
     recipeKinds: RecipeKind[];
 };
 
-const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateRecipeModalProps) => {
+const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds }: CreateRecipeModalProps) => {
     const recipeFormDataClean: RecipeCreate = {
         title: '',
         lastAssigned: dayjs().format("YYYY-MM-DD"),
@@ -107,6 +108,8 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateReci
             
             setLoading(false);
             setShowCreateRecipeModal(false);
+
+            await fetchRecipes();
         } catch (error) {
             console.error('Error handling recipe item:', error);
         }
@@ -180,16 +183,16 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, recipeKinds }: CreateReci
                 {/* Footer Buttons */}
                 <div className="flex justify-end">
                     <button
-                        className="bg-gray-600 text-white px-4 py-2 rounded-lg mr-2 hover:bg-gray-500 transition-colors"
+                        type="submit"
+                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors"
+                    >
+                        Add Recipe
+                    </button>
+                    <button
+                        className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors"
                         onClick={handleCancel}
                     >
                         Cancel
-                    </button>
-                    <button
-                        type="submit"
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors"
-                    >
-                        Add Recipe
                     </button>
                 </div>
             </form>
