@@ -144,6 +144,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
                         name='title'
                         className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                         onChange={handleInputChange}
+                        autoFocus={true}
                     />
                 </div>
 

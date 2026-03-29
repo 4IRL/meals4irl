@@ -24,6 +24,11 @@ dist-ssr
 *.sw?
 backend/.venv/
 *__pycache__*
-*.db
+*.db*
 *.env
 vibe/*
+
+# Claude Code Files
+.claude
+research.md
+plan.md

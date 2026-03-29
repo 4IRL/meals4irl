@@ -2,9 +2,8 @@ import { MealPlan, MealPlanCreate, Recipe } from '../../../types/MealPlanTypes.t
 
 interface MealPlanCellProps {
     setShowMealSelectionPanel: (show: boolean) => void;
-    setShowRecipePanel: (show: boolean) => void;
     setSelectedCell: (plan: MealPlan | MealPlanCreate) => void;
-    setSelectedRecipe: (recipe: Recipe | null) => void;
+    handleCellClick: (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => void
     dateWeekStartsWith: Date;
     dayOffset: number;
     mealOfDay: string;
@@ -12,7 +11,7 @@ interface MealPlanCellProps {
     recipeKindColor?: string;
 }
 
-const MealPlanCell = ({ setShowMealSelectionPanel, setShowRecipePanel, setSelectedCell, setSelectedRecipe, dateWeekStartsWith, dayOffset, mealOfDay, recipe, recipeKindColor }: MealPlanCellProps) => {
+const MealPlanCell = ({ setShowMealSelectionPanel, setSelectedCell, handleCellClick, dateWeekStartsWith, dayOffset, mealOfDay, recipe, recipeKindColor }: MealPlanCellProps) => {
 
     const weekStart: Date = new Date(dateWeekStartsWith);
     const cellDate: Date = weekStart
@@ -24,10 +23,7 @@ const MealPlanCell = ({ setShowMealSelectionPanel, setShowRecipePanel, setSelect
             <div
                 className={`w-full h-full rounded-lg flex items-center justify-center cursor-pointer text-white`}
                 style={{ backgroundColor: `${recipeKindColor}` }}
-                onClick={() => {
-                    setSelectedRecipe(recipe);
-                    setShowRecipePanel(true);
-                }}
+                onClick={() => handleCellClick(cellDate, mealOfDay, recipe, recipeKindColor)}
             >
                 <p className="text-md font-medium">{recipeTitle}</p>
             </div>
@@ -37,13 +33,7 @@ const MealPlanCell = ({ setShowMealSelectionPanel, setShowRecipePanel, setSelect
     return (
         <div
             className="bg-gray-700 w-full h-full rounded-lg flex items-center justify-center text-gray-300 cursor-pointer hover:bg-gray-600 transition-colors"
-            onClick={() => {
-                setShowMealSelectionPanel(true);
-                setSelectedCell({
-                    date: cellDate,
-                    mealOfDay: mealOfDay,
-                });
-            }}
+            onClick={() => handleCellClick(cellDate, mealOfDay)}
         >
             <p className="text-md font-medium">Add Meal</p>
         </div>

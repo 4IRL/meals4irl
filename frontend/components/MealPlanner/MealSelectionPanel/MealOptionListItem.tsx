@@ -15,7 +15,7 @@ function MealOptionListItem({ selectMeal, recipe, recipeKindColor }: MealOptionL
         >
             <div className="flex justify-between items-center">
                 <p className="font-medium">{recipe.title}</p>
-                <p className="text-xs opacity-80">Last used: {new Date(recipe.lastAssigned).toLocaleDateString()}</p>
+                <p className="text-xs opacity-80">Last assigned: {new Date(recipe.lastAssigned).toLocaleDateString()}</p>
             </div>
             {/* TODO 05/DD/25 suggestion from EM: Add "tags" (e.g. 'cheesy', 'creamy', etc) by which to allow user to filter meals by desire too */}
             {/* <div className="mealTagsContainer flex-row flex-start">

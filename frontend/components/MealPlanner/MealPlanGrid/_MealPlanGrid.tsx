@@ -18,10 +18,11 @@ type MealPlanGridProps = {
     getRecipeFromId: (recipe_id: number) => Recipe | null;
     getMealPlan: (dayOfWeek: string, mealOfDay: string) => MealPlan | null;
     getRecipeKindColor: (recipe: Recipe) => string;
+    handleCellClick: (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => void
     dateWeekStartsWith: Date,
 }
 
-function MealPlanGrid({ setShowMealSelectionPanel, setShowRecipePanel, setSelectedCell, setSelectedRecipe, getRecipeFromId, getMealPlan, getRecipeKindColor, dateWeekStartsWith }: MealPlanGridProps) {
+function MealPlanGrid({ setShowMealSelectionPanel, setSelectedCell, getRecipeFromId, getMealPlan, getRecipeKindColor, handleCellClick, dateWeekStartsWith }: MealPlanGridProps) {
 
     // Start with all columns visible
     const [hiddenColumns, setHiddenColumns] = useState<HiddenColumnsState>({
@@ -88,10 +89,9 @@ function MealPlanGrid({ setShowMealSelectionPanel, setShowRecipePanel, setSelect
                                     const recipe: Recipe | null = mealPlan ? getRecipeFromId(mealPlan.recipe_id ?? 0) : null;
                                     return (
                                         <MealPlanCell
-                                            setShowRecipePanel={setShowRecipePanel}
                                             setShowMealSelectionPanel={setShowMealSelectionPanel}
                                             setSelectedCell={setSelectedCell}
-                                            setSelectedRecipe={setSelectedRecipe}
+                                            handleCellClick={handleCellClick}
                                             dateWeekStartsWith={dateWeekStartsWith}
                                             dayOffset={dayIndex}
                                             mealOfDay={mealOfDay}

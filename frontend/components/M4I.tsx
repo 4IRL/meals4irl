@@ -12,15 +12,10 @@ import Utils from './Utils/_Utils.tsx';
 import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI.ts';
 import { recipeKindsAPI } from '../apiServiceClasses/recipeKindsAPI.ts';
 import { usersAPI } from '../apiServiceClasses/usersAPI.ts';
+import { activeTab, recipeKinds, setActiveTab, users } from './M4IStates.tsx';
+import { fetchRecipeKinds, fetchUsers } from './_M4IFunctions/APIFunctions.tsx';
 
 const Meals4IRL: React.FC = () => {
-    const [activeTab, setActiveTab] = useState<string>('meals');
-
-    const [users, setUsers] = useState<User[]>([]);
-    const [recipeKinds, setRecipeKinds] = useState<RecipeKind[]>([]);
-
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
 
     const getUrgencyColor = (urgency: 'low' | 'medium' | 'high'): string => {
         switch (urgency) {
@@ -101,7 +96,7 @@ const Meals4IRL: React.FC = () => {
 
     const getIngredientID = async (ingredientFormData: IngredientCreate): Promise<number> => {
         const ingredientName: string = ingredientFormData.name;
-        const ingredientQuals: string = ingredientFormData.qualifiers ? ingredientFormData.qualifiers : '';
+        const ingredientQuals: string = ingredientFormData.qualifiers ? ingredientFormData.qualifiers.join(", ") : '';
         const searchStrings: string = ingredientName + ", " + ingredientQuals
 
         const ingredients: Ingredient[] = await ingredientsAPI.getIngredients();
@@ -112,32 +107,6 @@ const Meals4IRL: React.FC = () => {
 
         return foundIng ? foundIng.id : 0;
     }
-
-    const fetchRecipeKinds = async () => {
-        try {
-            const recipeKinds = await recipeKindsAPI.getRecipeKinds();
-            setRecipeKinds(recipeKinds);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to load recipe kinds');
-            console.error('Load recipe kinds error:', err);
-            return null;
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const fetchUsers = async () => {
-        try {
-            const users = await usersAPI.getUsers();
-            setUsers(users);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to load users');
-            console.error('Load users error:', err);
-            return null;
-        } finally {
-            setLoading(false);
-        }
-    };
 
     return (
         <div className="flex flex-col h-screen bg-gray-900 text-white">
