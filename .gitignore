@@ -30,5 +30,5 @@ vibe/*
 
 # Claude Code Files
 .claude
-research.md
-plan.md
+*research.md
+*plan.md
