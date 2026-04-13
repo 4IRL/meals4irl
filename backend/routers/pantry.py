@@ -5,24 +5,59 @@ from sqlmodel import Session, select
 from database import get_session
 from models.pantry import PantryItem, PantryItemCreate, PantryItemPublic
 
-router = APIRouter(
-    prefix="/pantry",
-    tags=["pantry"],
-)
+router = APIRouter(tags=["pantry"])
 
-@router.post("/", response_model=PantryItemCreate)
-def create_pantry_item(*, session: Session = Depends(get_session), pantry_item: PantryItem):
-    session.add(pantry_item)
-    session.commit()
-    session.refresh(pantry_item)
-    return pantry_item
-    
-@router.get("/", response_model=list[PantryItem])
+
+@router.post("/pantry_item", response_model=PantryItemPublic)
+def create_pantry_item(*, session: Session = Depends(get_session), pantry_item: PantryItemCreate):
+    db_item = PantryItem.model_validate(pantry_item)
+    try:
+        session.add(db_item)
+        session.commit()
+        session.refresh(db_item)
+        return db_item
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Something went wrong with a POST pantry_item.")
+
+
+@router.get("/pantry/", response_model=list[PantryItemPublic])
 def read_pantry(*, session: Session = Depends(get_session)):
-    items = session.exec(select(PantryItem)).all()
-    return items
-    
-@router.get("/{pantry_id}", response_model=PantryItemPublic)
-def read_pantry_item(*, session: Session = Depends(get_session), pantry_id: int):
-    ingredient = session.get(PantryItem, pantry_id)
-    return ingredient
+    return session.exec(select(PantryItem)).all()
+
+
+@router.get("/pantry_item/{pantry_item_id}", response_model=PantryItemPublic)
+def read_pantry_item(*, session: Session = Depends(get_session), pantry_item_id: int):
+    item = session.get(PantryItem, pantry_item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Pantry item not found.")
+    return item
+
+
+@router.put("/pantry_item/{pantry_item_id}", response_model=PantryItemPublic)
+def update_pantry_item(
+    *,
+    session: Session = Depends(get_session),
+    pantry_item_id: int,
+    item_data: PantryItemCreate,
+):
+    item = session.get(PantryItem, pantry_item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Pantry item not found.")
+    update_fields = item_data.model_dump(exclude_unset=True)
+    for key, value in update_fields.items():
+        setattr(item, key, value)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+@router.delete("/pantry_item/{pantry_item_id}", response_model=PantryItemPublic)
+def delete_pantry_item(*, session: Session = Depends(get_session), pantry_item_id: int):
+    item = session.get(PantryItem, pantry_item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Pantry item not found.")
+    session.delete(item)
+    session.commit()
+    return item
