@@ -1,25 +1,30 @@
-import { useState } from "react";
-
-import { closeAllPanels } from "./UIFunctions.tsx";
-// TODO: Figure out how to import these types correctly using aliases
+import { Dispatch, SetStateAction } from "react";
 import { usersAPI } from "../../../apiServiceClasses/usersAPI.ts";
 import { recipesAPI } from "../../../apiServiceClasses/recipesAPI.ts";
 import { mealPlanAPI } from "../../../apiServiceClasses/mealPlanAPI.ts";
-import { User } from "../../../types/MealPlanTypes.ts";
+import { MealPlan, MealPlanCreate, Recipe, User } from "../../../types/MealPlanTypes.ts";
 
-import { MealPlannerStates } from "../_MealPlannerStates.tsx";
-const { recipes, setRecipes, users, setUsers, mealPlans, setMealPlans, showMealSelectionPanel, setShowMealSelectionPanel, showCreateRecipeModal, setShowCreateRecipeModal, selectedCell, setSelectedCell, showRecipePanel, setShowRecipePanel, selectedRecipe, setSelectedRecipe, cellClickBool,
-    setCellClickBool,
-    loading,
-    setLoading,
-    error,
-    setError,
-    dateWeekStartsWith,
-    setDateWeekStartsWith } = MealPlannerStates();
+type BaseSetters = {
+    setLoading: Dispatch<SetStateAction<boolean>>;
+    setError: Dispatch<SetStateAction<string | null>>;
+};
 
-export const fetchRecipes = async () => {
+type FetchRecipesSetters = BaseSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
+type FetchUsersSetters = BaseSetters & { setUsers: Dispatch<SetStateAction<User[]>> };
+type FetchMealPlansSetters = BaseSetters & {
+    setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
+    dateWeekStartsWith: Date;
+};
+type HandleMealSelectArgs = FetchMealPlansSetters & {
+    selectedCell: MealPlan | MealPlanCreate | null;
+    users: User[];
+    setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
+    setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
+    setShowCreateRecipeModal: Dispatch<SetStateAction<boolean>>;
+};
+
+export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRecipesSetters) => {
     try {
-        // const recipeTitlesAndKindIds = await recipesAPI.getRecipeTitlesAndKindIds();
         const recipes = await recipesAPI.getRecipes();
         setRecipes(recipes);
     } catch (err) {
@@ -31,7 +36,7 @@ export const fetchRecipes = async () => {
     }
 };
 
-export const fetchUsers = async () => {
+export const fetchUsers = async ({ setUsers, setLoading, setError }: FetchUsersSetters) => {
     try {
         const users = await usersAPI.getUsers();
         setUsers(users);
@@ -44,7 +49,7 @@ export const fetchUsers = async () => {
     }
 };
 
-export const fetchMealPlans = async () => {
+export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateWeekStartsWith }: FetchMealPlansSetters) => {
     try {
         const mealPlans = await mealPlanAPI.getMealPlansDateBounded(dateWeekStartsWith);
         setMealPlans(mealPlans);
@@ -57,52 +62,34 @@ export const fetchMealPlans = async () => {
     }
 };
 
-// Once user selects a meal from the side panel list, adjust the corresponding MealPlan Object accordingly
-const handleMealSelect = async (recipe_id: number, user_id?: number): Promise<void> => {
-    if (selectedCell) {
-        console.log("Assigning recipe: ", recipe_id, " to ", selectedCell.mealOfDay, " for ", selectedCell.date)
+export const handleMealSelect = async (
+    { selectedCell, users, setMealPlans, setLoading, setError, dateWeekStartsWith, setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }: HandleMealSelectArgs,
+    recipe_id: number,
+    user_id?: number
+): Promise<void> => {
+    if (!selectedCell) return;
+    console.log("Assigning recipe: ", recipe_id, " to ", selectedCell.mealOfDay, " for ", selectedCell.date);
 
-        if (user_id) {
-            // TODO: Assign different mealPlans to each user
-        }
-        // const mealPlanCell: MealPlan | undefined = getMealCell(day, mealOfDay);
+    const closeAll = () => {
+        setShowMealSelectionPanel(false);
+        setShowRecipePanel(false);
+        setShowCreateRecipeModal(false);
+    };
 
-        // if (selectedCell) {
-        //     const key = `${selectedCell.day}-${selectedCell.mealType}`;
-        //     setMealPlan({
-        //         ...mealPlan,
-        //         [key]: recipe_id
-        //     });
-        //     setShowMealSelectionPanel(false);
-        // }
-
-        // setLoading(true);
-        // // Check if a recipe is already assigned to currently selected dayOfWeek and mealOfDay (selectedCell)
-        // const selectedMealPlan: MealPlan | null = selectedCell;
-        // if (selectedCell is MealPlan) {
-        //     const assignedRecipeID: number | undefined = selectedMealPlan?.id;
-        // }
-        if (!user_id) {
-            users.map(async (user: User) => {
-                try {
-                    if (selectedCell) { // not sure why it requires me to do this check again since it's all nested within a similar conditional check...
-                        await mealPlanAPI.createMealPlan(
-                            {
-                                date: selectedCell.date,
-                                mealOfDay: selectedCell.mealOfDay,
-
-                                recipe_id: recipe_id,
-                                user_id: user.id,
-                            }
-                        );
-                    }
-                    await fetchMealPlans();
-                    closeAllPanels();
-                } catch (error) {
-                    console.error('Error handling meal plan item:', error);
-
-                }
-            })
-        }
+    if (!user_id) {
+        await Promise.all(users.map(async (user: User) => {
+            try {
+                await mealPlanAPI.createMealPlan({
+                    date: selectedCell.date,
+                    mealOfDay: selectedCell.mealOfDay,
+                    recipe_id,
+                    user_id: user.id,
+                });
+                await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
+                closeAll();
+            } catch (error) {
+                console.error('Error handling meal plan item:', error);
+            }
+        }));
     }
 };
