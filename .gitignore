@@ -32,3 +32,15 @@ vibe/*
 .claude
 *research.md
 *plan.md
+
+# WSL / devcontainer bind-mount artifacts (show up as /dev/null char devices)
+/.bash_profile
+/.bashrc
+/.gitconfig
+/.gitmodules
+/.mcp.json
+/.profile
+/.ripgreprc
+/.vscode
+/.zprofile
+/.zshrc
