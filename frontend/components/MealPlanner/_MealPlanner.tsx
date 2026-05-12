@@ -6,7 +6,7 @@ import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel.tsx';
 import RecipePanel from "./RecipePanel/_RecipePanel.tsx";
 import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal.tsx";
 import { MealPlannerStates } from "./_MealPlannerStates.tsx";
-import { fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions.tsx";
+import { fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions.tsx";
 import { closeAllPanels, handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions.tsx";
 import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions.tsx";
 import { applyHooks } from "./_MealPlannerFunctions/useEffectFunctions.tsx";
@@ -52,7 +52,6 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     const boundHandleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) =>
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
     const boundHandleChangeMeal = () => handleChangeMeal({ setShowMealSelectionPanel, setShowRecipePanel });
-    const boundFetchMealPlans = () => fetchMealPlans({ setMealPlans, dateWeekStartsWith, ...baseSetters });
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, ...baseSetters });
 
     return (

@@ -60,3 +60,59 @@ All importers of changed modules and `M4IStates.tsx` (deleted) are updated; no s
 - [ ] **(Optional, lower priority) Memoize or inline `boundXxx` wrappers** — `frontend/components/MealPlanner/_MealPlanner.tsx` — Seven inline `bound*` closures re-create on every render. For the wrappers passed to child components (`boundHandleCellClick`, `boundGetRecipeKindColor`), wrap with `useCallback` to avoid unnecessary child re-renders. Inline the single-use ones (`boundHandleChangeMeal`, `boundFetchMealPlans`, `boundFetchRecipes`) directly at their JSX call sites.
 
 - [ ] **(Optional, deferred) Add first-pass frontend tests** — `frontend/` — No test infrastructure currently exists. The newly pure helpers (`getRecipeFromId`, `getMealPlan`, `getRecipeKindColorFromRecipe`) and the now-implemented `handleMealSelect` are good first candidates for Vitest. Not blocking, but worth scheduling.
+
+## Review 2
+Generated: 2026-05-08 19:48
+Comparison: origin/main...HEAD (10 commits, 12 files; 7 fix commits applied since Review 1)
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+- **Minor** `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — `console.error('Error handling meal plan item:', error)` leaks raw error details to the browser console in production. Consider gating behind a dev-mode flag.
+- **Minor** `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx` — Click-outside handler uses `document.getElementById` for `mealSelectionPanelHeader` / `recipePanel`. React refs would be more robust. (Pre-existing pattern, not introduced by refactor.)
+
+#### 2. Correctness — PASS
+All 5 prior major findings verified fixed. 3 minor issues remain:
+- **Minor** `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — `if (user_id)` is a truthy check; `user_id === 0` would fall through to the "all users" branch instead of being treated as an explicit user. Use `if (user_id !== undefined)`.
+- **Minor** `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx` — `panelSetters` captured by `useEffect` with empty deps; runtime-safe because setter identity is stable, but exhaustive-deps will warn.
+- **Minor** `frontend/components/M4I.tsx` — `boundFetchUsers` / `boundFetchRecipeKinds` referenced inside the mount useEffect with empty deps; same stable-closure caveat.
+
+#### 3. Simplicity & Conciseness — FAIL
+- **Major** `frontend/components/MealPlanner/_MealPlanner.tsx` — `boundFetchMealPlans` declared but never used. Dead code.
+- **Major** `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — `fetchUsers` export and `FetchUsersSetters` type are dead. Users are fetched at M4I level via `_M4IFunctions/APIFunctions.tsx`; MealPlanner receives `users` as a prop.
+- **Minor** `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Local `closeAll` closure duplicates `closeAllPanels` from `UIFunctions.tsx`.
+- **Minor** `frontend/components/MealPlanner/_MealPlanner.tsx` — IIFE pattern `showMealSelectionPanel && (() => { ... })()` adds noise without benefit; could be inlined or extracted to a sub-component.
+
+#### 4. Test Coverage — PASS
+- **Minor** No test infrastructure (deferred per user). `handleMealSelect`, `getRecipeFromId`, `getMealPlan`, `getRecipeKindColorFromRecipe` are good first candidates when added.
+
+#### 5. Completeness & Cleanup — PASS
+No findings. Console.log gone, no-op setters gone, no commented-out blocks.
+
+#### 6. Consistency & Style — PASS
+- **Minor** `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — `import { PanelSetters } from "./UIFunctions"` omits the `.tsx` extension while sibling files in the consuming code use explicit `.tsx`.
+- **Minor** `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx` — Sibling `./APIFunctions` / `./UIFunctions` imports also omit `.tsx` (pre-existing).
+
+#### 7. Integration Risk — PASS
+M4IStates.tsx deletion is fully clean. Utils still gets fetchUsers/fetchRecipeKinds. No stale callers.
+- **Minor** `frontend/components/MealPlanner/_MealPlanner.tsx` — `closeAllPanels` imported but never called after the refactor.
+- **Minor** Same `boundFetchMealPlans` dead variable as Simplicity flagged.
+
+### To-Do: Required Changes
+
+- [x] **Remove dead `boundFetchMealPlans` declaration** — `frontend/components/MealPlanner/_MealPlanner.tsx` — `const boundFetchMealPlans = () => fetchMealPlans({ setMealPlans, dateWeekStartsWith, ...baseSetters });` (near line 55) is never used. `fetchMealPlans` is now called inside `applyHooks` (via `useEffectFunctions.tsx`) and inside `handleMealSelect` (via `APIFunctions.tsx`), both with their own arg construction. Delete the line.
+
+- [ ] **Remove dead `fetchUsers` export and `FetchUsersSetters` type from MealPlanner's APIFunctions** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Users are fetched at the M4I level (via `_M4IFunctions/APIFunctions.tsx:fetchUsers`) and passed down as a prop. The MealPlanner-scoped `fetchUsers` and its `FetchUsersSetters` type are not called anywhere. Delete both the function and the type alias. Also remove any now-unused `User` and `usersAPI` imports.
+
+- [ ] **Remove dead `closeAllPanels` import** — `frontend/components/MealPlanner/_MealPlanner.tsx` — The `closeAllPanels` import on line 10 (from `./_MealPlannerFunctions/UIFunctions.tsx`) is unused after the refactor. All panel-closing is now handled inside `handleMealSelect` (via its local `closeAll`) and `applyHooks` (which imports `closeAllPanels` itself). Remove `closeAllPanels` from the destructured import.
+
+- [ ] **Replace local `closeAll` in `handleMealSelect` with `closeAllPanels`** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — The local `closeAll` closure in `handleMealSelect` duplicates the existing `closeAllPanels({ ...panelSetters })` helper from `./UIFunctions.tsx`. Import `closeAllPanels` and call it with the destructured panel setters; delete the local closure.
+
+- [ ] **Fix `user_id` truthy check edge case** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Change `if (user_id)` (and corresponding `else`) in `handleMealSelect` to `if (user_id !== undefined)`. As written, `user_id === 0` would silently fall through to the "all users" branch. Unlikely under typical auto-increment PKs but a correctness gap.
+
+- [ ] **Inline IIFE for `showMealSelectionPanel` block** — `frontend/components/MealPlanner/_MealPlanner.tsx` — The `showMealSelectionPanel && (() => { ... })()` pattern around `MealSelectionPanel` exists only to declare two const locals (`numDayOfWeek` and `mealOfDay`). Either compute these inline at the JSX prop, hoist them above the return, or extract a small sub-component. Pick the cleanest of those that maintains readability — inline at JSX is probably simplest.
+
+- [ ] **(Optional, minor) Use `.tsx` extension consistently in sibling imports** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx` — Some sibling imports omit `.tsx` while consuming files use it. Pick one style. The codebase trends toward explicit `.tsx`; add it where missing.
+
+- [ ] **(Optional, deferred) `console.error` exposure in production** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Consider gating raw error logging behind a dev-mode flag. Pre-existing pattern across the file; address later when adding a logging utility.
