@@ -22,9 +22,6 @@ export const MealPlannerStates = () => {
     // If panels are open, disable cell clicks
      const [cellClickBool, setCellClickBool] = useState<boolean>(true);
 
-     const [loading, setLoading] = useState(true);
-     const [error, setError] = useState<string | null>(null);
-
     const findDateWeekStartsWith = () => {
         const today = new Date();
         const thisSunday = new Date();
@@ -52,10 +49,6 @@ export const MealPlannerStates = () => {
         setSelectedRecipe,
         cellClickBool,
         setCellClickBool,
-        loading,
-        setLoading,
-        error,
-        setError,
         dateWeekStartsWith,
         setDateWeekStartsWith
       };

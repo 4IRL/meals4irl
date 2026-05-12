@@ -1,31 +1,42 @@
-import { useEffect, useRef } from "react";
-import { Recipe } from "../../../types/MealPlanTypes";
+import { Dispatch, SetStateAction, useEffect, useRef } from "react";
+import { MealPlan, MealPlanCreate, Recipe } from "../../../types/MealPlanTypes";
 
-import { MealPlannerStates } from "../_MealPlannerStates.tsx";
+export type PanelSetters = {
+    setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
+    setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
+    setShowCreateRecipeModal: Dispatch<SetStateAction<boolean>>;
+};
 
-const { recipes, setRecipes, users, setUsers, mealPlans, setMealPlans, showMealSelectionPanel, setShowMealSelectionPanel, showCreateRecipeModal, setShowCreateRecipeModal, selectedCell, setSelectedCell, showRecipePanel, setShowRecipePanel, selectedRecipe, setSelectedRecipe, cellClickBool, setCellClickBool, loading, setLoading, error, setError, dateWeekStartsWith, setDateWeekStartsWith } = MealPlannerStates();
-
-export const closeAllPanels = (): void => {
+export const closeAllPanels = ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }: PanelSetters): void => {
     setShowMealSelectionPanel(false);
     setShowRecipePanel(false);
     setShowCreateRecipeModal(false);
 };
 
-// If user had a meal selected and elects to change it, close recipe panel and offer selection panel
-export const handleChangeMeal = (): void => {
+export const handleChangeMeal = ({ setShowMealSelectionPanel, setShowRecipePanel }: Pick<PanelSetters, 'setShowMealSelectionPanel' | 'setShowRecipePanel'>): void => {
     setShowMealSelectionPanel(true);
     setShowRecipePanel(false);
 };
 
-export const handleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string): void => {
-    // Panel open, cell clicks disabled
+type CellClickSetters = {
+    cellClickBool: boolean;
+    setSelectedCell: Dispatch<SetStateAction<MealPlan | MealPlanCreate | null>>;
+    setCellClickBool: Dispatch<SetStateAction<boolean>>;
+    setSelectedRecipe: Dispatch<SetStateAction<Recipe | null>>;
+    setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
+    setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
+};
+
+export const handleCellClick = (
+    { cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }: CellClickSetters,
+    cellDate: Date,
+    mealOfDay: string,
+    recipe?: Recipe,
+    recipeKindColor?: string
+): void => {
     if (!cellClickBool) return;
 
-    // Cell clicks allowed. Open panel, then disable cell clicks.
-    setSelectedCell({
-        date: cellDate,
-        mealOfDay: mealOfDay,
-    });
+    setSelectedCell({ date: cellDate, mealOfDay });
     setCellClickBool(false);
 
     if (recipe && recipeKindColor) {
@@ -34,18 +45,17 @@ export const handleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Reci
     } else {
         setShowMealSelectionPanel(true);
     }
-}
+};
 
 export const useOutsideClick = (callback: () => void) => {
     const ref = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         const handleClickOutOfPanel = (event: MouseEvent | TouchEvent) => {
-            console.log(event.target)
             if (ref.current && !ref.current.contains(event.target as Node)) {
                 callback();
             }
-        }
+        };
 
         document.addEventListener('mousedown', handleClickOutOfPanel);
         document.addEventListener('touchstart', handleClickOutOfPanel);
