@@ -159,7 +159,7 @@ No findings.
 
 - [x] **Resolve dead `loading`/`error` state in `M4I.tsx` and `_MealPlanner.tsx`** — Pick one approach: (a) Drop the value names from the destructure (`const [, setLoading] = useState(true)`) — minimal; (b) Wire up loading/error UI; (c) Remove the state entirely, making `setLoading`/`setError` optional in `BaseSetters`. Note: `_MealPlanner.tsx` instance is pre-existing on `main`. **Applied option (c)**: removed dead state from `M4I.tsx`, `_MealPlanner.tsx`, and `_MealPlannerStates.tsx`; made `setLoading`/`setError` optional in both `BaseSetters` types and in `ApplyHooksProps`; fetch helpers now use optional-call (`setLoading?.(false)`).
 
-- [ ] **(Minor) Call `setError` in `handleMealSelect` catch block** — Only meaningful if `error` is consumed.
+- [x] **(N/A after dead-state cleanup) Call `setError` in `handleMealSelect` catch block** — Resolved by Review 3 item 1's choice (c): `error` state was removed entirely, so this is moot. Re-add if loading/error UI is ever wired up.
 
 - [ ] **(Minor) Add `dateWeekStartsWith` dep to fetch-meal-plans `useEffect`** — `useEffectFunctions.tsx`. Latent.
 
