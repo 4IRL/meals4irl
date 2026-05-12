@@ -176,3 +176,55 @@ No findings.
 - [ ] **(Deferred) DOM-ID-based outside-click detection** — Larger refactor.
 
 - [ ] **(Deferred) Empty users array silent close** — Add guard once empty-state UI exists.
+
+## Review 4
+Generated: 2026-05-08 21:18
+Comparison: origin/main...HEAD (19 commits, 13 files; Review 3's FAIL fixed in `e7d3fe2`)
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+- **Minor** Pre-existing: `frontend/apiServiceClasses/baseAPI.ts` hardcodes `http://localhost:8000`. Drive from env var for production.
+
+#### 2. Correctness — PASS
+- **Minor** Fetch helpers call `setLoading?.(false)` in `finally` but never `setLoading?.(true)` at the start. If a future caller passes `setLoading`, the loading indicator will only turn off, never on.
+- **Minor** `applyHooks` is a plain function (not `use*` prefix) calling `useEffect` — works but violates React's Rules-of-Hooks naming convention. Pre-existing pattern, expanded by this refactor.
+- **Minor** Stale-closure exhaustive-deps lint patterns in `useEffectFunctions.tsx` and `M4I.tsx` — functionally safe (stable setter identity) but will warn.
+
+#### 3. Simplicity — PASS
+- **Minor** `ApplyHooksProps` has dead optional `setLoading?`/`setError?` fields that no caller passes. Forward-compat illusion.
+- **Minor** `handleMealSelect` destructures the three panel setters then re-packs them into `panelSetters` to pass to `closeAllPanels`. Round-trip noise.
+- **Minor** Unnecessary `async`/`await` inside the `users.map(...)` callback passed to `Promise.all` — the inner await creates a redundant microtask per user.
+
+#### 4. Test Coverage — PASS
+- **Minor x2** Deferred test infrastructure.
+
+#### 5. Completeness — PASS
+No findings.
+
+#### 6. Consistency — PASS
+- **Minor x3** Import-style inconsistencies in `useEffectFunctions.tsx` and `DataFunctions.tsx` (blank-line grouping, omitted `.tsx`/`.ts`).
+
+#### 7. Integration Risk — PASS
+- **Minor** Pre-existing: `frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx:38` has unused local `loading`/`error` state — same dead-state pattern, but pre-existing outside this branch's scope.
+
+### To-Do: Required Changes
+
+- [ ] **Add `setLoading?.(true)` at the start of each fetch helper** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx`, `frontend/components/_M4IFunctions/APIFunctions.tsx` — Helpers only flip the loading state off in `finally`. Add the matching `setLoading?.(true)` before the try block so the optional setter is actually useful when callers eventually pass one.
+
+- [ ] **Rename `applyHooks` to `useMealPlannerEffects`** — `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx`, `frontend/components/MealPlanner/_MealPlanner.tsx` — Conform to React Rules-of-Hooks `use*` naming so lint doesn't error. Update the call site.
+
+- [ ] **Drop unused `setLoading?`/`setError?` from `ApplyHooksProps`** — `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx` — Optional fields nothing passes; remove until a caller actually needs them.
+
+- [ ] **Reduce `panelSetters` destroy-and-rebuild in `handleMealSelect`** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Destructure once and either pass the grouped object or inline the `closeAllPanels` call with the destructured names.
+
+- [ ] **Remove redundant `async`/`await` inside `users.map(...)`** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — `Promise.all` already awaits each returned promise; the inner `await` adds a microtask per user with no benefit.
+
+- [ ] **Stable-closure exhaustive-deps cleanup** — `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx`, `frontend/components/M4I.tsx` — Either inline the fetch calls inside each `useEffect`, list the bound helpers in deps, or add an explicit eslint-disable comment with rationale.
+
+- [ ] **Import-style cleanup in `DataFunctions.tsx` and `useEffectFunctions.tsx`** — Add `.ts`/`.tsx` extensions to remaining bare-path imports; harmonize blank-line grouping with sibling files.
+
+- [ ] **(Pre-existing, defer) Dead `loading`/`error` state in MealPlanGrid** — `frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx:38` — Same dead-state pattern as fixed in this branch, but pre-existing outside scope.
+
+- [ ] **(Pre-existing, defer) Drive `API_BASE_URL` from env** — `frontend/apiServiceClasses/baseAPI.ts` — Hardcoded `http://localhost:8000`. Plumb via `import.meta.env.VITE_API_BASE_URL` for production.
