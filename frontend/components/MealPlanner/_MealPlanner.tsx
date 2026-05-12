@@ -72,7 +72,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
             {showMealSelectionPanel && (() => {
                 const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
                 const mealOfDay: string = selectedCell?.mealOfDay ?? '';
-                const selectMeal = (recipe_id: number, user_id?: number) =>
+                const boundSelectMeal = (recipe_id: number, user_id?: number) =>
                     handleMealSelect(
                         { selectedCell, users, setMealPlans, dateWeekStartsWith, ...baseSetters, ...panelSetters },
                         recipe_id,
@@ -82,7 +82,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
                 return (
                     <MealSelectionPanel
                         setShowMealSelectionPanel={setShowMealSelectionPanel}
-                        selectMeal={selectMeal}
+                        selectMeal={boundSelectMeal}
                         setShowCreateRecipeModal={setShowCreateRecipeModal}
                         getRecipeKindColor={boundGetRecipeKindColor}
                         recipes={recipes}
