@@ -4,8 +4,8 @@ import { usersAPI } from "../../apiServiceClasses/usersAPI";
 import { RecipeKind, User } from "../../types/MealPlanTypes";
 
 type BaseSetters = {
-    setLoading: Dispatch<SetStateAction<boolean>>;
-    setError: Dispatch<SetStateAction<string | null>>;
+    setLoading?: Dispatch<SetStateAction<boolean>>;
+    setError?: Dispatch<SetStateAction<string | null>>;
 };
 
 type FetchRecipeKindsSetters = BaseSetters & { setRecipeKinds: Dispatch<SetStateAction<RecipeKind[]>> };
@@ -16,11 +16,11 @@ export const fetchRecipeKinds = async ({ setRecipeKinds, setLoading, setError }:
         const recipeKinds = await recipeKindsAPI.getRecipeKinds();
         setRecipeKinds(recipeKinds);
     } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load recipe kinds');
+        setError?.(err instanceof Error ? err.message : 'Failed to load recipe kinds');
         console.error('Load recipe kinds error:', err);
         return null;
     } finally {
-        setLoading(false);
+        setLoading?.(false);
     }
 };
 
@@ -29,10 +29,10 @@ export const fetchUsers = async ({ setUsers, setLoading, setError }: FetchUsersS
         const users = await usersAPI.getUsers();
         setUsers(users);
     } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load users');
+        setError?.(err instanceof Error ? err.message : 'Failed to load users');
         console.error('Load users error:', err);
         return null;
     } finally {
-        setLoading(false);
+        setLoading?.(false);
     }
 };

@@ -16,8 +16,6 @@ const Meals4IRL: React.FC = () => {
     const [activeTab, setActiveTab] = useState<string>('meals');
     const [users, setUsers] = useState<User[]>([]);
     const [recipeKinds, setRecipeKinds] = useState<RecipeKind[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
 
     const getUrgencyColor = (urgency: 'low' | 'medium' | 'high'): string => {
         switch (urgency) {
@@ -66,8 +64,8 @@ const Meals4IRL: React.FC = () => {
         </div>
     );
 
-    const boundFetchRecipeKinds = () => fetchRecipeKinds({ setRecipeKinds, setLoading, setError });
-    const boundFetchUsers = () => fetchUsers({ setUsers, setLoading, setError });
+    const boundFetchRecipeKinds = () => fetchRecipeKinds({ setRecipeKinds });
+    const boundFetchUsers = () => fetchUsers({ setUsers });
 
     useEffect(() => {
         boundFetchUsers();

@@ -12,8 +12,8 @@ type ApplyHooksProps = {
     // Setters for data fetching
     setRecipes: Dispatch<SetStateAction<Recipe[]>>;
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
-    setLoading: Dispatch<SetStateAction<boolean>>;
-    setError: Dispatch<SetStateAction<string | null>>;
+    setLoading?: Dispatch<SetStateAction<boolean>>;
+    setError?: Dispatch<SetStateAction<string | null>>;
     dateWeekStartsWith: Date;
     // Setters for closing panels
     setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
@@ -28,8 +28,6 @@ export const applyHooks = ({
     showCreateRecipeModal,
     setRecipes,
     setMealPlans,
-    setLoading,
-    setError,
     dateWeekStartsWith,
     setShowMealSelectionPanel,
     setShowRecipePanel,
@@ -62,8 +60,8 @@ export const applyHooks = ({
     }, []);
 
     useEffect(() => {
-        fetchRecipes({ setRecipes, setLoading, setError });
-        fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
+        fetchRecipes({ setRecipes });
+        fetchMealPlans({ setMealPlans, dateWeekStartsWith });
     }, []);
 
     useEffect(() => {

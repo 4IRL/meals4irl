@@ -26,13 +26,10 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         showRecipePanel, setShowRecipePanel,
         selectedRecipe, setSelectedRecipe,
         cellClickBool, setCellClickBool,
-        loading, setLoading,
-        error, setError,
         dateWeekStartsWith, setDateWeekStartsWith,
     } = MealPlannerStates();
 
     const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
-    const baseSetters = { setLoading, setError };
 
     applyHooks({
         setCellClickBool,
@@ -43,7 +40,6 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         setMealPlans,
         dateWeekStartsWith,
         ...panelSetters,
-        ...baseSetters,
     });
 
     const boundGetRecipeFromId = (recipe_id: number) => getRecipeFromId(recipes, recipe_id);
@@ -52,13 +48,13 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     const boundHandleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) =>
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
     const boundHandleChangeMeal = () => handleChangeMeal({ setShowMealSelectionPanel, setShowRecipePanel });
-    const boundFetchRecipes = () => fetchRecipes({ setRecipes, ...baseSetters });
+    const boundFetchRecipes = () => fetchRecipes({ setRecipes });
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
     const boundSelectMeal = (recipe_id: number, user_id?: number) =>
         handleMealSelect(
-            { selectedCell, users, setMealPlans, dateWeekStartsWith, ...baseSetters, ...panelSetters },
+            { selectedCell, users, setMealPlans, dateWeekStartsWith, ...panelSetters },
             recipe_id,
             user_id
         );

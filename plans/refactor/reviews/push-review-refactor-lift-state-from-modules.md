@@ -116,3 +116,63 @@ M4IStates.tsx deletion is fully clean. Utils still gets fetchUsers/fetchRecipeKi
 - [x] **(Optional, minor) Use `.tsx` extension consistently in sibling imports** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx` — Some sibling imports omit `.tsx` while consuming files use it. Pick one style. The codebase trends toward explicit `.tsx`; add it where missing.
 
 - [ ] **(Optional, deferred) `console.error` exposure in production** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Consider gating raw error logging behind a dev-mode flag. Pre-existing pattern across the file; address later when adding a logging utility.
+
+## Review 3
+Generated: 2026-05-08 21:05
+Comparison: origin/main...HEAD (17 commits, 12 files; Review 2's 7 fixes applied)
+Verdict: **BLOCKED** (1 FAIL — see Simplicity)
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+- **Minor** `useEffectFunctions.tsx` click-outside handler uses `document.getElementById` — DOM-ID collision risk if XSS lands elsewhere.
+- **Minor** `handleMealSelect` does unbounded `Promise.all` over users — low risk for a personal app.
+
+#### 2. Correctness — PASS
+All 7 Review 2 fixes verified correct. 3 minor:
+- `handleMealSelect` catch calls `console.error` but never `setError`. No UI feedback on failure.
+- Init `useEffect` captures `dateWeekStartsWith` with empty deps. Latent for future week navigation.
+- `Promise.all([])` resolves silently when `users.length === 0` — closes panels without creating anything.
+
+#### 3. Simplicity & Conciseness — FAIL
+- **Major** `M4I.tsx` — `loading` and `error` state declared but never read. Only the setters flow into fetch helpers. (Equivalent state existed on `main` in module-scope `M4IStates.tsx`; the move into the component made it visible.)
+- **Major** `_MealPlanner.tsx` — Same dead `loading`/`error` destructuring from `MealPlannerStates()`. **Pre-existing on `main`** — not introduced by this refactor.
+- **Minor** Duplicate `BaseSetters` type in both APIFunctions.tsx files.
+- **Minor** `handleMealSelect` destructures three panel setters then re-bundles to pass to `closeAllPanels`.
+- **Minor** `applyHooks` same destroy-and-rebuild.
+
+#### 4. Test Coverage — PASS
+- **Minor x3** No test infrastructure (deferred).
+
+#### 5. Completeness & Cleanup — PASS
+- **Minor** `console.error` deferred per Review 2.
+
+#### 6. Consistency & Style — PASS
+- **Minor x4** Cross-package imports omit `.ts` extension; sibling imports use `.tsx`. Inconsistent within same files.
+- **Minor** `recipe == null` loose equality in `DataFunctions.tsx:21` (pre-existing).
+- **Minor** Missing semicolons in `M4I.tsx:106,115` (pre-existing).
+
+#### 7. Integration Risk — PASS
+No findings.
+
+### To-Do: Required Changes
+
+- [x] **Resolve dead `loading`/`error` state in `M4I.tsx` and `_MealPlanner.tsx`** — Pick one approach: (a) Drop the value names from the destructure (`const [, setLoading] = useState(true)`) — minimal; (b) Wire up loading/error UI; (c) Remove the state entirely, making `setLoading`/`setError` optional in `BaseSetters`. Note: `_MealPlanner.tsx` instance is pre-existing on `main`. **Applied option (c)**: removed dead state from `M4I.tsx`, `_MealPlanner.tsx`, and `_MealPlannerStates.tsx`; made `setLoading`/`setError` optional in both `BaseSetters` types and in `ApplyHooksProps`; fetch helpers now use optional-call (`setLoading?.(false)`).
+
+- [ ] **(Minor) Call `setError` in `handleMealSelect` catch block** — Only meaningful if `error` is consumed.
+
+- [ ] **(Minor) Add `dateWeekStartsWith` dep to fetch-meal-plans `useEffect`** — `useEffectFunctions.tsx`. Latent.
+
+- [ ] **(Minor) Extract shared `BaseSetters` type** — Create `frontend/types/SetterTypes.ts`, import in both APIFunctions.tsx files.
+
+- [ ] **(Minor) Reduce `panelSetters` destroy-and-rebuild** — `HandleMealSelectArgs` and `ApplyHooksProps`.
+
+- [ ] **(Minor) Add `.ts` extensions to cross-package imports** — `MealPlannerFunctions/{UIFunctions,DataFunctions,useEffectFunctions}.tsx`, `_M4IFunctions/APIFunctions.tsx`.
+
+- [ ] **(Pre-existing, defer) `recipe == null` loose equality** — `DataFunctions.tsx:21`.
+
+- [ ] **(Pre-existing, defer) Missing semicolons** — `M4I.tsx:106,115`.
+
+- [ ] **(Deferred) DOM-ID-based outside-click detection** — Larger refactor.
+
+- [ ] **(Deferred) Empty users array silent close** — Add guard once empty-state UI exists.

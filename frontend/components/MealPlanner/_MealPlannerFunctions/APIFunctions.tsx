@@ -5,8 +5,8 @@ import { MealPlan, MealPlanCreate, Recipe, User } from "../../../types/MealPlanT
 import { PanelSetters, closeAllPanels } from "./UIFunctions.tsx";
 
 type BaseSetters = {
-    setLoading: Dispatch<SetStateAction<boolean>>;
-    setError: Dispatch<SetStateAction<string | null>>;
+    setLoading?: Dispatch<SetStateAction<boolean>>;
+    setError?: Dispatch<SetStateAction<string | null>>;
 };
 
 type FetchRecipesSetters = BaseSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
@@ -24,11 +24,11 @@ export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRe
         const recipes = await recipesAPI.getRecipes();
         setRecipes(recipes);
     } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load recipes');
+        setError?.(err instanceof Error ? err.message : 'Failed to load recipes');
         console.error('Load recipes error:', err);
         return null;
     } finally {
-        setLoading(false);
+        setLoading?.(false);
     }
 };
 
@@ -37,11 +37,11 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
         const mealPlans = await mealPlanAPI.getMealPlansDateBounded(dateWeekStartsWith);
         setMealPlans(mealPlans);
     } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load meal plan');
+        setError?.(err instanceof Error ? err.message : 'Failed to load meal plan');
         console.error('Load meal plan error:', err);
         return null;
     } finally {
-        setLoading(false);
+        setLoading?.(false);
     }
 };
 
