@@ -107,7 +107,7 @@ M4IStates.tsx deletion is fully clean. Utils still gets fetchUsers/fetchRecipeKi
 
 - [x] **Remove dead `closeAllPanels` import** — `frontend/components/MealPlanner/_MealPlanner.tsx` — The `closeAllPanels` import on line 10 (from `./_MealPlannerFunctions/UIFunctions.tsx`) is unused after the refactor. All panel-closing is now handled inside `handleMealSelect` (via its local `closeAll`) and `applyHooks` (which imports `closeAllPanels` itself). Remove `closeAllPanels` from the destructured import.
 
-- [ ] **Replace local `closeAll` in `handleMealSelect` with `closeAllPanels`** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — The local `closeAll` closure in `handleMealSelect` duplicates the existing `closeAllPanels({ ...panelSetters })` helper from `./UIFunctions.tsx`. Import `closeAllPanels` and call it with the destructured panel setters; delete the local closure.
+- [x] **Replace local `closeAll` in `handleMealSelect` with `closeAllPanels`** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — The local `closeAll` closure in `handleMealSelect` duplicates the existing `closeAllPanels({ ...panelSetters })` helper from `./UIFunctions.tsx`. Import `closeAllPanels` and call it with the destructured panel setters; delete the local closure.
 
 - [ ] **Fix `user_id` truthy check edge case** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Change `if (user_id)` (and corresponding `else`) in `handleMealSelect` to `if (user_id !== undefined)`. As written, `user_id === 0` would silently fall through to the "all users" branch. Unlikely under typical auto-increment PKs but a correctness gap.
 

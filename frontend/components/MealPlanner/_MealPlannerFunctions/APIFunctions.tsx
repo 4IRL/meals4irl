@@ -2,7 +2,7 @@ import { Dispatch, SetStateAction } from "react";
 import { recipesAPI } from "../../../apiServiceClasses/recipesAPI.ts";
 import { mealPlanAPI } from "../../../apiServiceClasses/mealPlanAPI.ts";
 import { MealPlan, MealPlanCreate, Recipe, User } from "../../../types/MealPlanTypes.ts";
-import { PanelSetters } from "./UIFunctions";
+import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
 type BaseSetters = {
     setLoading: Dispatch<SetStateAction<boolean>>;
@@ -52,11 +52,7 @@ export const handleMealSelect = async (
 ): Promise<void> => {
     if (!selectedCell) return;
 
-    const closeAll = () => {
-        setShowMealSelectionPanel(false);
-        setShowRecipePanel(false);
-        setShowCreateRecipeModal(false);
-    };
+    const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
 
     try {
         if (user_id) {
@@ -77,7 +73,7 @@ export const handleMealSelect = async (
             }));
         }
         await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
-        closeAll();
+        closeAllPanels(panelSetters);
     } catch (error) {
         console.error('Error handling meal plan item:', error);
     }
