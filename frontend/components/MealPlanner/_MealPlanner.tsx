@@ -7,7 +7,7 @@ import RecipePanel from "./RecipePanel/_RecipePanel.tsx";
 import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal.tsx";
 import { MealPlannerStates } from "./_MealPlannerStates.tsx";
 import { fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions.tsx";
-import { closeAllPanels, handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions.tsx";
+import { handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions.tsx";
 import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions.tsx";
 import { applyHooks } from "./_MealPlannerFunctions/useEffectFunctions.tsx";
 
