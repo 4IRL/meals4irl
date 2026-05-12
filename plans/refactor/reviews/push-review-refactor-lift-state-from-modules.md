@@ -53,7 +53,7 @@ All importers of changed modules and `M4IStates.tsx` (deleted) are updated; no s
 
 - [x] **Export and reuse `PanelSetters` type** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Export `PanelSetters` from `UIFunctions.tsx` and import it in `APIFunctions.tsx`. Define `HandleMealSelectArgs` as `FetchMealPlansSetters & PanelSetters & { selectedCell: ...; users: User[] }` so the panel-setter shape isn't duplicated.
 
-- [ ] **Merge split React imports** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx` — Combine the two `react` import lines into a single `import { Dispatch, SetStateAction, useEffect, useRef } from 'react';`.
+- [x] **Merge split React imports** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx` — Combine the two `react` import lines into a single `import { Dispatch, SetStateAction, useEffect, useRef } from 'react';`.
 
 - [ ] **Unify setter-type pattern between the two `APIFunctions.tsx` files** — `frontend/components/_M4IFunctions/APIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — `_M4IFunctions/APIFunctions.tsx` uses a single `Setters` type with `Pick<...>` selections; `MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` uses dedicated per-function setter types. Pick one approach and apply it to both files.
 
