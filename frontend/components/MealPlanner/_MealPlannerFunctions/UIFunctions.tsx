@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Dispatch, SetStateAction } from "react";
 import { MealPlan, MealPlanCreate, Recipe } from "../../../types/MealPlanTypes";
 
-type PanelSetters = {
+export type PanelSetters = {
     setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
     setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
     setShowCreateRecipeModal: Dispatch<SetStateAction<boolean>>;

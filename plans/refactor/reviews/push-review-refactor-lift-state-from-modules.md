@@ -51,7 +51,7 @@ All importers of changed modules and `M4IStates.tsx` (deleted) are updated; no s
 
 - [x] **Rename `selectMeal` to `boundSelectMeal` for naming consistency** — `frontend/components/MealPlanner/_MealPlanner.tsx` — All other partial-application closures in this component use the `bound*` prefix; rename the inline `selectMeal` declaration and its usage in the `MealSelectionPanel` JSX prop.
 
-- [ ] **Export and reuse `PanelSetters` type** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Export `PanelSetters` from `UIFunctions.tsx` and import it in `APIFunctions.tsx`. Define `HandleMealSelectArgs` as `FetchMealPlansSetters & PanelSetters & { selectedCell: ...; users: User[] }` so the panel-setter shape isn't duplicated.
+- [x] **Export and reuse `PanelSetters` type** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Export `PanelSetters` from `UIFunctions.tsx` and import it in `APIFunctions.tsx`. Define `HandleMealSelectArgs` as `FetchMealPlansSetters & PanelSetters & { selectedCell: ...; users: User[] }` so the panel-setter shape isn't duplicated.
 
 - [ ] **Merge split React imports** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx` — Combine the two `react` import lines into a single `import { Dispatch, SetStateAction, useEffect, useRef } from 'react';`.
 

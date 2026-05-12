@@ -3,6 +3,7 @@ import { usersAPI } from "../../../apiServiceClasses/usersAPI.ts";
 import { recipesAPI } from "../../../apiServiceClasses/recipesAPI.ts";
 import { mealPlanAPI } from "../../../apiServiceClasses/mealPlanAPI.ts";
 import { MealPlan, MealPlanCreate, Recipe, User } from "../../../types/MealPlanTypes.ts";
+import { PanelSetters } from "./UIFunctions";
 
 type BaseSetters = {
     setLoading: Dispatch<SetStateAction<boolean>>;
@@ -15,12 +16,9 @@ type FetchMealPlansSetters = BaseSetters & {
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
     dateWeekStartsWith: Date;
 };
-type HandleMealSelectArgs = FetchMealPlansSetters & {
+type HandleMealSelectArgs = FetchMealPlansSetters & PanelSetters & {
     selectedCell: MealPlan | MealPlanCreate | null;
     users: User[];
-    setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
-    setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
-    setShowCreateRecipeModal: Dispatch<SetStateAction<boolean>>;
 };
 
 export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRecipesSetters) => {
