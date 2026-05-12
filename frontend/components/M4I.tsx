@@ -1,4 +1,4 @@
-import { JSX, useState } from 'react';
+import { JSX, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 
 // TODO: Figure out how to import these types correctly using aliases
@@ -69,12 +69,15 @@ const Meals4IRL: React.FC = () => {
     const boundFetchRecipeKinds = () => fetchRecipeKinds({ setRecipeKinds, setLoading, setError });
     const boundFetchUsers = () => fetchUsers({ setUsers, setLoading, setError });
 
+    useEffect(() => {
+        boundFetchUsers();
+        boundFetchRecipeKinds();
+    }, []);
+
     const renderActiveTab = (): JSX.Element => {
         switch (activeTab) {
             case 'meals':
                 return <MealPlanner
-                    fetchRecipeKinds={boundFetchRecipeKinds}
-                    fetchUsers={boundFetchUsers}
                     recipeKinds={recipeKinds}
                     users={users}
                 />;
@@ -91,8 +94,6 @@ const Meals4IRL: React.FC = () => {
                 />;
             default:
                 return <MealPlanner
-                    fetchRecipeKinds={boundFetchRecipeKinds}
-                    fetchUsers={boundFetchUsers}
                     recipeKinds={recipeKinds}
                     users={users}
                 />;

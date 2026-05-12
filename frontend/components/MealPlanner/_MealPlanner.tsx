@@ -1,4 +1,4 @@
-import { MealPlan, MealPlanCreate, Recipe, RecipeKind, User } from '../../types/MealPlanTypes.ts';
+import { Recipe, RecipeKind, User } from '../../types/MealPlanTypes.ts';
 import { daysOfWeek } from '../../assets/constants.ts';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid.tsx';
@@ -12,8 +12,6 @@ import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_M
 import { applyHooks } from "./_MealPlannerFunctions/useEffectFunctions.tsx";
 
 type MealPlannerProps = {
-    fetchUsers: () => void;
-    fetchRecipeKinds: () => void;
     users: User[];
     recipeKinds: RecipeKind[];
 };
@@ -42,9 +40,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         showMealSelectionPanel,
         showCreateRecipeModal,
         setRecipes,
-        setUsers: () => {},
         setMealPlans,
-        setRecipeKinds: () => {},
         dateWeekStartsWith,
         ...panelSetters,
         ...baseSetters,

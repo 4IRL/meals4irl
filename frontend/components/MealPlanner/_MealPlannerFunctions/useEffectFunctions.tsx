@@ -1,8 +1,7 @@
 import { Dispatch, SetStateAction, useEffect } from "react";
-import { MealPlan, Recipe, RecipeKind, User } from "../../../types/MealPlanTypes";
+import { MealPlan, Recipe } from "../../../types/MealPlanTypes";
 
-import { fetchMealPlans, fetchRecipes, fetchUsers } from "./APIFunctions";
-import { fetchRecipeKinds } from "../../_M4IFunctions/APIFunctions";
+import { fetchMealPlans, fetchRecipes } from "./APIFunctions";
 import { closeAllPanels } from "./UIFunctions";
 
 type ApplyHooksProps = {
@@ -12,9 +11,7 @@ type ApplyHooksProps = {
     showCreateRecipeModal: boolean;
     // Setters for data fetching
     setRecipes: Dispatch<SetStateAction<Recipe[]>>;
-    setUsers: Dispatch<SetStateAction<User[]>>;
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
-    setRecipeKinds: Dispatch<SetStateAction<RecipeKind[]>>;
     setLoading: Dispatch<SetStateAction<boolean>>;
     setError: Dispatch<SetStateAction<string | null>>;
     dateWeekStartsWith: Date;
@@ -30,9 +27,7 @@ export const applyHooks = ({
     showMealSelectionPanel,
     showCreateRecipeModal,
     setRecipes,
-    setUsers,
     setMealPlans,
-    setRecipeKinds,
     setLoading,
     setError,
     dateWeekStartsWith,
@@ -68,9 +63,7 @@ export const applyHooks = ({
 
     useEffect(() => {
         fetchRecipes({ setRecipes, setLoading, setError });
-        fetchUsers({ setUsers, setLoading, setError });
         fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
-        fetchRecipeKinds({ setRecipeKinds, setLoading, setError });
     }, []);
 
     useEffect(() => {
