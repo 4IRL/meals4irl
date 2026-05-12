@@ -54,6 +54,15 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     const boundHandleChangeMeal = () => handleChangeMeal({ setShowMealSelectionPanel, setShowRecipePanel });
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, ...baseSetters });
 
+    const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
+    const mealOfDay: string = selectedCell?.mealOfDay ?? '';
+    const boundSelectMeal = (recipe_id: number, user_id?: number) =>
+        handleMealSelect(
+            { selectedCell, users, setMealPlans, dateWeekStartsWith, ...baseSetters, ...panelSetters },
+            recipe_id,
+            user_id
+        );
+
     return (
         <div id="mealPlanContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
             <MealPlanGrid
@@ -68,28 +77,17 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
                 dateWeekStartsWith={dateWeekStartsWith}
             />
 
-            {showMealSelectionPanel && (() => {
-                const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
-                const mealOfDay: string = selectedCell?.mealOfDay ?? '';
-                const boundSelectMeal = (recipe_id: number, user_id?: number) =>
-                    handleMealSelect(
-                        { selectedCell, users, setMealPlans, dateWeekStartsWith, ...baseSetters, ...panelSetters },
-                        recipe_id,
-                        user_id
-                    );
-
-                return (
-                    <MealSelectionPanel
-                        setShowMealSelectionPanel={setShowMealSelectionPanel}
-                        selectMeal={boundSelectMeal}
-                        setShowCreateRecipeModal={setShowCreateRecipeModal}
-                        getRecipeKindColor={boundGetRecipeKindColor}
-                        recipes={recipes}
-                        dayOfWeek={daysOfWeek[numDayOfWeek]}
-                        mealOfDay={mealOfDay}
-                    />
-                );
-            })()}
+            {showMealSelectionPanel && (
+                <MealSelectionPanel
+                    setShowMealSelectionPanel={setShowMealSelectionPanel}
+                    selectMeal={boundSelectMeal}
+                    setShowCreateRecipeModal={setShowCreateRecipeModal}
+                    getRecipeKindColor={boundGetRecipeKindColor}
+                    recipes={recipes}
+                    dayOfWeek={daysOfWeek[numDayOfWeek]}
+                    mealOfDay={mealOfDay}
+                />
+            )}
 
             {showRecipePanel && selectedRecipe && (
                 <RecipePanel
