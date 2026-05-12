@@ -3,14 +3,15 @@ import { recipeKindsAPI } from "../../apiServiceClasses/recipeKindsAPI";
 import { usersAPI } from "../../apiServiceClasses/usersAPI";
 import { RecipeKind, User } from "../../types/MealPlanTypes";
 
-type Setters = {
-    setRecipeKinds: Dispatch<SetStateAction<RecipeKind[]>>;
-    setUsers: Dispatch<SetStateAction<User[]>>;
+type BaseSetters = {
     setLoading: Dispatch<SetStateAction<boolean>>;
     setError: Dispatch<SetStateAction<string | null>>;
 };
 
-export const fetchRecipeKinds = async ({ setRecipeKinds, setLoading, setError }: Pick<Setters, 'setRecipeKinds' | 'setLoading' | 'setError'>) => {
+type FetchRecipeKindsSetters = BaseSetters & { setRecipeKinds: Dispatch<SetStateAction<RecipeKind[]>> };
+type FetchUsersSetters = BaseSetters & { setUsers: Dispatch<SetStateAction<User[]>> };
+
+export const fetchRecipeKinds = async ({ setRecipeKinds, setLoading, setError }: FetchRecipeKindsSetters) => {
     try {
         const recipeKinds = await recipeKindsAPI.getRecipeKinds();
         setRecipeKinds(recipeKinds);
@@ -23,7 +24,7 @@ export const fetchRecipeKinds = async ({ setRecipeKinds, setLoading, setError }:
     }
 };
 
-export const fetchUsers = async ({ setUsers, setLoading, setError }: Pick<Setters, 'setUsers' | 'setLoading' | 'setError'>) => {
+export const fetchUsers = async ({ setUsers, setLoading, setError }: FetchUsersSetters) => {
     try {
         const users = await usersAPI.getUsers();
         setUsers(users);

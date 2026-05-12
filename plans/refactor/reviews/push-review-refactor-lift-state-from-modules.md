@@ -55,7 +55,7 @@ All importers of changed modules and `M4IStates.tsx` (deleted) are updated; no s
 
 - [x] **Merge split React imports** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx` — Combine the two `react` import lines into a single `import { Dispatch, SetStateAction, useEffect, useRef } from 'react';`.
 
-- [ ] **Unify setter-type pattern between the two `APIFunctions.tsx` files** — `frontend/components/_M4IFunctions/APIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — `_M4IFunctions/APIFunctions.tsx` uses a single `Setters` type with `Pick<...>` selections; `MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` uses dedicated per-function setter types. Pick one approach and apply it to both files.
+- [x] **Unify setter-type pattern between the two `APIFunctions.tsx` files** — `frontend/components/_M4IFunctions/APIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — `_M4IFunctions/APIFunctions.tsx` uses a single `Setters` type with `Pick<...>` selections; `MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` uses dedicated per-function setter types. Pick one approach and apply it to both files.
 
 - [ ] **(Optional, lower priority) Memoize or inline `boundXxx` wrappers** — `frontend/components/MealPlanner/_MealPlanner.tsx` — Seven inline `bound*` closures re-create on every render. For the wrappers passed to child components (`boundHandleCellClick`, `boundGetRecipeKindColor`), wrap with `useCallback` to avoid unnecessary child re-renders. Inline the single-use ones (`boundHandleChangeMeal`, `boundFetchMealPlans`, `boundFetchRecipes`) directly at their JSX call sites.
 
