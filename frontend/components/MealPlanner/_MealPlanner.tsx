@@ -70,7 +70,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
             />
 
             {showMealSelectionPanel && (() => {
-                const numDayOfWeek: number = selectedCell?.date.getDay() ?? 0;
+                const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
                 const mealOfDay: string = selectedCell?.mealOfDay ?? '';
                 const selectMeal = (recipe_id: number, user_id?: number) =>
                     handleMealSelect(
