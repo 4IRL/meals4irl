@@ -1,8 +1,8 @@
 import { Dispatch, SetStateAction, useEffect } from "react";
 import { MealPlan, Recipe } from "../../../types/MealPlanTypes";
 
-import { fetchMealPlans, fetchRecipes } from "./APIFunctions";
-import { closeAllPanels } from "./UIFunctions";
+import { fetchMealPlans, fetchRecipes } from "./APIFunctions.tsx";
+import { closeAllPanels } from "./UIFunctions.tsx";
 
 type ApplyHooksProps = {
     setCellClickBool: Dispatch<SetStateAction<boolean>>;
