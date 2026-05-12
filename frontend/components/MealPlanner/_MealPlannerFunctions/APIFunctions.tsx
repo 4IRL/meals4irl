@@ -68,7 +68,6 @@ export const handleMealSelect = async (
     user_id?: number
 ): Promise<void> => {
     if (!selectedCell) return;
-    console.log("Assigning recipe: ", recipe_id, " to ", selectedCell.mealOfDay, " for ", selectedCell.date);
 
     const closeAll = () => {
         setShowMealSelectionPanel(false);
@@ -76,20 +75,27 @@ export const handleMealSelect = async (
         setShowCreateRecipeModal(false);
     };
 
-    if (!user_id) {
-        await Promise.all(users.map(async (user: User) => {
-            try {
+    try {
+        if (user_id) {
+            await mealPlanAPI.createMealPlan({
+                date: selectedCell.date,
+                mealOfDay: selectedCell.mealOfDay,
+                recipe_id,
+                user_id,
+            });
+        } else {
+            await Promise.all(users.map(async (user: User) => {
                 await mealPlanAPI.createMealPlan({
                     date: selectedCell.date,
                     mealOfDay: selectedCell.mealOfDay,
                     recipe_id,
                     user_id: user.id,
                 });
-                await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
-                closeAll();
-            } catch (error) {
-                console.error('Error handling meal plan item:', error);
-            }
-        }));
+            }));
+        }
+        await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
+        closeAll();
+    } catch (error) {
+        console.error('Error handling meal plan item:', error);
     }
 };
