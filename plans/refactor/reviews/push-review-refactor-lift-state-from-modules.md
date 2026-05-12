@@ -109,7 +109,7 @@ M4IStates.tsx deletion is fully clean. Utils still gets fetchUsers/fetchRecipeKi
 
 - [x] **Replace local `closeAll` in `handleMealSelect` with `closeAllPanels`** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — The local `closeAll` closure in `handleMealSelect` duplicates the existing `closeAllPanels({ ...panelSetters })` helper from `./UIFunctions.tsx`. Import `closeAllPanels` and call it with the destructured panel setters; delete the local closure.
 
-- [ ] **Fix `user_id` truthy check edge case** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Change `if (user_id)` (and corresponding `else`) in `handleMealSelect` to `if (user_id !== undefined)`. As written, `user_id === 0` would silently fall through to the "all users" branch. Unlikely under typical auto-increment PKs but a correctness gap.
+- [x] **Fix `user_id` truthy check edge case** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Change `if (user_id)` (and corresponding `else`) in `handleMealSelect` to `if (user_id !== undefined)`. As written, `user_id === 0` would silently fall through to the "all users" branch. Unlikely under typical auto-increment PKs but a correctness gap.
 
 - [ ] **Inline IIFE for `showMealSelectionPanel` block** — `frontend/components/MealPlanner/_MealPlanner.tsx` — The `showMealSelectionPanel && (() => { ... })()` pattern around `MealSelectionPanel` exists only to declare two const locals (`numDayOfWeek` and `mealOfDay`). Either compute these inline at the JSX prop, hoist them above the return, or extract a small sub-component. Pick the cleanest of those that maintains readability — inline at JSX is probably simplest.
 

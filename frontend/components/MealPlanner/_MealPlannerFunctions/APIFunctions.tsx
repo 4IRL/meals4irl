@@ -55,7 +55,7 @@ export const handleMealSelect = async (
     const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
 
     try {
-        if (user_id) {
+        if (user_id !== undefined) {
             await mealPlanAPI.createMealPlan({
                 date: selectedCell.date,
                 mealOfDay: selectedCell.mealOfDay,
