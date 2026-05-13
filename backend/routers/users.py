@@ -20,7 +20,7 @@ def create_user(*, session: Session = Depends(get_session), user: UserCreate):
         session.rollback()
         raise HTTPException(
             status_code=409,
-            detail=f"'{user.name}' already exists in DB.",
+            detail="User already exists.",
         )
 
 

@@ -20,7 +20,7 @@ def create_ingredient(*, session: Session = Depends(get_session), ingredient: In
         session.rollback()
         raise HTTPException(
             status_code=409,
-            detail=f"'{ingredient.name}' '{ingredient.qualifiers}' already exists in DB.",
+            detail="Ingredient already exists.",
         )
 
 

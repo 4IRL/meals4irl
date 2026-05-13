@@ -20,7 +20,7 @@ def create_recipe_kind(*, session: Session = Depends(get_session), recipe_kind: 
         session.rollback()
         raise HTTPException(
             status_code=409,
-            detail=f"'{recipe_kind.name}' already exists in DB.",
+            detail="Recipe kind already exists.",
         )
 
 

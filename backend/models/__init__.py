@@ -1,21 +1,16 @@
-from .recipe_ingredient import Recipe_Ingredient
-from .recipe_instruction import Recipe_Instruction, RecipeInstruction, RecipeInstructionCreate, RecipeInstructionPublic
-from .recipe_kind import RecipeKind, RecipeKindCreate, RecipeKindPublic
-from .ingredient import Ingredient, IngredientCreate, IngredientPublic
-from .recipe import Recipe, RecipeCreate, RecipePublic
-from .pantry import PantryItem, PantryItemCreate, PantryItemPublic
-from .meal_plan import MealPlan, MealPlanCreate, MealPlanPublic
-from .user import User, UserCreate, UserPublic
-from .daily_note import DailyNote, DailyNoteCreate, DailyNotePublic
+from . import recipe_ingredient  # noqa: F401
+from . import recipe_instruction  # noqa: F401
+from . import recipe_kind  # noqa: F401
+from . import ingredient  # noqa: F401
+from . import recipe  # noqa: F401
+from . import pantry  # noqa: F401
+from . import meal_plan  # noqa: F401
+from . import user  # noqa: F401
+from . import daily_note  # noqa: F401
 
-__all__ = [
-    "Recipe_Ingredient",
-    "Recipe_Instruction", "RecipeInstruction", "RecipeInstructionCreate", "RecipeInstructionPublic",
-    "RecipeKind", "RecipeKindCreate", "RecipeKindPublic",
-    "Ingredient", "IngredientCreate", "IngredientPublic",
-    "Recipe", "RecipeCreate", "RecipePublic",
-    "PantryItem", "PantryItemCreate", "PantryItemPublic",
-    "MealPlan", "MealPlanCreate", "MealPlanPublic",
-    "User", "UserCreate", "UserPublic",
-    "DailyNote", "DailyNoteCreate", "DailyNotePublic",
-]
+from .ingredient import Ingredient
+from .pantry import PantryItem
+from .recipe_kind import RecipeKind
+from .recipe import Recipe
+from .user import User
+from .meal_plan import MealPlan

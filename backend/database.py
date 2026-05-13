@@ -4,7 +4,8 @@ from sqlmodel import create_engine, SQLModel, Session
 
 sqlite_file_name = "M4I.db"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-database_url = f"sqlite:///{os.path.join(BASE_DIR, sqlite_file_name)}"
+sqlite_file_path = os.path.join(BASE_DIR, sqlite_file_name)
+database_url = f"sqlite:///{sqlite_file_path}"
 engine = create_engine(database_url, echo=True)
 
 

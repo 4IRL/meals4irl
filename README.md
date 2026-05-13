@@ -2,6 +2,14 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
+## Backend (SQLite)
+
+The backend stores data in a local SQLite file `backend/M4I.db`. The app uses `SQLModel.metadata.create_all` (no Alembic), so schema changes are applied only to **fresh** databases — existing `.db` files keep their old shape (phantom columns, stale link-table names, looser NULL constraints).
+
+**After pulling schema-changing commits, delete `backend/M4I.db` before the next run.** The FastAPI lifespan will recreate the schema and reseed the starter data automatically.
+
+The `backend/consolidation` PR is one such schema-changing commit — it renames the `recipe_ingredient` and `recipe_instruction` link tables, tightens several FK columns to NOT NULL, and drops several phantom columns. A pre-existing `M4I.db` will not be migrated; delete it before running.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh

@@ -7,7 +7,7 @@ from sqlmodel import Field, SQLModel
 # qty: 0.25
 # unit: "x"
 # modifiers: "sliced"
-class Recipe_Ingredient(SQLModel, table=True):
+class RecipeIngredient(SQLModel, table=True):
     order: int
     qty: float | None
     unit: str | None

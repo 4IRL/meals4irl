@@ -7,7 +7,7 @@ class PantryItemBase(SQLModel):
     qty: int
     containerSize: int
     containerUnit: str
-    lastStocked: date = Field(sa_column=Column(Date))
+    lastStocked: date
     brand: str | None = None
     store: str | None = None
     expiryDate: date | None = None
@@ -17,6 +17,7 @@ class PantryItemBase(SQLModel):
 
 class PantryItem(PantryItemBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
+    lastStocked: date = Field(sa_column=Column(Date))
 
 
 class PantryItemCreate(PantryItemBase):

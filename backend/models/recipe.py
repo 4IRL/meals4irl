@@ -3,8 +3,8 @@ from typing import TYPE_CHECKING
 
 from sqlmodel import Relationship, Field, SQLModel
 
-from .recipe_ingredient import Recipe_Ingredient
-from .recipe_instruction import Recipe_Instruction, RecipeInstruction
+from .recipe_ingredient import RecipeIngredient
+from .recipe_instruction import RecipeInstructionLink, RecipeInstruction
 
 if TYPE_CHECKING:
     from .ingredient import Ingredient
@@ -14,7 +14,7 @@ class RecipeBase(SQLModel):
     title: str
     lastAssigned: date | None = None
     notes: str | None = None
-    recipe_kind_id: int = Field(default=None, foreign_key="recipekind.id")
+    recipe_kind_id: int = Field(foreign_key="recipekind.id")
 
 
 class Recipe(RecipeBase, table=True):
@@ -22,11 +22,11 @@ class Recipe(RecipeBase, table=True):
 
     ingredients: list["Ingredient"] = Relationship(
         back_populates="used_in_recipes",
-        link_model=Recipe_Ingredient,
+        link_model=RecipeIngredient,
     )
     instructions: list[RecipeInstruction] = Relationship(
         back_populates="used_in_recipes",
-        link_model=Recipe_Instruction,
+        link_model=RecipeInstructionLink,
     )
 
 
@@ -36,3 +36,10 @@ class RecipeCreate(RecipeBase):
 
 class RecipePublic(RecipeBase):
     id: int
+
+
+class RecipeUpdate(SQLModel):
+    title: str | None = None
+    lastAssigned: date | None = None
+    notes: str | None = None
+    recipe_kind_id: int | None = None

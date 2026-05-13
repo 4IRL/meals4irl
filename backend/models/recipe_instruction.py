@@ -6,7 +6,7 @@ if TYPE_CHECKING:
     from .recipe import Recipe
 
 
-class Recipe_Instruction(SQLModel, table=True):
+class RecipeInstructionLink(SQLModel, table=True):
     order: int
 
     recipe_id: int | None = Field(default=None, foreign_key="recipe.id", primary_key=True)
@@ -15,7 +15,7 @@ class Recipe_Instruction(SQLModel, table=True):
 
 class RecipeInstructionBase(SQLModel):
     instruction: str | None = None
-    recipe_id: int = Field(default=None, foreign_key="recipe.id")
+    recipe_id: int = Field(foreign_key="recipe.id")
 
 
 class RecipeInstruction(RecipeInstructionBase, table=True):
@@ -23,7 +23,7 @@ class RecipeInstruction(RecipeInstructionBase, table=True):
 
     used_in_recipes: list["Recipe"] = Relationship(
         back_populates="instructions",
-        link_model=Recipe_Instruction,
+        link_model=RecipeInstructionLink,
     )
 
 

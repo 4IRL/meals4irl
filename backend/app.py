@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session
 
 import models  # noqa: F401 — ensures all table models are registered in SQLModel metadata
-from database import create_db_and_tables, engine
+from database import create_db_and_tables, engine, sqlite_file_path
 from models import (
     Ingredient, PantryItem, RecipeKind, Recipe, User, MealPlan,
 )
@@ -67,8 +67,7 @@ def instantiate_db_meal_plan():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     print("Application startup...")
-    db_path = os.environ.get("DATABASE_URL", "sqlite:///./M4I.db").replace("sqlite:///", "")
-    first_time = not os.path.exists(db_path)
+    first_time = not os.path.exists(sqlite_file_path)
     create_db_and_tables()
     if first_time:
         print("Database not found. Creating initial data...")
@@ -93,7 +92,7 @@ app.add_middleware(
         "https://localhost:8000",
     ],
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
 
