@@ -1,3 +1,14 @@
+"""Recipe instruction model.
+
+TODO: Resolve direct-FK vs M2M-junction redundancy. `RecipeInstructionBase.recipe_id`
+(direct FK) and `RecipeInstructionLink` (junction with `order`) describe two
+contradictory ownership models for the same relationship. The decision is captured
+in `plans/backend/recipe-canonical-format-and-seeding.md` (Step 1): drop the
+junction and lift `order` onto `RecipeInstructionBase`. Apply that change when
+the canonical-format plan is executed — no router currently exercises either path,
+so the redundancy is latent.
+"""
+
 from typing import TYPE_CHECKING
 
 from sqlmodel import Relationship, Field, SQLModel

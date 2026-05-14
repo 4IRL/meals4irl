@@ -24,8 +24,8 @@ class RecipesAPI extends BaseAPI {
         });
     }
 
-    async deleteRecipe(recipeId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/recipe/${recipeId}`, {
+    async deleteRecipe(recipeId: number): Promise<Recipe> {
+        return this.request<Recipe>(`/recipe/${recipeId}`, {
             method: 'DELETE',
         });
     }

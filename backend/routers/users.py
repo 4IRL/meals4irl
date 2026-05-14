@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from database import get_session
-from models.user import User, UserCreate, UserPublic
+from models.user import User, UserCreate, UserPublic, UserUpdate
 
 router = APIRouter(tags=["users"])
 
@@ -42,7 +42,7 @@ def update_user(
     *,
     session: Session = Depends(get_session),
     user_id: int,
-    user_data: UserCreate,
+    user_data: UserUpdate,
 ):
     user = session.get(User, user_id)
     if not user:
@@ -50,10 +50,14 @@ def update_user(
     update_fields = user_data.model_dump(exclude_unset=True)
     for key, value in update_fields.items():
         setattr(user, key, value)
-    session.add(user)
-    session.commit()
-    session.refresh(user)
-    return user
+    try:
+        session.add(user)
+        session.commit()
+        session.refresh(user)
+        return user
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="User already exists.")
 
 
 @router.delete("/user/{user_id}", response_model=UserPublic)

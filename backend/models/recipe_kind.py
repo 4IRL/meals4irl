@@ -16,3 +16,8 @@ class RecipeKindCreate(RecipeKindBase):
 
 class RecipeKindPublic(RecipeKindBase):
     id: int
+
+
+class RecipeKindUpdate(SQLModel):
+    name: str | None = None
+    color: str | None = None

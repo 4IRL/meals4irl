@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from database import get_session
-from models.recipe_kind import RecipeKind, RecipeKindCreate, RecipeKindPublic
+from models.recipe_kind import RecipeKind, RecipeKindCreate, RecipeKindPublic, RecipeKindUpdate
 
 router = APIRouter(tags=["recipe_kinds"])
 
@@ -34,7 +34,7 @@ def update_recipe_kind(
     *,
     session: Session = Depends(get_session),
     recipe_kind_id: int,
-    kind_data: RecipeKindCreate,
+    kind_data: RecipeKindUpdate,
 ):
     recipe_kind = session.get(RecipeKind, recipe_kind_id)
     if not recipe_kind:
@@ -42,10 +42,14 @@ def update_recipe_kind(
     update_fields = kind_data.model_dump(exclude_unset=True)
     for key, value in update_fields.items():
         setattr(recipe_kind, key, value)
-    session.add(recipe_kind)
-    session.commit()
-    session.refresh(recipe_kind)
-    return recipe_kind
+    try:
+        session.add(recipe_kind)
+        session.commit()
+        session.refresh(recipe_kind)
+        return recipe_kind
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Recipe kind already exists.")
 
 
 @router.delete("/recipe_kind/{recipe_kind_id}", response_model=RecipeKindPublic)

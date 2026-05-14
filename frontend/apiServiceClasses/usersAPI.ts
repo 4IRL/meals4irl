@@ -20,8 +20,8 @@ class UsersAPI extends BaseAPI {
         });
     }
 
-    async deleteUser(userId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/user/${userId}`, {
+    async deleteUser(userId: number): Promise<User> {
+        return this.request<User>(`/user/${userId}`, {
             method: 'DELETE',
         });
     }

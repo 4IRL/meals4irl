@@ -20,8 +20,8 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
     }
     const pantryFormDataClean: PantryItemCreate = {
         ingredient_id: 0, // This should be set to the newly created ingredient's ID after creation;
-        containerSize: undefined,
-        containerUnit: undefined,
+        containerSize: 0,
+        containerUnit: massUnits[0],
         brand: undefined,
         store: undefined,
         qty: 0,
@@ -277,11 +277,9 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                                 <select
                                     name="containerUnit"
                                     className="w-50 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                                    defaultValue=""
+                                    defaultValue={massUnits[0]}
                                     onChange={updateFormData}
                                 >
-
-                                    <option disabled value=""></option>
                                     {units.map(unit => (
                                         <option key={unit} value={unit}>{unit}</option>
                                     ))}

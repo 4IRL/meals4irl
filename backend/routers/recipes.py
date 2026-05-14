@@ -18,7 +18,7 @@ def create_recipe(*, session: Session = Depends(get_session), recipe: RecipeCrea
         return db_recipe
     except IntegrityError:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Something went wrong with a POST recipe.")
+        raise HTTPException(status_code=409, detail="Recipe already exists.")
 
 
 @router.get("/recipes/", response_model=list[RecipePublic])
@@ -54,7 +54,7 @@ def update_recipe(
         return recipe
     except IntegrityError:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Something went wrong with a PUT recipe.")
+        raise HTTPException(status_code=409, detail="Recipe already exists.")
 
 
 @router.delete("/recipe/{recipe_id}", response_model=RecipePublic)

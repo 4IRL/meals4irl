@@ -15,3 +15,7 @@ class UserCreate(UserBase):
 
 class UserPublic(UserBase):
     id: int
+
+
+class UserUpdate(SQLModel):
+    name: str | None = None

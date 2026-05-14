@@ -26,3 +26,14 @@ class PantryItemCreate(PantryItemBase):
 
 class PantryItemPublic(PantryItemBase):
     id: int
+
+
+class PantryItemUpdate(SQLModel):
+    qty: int | None = None
+    containerSize: int | None = None
+    containerUnit: str | None = None
+    lastStocked: date | None = None
+    brand: str | None = None
+    store: str | None = None
+    expiryDate: date | None = None
+    ingredient_id: int | None = None

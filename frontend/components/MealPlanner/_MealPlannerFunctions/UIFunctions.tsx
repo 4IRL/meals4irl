@@ -1,5 +1,5 @@
 import { Dispatch, SetStateAction, useEffect, useRef } from "react";
-import { MealPlan, MealPlanCreate, Recipe } from "../../../types/MealPlanTypes";
+import { MealPlan, MealPlanCellSelection, Recipe } from "../../../types/MealPlanTypes";
 
 export type PanelSetters = {
     setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
@@ -20,7 +20,7 @@ export const handleChangeMeal = ({ setShowMealSelectionPanel, setShowRecipePanel
 
 type CellClickSetters = {
     cellClickBool: boolean;
-    setSelectedCell: Dispatch<SetStateAction<MealPlan | MealPlanCreate | null>>;
+    setSelectedCell: Dispatch<SetStateAction<MealPlan | MealPlanCellSelection | null>>;
     setCellClickBool: Dispatch<SetStateAction<boolean>>;
     setSelectedRecipe: Dispatch<SetStateAction<Recipe | null>>;
     setShowRecipePanel: Dispatch<SetStateAction<boolean>>;

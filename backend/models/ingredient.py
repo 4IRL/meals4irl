@@ -30,3 +30,11 @@ class IngredientCreate(IngredientBase):
 
 class IngredientPublic(IngredientBase):
     id: int
+
+
+class IngredientUpdate(SQLModel):
+    name: str | None = None
+    qualifiers: str | None = None
+    density: float | None = None
+    massUnit: str | None = None
+    volumeUnit: str | None = None

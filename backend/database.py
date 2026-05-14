@@ -6,7 +6,7 @@ sqlite_file_name = "M4I.db"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sqlite_file_path = os.path.join(BASE_DIR, sqlite_file_name)
 database_url = f"sqlite:///{sqlite_file_path}"
-engine = create_engine(database_url, echo=True)
+engine = create_engine(database_url, echo=os.getenv("SQL_ECHO", "").lower() in {"1", "true", "yes", "on"})
 
 
 def create_db_and_tables():

@@ -4,6 +4,15 @@ from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
 
+def _parse_iso_z_date(v: object) -> object:
+    if isinstance(v, str):
+        try:
+            return datetime.fromisoformat(v.replace("Z", "+00:00")).date()
+        except ValueError:
+            pass
+    return v
+
+
 class MealPlanBase(SQLModel):
     date: DateType
     mealOfDay: str
@@ -19,12 +28,7 @@ class MealPlanCreate(MealPlanBase):
     @field_validator("date", mode="before")
     @classmethod
     def parse_date(cls, v: object) -> object:
-        if isinstance(v, str):
-            try:
-                return datetime.fromisoformat(v.replace("Z", "+00:00")).date()
-            except ValueError:
-                pass
-        return v
+        return _parse_iso_z_date(v)
 
 
 class MealPlanPublic(MealPlanBase):
@@ -40,9 +44,4 @@ class MealPlanUpdate(SQLModel):
     @field_validator("date", mode="before")
     @classmethod
     def parse_date(cls, v: object) -> object:
-        if isinstance(v, str):
-            try:
-                return datetime.fromisoformat(v.replace("Z", "+00:00")).date()
-            except ValueError:
-                pass
-        return v
+        return _parse_iso_z_date(v)

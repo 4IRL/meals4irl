@@ -20,7 +20,7 @@ def create_meal_plan(*, session: Session = Depends(get_session), meal_plan: Meal
         return db_meal_plan
     except IntegrityError:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Something went wrong with a POST meal_plan.")
+        raise HTTPException(status_code=409, detail="Meal plan already exists.")
 
 
 @router.get("/meal_plans/", response_model=list[MealPlanPublic])
@@ -64,7 +64,7 @@ def update_meal_plan(
         return meal_plan
     except IntegrityError:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Something went wrong with a PUT meal_plan.")
+        raise HTTPException(status_code=409, detail="Meal plan already exists.")
 
 
 @router.delete("/meal_plan/{meal_plan_id}", response_model=MealPlanPublic)

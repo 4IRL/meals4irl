@@ -24,8 +24,8 @@ class IngredientsAPI extends BaseAPI {
         });
     }
 
-    async deleteIngredient(ingredientId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/ingredient/${ingredientId}`, {
+    async deleteIngredient(ingredientId: number): Promise<Ingredient> {
+        return this.request<Ingredient>(`/ingredient/${ingredientId}`, {
             method: 'DELETE',
         });
     }
