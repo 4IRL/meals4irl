@@ -125,3 +125,95 @@ Three major frontend-backend contract defects: (1) every frontend `delete<Entity
 - [ ] **Test CWD-independent first-run DB seeding probe** — Assert `os.path.isabs(sqlite_file_path)`; integration test with tmp_path: no DB → seeders called once; DB present → seeders NOT called.
 
 - [ ] **Test GET /meal_plans/?start_date= 7-day window boundaries** — Seed 9 plans across 9 days; verify exactly 7 returned with start_date=day_0; verify day_0..day_6 absent when start_date=day_7; verify all 9 returned with no start_date.
+
+## Review 3
+Generated: 2026-05-14 20:49
+Comparison: origin/main...HEAD (4 commits: `3a3cbc4 backend consolidation completed`, `d0701a7 refactor: remove dead prestart.py and duplicate recipe-listing endpoint`, `e639836 refactor: apply push-review items 3-17 (backend consolidation polish)`, `6fc7ffe refactor: apply push-review Review 2 items (backend + frontend alignment)`)
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No critical or major security issues. CORS scoped to localhost origins; all queries go through SQLModel/SQLAlchemy parameterized calls; no secrets in code; Pydantic validates at every API boundary.
+- Minor: `allow_credentials=True` is safe today but should be revisited if auth is added (`backend/app.py:94`).
+- Minor: `SQL_ECHO` env-var should be treated as developer-only and never enabled in shared environments (`backend/database.py:9`).
+
+#### 2. Correctness — PASS
+Consolidation is functionally correct; bugs in the old `app.py` (wrong models passed to `session.get`/`delete`, mismatched path params, duplicate routes, circular import, `inStock` phantom field) are fixed; routers consistently apply 404 guards, commit, refresh; seeding order respects FK dependencies.
+- Minor: `RecipeInstructionBase` carries a direct `recipe_id` FK while `RecipeInstruction` participates in `RecipeInstructionLink` — dual ownership models. Already deferred in `plans/backend/recipe-canonical-format-and-seeding.md`.
+- Minor: CORS `allow_headers=['Content-Type']` may need to be widened when `Authorization` headers are introduced.
+- Minor: `PantryItem.lastStocked` is redeclared in subclass with `sa_column=Column(Date)` — non-obvious without a comment.
+
+#### 3. Simplicity & Conciseness — PASS
+Clean, well-structured consolidation. No over-engineering, no dead code added.
+- Minor: Six `instantiate_db_*` calls each open their own `Session` — could be a single `instantiate_db(session)` that commits once so partial-seed failures roll back atomically.
+- Minor: The update pattern (`model_dump(exclude_unset=True)` + `setattr` loop + `add/commit/refresh`) is duplicated across six routers — opportunity for a shared `apply_update` helper.
+- Minor: `RecipeIngredient` PK fields use `int | None = Field(default=None, primary_key=True)` — SQLModel composite-PK workaround; pre-existing pattern.
+
+#### 4. Test Coverage — **FAIL** → **RESOLVED 2026-05-16**
+Two major findings. Project still has no pytest infrastructure; 24+ new endpoint handlers across six routers ship with zero automated coverage. `_parse_iso_z_date` and the 7-day meal-plan window boundary are unverified.
+- ~~**Major**: Six new/rewritten router files (`ingredients`, `pantry`, `recipes`, `recipe_kinds`, `meal_plans`, `users`) have no tests.~~ Resolved — all six router test suites landed (`tests/test_*_router.py`), 63 router tests passing.
+- ~~**Major**: `_parse_iso_z_date` (`backend/models/meal_plan.py:9`) has no edge-case tests.~~ Resolved — `tests/test_meal_plan_date_parser.py` covers all 5 plan-specified cases plus None / non-string / `MealPlanUpdate` malformed-date bonus coverage (9 tests).
+- ~~Minor: GET `/meal_plans/?start_date=` 7-day boundary semantics untested.~~ Resolved — `test_get_meal_plans_start_date_window_is_inclusive_lower_exclusive_upper` verifies `[start, start+7)` semantics.
+- ~~Minor: Partial-update PUTs (`exclude_unset=True`) not verified.~~ Resolved — every router suite includes a `*_partial_preserves_*` test plus an explicit-null clears-lastAssigned test for `recipes`.
+- ~~Minor: `DailyNote` model has no router and no tests; deferral is documented.~~ Anchored — `tests/test_deferred_features.py::TestDailyNoteRouterDeferred` holds 5 class-skipped placeholders citing `dailynote-feature-intent` memory.
+- ~~Minor: Frontend URL change `/pantry/` → `/pantry_items/` has no contract test.~~ Resolved — `test_get_pantry_items_url_is_plural` + `test_get_pantry_legacy_url_404`.
+
+**Final suite state (2026-05-16):** `77 passed, 8 skipped, 2 xfailed` in 0.79s. Deterministic across 2 consecutive runs. See `plans/backend/tdd-bootstrap-and-coverage.md` for full plan.
+
+**Frontend testing intentionally deferred** to a separate session per user direction — not an oversight.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, no stale commented-out blocks, no temp files. Deferred TODOs (RecipeInstruction schema, MealPlanTypes qualifier shape) are documented and tracked.
+- Minor: Three `print()` calls in `backend/app.py` lifespan should use `logging.info()`.
+- Minor: `backend/models/recipe_ingredient.py` is missing a trailing newline.
+
+#### 6. Consistency & Style — PASS
+Major consistency issues from Reviews 1 and 2 are resolved.
+- Minor: `_parse_iso_z_date` uses single-letter parameter `v` — violates project rule against single-letter variables (`backend/models/meal_plan.py:8`).
+- Minor: `routers/pantry.py` uses `tags=["pantry"]` (singular) while every other router uses the plural resource name.
+- Minor: `RecipeIngredient` composite-PK pattern looks inconsistent with the tightened FK convention applied elsewhere (intentional SQLModel constraint).
+
+#### 7. Integration Risk — PASS
+All cross-module imports consistent post-consolidation; API paths aligned between routers and frontend service classes; breaking DB schema changes (table renames, NOT NULL tightening) documented in README with a delete-and-recreate migration path.
+- Minor: `recipe_ingredient` → `recipeingredient` table rename will silently produce empty relationships if an old `M4I.db` survives — README warns, but a startup probe could surface the mismatch.
+- Minor: `GET /pantry/` removed with no deprecation alias (acceptable for internal-only dev app).
+- Minor: `RecipeInstruction` dual-ownership latent until the canonical-format plan runs.
+- Minor: CORS `allow_methods` no longer includes `OPTIONS` — Starlette handles preflight internally, but document if CORS debugging is ever needed.
+- Minor: `PantryItem.lastStocked` sa_column override needs a comment.
+
+### To-Do: Required Changes
+
+- [x] **Bootstrap pytest test infrastructure** — create `backend/tests/` directory, `backend/conftest.py` with an in-memory SQLite session fixture, and `backend/pytest.ini` (or add `[tool.pytest.ini_options]` to `pyproject.toml`) per `plans/backend/recipe-canonical-format-and-seeding.md` Step 7. This is the prerequisite for every other test item below; without it, the project has zero automated coverage of the 24+ new endpoints. *(Done 2026-05-15 — see `plans/backend/tdd-bootstrap-and-coverage.md` Step 1.)*
+
+- [x] **Add unit tests for `_parse_iso_z_date`** — `backend/tests/test_meal_plan_date_parser.py` — cover: (1) Z-suffix ISO datetime string `"2026-05-14T00:00:00Z"`, (2) bare date string `"2026-05-14"`, (3) `datetime` object input, (4) `date` object input, (5) malformed string that triggers `ValueError` and falls through to Pydantic (assert a 422 surfaces at the API layer, not a silent pass). *(Done 2026-05-15 — 9 tests covering all 5 cases plus None / non-string / `MealPlanUpdate` malformed-date bonus coverage.)*
+
+- [x] **Add CRUD test suite for `routers/ingredients.py`** — `backend/tests/test_ingredients_router.py` — happy-path GET-list, GET-by-id, POST, PUT, DELETE; 404 on missing id for GET/PUT/DELETE; 409 on POST duplicate; assert PUT with `{"name": "x"}` only does not null out other fields. *(Done 2026-05-15 — 9 tests. 409-on-duplicate left untested: `Ingredient.name` has no UNIQUE constraint, so the router's 409 branch is unreachable from the API. Partial-update preservation verified.)*
+
+- [x] **Add CRUD test suite for `routers/pantry.py`** — `backend/tests/test_pantry_router.py` — happy-path GET `/pantry_items/`, POST, PUT `/pantry_item/{id}`, DELETE; 404 on missing id; partial-update preservation; verify URL is `/pantry_items/` (not `/pantry/`). *(Done 2026-05-16 — 12 tests including legacy `/pantry/` returns 404.)*
+
+- [x] **Add CRUD test suite for `routers/recipes.py`** — `backend/tests/test_recipes_router.py` — happy-path GET-list, GET-by-id, POST, PUT, DELETE; 404 on missing id; assert FK validation (POST without `recipe_kind_id` → 422). *(Done 2026-05-16 — 12 tests including the explicit-null clears-lastAssigned semantic.)*
+
+- [x] **Add CRUD test suite for `routers/recipe_kinds.py`** — `backend/tests/test_recipe_kinds_router.py` — happy-path CRUD; 404 on missing id; 409 on duplicate POST. *(Done 2026-05-15 — 7 tests. 409-on-duplicate not tested: `RecipeKind.name` has no UNIQUE constraint; router's 409 branch is unreachable from the API. 422-on-missing-color added as a parallel required-field check.)*
+
+- [x] **Add CRUD test suite for `routers/users.py`** — `backend/tests/test_users_router.py` — happy-path CRUD; 404 on missing id; 409 on duplicate POST. *(Done 2026-05-15 — 8 tests. 409-on-duplicate not tested: `User.name` has no UNIQUE constraint; router's 409 branch is unreachable from the API.)*
+
+- [x] **Add CRUD + window-boundary tests for `routers/meal_plans.py`** — `backend/tests/test_meal_plans_router.py` — happy-path CRUD; 404 on missing id; **boundary test**: seed meal plans at `start_date-1`, `start_date`, `start_date+6`, `start_date+7`, then GET `/meal_plans/?start_date=<start_date>` and assert exactly 2 rows (`start_date` and `start_date+6`) are returned. *(Done 2026-05-16 — 15 tests. Boundary `[start, start+7)` verified inclusive lower / exclusive upper. Z-suffix date parsing verified on both `MealPlanCreate` and `MealPlanUpdate`.)*
+
+- [ ] **Replace `print()` with `logging.info()` in `backend/app.py` lifespan** — three call sites in the lifespan function. Configure a module-level logger (`logger = logging.getLogger(__name__)`) and use `logger.info(...)`.
+
+- [x] **Rename single-letter `v` parameter in `_parse_iso_z_date`** — `backend/models/meal_plan.py:8` — rename to a descriptive name (e.g., `raw_value`) to comply with the project rule against single-letter variables. *(Done — parameter is `raw_value` at `backend/models/meal_plan.py:11,34,50`. Locked down by the unit tests in `tests/test_meal_plan_date_parser.py`.)*
+
+- [ ] **Add trailing newline to `backend/models/recipe_ingredient.py`** — file currently ends without a newline.
+
+- [ ] **Add inline comment on `PantryItem.lastStocked` sa_column override** — `backend/models/pantry.py:20` — single-line comment explaining the redeclaration is required to ensure SQLite stores the column as a proper `DATE` type, not on every field but specifically the override.
+
+- [ ] **Document `allow_credentials=True` rationale or remove it** — `backend/app.py:94` — either add a comment naming the feature that requires credentials, or remove the flag until auth is introduced (currently no cookies/auth headers are sent).
+
+- [ ] **Consolidate `instantiate_db_*` calls into a single session** — `backend/app.py` lifespan — refactor the six `instantiate_db_*` functions to either take a shared session and commit once, or wrap the existing six calls in a single try/except so a mid-seed failure is visible and partial seed data is rolled back.
+
+- [ ] **Extract `apply_update(db_obj, update_data)` helper** — create `backend/routers/_utils.py` (or add to `backend/database.py`) — move the `model_dump(exclude_unset=True)` + `setattr` loop out of all six router PUT handlers and import the helper instead. Optional cleanup; safe to defer.
+
+- [ ] **Add startup probe for legacy `recipe_ingredient` table** — `backend/app.py` lifespan startup — query `sqlite_master` for the legacy table name; if present, log a clear error (e.g., "Legacy `recipe_ingredient` table detected — delete `M4I.db` and restart.") so users with a stale DB get a loud warning instead of silently-empty Recipe.ingredients relationships.
+
+- [ ] **Change pantry router tag to plural** — `backend/routers/pantry.py:8` — `APIRouter(tags=["pantry"])` → `APIRouter(tags=["pantry_items"])` to match the plural-noun convention used by every other router (`ingredients`, `recipes`, `recipe_kinds`, `meal_plans`, `users`).

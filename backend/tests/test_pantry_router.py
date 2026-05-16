@@ -1,0 +1,150 @@
+# Pantry list URL is plural (`/pantry_items/`); singular write/read URLs are
+# `/pantry_item/{id}` and `/pantry_item`. The legacy `/pantry/` URL was renamed
+# during consolidation and is intentionally not aliased.
+
+
+def _seed_ingredient(client):
+    client.post("/ingredient", json={"name": "strawberries"})
+
+
+def _full_pantry_payload():
+    return {
+        "qty": 2,
+        "containerSize": 8,
+        "containerUnit": "oz",
+        "lastStocked": "2026-05-01",
+        "ingredient_id": 1,
+    }
+
+
+def test_get_pantry_items_url_is_plural(client):
+    response = client.get("/pantry_items/")
+    assert response.status_code == 200
+
+
+def test_get_pantry_legacy_url_404(client):
+    response = client.get("/pantry/")
+    assert response.status_code == 404
+
+
+def test_get_pantry_items_empty_returns_empty_list(client):
+    response = client.get("/pantry_items/")
+    assert response.json() == []
+
+
+def test_post_pantry_item_creates(client):
+    _seed_ingredient(client)
+    response = client.post("/pantry_item", json=_full_pantry_payload())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == 1
+    assert body["qty"] == 2
+    assert body["containerSize"] == 8
+    assert body["containerUnit"] == "oz"
+    assert body["lastStocked"] == "2026-05-01"
+    assert body["ingredient_id"] == 1
+    assert body["brand"] is None
+    assert body["store"] is None
+    assert body["expiryDate"] is None
+
+
+def test_post_pantry_item_missing_ingredient_id_returns_422(client):
+    response = client.post(
+        "/pantry_item",
+        json={
+            "qty": 2,
+            "containerSize": 8,
+            "containerUnit": "oz",
+            "lastStocked": "2026-05-01",
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_post_pantry_item_with_optional_fields_round_trips(client):
+    _seed_ingredient(client)
+    response = client.post(
+        "/pantry_item",
+        json={
+            **_full_pantry_payload(),
+            "brand": "Driscoll's",
+            "store": "Costco",
+            "expiryDate": "2026-05-08",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["brand"] == "Driscoll's"
+    assert body["store"] == "Costco"
+    assert body["expiryDate"] == "2026-05-08"
+
+
+def test_get_pantry_item_by_id_returns_full_shape(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.get("/pantry_item/1")
+    assert response.status_code == 200
+    body = response.json()
+    assert body == {
+        "id": 1,
+        "qty": 2,
+        "containerSize": 8,
+        "containerUnit": "oz",
+        "lastStocked": "2026-05-01",
+        "ingredient_id": 1,
+        "brand": None,
+        "store": None,
+        "expiryDate": None,
+    }
+
+
+def test_get_pantry_item_missing_id_returns_404(client):
+    response = client.get("/pantry_item/999")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Pantry item not found."}
+
+
+def test_put_pantry_item_partial_preserves_unspecified_fields(client):
+    _seed_ingredient(client)
+    client.post(
+        "/pantry_item",
+        json={
+            **_full_pantry_payload(),
+            "brand": "Driscoll's",
+            "store": "Costco",
+            "expiryDate": "2026-05-08",
+        },
+    )
+    response = client.put("/pantry_item/1", json={"qty": 1})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["qty"] == 1
+    assert body["containerSize"] == 8
+    assert body["containerUnit"] == "oz"
+    assert body["lastStocked"] == "2026-05-01"
+    assert body["brand"] == "Driscoll's"
+    assert body["store"] == "Costco"
+    assert body["expiryDate"] == "2026-05-08"
+    assert body["ingredient_id"] == 1
+
+
+def test_put_pantry_item_missing_id_returns_404(client):
+    response = client.put("/pantry_item/999", json={"qty": 1})
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Pantry item not found."}
+
+
+def test_delete_pantry_item_removes(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    delete_response = client.delete("/pantry_item/1")
+    assert delete_response.status_code == 200
+    assert delete_response.json()["id"] == 1
+    get_response = client.get("/pantry_item/1")
+    assert get_response.status_code == 404
+
+
+def test_delete_pantry_item_missing_id_returns_404(client):
+    response = client.delete("/pantry_item/999")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Pantry item not found."}
