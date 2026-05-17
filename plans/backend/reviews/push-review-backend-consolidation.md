@@ -200,11 +200,11 @@ All cross-module imports consistent post-consolidation; API paths aligned betwee
 
 - [x] **Add CRUD + window-boundary tests for `routers/meal_plans.py`** — `backend/tests/test_meal_plans_router.py` — happy-path CRUD; 404 on missing id; **boundary test**: seed meal plans at `start_date-1`, `start_date`, `start_date+6`, `start_date+7`, then GET `/meal_plans/?start_date=<start_date>` and assert exactly 2 rows (`start_date` and `start_date+6`) are returned. *(Done 2026-05-16 — 15 tests. Boundary `[start, start+7)` verified inclusive lower / exclusive upper. Z-suffix date parsing verified on both `MealPlanCreate` and `MealPlanUpdate`.)*
 
-- [ ] **Replace `print()` with `logging.info()` in `backend/app.py` lifespan** — three call sites in the lifespan function. Configure a module-level logger (`logger = logging.getLogger(__name__)`) and use `logger.info(...)`.
+- [x] **Replace `print()` with `logging.info()` in `backend/app.py` lifespan** — three call sites in the lifespan function. Configure a module-level logger (`logger = logging.getLogger(__name__)`) and use `logger.info(...)`. *(Done 2026-05-17 — module-level `logger = logging.getLogger("uvicorn")` added (deliberate divergence from `__name__`: piggybacks on uvicorn's already-configured handler so lifespan messages surface alongside uvicorn's own startup logs, matching previous `print()` visibility); all three lifespan `print()` calls replaced with `logger.info()`. Test suite: 77 passed, 8 skipped, 2 xfailed.)*
 
 - [x] **Rename single-letter `v` parameter in `_parse_iso_z_date`** — `backend/models/meal_plan.py:8` — rename to a descriptive name (e.g., `raw_value`) to comply with the project rule against single-letter variables. *(Done — parameter is `raw_value` at `backend/models/meal_plan.py:11,34,50`. Locked down by the unit tests in `tests/test_meal_plan_date_parser.py`.)*
 
-- [ ] **Add trailing newline to `backend/models/recipe_ingredient.py`** — file currently ends without a newline.
+- [x] **Add trailing newline to `backend/models/recipe_ingredient.py`** — file currently ends without a newline. *(2026-05-17 — appended single `\n` byte to end of file; verified via `tail -c 20 | od -c` showing `True)\n` as the final bytes. No semantic change.)*
 
 - [ ] **Add inline comment on `PantryItem.lastStocked` sa_column override** — `backend/models/pantry.py:20` — single-line comment explaining the redeclaration is required to ensure SQLite stores the column as a proper `DATE` type, not on every field but specifically the override.
 

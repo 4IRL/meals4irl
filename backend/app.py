@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import date
+import logging
 import os
 
 from fastapi import FastAPI
@@ -12,6 +13,8 @@ from models import (
     Ingredient, PantryItem, RecipeKind, Recipe, User, MealPlan,
 )
 from routers import ingredients, pantry, recipes, recipe_kinds, meal_plans, users
+
+logger = logging.getLogger("uvicorn")
 
 
 def instantiate_db_ingredients():
@@ -66,11 +69,11 @@ def instantiate_db_meal_plan():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print("Application startup...")
+    logger.info("Application startup...")
     first_time = not os.path.exists(sqlite_file_path)
     create_db_and_tables()
     if first_time:
-        print("Database not found. Creating initial data...")
+        logger.info("Database not found. Creating initial data...")
         instantiate_db_ingredients()
         instantiate_db_pantry()
         instantiate_db_recipe_kinds()
@@ -78,7 +81,7 @@ async def lifespan(app: FastAPI):
         instantiate_db_users()
         instantiate_db_meal_plan()
     yield
-    print("Application shutdown...")
+    logger.info("Application shutdown...")
 
 
 app = FastAPI(lifespan=lifespan)
