@@ -4,8 +4,9 @@ from sqlmodel import Session, select
 
 from database import get_session
 from models.pantry import PantryItem, PantryItemCreate, PantryItemPublic, PantryItemUpdate
+from routers._utils import apply_update
 
-router = APIRouter(tags=["pantry"])
+router = APIRouter(tags=["pantry_items"])
 
 
 @router.post("/pantry_item", response_model=PantryItemPublic)
@@ -44,9 +45,7 @@ def update_pantry_item(
     item = session.get(PantryItem, pantry_item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Pantry item not found.")
-    update_fields = item_data.model_dump(exclude_unset=True)
-    for key, value in update_fields.items():
-        setattr(item, key, value)
+    apply_update(item, item_data)
     try:
         session.add(item)
         session.commit()

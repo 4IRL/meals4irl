@@ -17,6 +17,9 @@ class PantryItemBase(SQLModel):
 
 class PantryItem(PantryItemBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
+    # Override forces an explicit SQLite DATE column; sa_column must live on the table class, not the Base.
+    # TODO: this Column lacks nullable=False, so an explicit-null lastStocked in a PUT bypasses the router's
+    # 409 IntegrityError handler. Adding `nullable=False` here closes the gap (Review 2 item 2 / Review 3 follow-up).
     lastStocked: date = Field(sa_column=Column(Date))
 
 

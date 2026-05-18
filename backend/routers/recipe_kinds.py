@@ -4,6 +4,7 @@ from sqlmodel import Session, select
 
 from database import get_session
 from models.recipe_kind import RecipeKind, RecipeKindCreate, RecipeKindPublic, RecipeKindUpdate
+from routers._utils import apply_update
 
 router = APIRouter(tags=["recipe_kinds"])
 
@@ -39,9 +40,7 @@ def update_recipe_kind(
     recipe_kind = session.get(RecipeKind, recipe_kind_id)
     if not recipe_kind:
         raise HTTPException(status_code=404, detail="Recipe kind not found.")
-    update_fields = kind_data.model_dump(exclude_unset=True)
-    for key, value in update_fields.items():
-        setattr(recipe_kind, key, value)
+    apply_update(recipe_kind, kind_data)
     try:
         session.add(recipe_kind)
         session.commit()

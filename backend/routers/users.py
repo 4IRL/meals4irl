@@ -4,6 +4,7 @@ from sqlmodel import Session, select
 
 from database import get_session
 from models.user import User, UserCreate, UserPublic, UserUpdate
+from routers._utils import apply_update
 
 router = APIRouter(tags=["users"])
 
@@ -47,9 +48,7 @@ def update_user(
     user = session.get(User, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
-    update_fields = user_data.model_dump(exclude_unset=True)
-    for key, value in update_fields.items():
-        setattr(user, key, value)
+    apply_update(user, user_data)
     try:
         session.add(user)
         session.commit()

@@ -20,6 +20,9 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
     }
     const pantryFormDataClean: PantryItemCreate = {
         ingredient_id: 0, // This should be set to the newly created ingredient's ID after creation;
+        // TODO: containerSize=0 satisfies the backend's `int` typing but is semantically meaningless;
+        // a submit-time `containerSize > 0` guard belongs in a separate form-validation pass.
+        // Tracked in push-review-backend-consolidation Review 3.
         containerSize: 0,
         containerUnit: massUnits[0],
         brand: undefined,

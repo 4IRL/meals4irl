@@ -6,6 +6,7 @@ from sqlmodel import Session, select
 
 from database import get_session
 from models.meal_plan import MealPlan, MealPlanCreate, MealPlanPublic, MealPlanUpdate
+from routers._utils import apply_update
 
 router = APIRouter(tags=["meal_plans"])
 
@@ -54,9 +55,7 @@ def update_meal_plan(
     meal_plan = session.get(MealPlan, meal_plan_id)
     if not meal_plan:
         raise HTTPException(status_code=404, detail="Meal plan not found.")
-    update_fields = meal_plan_data.model_dump(exclude_unset=True)
-    for key, value in update_fields.items():
-        setattr(meal_plan, key, value)
+    apply_update(meal_plan, meal_plan_data)
     try:
         session.add(meal_plan)
         session.commit()
