@@ -5,7 +5,7 @@ from sqlmodel import Column, Date, Field, SQLModel
 
 class PantryItemBase(SQLModel):
     qty: int
-    containerSize: int
+    containerSize: int = Field(gt=0)
     containerUnit: str
     lastStocked: date
     brand: str | None = None
@@ -31,7 +31,7 @@ class PantryItemPublic(PantryItemBase):
 
 class PantryItemUpdate(SQLModel):
     qty: int | None = None
-    containerSize: int | None = None
+    containerSize: int | None = Field(default=None, gt=0)
     containerUnit: str | None = None
     lastStocked: date | None = None
     brand: str | None = None

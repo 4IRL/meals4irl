@@ -1,12 +1,11 @@
 from contextlib import asynccontextmanager
 from datetime import date
 import logging
-import os
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import Engine, inspect
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 import models  # noqa: F401 — ensures all table models are registered in SQLModel metadata
 from database import create_db_and_tables, engine, sqlite_file_path
@@ -78,19 +77,30 @@ def check_for_legacy_tables(db_engine: Engine) -> None:
         )
 
 
+def needs_seed(session: Session) -> bool:
+    """Whether the DB lacks seed data and should be (re-)seeded by the lifespan.
+
+    Uses Ingredient as a canary because it is the first table populated by the seed sequence
+    and has no inbound FKs — a non-empty Ingredient table is a reliable signal that the seed
+    completed at least once. Decoupling seed-state from file-state (vs. the prior
+    `os.path.exists(sqlite_file_path)` check) lets a failed mid-seed retry cleanly on the next
+    startup instead of leaving the app booting with empty tables forever.
+    """
+    return session.exec(select(Ingredient).limit(1)).first() is None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Application startup...")
-    first_time = not os.path.exists(sqlite_file_path)
     create_db_and_tables()
     check_for_legacy_tables(engine)
-    if first_time:
-        logger.info("Database not found. Creating initial data...")
-        # Single transaction across all seeders so a mid-seed failure rolls back fully
-        # instead of leaving the DB half-populated. Hardcoded FK ids (ingredient_id=1, etc.)
-        # rely on session.add() order matching SQLite autoincrement assignment at commit time,
-        # so the call order below must keep parents before children.
-        with Session(engine) as session:
+    with Session(engine) as session:
+        if needs_seed(session):
+            logger.info("No seed data present; creating initial data...")
+            # Single transaction across all seeders so a mid-seed failure rolls back fully
+            # instead of leaving the DB half-populated. Hardcoded FK ids (ingredient_id=1, etc.)
+            # rely on session.add() order matching SQLite autoincrement assignment at commit time,
+            # so the call order below must keep parents before children.
             try:
                 instantiate_db_ingredients(session)
                 instantiate_db_pantry(session)
@@ -102,10 +112,6 @@ async def lifespan(app: FastAPI):
             except Exception:
                 session.rollback()
                 logger.exception("Initial data seed failed; rolling back.")
-                # TODO: create_db_and_tables() above already wrote the empty SQLite file, so on next
-                # startup `first_time` is False and seeding never re-runs — the app boots with empty tables.
-                # Fix would be os.remove(sqlite_file_path) on this branch, or gate seeding on table
-                # emptiness rather than file existence. Tracked in plans/backend/reviews/push-review-backend-consolidation.md.
                 raise
     yield
     logger.info("Application shutdown...")
