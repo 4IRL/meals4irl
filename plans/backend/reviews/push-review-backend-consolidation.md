@@ -227,3 +227,75 @@ All cross-module imports consistent post-consolidation; API paths aligned betwee
 - [x] **Add startup probe for legacy `recipe_ingredient` table** — `backend/app.py` lifespan startup — query `sqlite_master` for the legacy table name; if present, log a clear error (e.g., "Legacy `recipe_ingredient` table detected — delete `M4I.db` and restart.") so users with a stale DB get a loud warning instead of silently-empty Recipe.ingredients relationships. *(2026-05-17 — added `check_for_legacy_tables(db_engine: Engine) -> None` in `backend/app.py` with a `LEGACY_TABLE_NAMES = frozenset({"recipe_ingredient", "recipe_instruction"})` constant; uses `sqlalchemy.inspect(db_engine).get_table_names()` (cleaner than raw `sqlite_master` SQL) to detect pre-rename link tables. Lifespan calls `check_for_legacy_tables(engine)` unconditionally after `create_db_and_tables()` (gating on `first_time` would skip exactly the case where the bug fires). On hit, logs a single ERROR including the file path, the offending table name(s), and the recovery instruction. **Scope expansion documented:** review named only `recipe_ingredient`, but Review 1 item 6 also renamed `recipe_instruction` → `recipeinstructionlink` with the same failure mode (silently empty Recipe.instructions); covered both because the renames shipped together. Added `backend/tests/test_legacy_table_probe.py` with 4 unit tests (none / each legacy name / both). Final suite: 84 passed, 8 skipped, 2 xfailed. Subagent review applied: moved 4-line WHY comment into the function docstring, added whitelist-check + warning comment on the test helper's f-string `text()` interpolation pattern, added missing `Engine` type hint on the helper signature.)*
 
 - [x] **Change pantry router tag to plural** — `backend/routers/pantry.py:8` — `APIRouter(tags=["pantry"])` → `APIRouter(tags=["pantry_items"])` to match the plural-noun convention used by every other router (`ingredients`, `recipes`, `recipe_kinds`, `meal_plans`, `users`). *(2026-05-18 — one-line change: `tags=["pantry"]` → `tags=["pantry_items"]`. Audited the 6 router tag declarations to confirm `pantry` was the only singular outlier (`meal_plans`, `users`, `ingredients`, `recipes`, `recipe_kinds` all plural). Chose `pantry_items` over `pantries` because the router's resource noun is `pantry_item` (matches route paths `/pantry_item/{id}`, `/pantry_items/` and the `PantryItem` model name). OpenAPI-grouping cosmetic only — no test or frontend code references the tag; grep across `backend/tests/` returns zero hits. Test suite unchanged at 84 passed, 8 skipped, 2 xfailed.)*
+
+## Review 4
+Generated: 2026-05-19 14:48
+Comparison: origin/main...HEAD (12 commits, 58 files, +3278/-894 — first push of `backend/consolidation` to remote)
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No critical or major findings. All queries use SQLModel parameterized calls (no SQL injection surface); no secrets/keys/credentials; CORS scoped to localhost with explicit method/header lists; FK enforcement wired per-connection via PRAGMA; input validation at the Pydantic layer.
+- Minor: `SQL_ECHO` env-var is dev-only — worth a comment noting intent (`backend/database.py:27`).
+- Minor: 409 detail message is intentionally vague — fine for security (`backend/routers/meal_plans.py:47`).
+- Minor: `formError` is rendered via JSX so auto-escaping prevents XSS — no action, called out for completeness.
+
+#### 2. Correctness — PASS
+No critical or major correctness issues. Routers correctly guard 404/409/422, `apply_update` uses `exclude_unset` semantics, the date parser handles all documented shapes, FK enforcement is wired on both prod + test engines, seed ordering respects autoincrement dependencies.
+- Minor: 409 message "Meal plan already exists." is reused for NOT-NULL violations too (e.g., `{"date": null}` on PUT) — misleading callers (`backend/routers/meal_plans.py:48`).
+- Minor: Same misleading-message issue on `backend/routers/pantry.py:59` for null `lastStocked`.
+- Minor: `allow_credentials=True` removal already decided in Review 3 item 12; flagged for forward-compatibility — no action.
+
+#### 3. Simplicity & Conciseness — PASS
+No over-engineering, no dead code beyond the latent `RecipeInstructionLink` junction (self-documented and tracked in `plans/backend/recipe-canonical-format-and-seeding.md`). Shared utilities have real multi-site reuse.
+- Minor: `RecipeInstructionBase.recipe_id` (direct FK) + `RecipeInstructionLink` junction coexist — already deferred to canonical-format plan. No action this PR.
+- Minor: `_parse_iso_z_date` could be a `_MealPlanDateMixin` — optional, low-priority; tests import it directly so refactor would require test updates too.
+- Minor: `apply_update` is 2 lines but earns its 5-call-site reuse — accept as-is.
+- Minor: `enable_sqlite_foreign_keys` wrapper enables conftest reuse — accept as-is.
+
+#### 4. Test Coverage — PASS
+All six new routers, the `apply_update` helper, the `needs_seed` predicate, and the date parser are thoroughly covered (102 backend tests passing). Frontend testing intentionally deferred per project memory — not flagged.
+- Minor: Missing PUT negative-`containerSize` test (POST has both zero + negative; PUT only has zero) (`backend/tests/test_pantry_router.py:188`).
+- Minor: Stale comment in `backend/tests/test_recipes_router.py:1` claims SQLite doesn't enforce FKs by default — but conftest now calls `enable_sqlite_foreign_keys(engine)`, and the orphan-FK tests actually rely on that enforcement. Comment will confuse future maintainers.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, no commented-out blocks, no temp files, no stub functions without documentation. Only intentional, well-anchored deferral TODOs introduced (both tracked in named plans).
+- Minor: `RecipeInstructionBase` TODO is anchored to canonical-format plan (`backend/models/recipe_instruction.py:9`) — no action.
+- Minor: `MealPlanTypes.ts:29` 8-line TODO documents qualifiers `string[]` → `str` deferred migration with affected-file inventory — no action, anchored by xfail test.
+
+#### 6. Consistency & Style — PASS
+All six routers are highly consistent in structure (CRUD shape, 404/409 guards, `apply_update` usage, `Depends` injection). Seven minor divergences exist.
+- Minor: `recipe_kinds` is the only router lacking a GET /{id} endpoint (`backend/routers/recipe_kinds.py`).
+- Minor: `pantry` router tag = `pantry_items` already decided in Review 3 item 20 — no action.
+- Minor: `pantry` PUT param `item_data` and `recipe_kinds` PUT param `kind_data` use abbreviated names while the other four routers use full-noun + `_data` (`ingredient_data`, `recipe_data`, `meal_plan_data`, `user_data`).
+- Minor: Seeder `instantiate_db_meal_plan` (singular) seeds 5 rows — should be `instantiate_db_meal_plans` to match sibling seeders (`backend/app.py`).
+- Minor: Junction tables use inconsistent naming: `RecipeIngredient` (no suffix) vs `RecipeInstructionLink` (Link suffix) (`backend/models/recipe_instruction.py:29`).
+- Minor: `DailyNote` is imported in `backend/models/__init__.py` for metadata registration but not re-exported by name like the other six table models — break in symmetry; either export or add an explanatory comment.
+
+#### 7. Integration Risk — PASS
+Known breaking changes (URL renames, table renames, schema tightening) are covered by the documented `delete M4I.db and restart` migration path; frontend API classes updated to match new URLs. No critical or major risks.
+- Minor: `allow_credentials` dropped from CORS — already decided in Review 3 item 12. No action.
+- Minor: `frontend/hooks/ingredients.ts` still `JSON.stringify`s qualifiers `string[]` before POST — known deferred mismatch tracked by xfail test and `MealPlanTypes.ts` TODO. No action this PR.
+- Minor: `RecipeInstruction` direct-FK vs M2M-junction ambiguity — already documented + deferred to canonical-format plan. No action.
+- Minor: `getRecipeTitlesAndKindIds()` endpoint removed cleanly (no remaining frontend callers). Noted for awareness only.
+
+### To-Do: Required Changes
+
+- [ ] **Add 422 Pydantic validators for explicit-null on NOT NULL Update fields** — `backend/models/meal_plan.py` (`MealPlanUpdate.date`), `backend/models/pantry.py` (`PantryItemUpdate.lastStocked`) — replace the IntegrityError → 409 "X already exists." path for explicit-null violations on NOT NULL columns with a `@field_validator` that rejects `None` and surfaces a 422 with a clear "field cannot be null" message. Today the 409 message is reused for both UNIQUE/FK and NOT NULL violations, which confuses callers who can't tell which constraint they hit. Update the corresponding `test_put_*_explicit_null_*` tests to expect 422 + the new message instead of 409.
+
+- [ ] **Add `test_put_pantry_item_negative_containerSize_returns_422`** — `backend/tests/test_pantry_router.py` — mirror the existing `test_put_pantry_item_zero_containerSize_returns_422` but with `{"containerSize": -1}`. Symmetric with the POST suite which covers both zero and negative cases.
+
+- [ ] **Fix stale FK-enforcement comment in test_recipes_router.py** — `backend/tests/test_recipes_router.py:1` — the file-level comment claims "SQLite does not enforce FK constraints by default, so a recipe_kind_id pointing at a non-existent kind would commit silently" — but conftest now calls `enable_sqlite_foreign_keys(engine)` and the two orphan-FK tests actually rely on that enforcement. Update the comment to reflect active FK enforcement.
+
+- [ ] **Decide: add GET `/recipe_kind/{recipe_kind_id}` or document omission** — `backend/routers/recipe_kinds.py` — `recipe_kinds` is the only router of the six without a single-resource GET endpoint. Either add `@router.get("/recipe_kind/{recipe_kind_id}", response_model=RecipeKindPublic)` matching the pattern of the other five routers (frontend currently lists by GET / and probably doesn't need the singular form, but the API surface symmetry has value), or add a one-line comment at the top of the router file documenting why the GET-by-id is intentionally omitted. Don't leave it un-noted in the router file itself.
+
+- [ ] **Rename PUT update params to full-noun `_data` form** — `backend/routers/pantry.py` (`item_data` → `pantry_item_data`), `backend/routers/recipe_kinds.py` (`kind_data` → `recipe_kind_data`) — match the dominant naming pattern used by the four other routers (`ingredient_data`, `recipe_data`, `meal_plan_data`, `user_data`). Mechanical rename with no behavior change; update `apply_update(target, item_data)` → `apply_update(target, pantry_item_data)` etc.
+
+- [ ] **Rename `instantiate_db_meal_plan` → `instantiate_db_meal_plans`** — `backend/app.py` — the seeder seeds 5 rows but its name is singular, breaking the pattern of `instantiate_db_ingredients`, `instantiate_db_recipe_kinds`, `instantiate_db_recipes`, `instantiate_db_users`. Update the function definition and the call site in `lifespan`.
+
+- [ ] **Standardize junction-table naming: `RecipeIngredient` → `RecipeIngredientLink`** — `backend/models/recipe_ingredient.py`, `backend/models/__init__.py`, and any importer — match the `RecipeInstructionLink` convention so all junction tables carry the `Link` suffix. SQLModel `__tablename__` (`recipeingredient`) should stay unchanged to avoid another DB rename so close to the prior one (or update both class and table name if README's "delete M4I.db" migration note is willing to cover it — flag a decision). Rename the class only first if the table-rename appetite is low.
+
+- [ ] **Resolve `DailyNote` export symmetry in `backend/models/__init__.py`** — either add `from .daily_note import DailyNote, DailyNoteCreate, DailyNotePublic` to the name exports alongside the six router-backed models, or add a one-line comment explaining that DailyNote is intentionally not re-exported because it lacks a router. Right now the omission is silent and reads as an oversight.
+
+- [ ] **Add inline `SQL_ECHO` env-var safety comment** — `backend/database.py:27` — add a one-line comment noting `SQL_ECHO` is a developer-only flag and should never be set in any future deployed environment. Documentation-only, no behavior change.
