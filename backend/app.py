@@ -4,11 +4,10 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import Engine, inspect
 from sqlmodel import Session, select
 
 import models  # noqa: F401 — ensures all table models are registered in SQLModel metadata
-from database import create_db_and_tables, engine, sqlite_file_path
+from database import create_db_and_tables, engine
 from models import (
     Ingredient, PantryItem, RecipeKind, Recipe, User, MealPlan,
 )
@@ -55,28 +54,6 @@ def instantiate_db_meal_plan(session: Session):
     session.add(MealPlan(date=date(2025, 10, 8), mealOfDay="Lunch", user_id=1, recipe_id=1))
 
 
-LEGACY_TABLE_NAMES = frozenset({"recipe_ingredient", "recipe_instruction"})
-
-
-def check_for_legacy_tables(db_engine: Engine) -> None:
-    """Log an error if a stale M4I.db retains pre-rename link tables.
-
-    Review 1 items 5/6 renamed the link tables from `recipe_ingredient`/`recipe_instruction` to
-    `recipeingredient`/`recipeinstructionlink`. A stale DB keeps both names side-by-side, and ORM
-    relationships silently resolve to the new empty ones. This probe runs on every startup so the
-    failure is loud instead of silent.
-    """
-    present = set(inspect(db_engine).get_table_names())
-    found = LEGACY_TABLE_NAMES & present
-    if found:
-        logger.error(
-            "Legacy table(s) detected in %s: %s. The schema was renamed in a prior PR; delete the DB "
-            "file and restart to recreate it cleanly (the lifespan will re-seed automatically).",
-            sqlite_file_path,
-            ", ".join(sorted(found)),
-        )
-
-
 def needs_seed(session: Session) -> bool:
     """Whether the DB lacks seed data and should be (re-)seeded by the lifespan.
 
@@ -93,7 +70,6 @@ def needs_seed(session: Session) -> bool:
 async def lifespan(app: FastAPI):
     logger.info("Application startup...")
     create_db_and_tables()
-    check_for_legacy_tables(engine)
     with Session(engine) as session:
         if needs_seed(session):
             logger.info("No seed data present; creating initial data...")
