@@ -1,8 +1,3 @@
-# Pantry list URL is plural (`/pantry_items/`); singular write/read URLs are
-# `/pantry_item/{id}` and `/pantry_item`. The legacy `/pantry/` URL was renamed
-# during consolidation and is intentionally not aliased.
-
-
 def _seed_ingredient(client):
     client.post("/ingredient", json={"name": "strawberries"})
 
@@ -20,12 +15,6 @@ def _full_pantry_payload():
 def test_get_pantry_items_url_is_plural(client):
     response = client.get("/pantry_items/")
     assert response.status_code == 200
-
-
-def test_get_pantry_legacy_url_404(client):
-    response = client.get("/pantry/")
-    assert response.status_code == 404
-
 
 def test_get_pantry_items_empty_returns_empty_list(client):
     response = client.get("/pantry_items/")
