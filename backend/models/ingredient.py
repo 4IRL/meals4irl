@@ -9,6 +9,12 @@ if TYPE_CHECKING:
 
 
 class IngredientBase(SQLModel):
+    """`name` is intentionally NOT UNIQUE: the same name may correspond to multiple variants
+    distinguished by `qualifiers` (e.g. `Ingredient(name='butter', qualifiers='unsalted')` and
+    `Ingredient(name='butter', qualifiers='salted')` are separate rows with distinct densities
+    and unit semantics). De facto identity is `(name, qualifiers)`, not `name` alone — see
+    push-review-backend-consolidation Review 3.
+    """
     name: str
     qualifiers: str | None = None
     density: float | None = None

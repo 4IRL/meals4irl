@@ -9,20 +9,17 @@ from routers._utils import apply_update
 router = APIRouter(tags=["ingredients"])
 
 
+# Ingredient has no UNIQUE column and no outbound FKs, so create/update cannot raise IntegrityError from
+# user-supplied data and need no try/except 409 branch (see IngredientBase docstring). Delete is different:
+# PantryItem and RecipeIngredient FK INTO Ingredient, so commit() on delete can raise IntegrityError
+# (FK enforcement is on project-wide; see database.enable_sqlite_foreign_keys).
 @router.post("/ingredient", response_model=IngredientPublic)
 def create_ingredient(*, session: Session = Depends(get_session), ingredient: IngredientCreate):
     db_ingredient = Ingredient.model_validate(ingredient)
-    try:
-        session.add(db_ingredient)
-        session.commit()
-        session.refresh(db_ingredient)
-        return db_ingredient
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Ingredient already exists.",
-        )
+    session.add(db_ingredient)
+    session.commit()
+    session.refresh(db_ingredient)
+    return db_ingredient
 
 
 @router.get("/ingredients/", response_model=list[IngredientPublic])
@@ -49,14 +46,10 @@ def update_ingredient(
     if not ingredient:
         raise HTTPException(status_code=404, detail="Ingredient not found.")
     apply_update(ingredient, ingredient_data)
-    try:
-        session.add(ingredient)
-        session.commit()
-        session.refresh(ingredient)
-        return ingredient
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(status_code=409, detail="Ingredient already exists.")
+    session.add(ingredient)
+    session.commit()
+    session.refresh(ingredient)
+    return ingredient
 
 
 @router.delete("/ingredient/{ingredient_id}", response_model=IngredientPublic)
@@ -65,5 +58,9 @@ def delete_ingredient(*, session: Session = Depends(get_session), ingredient_id:
     if not ingredient:
         raise HTTPException(status_code=404, detail="Ingredient not found.")
     session.delete(ingredient)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Ingredient is referenced by another resource.")
     return ingredient

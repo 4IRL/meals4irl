@@ -148,3 +148,26 @@ def test_delete_pantry_item_missing_id_returns_404(client):
     response = client.delete("/pantry_item/999")
     assert response.status_code == 404
     assert response.json() == {"detail": "Pantry item not found."}
+
+
+def test_put_pantry_item_explicit_null_lastStocked_returns_409(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"lastStocked": None})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Pantry item already exists."}
+
+
+def test_post_pantry_item_orphan_ingredient_id_returns_409(client):
+    payload = {**_full_pantry_payload(), "ingredient_id": 999}
+    response = client.post("/pantry_item", json=payload)
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Pantry item already exists."}
+
+
+def test_put_pantry_item_orphan_ingredient_id_returns_409(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"ingredient_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Pantry item already exists."}

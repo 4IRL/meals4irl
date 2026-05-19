@@ -2,7 +2,7 @@ from sqlmodel import Field, SQLModel
 
 
 class UserBase(SQLModel):
-    name: str
+    name: str = Field(unique=True)
 
 
 class User(UserBase, table=True):

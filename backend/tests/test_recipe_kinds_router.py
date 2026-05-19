@@ -45,3 +45,26 @@ def test_delete_recipe_kind_missing_id_returns_404(client):
     response = client.delete("/recipe_kind/999")
     assert response.status_code == 404
     assert response.json() == {"detail": "Recipe kind not found."}
+
+
+def test_post_recipe_kind_duplicate_name_returns_409(client):
+    client.post("/recipe_kind", json={"name": "Dairy", "color": "#3b82f6"})
+    response = client.post("/recipe_kind", json={"name": "Dairy", "color": "#1e40af"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe kind already exists."}
+
+
+def test_put_recipe_kind_to_existing_name_returns_409(client):
+    client.post("/recipe_kind", json={"name": "Dairy", "color": "#3b82f6"})
+    client.post("/recipe_kind", json={"name": "Meat", "color": "#ef4444"})
+    response = client.put("/recipe_kind/2", json={"name": "Dairy"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe kind already exists."}
+
+
+def test_delete_recipe_kind_with_referenced_recipe_returns_409(client):
+    client.post("/recipe_kind", json={"name": "Dairy", "color": "#3b82f6"})
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
+    response = client.delete("/recipe_kind/1")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe kind is referenced by another resource."}

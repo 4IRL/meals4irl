@@ -208,3 +208,34 @@ def test_get_meal_plans_no_start_date_returns_all(client):
     response = client.get("/meal_plans/")
     assert response.status_code == 200
     assert len(response.json()) == 3
+
+
+def test_post_meal_plan_orphan_user_id_returns_409(client):
+    _seed_basics(client)
+    response = client.post(
+        "/meal_plan",
+        json={"date": "2026-05-14", "mealOfDay": "Breakfast", "user_id": 999, "recipe_id": 1},
+    )
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Meal plan already exists."}
+
+
+def test_post_meal_plan_orphan_recipe_id_returns_409(client):
+    _seed_basics(client)
+    response = client.post(
+        "/meal_plan",
+        json={"date": "2026-05-14", "mealOfDay": "Breakfast", "user_id": 1, "recipe_id": 999},
+    )
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Meal plan already exists."}
+
+
+def test_put_meal_plan_orphan_recipe_id_returns_409(client):
+    _seed_basics(client)
+    client.post(
+        "/meal_plan",
+        json={"date": "2026-05-14", "mealOfDay": "Breakfast", "user_id": 1, "recipe_id": 1},
+    )
+    response = client.put("/meal_plan/1", json={"recipe_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Meal plan already exists."}

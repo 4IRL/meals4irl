@@ -62,5 +62,9 @@ def delete_recipe(*, session: Session = Depends(get_session), recipe_id: int):
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found.")
     session.delete(recipe)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Recipe is referenced by another resource.")
     return recipe

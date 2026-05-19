@@ -2,7 +2,7 @@ from sqlmodel import Field, SQLModel
 
 
 class RecipeKindBase(SQLModel):
-    name: str
+    name: str = Field(unique=True)
     color: str
 
 

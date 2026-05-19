@@ -65,5 +65,9 @@ def delete_user(*, session: Session = Depends(get_session), user_id: int):
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
     session.delete(user)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="User is referenced by another resource.")
     return user
