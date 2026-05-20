@@ -30,6 +30,14 @@ def read_recipe_kinds(*, session: Session = Depends(get_session)):
     return session.exec(select(RecipeKind)).all()
 
 
+@router.get("/recipe_kind/{recipe_kind_id}", response_model=RecipeKindPublic)
+def read_recipe_kind(*, session: Session = Depends(get_session), recipe_kind_id: int):
+    recipe_kind = session.get(RecipeKind, recipe_kind_id)
+    if not recipe_kind:
+        raise HTTPException(status_code=404, detail="Recipe kind not found.")
+    return recipe_kind
+
+
 @router.put("/recipe_kind/{recipe_kind_id}", response_model=RecipeKindPublic)
 def update_recipe_kind(
     *,

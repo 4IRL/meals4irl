@@ -1,7 +1,3 @@
-# Note: the recipe_kinds router intentionally has no GET /recipe_kind/{id} route —
-# the API was consolidated without one, so no test asserts that shape.
-
-
 def test_get_recipe_kinds_empty_returns_empty_list(client):
     response = client.get("/recipe_kinds/")
     assert response.status_code == 200
@@ -17,6 +13,19 @@ def test_post_recipe_kind_creates(client):
 def test_post_recipe_kind_missing_color_returns_422(client):
     response = client.post("/recipe_kind", json={"name": "Dairy"})
     assert response.status_code == 422
+
+
+def test_get_recipe_kind_returns_full_shape(client):
+    client.post("/recipe_kind", json={"name": "Dairy", "color": "#3b82f6"})
+    response = client.get("/recipe_kind/1")
+    assert response.status_code == 200
+    assert response.json() == {"id": 1, "name": "Dairy", "color": "#3b82f6"}
+
+
+def test_get_recipe_kind_missing_id_returns_404(client):
+    response = client.get("/recipe_kind/999")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Recipe kind not found."}
 
 
 def test_put_recipe_kind_partial_preserves_color(client):
