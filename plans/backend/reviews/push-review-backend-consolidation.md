@@ -299,3 +299,54 @@ Known breaking changes (URL renames, table renames, schema tightening) are cover
 - [ ] **Resolve `DailyNote` export symmetry in `backend/models/__init__.py`** — either add `from .daily_note import DailyNote, DailyNoteCreate, DailyNotePublic` to the name exports alongside the six router-backed models, or add a one-line comment explaining that DailyNote is intentionally not re-exported because it lacks a router. Right now the omission is silent and reads as an oversight.
 
 - [ ] **Add inline `SQL_ECHO` env-var safety comment** — `backend/database.py:27` — add a one-line comment noting `SQL_ECHO` is a developer-only flag and should never be set in any future deployed environment. Documentation-only, no behavior change.
+
+
+## Review 5
+Generated: 2026-05-19 18:09
+Comparison: origin/main...HEAD (14 commits: backend consolidation + Reviews 1–4 follow-ups + pytest suite + schema tightening + legacy-probe drop)
+Verdict: **PUSHED WITH MINOR FINDINGS** — all 7 reviewers returned PASS
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+All DB access is parameterized via SQLModel/SQLAlchemy; CORS scoped to localhost; FK enforcement wired per-connection via PRAGMA; Pydantic validates at every API boundary; no secrets or destructive ops introduced.
+- Minor: `SQL_ECHO` env-var lacks an inline dev-only safety comment (carry-over from Review 4).
+- Minor: 409 detail string reused for both UNIQUE/FK and NOT NULL violations on PUT `/pantry_item` and PUT `/meal_plan` (carry-over from Review 4).
+
+#### 2. Correctness — PASS
+All router handlers correctly fetch-then-delete with 404 guards; FK ordering in seeders is correct; date parser handles documented input shapes.
+- Minor: `app.py` lifespan comment misdescribes the FK-ordering guarantee — it credits "session.add() order matching SQLite autoincrement assignment at commit time", but the actual mechanism is SQLAlchemy auto-flush (parent rows flushed at INSERT execution, not at commit). Correct today because no queries intervene between adds, but the comment will mislead future maintainers.
+- Minor: `tests/conftest.py` — `TestClient(app)` triggers the FastAPI lifespan which calls `create_db_and_tables()` on the production file-based `M4I.db` engine. Test CRUD correctly uses the in-memory engine via the `get_session` override, but an `M4I.db` file is created as a side effect on every test run (gitignored, so harmless beyond filesystem clutter).
+
+#### 3. Simplicity & Conciseness — PASS
+Net simplification is large: 645-line `app.py` monolith → ~120-line shell + focused routers/models. All remaining minor findings are Review 4 TODOs that have not yet been applied (PUT param naming, `instantiate_db_meal_plan` → plural, `RecipeIngredient` → `RecipeIngredientLink`, `DailyNote` export symmetry).
+
+#### 4. Test Coverage — PASS
+Excellent coverage for a fresh suite: all 6 routers, the date parser, `apply_update`, and `needs_seed` are exercised with positive, 404, 422, 409, and FK-violation paths.
+- Minor: no test asserts that `GET /recipe_kind/{id}` returns 404/405 (the route is intentionally omitted but the absence is not enforced by a test).
+- Minor: the lifespan seed sequence is not exercised end-to-end (the conftest creates tables but never triggers the seed branch; the single-transaction rollback path has no integration test).
+- Minor: PUT `/pantry_item` `containerSize` validation only covers the zero case; the negative-value test exists only for POST (carry-over from Review 4).
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, no commented-out blocks, no stub functions. All TODOs introduced in this diff are intentional, explicitly deferred, and anchored to a named plan or xfail test.
+- Minor: internal inconsistency between Review 3 completion notes and the final committed state — Review 3 records `check_for_legacy_tables()` and `test_legacy_table_probe.py` as completed, but commit `a901d01` ("drop legacy table probe — schema rename complete, app is pre-users") removed both. The probe revert is correct given pre-users status; only the review-completion record is stale.
+
+#### 6. Consistency & Style — PASS
+All 8 findings are Review 4 TODOs not yet applied (PUT param renames, seeder plural, junction-table `Link` suffix, `DailyNote` export, `SQL_ECHO` comment, stale FK comment in `test_recipes_router.py`, missing PUT negative-containerSize test). No new style violations introduced.
+
+#### 7. Integration Risk — PASS
+All cross-module imports are internally consistent post-consolidation; frontend API paths match backend routes; the breaking schema rename is documented in `README.md` with a delete-and-restart migration path. The `RecipeInstructionLink` ↔ `RecipeInstructionBase.recipe_id` redundancy remains latent (no router exercises either path) and is correctly anchored to `plans/backend/recipe-canonical-format-and-seeding.md` Step 1.
+
+### To-Do: Required Changes
+
+(Most prior Review 4 to-dos remain pending and still apply — they are not duplicated here. The items below are new findings from Review 5 only.)
+
+- [ ] **Fix misleading FK-ordering comment in `app.py` lifespan** — `backend/app.py` (around line 78, the seed try-block comment) — replace the "session.add() order matching SQLite autoincrement assignment at commit time" wording with: "SQLAlchemy auto-flushes parent rows before child rows that reference them; the add() call order (parents before children) determines flush order. Hardcoded FK ids (ingredient_id=1, etc.) are valid only for a fresh DB where autoincrement starts at 1." Documentation-only; no behavior change.
+
+- [ ] **Decide on the test-run side-effect creating production `M4I.db`** — `backend/tests/conftest.py` — `TestClient(app)` invokes the lifespan which creates `M4I.db` on every test run. Test CRUD uses the in-memory engine, so this is cosmetic, but it's surprising. Either (a) patch the lifespan in the test fixture to skip `create_db_and_tables()` on the file engine, (b) accept the side effect and add a one-line comment in `conftest.py` noting the file is created and is gitignored, or (c) split the file-engine bootstrap out of `lifespan` so tests can opt out cleanly. Pick whichever is cheapest.
+
+- [ ] **Reconcile Review 3 completion note vs. dropped legacy-probe code** — `plans/backend/reviews/push-review-backend-consolidation.md` Review 3 records `check_for_legacy_tables()` + `test_legacy_table_probe.py` as completed, but commit `a901d01` reverted both as not-needed for a pre-users app. Update the Review 3 entry with a one-line addendum: "Reverted in commit `a901d01` — probe and test removed; README migration note is the sole guard, which is sufficient pre-users." No code change.
+
+- [ ] **Add a test asserting `GET /recipe_kind/{id}` returns 404 or 405** — `backend/tests/test_recipe_kinds_router.py` — the route is intentionally omitted, but a test pinning its absence prevents accidental future addition (or accidental matching against a wildcard route). One-line test: `assert client.get("/recipe_kind/1").status_code in (404, 405)`.
+
+- [ ] **(Low priority) Add a lifespan-seed rollback smoke test** — `backend/tests/test_smoke.py` or new file — the single-transaction rollback path inside `lifespan`'s seed branch has no test. Inject a deliberately-failing seed call and assert that the DB is left empty (or unchanged). Low risk because in-memory tests bypass the seed branch entirely; defer if other work is more pressing.
