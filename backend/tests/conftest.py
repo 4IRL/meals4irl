@@ -7,6 +7,17 @@ from app import app
 from database import enable_sqlite_foreign_keys, get_session
 
 
+@pytest.fixture(autouse=True)
+def _skip_file_engine_bootstrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    # TestClient(app) triggers the FastAPI lifespan, which would otherwise create
+    # M4I.db on the file engine and run the seed-predicate query against it. Test
+    # CRUD uses the in-memory engine via the get_session override, so the file
+    # engine is unused — patching both call sites avoids a stray M4I.db side effect
+    # on every test run.
+    monkeypatch.setattr("app.create_db_and_tables", lambda: None)
+    monkeypatch.setattr("app.needs_seed", lambda _session: False)
+
+
 @pytest.fixture(name="session")
 def session_fixture():
     engine = create_engine(
