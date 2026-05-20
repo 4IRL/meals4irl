@@ -179,3 +179,10 @@ def test_put_pantry_item_zero_containerSize_returns_422(client):
     client.post("/pantry_item", json=_full_pantry_payload())
     response = client.put("/pantry_item/1", json={"containerSize": 0})
     assert response.status_code == 422
+
+
+def test_put_pantry_item_negative_containerSize_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"containerSize": -1})
+    assert response.status_code == 422
