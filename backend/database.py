@@ -22,6 +22,7 @@ sqlite_file_name = "M4I.db"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 sqlite_file_path = os.path.join(BASE_DIR, sqlite_file_name)
 database_url = f"sqlite:///{sqlite_file_path}"
+# SQL_ECHO is a developer-only flag — never set it in a shared/deployed environment (echoes every query, including raw FK/PK values, to stdout).
 engine = create_engine(database_url, echo=os.getenv("SQL_ECHO", "").lower() in {"1", "true", "yes", "on"})
 enable_sqlite_foreign_keys(engine)
 
