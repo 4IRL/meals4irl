@@ -1,6 +1,7 @@
-# SQLite does not enforce FK constraints by default, so a recipe_kind_id pointing
-# at a non-existent kind would commit silently. Tests cover what Pydantic catches
-# (missing required FK field), not what a FK-enforcing DB would catch.
+# Conftest calls enable_sqlite_foreign_keys(engine) on the in-memory test engine,
+# so FK enforcement is active for this suite. Tests cover both what Pydantic
+# catches (missing required FK field) and what the FK-enforcing DB catches
+# (orphan recipe_kind_id at INSERT/UPDATE → IntegrityError → 409).
 
 
 def _seed_recipe_kind(client):
