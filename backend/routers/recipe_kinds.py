@@ -43,12 +43,12 @@ def update_recipe_kind(
     *,
     session: Session = Depends(get_session),
     recipe_kind_id: int,
-    kind_data: RecipeKindUpdate,
+    recipe_kind_data: RecipeKindUpdate,
 ):
     recipe_kind = session.get(RecipeKind, recipe_kind_id)
     if not recipe_kind:
         raise HTTPException(status_code=404, detail="Recipe kind not found.")
-    apply_update(recipe_kind, kind_data)
+    apply_update(recipe_kind, recipe_kind_data)
     try:
         session.add(recipe_kind)
         session.commit()

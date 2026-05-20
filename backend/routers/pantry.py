@@ -40,12 +40,12 @@ def update_pantry_item(
     *,
     session: Session = Depends(get_session),
     pantry_item_id: int,
-    item_data: PantryItemUpdate,
+    pantry_item_data: PantryItemUpdate,
 ):
     item = session.get(PantryItem, pantry_item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Pantry item not found.")
-    apply_update(item, item_data)
+    apply_update(item, pantry_item_data)
     try:
         session.add(item)
         session.commit()
