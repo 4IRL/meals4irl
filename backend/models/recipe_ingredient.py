@@ -1,7 +1,7 @@
 from sqlmodel import Field, SQLModel
 
 
-class RecipeIngredient(SQLModel, table=True):
+class RecipeIngredientLink(SQLModel, table=True):
     order: int
     qty: float | None = None
     unit: str | None = None

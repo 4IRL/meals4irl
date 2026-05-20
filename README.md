@@ -8,7 +8,7 @@ The backend stores data in a local SQLite file `backend/M4I.db`. The app uses `S
 
 **After pulling schema-changing commits, delete `backend/M4I.db` before the next run.** The FastAPI lifespan will recreate the schema and reseed the starter data automatically.
 
-The `backend/consolidation` PR is one such schema-changing commit — it renames the `recipe_ingredient` and `recipe_instruction` link tables, tightens several FK columns to NOT NULL, and drops several phantom columns. A pre-existing `M4I.db` will not be migrated; delete it before running.
+The `backend/consolidation` PR is one such schema-changing commit — it renames the link tables (`recipe_ingredient` → `recipeingredientlink`, `recipe_instruction` → `recipeinstructionlink`), tightens several FK columns to NOT NULL, and drops several phantom columns. A pre-existing `M4I.db` will not be migrated; delete it before running.
 
 Currently, two official plugins are available:
 

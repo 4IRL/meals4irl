@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 from sqlmodel import Relationship, Field, SQLModel
 
-from .recipe_ingredient import RecipeIngredient
+from .recipe_ingredient import RecipeIngredientLink
 from .recipe_instruction import RecipeInstructionLink, RecipeInstruction
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ class Recipe(RecipeBase, table=True):
 
     ingredients: list["Ingredient"] = Relationship(
         back_populates="used_in_recipes",
-        link_model=RecipeIngredient,
+        link_model=RecipeIngredientLink,
     )
     instructions: list[RecipeInstruction] = Relationship(
         back_populates="used_in_recipes",
