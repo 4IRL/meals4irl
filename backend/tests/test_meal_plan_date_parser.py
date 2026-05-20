@@ -55,10 +55,17 @@ def test_meal_plan_update_malformed_date_raises_validation_error():
     assert any(err["loc"] == ("date",) for err in errors)
 
 
-def test_parse_iso_z_date_none_passes_through_and_meal_plan_update_accepts_none():
+def test_parse_iso_z_date_none_passes_through():
+    # The bare helper is permissive — only the validator on MealPlanUpdate enforces no-null.
     assert _parse_iso_z_date(None) is None
-    model = MealPlanUpdate.model_validate({"date": None})
-    assert model.date is None
+
+
+def test_meal_plan_update_explicit_null_date_raises_validation_error():
+    with pytest.raises(ValidationError) as exc_info:
+        MealPlanUpdate.model_validate({"date": None})
+    errors = exc_info.value.errors()
+    assert any(err["loc"] == ("date",) for err in errors)
+    assert any("date cannot be null" in err["msg"] for err in errors)
 
 
 def test_parse_iso_z_date_non_string_non_date_passes_through_but_meal_plan_create_rejects():

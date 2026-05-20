@@ -1,5 +1,6 @@
 from datetime import date
 
+from pydantic import field_validator
 from sqlmodel import Column, Date, Field, SQLModel
 
 
@@ -38,3 +39,10 @@ class PantryItemUpdate(SQLModel):
     store: str | None = None
     expiryDate: date | None = None
     ingredient_id: int | None = None
+
+    @field_validator("lastStocked", mode="before")
+    @classmethod
+    def reject_explicit_null_lastStocked(cls, raw_value: object) -> object:
+        if raw_value is None:
+            raise ValueError("lastStocked cannot be null")
+        return raw_value

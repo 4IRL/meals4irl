@@ -144,6 +144,22 @@ def test_put_meal_plan_z_suffix_date_parses(client):
     assert response.json()["date"] == "2026-05-14"
 
 
+def test_put_meal_plan_explicit_null_date_returns_422(client):
+    _seed_basics(client)
+    client.post(
+        "/meal_plan",
+        json={
+            "date": "2026-05-14",
+            "mealOfDay": "Breakfast",
+            "user_id": 1,
+            "recipe_id": 1,
+        },
+    )
+    response = client.put("/meal_plan/1", json={"date": None})
+    assert response.status_code == 422
+    assert "date cannot be null" in response.text
+
+
 def test_put_meal_plan_missing_id_returns_404(client):
     response = client.put("/meal_plan/999", json={"mealOfDay": "Lunch"})
     assert response.status_code == 404

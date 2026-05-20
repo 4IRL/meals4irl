@@ -48,4 +48,6 @@ class MealPlanUpdate(SQLModel):
     @field_validator("date", mode="before")
     @classmethod
     def parse_date(cls, raw_value: object) -> object:
+        if raw_value is None:
+            raise ValueError("date cannot be null")
         return _parse_iso_z_date(raw_value)

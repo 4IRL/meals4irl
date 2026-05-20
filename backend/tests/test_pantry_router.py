@@ -139,12 +139,12 @@ def test_delete_pantry_item_missing_id_returns_404(client):
     assert response.json() == {"detail": "Pantry item not found."}
 
 
-def test_put_pantry_item_explicit_null_lastStocked_returns_409(client):
+def test_put_pantry_item_explicit_null_lastStocked_returns_422(client):
     _seed_ingredient(client)
     client.post("/pantry_item", json=_full_pantry_payload())
     response = client.put("/pantry_item/1", json={"lastStocked": None})
-    assert response.status_code == 409
-    assert response.json() == {"detail": "Pantry item already exists."}
+    assert response.status_code == 422
+    assert "lastStocked cannot be null" in response.text
 
 
 def test_post_pantry_item_orphan_ingredient_id_returns_409(client):
