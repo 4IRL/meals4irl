@@ -46,7 +46,7 @@ def instantiate_db_users(session: Session):
     session.add(User(name="Rehan"))
 
 
-def instantiate_db_meal_plan(session: Session):
+def instantiate_db_meal_plans(session: Session):
     session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user_id=1, recipe_id=2))
     session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user_id=2, recipe_id=2))
     session.add(MealPlan(date=date(2025, 10, 6), mealOfDay="Lunch", user_id=2, recipe_id=2))
@@ -84,7 +84,7 @@ async def lifespan(app: FastAPI):
                 instantiate_db_recipe_kinds(session)
                 instantiate_db_recipes(session)
                 instantiate_db_users(session)
-                instantiate_db_meal_plan(session)
+                instantiate_db_meal_plans(session)
                 session.commit()
             except Exception:
                 session.rollback()
