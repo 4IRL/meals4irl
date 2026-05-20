@@ -74,9 +74,10 @@ async def lifespan(app: FastAPI):
         if needs_seed(session):
             logger.info("No seed data present; creating initial data...")
             # Single transaction across all seeders so a mid-seed failure rolls back fully
-            # instead of leaving the DB half-populated. Hardcoded FK ids (ingredient_id=1, etc.)
-            # rely on session.add() order matching SQLite autoincrement assignment at commit time,
-            # so the call order below must keep parents before children.
+            # instead of leaving the DB half-populated. SQLAlchemy auto-flushes parent rows
+            # before child rows that reference them; the add() call order (parents before
+            # children) determines flush order. Hardcoded FK ids (ingredient_id=1, etc.) are
+            # valid only for a fresh DB where autoincrement starts at 1.
             try:
                 instantiate_db_ingredients(session)
                 instantiate_db_pantry(session)
