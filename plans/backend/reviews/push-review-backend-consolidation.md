@@ -350,3 +350,59 @@ All cross-module imports are internally consistent post-consolidation; frontend 
 - [x] **Add a test asserting `GET /recipe_kind/{id}` returns 404 or 405** — `backend/tests/test_recipe_kinds_router.py` — the route is intentionally omitted, but a test pinning its absence prevents accidental future addition (or accidental matching against a wildcard route). One-line test: `assert client.get("/recipe_kind/1").status_code in (404, 405)`. *(2026-05-19 — **superseded** by Review 4 item 4. Per user direction the GET-by-id endpoint was added rather than omitted (commit `8375bb6`), so the absence-pinning test is no longer applicable. Replaced by `test_get_recipe_kind_missing_id_returns_404` (the standard 404 test that ships with the new endpoint).)*
 
 - [x] **(Low priority) Add a lifespan-seed rollback smoke test** — `backend/tests/test_smoke.py` or new file — the single-transaction rollback path inside `lifespan`'s seed branch has no test. Inject a deliberately-failing seed call and assert that the DB is left empty (or unchanged). Low risk because in-memory tests bypass the seed branch entirely; defer if other work is more pressing. *(2026-05-20 — chose **implement now** per user direction. Added `backend/tests/test_lifespan_seed_rollback.py` with `test_lifespan_seed_rollback_leaves_tables_empty`. The test drives the real lifespan against an in-memory engine (monkeypatching `app.engine`, `app.create_db_and_tables`, `app.needs_seed` to force the seed branch and bypass the conftest's autouse stub) and substitutes the first seeder (`instantiate_db_ingredients`) with one that adds an FK-free canary `Ingredient`, calls `_session.flush()` to push it into the DB connection, and then raises `RuntimeError`. Asserts the propagated `RuntimeError` and that every table is empty post-rollback — proving DB-level rollback semantics, not just in-memory unit-of-work discard. Subagent review flagged a major weakness in an earlier flush-from-the-last-seeder variant (FK-ordering across un-Relationship-ed models broke the flush before reaching the intended raise); substituting the first seeder narrows the test to the rollback semantic without depending on multi-table flush ordering. Suite: 107 passed, 8 skipped, 2 xfailed.)*
+
+
+## Review 6
+Generated: 2026-05-20 21:48
+Comparison: origin/backend/consolidation...HEAD (16 commits — Reviews 4/5 follow-ups + Review 2 future-test reconciliation)
+Verdict: **PUSHED WITH MINOR FINDINGS** — all 7 reviewers returned PASS
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+All DB access remains parameterized via SQLModel/SQLAlchemy; CORS unchanged; new Pydantic field_validators enforce input constraints at API boundaries; no secrets introduced; no destructive ops added.
+- Minor: `SQL_ECHO` env-var still lacks runtime enforcement (only a comment) — acceptable for the pre-users app.
+
+#### 2. Correctness — PASS
+Field validators correctly fire only for explicitly-provided null values (Pydantic v2's mode='before' on `Optional` fields skips absent keys); FK seeder ordering is correct; new GET /recipe_kind/{id} follows the standard fetch-then-404-guard pattern; the autouse monkeypatch correctly isolates the file engine; the rollback test correctly substitutes the first seeder to avoid FK-ordering complications.
+- Minor: The absent-key vs explicit-null asymmetry on `MealPlanUpdate.parse_date` is subtle and not documented in the validator body.
+- Minor: The `pytest.raises(RuntimeError)` wrapping a `TestClient` context-manager entry pattern in `test_lifespan_seed_rollback.py` is unusual enough to warrant a maintainer-facing comment.
+
+#### 3. Simplicity & Conciseness — PASS
+All changes are targeted refactors and additions with no over-engineering.
+- Minor: The verify block in `test_lifespan_seed_rollback.py` asserts six tables empty, but only the Ingredient canary was ever flushed — five extra asserts are trivially true.
+- Minor: The `try/finally` around `test_engine.dispose()` in `test_lifespan_seed_rollback.py` is boilerplate; in-memory StaticPool engines are reclaimed when the function scope exits.
+- Minor: The validator method name `reject_explicit_null_lastStocked` on `PantryItemUpdate` is verbose; the parallel `MealPlanUpdate.parse_date` uses a much shorter verb-noun name.
+
+#### 4. Test Coverage — PASS
+All six checklist items have corresponding tests: GET /recipe_kind/{id} has happy-path + 404 tests, both field_validators have unit-level and router-level 422 tests, the `RecipeIngredientLink` rename is a structural refactor covered by the existing passing relationship tests, `_skip_file_engine_bootstrap` is test infrastructure (requires no test of its own), and `test_lifespan_seed_rollback.py` is the new test file itself. No gaps.
+
+#### 5. Completeness & Cleanup — PASS
+No debug artifacts, commented-out blocks, unanchored TODOs, stub functions, or accidental fixtures. All new validators carry clear user-facing error messages.
+
+#### 6. Consistency & Style — PASS
+All naming conventions, import ordering, type hints, and sibling patterns are consistent.
+- Minor: `reject_explicit_null_lastStocked` mixes camelCase (`lastStocked`, mirroring the field name) inside an otherwise snake_case method name — readable but inconsistent with other validator method names in the codebase.
+- Minor: `failing_seeder` in the rollback test uses `_session` (underscore-prefixed, conventionally meaning "unused") for an actively-used parameter; sibling seeders in `app.py` use plain `session`.
+- Minor: `test_pantry_router.py:15` is missing a blank line between the `_full_pantry_payload()` helper and the first test function.
+- Minor (no action): `_skip_file_engine_bootstrap` is a no-yield function-scoped fixture — visually unlike sibling `session_fixture`/`client_fixture`, but pytest's monkeypatch fixture handles teardown automatically; no change required.
+
+#### 7. Integration Risk — PASS
+All `RecipeIngredient` → `RecipeIngredientLink` renames are fully propagated across backend importers; README migration note already calls out the table rename; frontend API calls use URL paths (not Python param names) so the `item_data`/`kind_data` → `pantry_item_data`/`recipe_kind_data` renames are invisible to the frontend; the 422 null-rejection on `lastStocked`/`date` affects no active frontend call sites.
+- Minor (no action): Frontend `RecipeIngredient` TypeScript interface coincidentally shares the old backend class name — it is a standalone wire-shape DTO, not imported from backend, so the rename is decoupled.
+- Minor (no action): `pantryAPI.updatePantry` has zero current callers; the 422 null-rejection is not currently reachable from the frontend.
+- Minor (no action): `backend/models/__init__.py` continues to import via the module name `recipe_ingredient` (file name unchanged) — only the class name was renamed, so the import resolves correctly.
+
+### To-Do: Required Changes
+
+- [ ] **Rename validator method `reject_explicit_null_lastStocked` to fully snake_case** — `backend/models/pantry.py` — flagged by both Simplicity and Consistency reviewers. Rename to `reject_explicit_null_last_stocked` (or even shorter, `parse_last_stocked`, to mirror the verb-noun convention of `MealPlanUpdate.parse_date`). Field-name argument inside the `@field_validator("lastStocked", ...)` decorator stays unchanged (must match the actual field name). Mechanical rename, no behavior change.
+
+- [ ] **Trim verify block in `test_lifespan_seed_rollback.py` to the Ingredient canary** — `backend/tests/test_lifespan_seed_rollback.py` — only `Ingredient` is flushed before the raise (the substituted first seeder), so the other five table asserts (`PantryItem`, `RecipeKind`, `Recipe`, `User`, `MealPlan`) are trivially true and add noise without strengthening the rollback proof. Reduce to `assert verify.exec(select(Ingredient)).first() is None`. Drop the now-unused imports for `MealPlan`, `PantryItem`, `Recipe`, `RecipeKind`, `User`.
+
+- [ ] **Remove `try/finally` + `test_engine.dispose()` boilerplate in `test_lifespan_seed_rollback.py`** — `backend/tests/test_lifespan_seed_rollback.py` — the in-memory `StaticPool` engine is reclaimed when the test function exits; the `try/finally` wrapper adds 4 lines for negligible benefit. Inline the body and drop the `finally` block.
+
+- [ ] **Rename `_session` → `session` in `failing_seeder`** — `backend/tests/test_lifespan_seed_rollback.py` — the underscore prefix conventionally signals "unused", but `failing_seeder` actively uses the parameter to call `_session.add(...)` and `_session.flush()`. Match the production seeder signature (`def instantiate_db_ingredients(session: Session)`).
+
+- [ ] **Add absent-vs-explicit-null clarity comment to `MealPlanUpdate.parse_date`** — `backend/models/meal_plan.py` — one-line comment in the validator body noting that Pydantic v2 only invokes the validator when the `date` key is explicitly present in the payload — an absent key uses the default `None` without triggering the check. The asymmetry between `{}` (no validation) and `{"date": null}` (422) is subtle and worth surfacing for future maintainers.
+
+- [ ] **Add missing blank line in `test_pantry_router.py` between helper and first test** — `backend/tests/test_pantry_router.py:15` — insert one blank line between the closing of `_full_pantry_payload()` and `def test_get_pantry_items_url_is_plural`. Matches the top-level-function-boundary convention used everywhere else in the test files.
