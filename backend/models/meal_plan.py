@@ -48,6 +48,9 @@ class MealPlanUpdate(SQLModel):
     @field_validator("date", mode="before")
     @classmethod
     def parse_date(cls, raw_value: object) -> object:
+        # Pydantic v2 only invokes this validator when "date" is explicitly present in
+        # the payload — an absent key uses the default None without triggering the
+        # check. So {} is accepted (PATCH semantics), but {"date": null} returns 422.
         if raw_value is None:
             raise ValueError("date cannot be null")
         return _parse_iso_z_date(raw_value)

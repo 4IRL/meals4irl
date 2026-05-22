@@ -16,6 +16,7 @@ def test_get_pantry_items_url_is_plural(client):
     response = client.get("/pantry_items/")
     assert response.status_code == 200
 
+
 def test_get_pantry_items_empty_returns_empty_list(client):
     response = client.get("/pantry_items/")
     assert response.json() == []

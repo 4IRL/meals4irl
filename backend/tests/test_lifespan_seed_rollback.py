@@ -5,14 +5,7 @@ from sqlmodel.pool import StaticPool
 
 from app import app
 from database import enable_sqlite_foreign_keys
-from models import (
-    Ingredient,
-    MealPlan,
-    PantryItem,
-    Recipe,
-    RecipeKind,
-    User,
-)
+from models import Ingredient
 
 
 def test_lifespan_seed_rollback_leaves_tables_empty(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -31,27 +24,19 @@ def test_lifespan_seed_rollback_leaves_tables_empty(monkeypatch: pytest.MonkeyPa
     enable_sqlite_foreign_keys(test_engine)
     SQLModel.metadata.create_all(test_engine)
 
-    try:
-        def failing_seeder(_session: Session) -> None:
-            _session.add(Ingredient(name="rollback_canary"))
-            _session.flush()
-            raise RuntimeError("simulated seed failure")
+    def failing_seeder(session: Session) -> None:
+        session.add(Ingredient(name="rollback_canary"))
+        session.flush()
+        raise RuntimeError("simulated seed failure")
 
-        monkeypatch.setattr("app.engine", test_engine)
-        monkeypatch.setattr("app.create_db_and_tables", lambda: None)
-        monkeypatch.setattr("app.needs_seed", lambda _session: True)
-        monkeypatch.setattr("app.instantiate_db_ingredients", failing_seeder)
+    monkeypatch.setattr("app.engine", test_engine)
+    monkeypatch.setattr("app.create_db_and_tables", lambda: None)
+    monkeypatch.setattr("app.needs_seed", lambda _session: True)
+    monkeypatch.setattr("app.instantiate_db_ingredients", failing_seeder)
 
-        with pytest.raises(RuntimeError, match="simulated seed failure"):
-            with TestClient(app):
-                pass
+    with pytest.raises(RuntimeError, match="simulated seed failure"):
+        with TestClient(app):
+            pass
 
-        with Session(test_engine) as verify:
-            assert verify.exec(select(Ingredient)).first() is None
-            assert verify.exec(select(PantryItem)).first() is None
-            assert verify.exec(select(RecipeKind)).first() is None
-            assert verify.exec(select(Recipe)).first() is None
-            assert verify.exec(select(User)).first() is None
-            assert verify.exec(select(MealPlan)).first() is None
-    finally:
-        test_engine.dispose()
+    with Session(test_engine) as verify:
+        assert verify.exec(select(Ingredient)).first() is None

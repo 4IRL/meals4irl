@@ -42,7 +42,7 @@ class PantryItemUpdate(SQLModel):
 
     @field_validator("lastStocked", mode="before")
     @classmethod
-    def reject_explicit_null_lastStocked(cls, raw_value: object) -> object:
+    def parse_last_stocked(cls, raw_value: object) -> object:
         if raw_value is None:
             raise ValueError("lastStocked cannot be null")
         return raw_value
