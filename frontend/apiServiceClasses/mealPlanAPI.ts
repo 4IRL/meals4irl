@@ -37,8 +37,8 @@ class MealPlanAPI extends BaseAPI {
         });
     }
 
-    async deleteMealPlan(mealPlanId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/meal_plan/${mealPlanId}`, {
+    async deleteMealPlan(mealPlanId: number): Promise<MealPlan> {
+        return this.request<MealPlan>(`/meal_plan/${mealPlanId}`, {
             method: 'DELETE',
         });
     }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 // TODO: Figure out how to import these types correctly using aliases
-import { MealPlan, MealPlanCreate, Recipe, User } from '../../types/MealPlanTypes.ts';
+import { MealPlan, MealPlanCellSelection, Recipe, User } from '../../types/MealPlanTypes.ts';
 
 export const MealPlannerStates = () => {
      const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -12,7 +12,7 @@ export const MealPlannerStates = () => {
      const [showCreateRecipeModal, setShowCreateRecipeModal] = useState<boolean>(false);
 
     // Read or Update meals
-     const [selectedCell, setSelectedCell] = useState<MealPlan | MealPlanCreate | null>(null);
+     const [selectedCell, setSelectedCell] = useState<MealPlan | MealPlanCellSelection | null>(null);
 
     // Recipe Panel
      const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);

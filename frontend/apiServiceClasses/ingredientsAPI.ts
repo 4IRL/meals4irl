@@ -14,18 +14,18 @@ class IngredientsAPI extends BaseAPI {
     }
 
     async getIngredient(ingredientId: number): Promise<Ingredient> {
-        return this.request<Ingredient>(`/ingredients/${ingredientId}`);
+        return this.request<Ingredient>(`/ingredient/${ingredientId}`);
     }
 
     async updateIngredient(ingredientId: number, ingredient: Partial<Ingredient>): Promise<Ingredient> {
-        return this.request<Ingredient>(`/ingredients/${ingredientId}`, {
+        return this.request<Ingredient>(`/ingredient/${ingredientId}`, {
             method: 'PUT',
             body: JSON.stringify(ingredient),
         });
     }
 
-    async deleteIngredient(ingredientId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/ingredients/${ingredientId}`, {
+    async deleteIngredient(ingredientId: number): Promise<Ingredient> {
+        return this.request<Ingredient>(`/ingredient/${ingredientId}`, {
             method: 'DELETE',
         });
     }

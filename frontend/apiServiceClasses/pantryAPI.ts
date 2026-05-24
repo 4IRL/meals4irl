@@ -9,8 +9,8 @@ class PantryAPI extends BaseAPI {
         });
     }
 
-    async getPantry(): Promise<PantryItem[]> {
-        return this.request<PantryItem[]>('/pantry/');
+    async getPantryItems(): Promise<PantryItem[]> {
+        return this.request<PantryItem[]>('/pantry_items/');
     }
 
     async updatePantry(pantryId: number, pantry_item: Partial<PantryItem>): Promise<PantryItem> {
@@ -20,8 +20,8 @@ class PantryAPI extends BaseAPI {
         });
     }
 
-    async deletePantryItem(pantryId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/pantry_item/${pantryId}`, {
+    async deletePantryItem(pantryId: number): Promise<PantryItem> {
+        return this.request<PantryItem>(`/pantry_item/${pantryId}`, {
             method: 'DELETE',
         });
     }

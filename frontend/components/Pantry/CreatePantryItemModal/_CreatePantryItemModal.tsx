@@ -20,8 +20,8 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
     }
     const pantryFormDataClean: PantryItemCreate = {
         ingredient_id: 0, // This should be set to the newly created ingredient's ID after creation;
-        containerSize: undefined,
-        containerUnit: undefined,
+        containerSize: 0,
+        containerUnit: massUnits[0],
         brand: undefined,
         store: undefined,
         qty: 0,
@@ -32,12 +32,14 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
     const [pantryFormData, setPantryFormData] = useState<PantryItemCreate>(pantryFormDataClean);
     const [showPantryForm, setShowPantryForm] = useState(false);
     const [loading, setLoading] = useState<boolean>(false);
+    const [formError, setFormError] = useState<string | null>(null);
 
     const handleCheckboxChange = (e): void => {
         setShowPantryForm(e.target.checked);
     };
 
     const updateFormData = (e): void => {
+        setFormError(null);
         const { name, value } = e.target;
         if (Object.keys(ingredientFormData).includes(name)) {
             setIngredientFormData((prevFormData) => ({
@@ -69,6 +71,13 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        setFormError(null);
+
+        if (showPantryForm && Number(pantryFormData.containerSize) <= 0) {
+            setFormError("Container size must be greater than 0.");
+            return;
+        }
+
         setLoading(true);
 
         try {
@@ -266,6 +275,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                                     className="w-50 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                                     onChange={updateFormData}
                                 />
+                                {formError && <p className="text-red-500 text-sm mt-1">{formError}</p>}
                             </div>
                             <div className="mx-1">
                                 <label
@@ -277,11 +287,9 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                                 <select
                                     name="containerUnit"
                                     className="w-50 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                                    defaultValue=""
+                                    defaultValue={massUnits[0]}
                                     onChange={updateFormData}
                                 >
-
-                                    <option disabled value=""></option>
                                     {units.map(unit => (
                                         <option key={unit} value={unit}>{unit}</option>
                                     ))}

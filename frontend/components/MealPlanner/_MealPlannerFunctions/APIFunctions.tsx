@@ -1,7 +1,7 @@
 import { Dispatch, SetStateAction } from "react";
 import { recipesAPI } from "../../../apiServiceClasses/recipesAPI.ts";
 import { mealPlanAPI } from "../../../apiServiceClasses/mealPlanAPI.ts";
-import { MealPlan, MealPlanCreate, Recipe, User } from "../../../types/MealPlanTypes.ts";
+import { MealPlan, MealPlanCellSelection, Recipe, User } from "../../../types/MealPlanTypes.ts";
 import { PanelSetters, closeAllPanels } from "./UIFunctions.tsx";
 
 type BaseSetters = {
@@ -15,7 +15,7 @@ type FetchMealPlansSetters = BaseSetters & {
     dateWeekStartsWith: Date;
 };
 type HandleMealSelectArgs = FetchMealPlansSetters & PanelSetters & {
-    selectedCell: MealPlan | MealPlanCreate | null;
+    selectedCell: MealPlan | MealPlanCellSelection | null;
     users: User[];
 };
 

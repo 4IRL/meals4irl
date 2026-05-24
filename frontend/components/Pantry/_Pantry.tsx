@@ -39,7 +39,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const fetchPantry = async () => {
         try {
             setLoading(true);
-            const pantry = await pantryAPI.getPantry();
+            const pantry = await pantryAPI.getPantryItems();
             const ingredients = await ingredientsAPI.getIngredients();
             setPantry(pantry);
             setIngredients(ingredients);

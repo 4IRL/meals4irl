@@ -1,3 +1,15 @@
+"""Placeholder unit/density enums for future ingredient & pantry validation.
+
+Not wired into the runtime yet — `Ingredient.massUnit`, `Ingredient.volumeUnit`,
+`PantryItem.containerUnit`, etc. are still typed as plain `str | None`. These
+enums encode the allowed values we intend to enforce once unit normalization
+and density-based conversion (e.g. 1 egg = ~50 g) are implemented. The previous
+consumer (`models/auxiliary.py`) was removed during the backend consolidation.
+
+When wiring this up, the natural anchor points are the *Unit fields in
+`models/ingredient.py` and `models/pantry.py`, plus a conversion layer in the
+ingredients router for `qty` math.
+"""
 from enum import Enum
 
 # import { DensityUnit } from './frontend/types/MealTypes.ts';

@@ -1,97 +1,36 @@
-from datetime import date
 import os
-# from typing import TYPE_CHECKING
 
+from sqlalchemy import Engine, event
 from sqlmodel import create_engine, SQLModel, Session
 
-from app import Ingredient
-from app import PantryItem
-from app import Recipe
 
-# if TYPE_CHECKING:
-#     from models.ingredient import Ingredient
-#     from models.pantry import PantryItem
-#     from models.recipe import Recipe
+def enable_sqlite_foreign_keys(target_engine: Engine) -> None:
+    """Attach a connect-listener that runs `PRAGMA foreign_keys = ON` per connection.
+
+    SQLite ships with FK enforcement off by default; this brings the engine up to standard
+    behavior so orphan FK inserts raise IntegrityError at commit time (caught by router 409
+    handlers). Reusable so test fixtures can apply the same listener to their own engines.
+    """
+    @event.listens_for(target_engine, "connect")
+    def _set_pragma(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys = ON")
+        cursor.close()
+
 
 sqlite_file_name = "M4I.db"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-database_url = f"sqlite:///{os.path.join(BASE_DIR, sqlite_file_name)}"
-engine = create_engine(database_url, echo=True)
+sqlite_file_path = os.path.join(BASE_DIR, sqlite_file_name)
+database_url = f"sqlite:///{sqlite_file_path}"
+# SQL_ECHO is a developer-only flag — never set it in a shared/deployed environment (echoes every query, including raw FK/PK values, to stdout).
+engine = create_engine(database_url, echo=os.getenv("SQL_ECHO", "").lower() in {"1", "true", "yes", "on"})
+enable_sqlite_foreign_keys(engine)
+
 
 def create_db_and_tables():
     SQLModel.metadata.create_all(engine)
 
+
 def get_session():
     with Session(engine) as session:
         yield session
-
-def instantiate_db_ingredients(session: Session):
-    ingredient_1 = Ingredient(
-        name = "strawberries", 
-        qualifiers = "dried",
-        density = 0.6,
-        massUnit = "g",
-        volumeUnit = "mL"
-    )
-    ingredient_2 = Ingredient(
-        name = "prunes"
-    )
-    ingredient_3 = Ingredient(
-        name = "nut",
-        qualifiers = "walnut"
-    )
-    ingredient_4 = Ingredient(
-        name = "butter", 
-        qualifiers = "unsalted",
-        density = 113 / 8,
-        massUnit = "g",
-        volumeUnit = "tbsp"
-    )
-
-    session.add(ingredient_1)
-    session.add(ingredient_2)
-    session.add(ingredient_3)
-    session.add(ingredient_4)
-
-    session.commit()
-
-def instantiate_db_pantry(session: Session):
-    ingredient_1 = PantryItem(
-        containerSize = 8,
-        containerUnit = "oz",
-        qty = 2,
-        inStock = True,
-        lastStocked = date(2024, 6, 1),
-        expiryDate = date(2024, 6, 14),
-        ingredient_id = 1
-    )
-    ingredient_2 = PantryItem(
-        containerSize = 24,
-        containerUnit = "oz",
-        qty = 0,
-        ingredient_id = 2
-    )
-    ingredient_4 = PantryItem(
-        containerSize = 8,
-        containerUnit = "tbsp",
-        brand = "Kerrygold",
-        qty = 4,
-        inStock = True,
-        ingredient_id = 4
-    )
-
-    session.add(ingredient_1)
-    session.add(ingredient_2)
-    session.add(ingredient_4)
-
-    session.commit()
-
-def instantiate_db_recipes(session: Session):
-    recipe_1 = Recipe(
-        title="Pancakes",
-        category="dairy",
-        recipeInstructions='{order: 1, instruction: "Mis en place cold, wet ingredients. Allow 30 min to come to room temperature."}, { order: 2, instruction: "Mix dry ingredients and wet ingredients separately til homogeneous. Fold together."}, {order: 3, instruction: "Pan fry in butter. Griddle temp (375F), approx 3 min first side, 2 min other side "}'
-    )
-
-    session.add(recipe_1)
-    session.commit()

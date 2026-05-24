@@ -20,8 +20,8 @@ class RecipeKindsAPI extends BaseAPI {
         });
     }
 
-    async deleteRecipeKind(recipeKindId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/recipe_kind/${recipeKindId}`, {
+    async deleteRecipeKind(recipeKindId: number): Promise<RecipeKind> {
+        return this.request<RecipeKind>(`/recipe_kind/${recipeKindId}`, {
             method: 'DELETE',
         });
     }

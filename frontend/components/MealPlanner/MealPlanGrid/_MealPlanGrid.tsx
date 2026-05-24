@@ -6,14 +6,14 @@ import MealPlanCell from './MealPlanCell.tsx';
 // TODO: Figure out how to import these types correctly using aliases instead of all these ../*
 import { HiddenColumnsState } from '../../../types/UITypes.ts';
 import { daysOfWeek, mealsOfDay } from '../../../assets/constants.ts';
-import { DayNotesCell, MealPlan, MealPlanCreate, Recipe } from "../../../types/MealPlanTypes.ts";
+import { DayNotesCell, MealPlan, MealPlanCellSelection, Recipe } from "../../../types/MealPlanTypes.ts";
 import { mealPlanAPI } from "../../../apiServiceClasses/mealPlanAPI.ts";
 import MealPlanHeader from "./MealPlanHeaders.tsx";
 
 type MealPlanGridProps = {
     setShowMealSelectionPanel: (show: boolean) => void;
     setShowRecipePanel: (show: boolean) => void;
-    setSelectedCell: (plan: MealPlan | MealPlanCreate) => void;
+    setSelectedCell: (plan: MealPlan | MealPlanCellSelection) => void;
     setSelectedRecipe: (recipe: Recipe | null) => void;
     getRecipeFromId: (recipe_id: number) => Recipe | null;
     getMealPlan: (dayOfWeek: string, mealOfDay: string) => MealPlan | null;
@@ -86,7 +86,7 @@ function MealPlanGrid({ setShowMealSelectionPanel, setSelectedCell, getRecipeFro
                             >
                                 {!hiddenColumns[mealOfDay] && (() => {
                                     const mealPlan: MealPlan | null = getMealPlan(dayOfWeek, mealOfDay);
-                                    const recipe: Recipe | null = mealPlan ? getRecipeFromId(mealPlan.recipe_id ?? 0) : null;
+                                    const recipe: Recipe | null = mealPlan ? getRecipeFromId(mealPlan.recipe_id) : null;
                                     return (
                                         <MealPlanCell
                                             setShowMealSelectionPanel={setShowMealSelectionPanel}

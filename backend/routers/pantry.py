@@ -3,26 +3,64 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from database import get_session
-from models.pantry import PantryItem, PantryItemCreate, PantryItemPublic
+from models.pantry import PantryItem, PantryItemCreate, PantryItemPublic, PantryItemUpdate
+from routers._utils import apply_update
 
-router = APIRouter(
-    prefix="/pantry",
-    tags=["pantry"],
-)
+router = APIRouter(tags=["pantry_items"])
 
-@router.post("/", response_model=PantryItemCreate)
-def create_pantry_item(*, session: Session = Depends(get_session), pantry_item: PantryItem):
-    session.add(pantry_item)
+
+@router.post("/pantry_item", response_model=PantryItemPublic)
+def create_pantry_item(*, session: Session = Depends(get_session), pantry_item: PantryItemCreate):
+    db_item = PantryItem.model_validate(pantry_item)
+    try:
+        session.add(db_item)
+        session.commit()
+        session.refresh(db_item)
+        return db_item
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Pantry item already exists.")
+
+
+@router.get("/pantry_items/", response_model=list[PantryItemPublic])
+def read_pantry_items(*, session: Session = Depends(get_session)):
+    return session.exec(select(PantryItem)).all()
+
+
+@router.get("/pantry_item/{pantry_item_id}", response_model=PantryItemPublic)
+def read_pantry_item(*, session: Session = Depends(get_session), pantry_item_id: int):
+    item = session.get(PantryItem, pantry_item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Pantry item not found.")
+    return item
+
+
+@router.put("/pantry_item/{pantry_item_id}", response_model=PantryItemPublic)
+def update_pantry_item(
+    *,
+    session: Session = Depends(get_session),
+    pantry_item_id: int,
+    pantry_item_data: PantryItemUpdate,
+):
+    item = session.get(PantryItem, pantry_item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Pantry item not found.")
+    apply_update(item, pantry_item_data)
+    try:
+        session.add(item)
+        session.commit()
+        session.refresh(item)
+        return item
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Pantry item already exists.")
+
+
+@router.delete("/pantry_item/{pantry_item_id}", response_model=PantryItemPublic)
+def delete_pantry_item(*, session: Session = Depends(get_session), pantry_item_id: int):
+    item = session.get(PantryItem, pantry_item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Pantry item not found.")
+    session.delete(item)
     session.commit()
-    session.refresh(pantry_item)
-    return pantry_item
-    
-@router.get("/", response_model=list[PantryItem])
-def read_pantry(*, session: Session = Depends(get_session)):
-    items = session.exec(select(PantryItem)).all()
-    return items
-    
-@router.get("/{pantry_id}", response_model=PantryItemPublic)
-def read_pantry_item(*, session: Session = Depends(get_session), pantry_id: int):
-    ingredient = session.get(PantryItem, pantry_id)
-    return ingredient
+    return item

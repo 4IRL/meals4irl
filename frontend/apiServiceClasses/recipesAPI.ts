@@ -13,10 +13,6 @@ class RecipesAPI extends BaseAPI {
         return this.request<Recipe[]>('/recipes/');
     }
 
-    async getRecipeTitlesAndKindIds(): Promise<Recipe[]> {
-        return this.request<[]>('/recipe_titles_and_kind_ids/');
-    }
-
     async getRecipe(recipeId: number): Promise<Recipe> {
         return this.request<Recipe>(`/recipe/${recipeId}`);
     }
@@ -28,8 +24,8 @@ class RecipesAPI extends BaseAPI {
         });
     }
 
-    async deleteRecipe(recipeId: number): Promise<{ message: string }> {
-        return this.request<{ message: string }>(`/recipe/${recipeId}`, {
+    async deleteRecipe(recipeId: number): Promise<Recipe> {
+        return this.request<Recipe>(`/recipe/${recipeId}`, {
             method: 'DELETE',
         });
     }

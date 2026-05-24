@@ -1,0 +1,168 @@
+# Conftest calls enable_sqlite_foreign_keys(engine) on the in-memory test engine,
+# so FK enforcement is active for this suite. Tests cover both what Pydantic
+# catches (missing required FK field) and what the FK-enforcing DB catches
+# (orphan recipe_kind_id at INSERT/UPDATE → IntegrityError → 409).
+
+
+def _seed_recipe_kind(client):
+    client.post("/recipe_kind", json={"name": "Dairy", "color": "#3b82f6"})
+
+
+def test_get_recipes_empty_returns_empty_list(client):
+    response = client.get("/recipes/")
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_post_recipe_creates_with_seeded_recipe_kind(client):
+    _seed_recipe_kind(client)
+    response = client.post(
+        "/recipe", json={"title": "Pancakes", "recipe_kind_id": 1}
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": 1,
+        "title": "Pancakes",
+        "lastAssigned": None,
+        "notes": None,
+        "recipe_kind_id": 1,
+    }
+
+
+def test_post_recipe_missing_recipe_kind_id_returns_422(client):
+    response = client.post("/recipe", json={"title": "Pancakes"})
+    assert response.status_code == 422
+
+
+def test_post_recipe_missing_title_returns_422(client):
+    response = client.post("/recipe", json={"recipe_kind_id": 1})
+    assert response.status_code == 422
+
+
+def test_post_recipe_with_all_fields_creates(client):
+    _seed_recipe_kind(client)
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Pancakes",
+            "lastAssigned": "2026-05-14",
+            "notes": "Tasty",
+            "recipe_kind_id": 1,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": 1,
+        "title": "Pancakes",
+        "lastAssigned": "2026-05-14",
+        "notes": "Tasty",
+        "recipe_kind_id": 1,
+    }
+
+
+def test_get_recipe_by_id_returns_full_shape(client):
+    _seed_recipe_kind(client)
+    client.post(
+        "/recipe",
+        json={
+            "title": "Pancakes",
+            "lastAssigned": "2026-05-14",
+            "notes": "Tasty",
+            "recipe_kind_id": 1,
+        },
+    )
+    response = client.get("/recipe/1")
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": 1,
+        "title": "Pancakes",
+        "lastAssigned": "2026-05-14",
+        "notes": "Tasty",
+        "recipe_kind_id": 1,
+    }
+
+
+def test_get_recipe_missing_id_returns_404(client):
+    response = client.get("/recipe/999")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Recipe not found."}
+
+
+def test_put_recipe_partial_preserves_unspecified_fields(client):
+    _seed_recipe_kind(client)
+    client.post(
+        "/recipe",
+        json={"title": "Pancakes", "notes": "A", "recipe_kind_id": 1},
+    )
+    response = client.put("/recipe/1", json={"title": "Renamed"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["title"] == "Renamed"
+    assert body["notes"] == "A"
+    assert body["recipe_kind_id"] == 1
+
+
+def test_put_recipe_explicit_null_clears_lastAssigned(client):
+    _seed_recipe_kind(client)
+    client.post(
+        "/recipe",
+        json={
+            "title": "Pancakes",
+            "lastAssigned": "2026-05-14",
+            "recipe_kind_id": 1,
+        },
+    )
+    # exclude_unset=True distinguishes "field absent" from "field set to null";
+    # this test confirms an explicit null reaches the setattr loop and clears the field.
+    response = client.put("/recipe/1", json={"lastAssigned": None})
+    assert response.status_code == 200
+    assert response.json()["lastAssigned"] is None
+
+
+def test_put_recipe_missing_id_returns_404(client):
+    response = client.put("/recipe/999", json={"title": "x"})
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Recipe not found."}
+
+
+def test_delete_recipe_removes(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
+    delete_response = client.delete("/recipe/1")
+    assert delete_response.status_code == 200
+    assert delete_response.json()["id"] == 1
+    get_response = client.get("/recipe/1")
+    assert get_response.status_code == 404
+
+
+def test_delete_recipe_missing_id_returns_404(client):
+    response = client.delete("/recipe/999")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Recipe not found."}
+
+
+def test_post_recipe_orphan_recipe_kind_id_returns_409(client):
+    response = client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe already exists."}
+
+
+def test_put_recipe_orphan_recipe_kind_id_returns_409(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
+    response = client.put("/recipe/1", json={"recipe_kind_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe already exists."}
+
+
+def test_delete_recipe_with_referenced_meal_plan_returns_409(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
+    client.post("/user", json={"name": "Alice"})
+    client.post(
+        "/meal_plan",
+        json={"date": "2026-05-14", "mealOfDay": "Breakfast", "user_id": 1, "recipe_id": 1},
+    )
+    response = client.delete("/recipe/1")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe is referenced by another resource."}

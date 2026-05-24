@@ -23,6 +23,14 @@ export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 // 113 g / 8 tbsp --> {density = 113/8}{densityUnit = g/tbsp}
 interface IngredientBase {
   name: string;
+  // TODO: tighten to `qualifiers?: string` to match backend `qualifiers: str | None`.
+  // Backend wins by decision (simpler wire shape). Deferred — frontend has multiple
+  // array-shaped consumers (`hooks/ingredients.ts` JSON.stringify, `M4I.tsx` .join(),
+  // `_Pantry.tsx` .concat(), `IngredientListItem.tsx`/`InstructionsListItem.tsx`
+  // .length-style access), the create-pantry modal initializes `qualifiers: undefined`,
+  // and `assets/database.ts` seed data is already inconsistent (mixes `string` and
+  // `string[]` shapes). Migration needs a dedicated pass to pick a delimiter
+  // (e.g. ", ") and update every consumer + seed row.
   qualifiers?: string[]; // e.g. red (bell pepper), unsalted (butter)
   density?: number;
   massUnit?: string;
@@ -71,6 +79,11 @@ interface RecipeBase {
   // TODO: Customizable meal types/colors
   lastAssigned: string;
   notes?: string;
+  // tags, recipeIngredients, recipeInstructions: frontend-only today — backend
+  // RecipeBase silently strips them on POST /recipe. The backend wiring is
+  // tracked in plans/backend/recipe-canonical-format-and-seeding.md; when that
+  // lands, RecipePublicFull will carry ingredients + instructions and these
+  // fields become real round-trip data.
   tags?: string[];
   recipeIngredients?: RecipeIngredient[];
   recipeInstructions?: RecipeInstruction[];
@@ -90,24 +103,33 @@ interface MealPlanBase {
   date: Date;
   mealOfDay: string;
 
-  recipe_id?: number;
+  recipe_id: number;
+  // Optional by design: when omitted in MealPlanCreate, the broadcast branch in
+  // handleMealSelect fans the recipe out to all users (one POST per user, each
+  // with a concrete user_id). Persisted MealPlan rows always have a concrete FK.
   user_id?: number;
 }
 
 export interface MealPlan extends MealPlanBase {
   id: number;
+  user_id: number;
 }
 
 export interface MealPlanCreate extends MealPlanBase {
 
 }
 
+export interface MealPlanCellSelection {
+  date: Date;
+  mealOfDay: string;
+}
+
 // "{containerSize}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""
 // Ex. 1.75x 16 oz seed, flax, ground
 export interface PantryItemBase {
   ingredient_id: number;
-  containerSize?: number; // quantity of ingredient per container
-  containerUnit?: MassUnit | VolumeUnit;
+  containerSize: number; // quantity of ingredient per container
+  containerUnit: MassUnit | VolumeUnit;
   qty: number; // number of containers
   expiryDate?: string;
   lastStocked: string;
