@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import date
 import logging
+import time
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +12,7 @@ from database import create_db_and_tables, engine
 from models import (
     Ingredient, PantryItem, RecipeKind, Recipe, User, MealPlan,
 )
-from routers import ingredients, pantry, recipes, recipe_kinds, meal_plans, users
+from routers import health, ingredients, pantry, recipes, recipe_kinds, meal_plans, users
 
 logger = logging.getLogger("uvicorn")
 
@@ -69,6 +70,7 @@ def needs_seed(session: Session) -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Application startup...")
+    app.state.started_at = time.monotonic()
     create_db_and_tables()
     with Session(engine) as session:
         if needs_seed(session):
@@ -108,6 +110,7 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
+app.include_router(health.router)
 app.include_router(ingredients.router)
 app.include_router(pantry.router)
 app.include_router(recipes.router)
