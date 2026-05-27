@@ -8,7 +8,7 @@ from database import get_session
 
 VERSION = "0.1.0"
 
-router = APIRouter()
+router = APIRouter(tags=["health"])
 
 
 def compute_uptime_seconds(started: float) -> float:
@@ -19,8 +19,8 @@ def check_database(session) -> str:
     try:
         session.exec(text("SELECT 1")).first()
         return "ok"
-    except Exception as e:
-        return f"error: {e}"
+    except Exception as exc:
+        return f"error: {exc}"
 
 
 @router.get("/healthz")
