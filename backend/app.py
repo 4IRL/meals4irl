@@ -70,7 +70,6 @@ def needs_seed(session: Session) -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Application startup...")
-    app.state.started_at = time.monotonic()
     create_db_and_tables()
     with Session(engine) as session:
         if needs_seed(session):
@@ -97,6 +96,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+# Set at module load so /healthz reports process uptime even when callers
+# (e.g. TestClient without `with`) skip the lifespan context.
+app.state.started_at = time.monotonic()
 
 app.add_middleware(
     CORSMiddleware,

@@ -25,7 +25,7 @@ def check_database(session) -> str:
 
 @router.get("/healthz")
 def healthz(request: Request, session: Session = Depends(get_session)):
-    started = getattr(request.app.state, "started_at", time.monotonic())
+    started = request.app.state.started_at
     return {
         "uptime": compute_uptime_seconds(started),
         "version": VERSION,
