@@ -53,7 +53,7 @@ Establish a frontend test runner before touching any UI code. The two bugs Step 
 Atomic schema change: resolve the two latent schema issues that block segment references AND introduce the structured segment shape with its JSON column in the same step. No router exercises these tables today, so this step is purely additive at the API boundary; only the SQL schema changes. After this step, delete `backend/M4I.db` so the next lifespan startup rebuilds with the new schema. The merged step avoids the transient intermediate state where `RecipeInstruction` would be a no-content row between the two old steps.
 
 **To-do:**
-- [ ] Edit `backend/models/recipe_ingredient.py`: add `id: int | None = Field(default=None, primary_key=True)` as the first field of `RecipeIngredientLink`. Change `ingredient_id` and `recipe_id` to plain FKs (drop `primary_key=True` from both). Field declarations:
+- [x] Edit `backend/models/recipe_ingredient.py`: add `id: int | None = Field(default=None, primary_key=True)` as the first field of `RecipeIngredientLink`. Change `ingredient_id` and `recipe_id` to plain FKs (drop `primary_key=True` from both). Field declarations:
   ```python
   id: int | None = Field(default=None, primary_key=True)
   order: int
@@ -63,17 +63,17 @@ Atomic schema change: resolve the two latent schema issues that block segment re
   ingredient_id: int = Field(foreign_key="ingredient.id")
   recipe_id: int = Field(foreign_key="recipe.id")
   ```
-- [ ] Add `__table_args__` to `RecipeIngredientLink` with `(UniqueConstraint("recipe_id", "ingredient_id", "order", name="uq_recipe_ingredient_order"),)`. Import `UniqueConstraint` from `sqlalchemy`.
-- [ ] Edit `backend/models/recipe_instruction.py`: delete the entire `RecipeInstructionLink` class. Drop the `instruction: str | None = None` field from `RecipeInstructionBase`. Add `order: int = 0` to `RecipeInstructionBase`. Drop the file-header TODO comment block that flags the redundancy — it's resolved here.
-- [ ] Preserve the existing `if TYPE_CHECKING: from .recipe import Recipe` block at the top of `backend/models/recipe_instruction.py` — it remains the type-checker target for the new `recipe: "Recipe"` forward-ref string in the Relationship declaration.
-- [ ] Change `RecipeInstruction` (the table class) relationship from `used_in_recipes: list["Recipe"] = Relationship(back_populates="instructions", link_model=RecipeInstructionLink)` to `recipe: "Recipe" = Relationship(back_populates="instructions")`.
-- [ ] Edit `backend/models/recipe.py`: remove the `RecipeInstructionLink` import. Change `Recipe.instructions` relationship from `Relationship(back_populates="used_in_recipes", link_model=RecipeInstructionLink)` to `Relationship(back_populates="recipe", sa_relationship_kwargs={"order_by": "RecipeInstruction.order", "cascade": "all, delete-orphan"})`. Owned-child semantics: deleting a Recipe auto-deletes its RecipeInstruction rows.
-- [ ] Add a docstring (or one-line comment) on `Recipe.ingredients` noting the post-Step-2 semantic change: the new surrogate-PK + unique-constraint-on-(recipe_id, ingredient_id, order) schema means the same Ingredient can appear multiple times in the junction at different `order` values, so `recipe.ingredients` (the M2M attribute) can return duplicate Ingredient rows. No caller uses it today (renderer/router go through the junction directly), but future callers should access the junction explicitly if they need de-duplicated ingredients.
-- [ ] Verify `backend/models/__init__.py` still imports `recipe_instruction` before `recipe` (currently lines 2 and 5 respectively). No edit required if untouched — Recipe references RecipeInstruction in its relationship declaration so import order must be preserved.
-- [ ] Verify `Ingredient.used_in_recipes` M2M still resolves after `RecipeIngredientLink`'s PK restructure (composite → surrogate). Quick check: `cd backend && .venv/bin/python -c "from models import Ingredient; print(Ingredient.used_in_recipes)"` — should print a Relationship descriptor without raising AmbiguousForeignKeysError. The single-FK-per-side topology means the join is unambiguous, but the symmetric M2M change deserves a one-line guard.
-- [ ] Before the deletion: grep `RecipeInstructionLink` across `backend/tests/` to confirm no test directly seeds or imports it. Expect zero hits. If any hit exists, the test must be migrated first.
-- [ ] After the deletion: confirm `RecipeInstructionLink` is no longer importable anywhere by re-running grep across all of `backend/`. Expect zero hits.
-- [ ] Create new file `backend/models/recipe_instruction_segments.py` with Pydantic discriminated unions (both wire-out/storage and wire-in POST shapes — see Step 5 prose for the position-based ref rationale):
+- [x] Add `__table_args__` to `RecipeIngredientLink` with `(UniqueConstraint("recipe_id", "ingredient_id", "order", name="uq_recipe_ingredient_order"),)`. Import `UniqueConstraint` from `sqlalchemy`.
+- [x] Edit `backend/models/recipe_instruction.py`: delete the entire `RecipeInstructionLink` class. Drop the `instruction: str | None = None` field from `RecipeInstructionBase`. Add `order: int = 0` to `RecipeInstructionBase`. Drop the file-header TODO comment block that flags the redundancy — it's resolved here.
+- [x] Preserve the existing `if TYPE_CHECKING: from .recipe import Recipe` block at the top of `backend/models/recipe_instruction.py` — it remains the type-checker target for the new `recipe: "Recipe"` forward-ref string in the Relationship declaration.
+- [x] Change `RecipeInstruction` (the table class) relationship from `used_in_recipes: list["Recipe"] = Relationship(back_populates="instructions", link_model=RecipeInstructionLink)` to `recipe: "Recipe" = Relationship(back_populates="instructions")`.
+- [x] Edit `backend/models/recipe.py`: remove the `RecipeInstructionLink` import. Change `Recipe.instructions` relationship from `Relationship(back_populates="used_in_recipes", link_model=RecipeInstructionLink)` to `Relationship(back_populates="recipe", sa_relationship_kwargs={"order_by": "RecipeInstruction.order", "cascade": "all, delete-orphan"})`. Owned-child semantics: deleting a Recipe auto-deletes its RecipeInstruction rows.
+- [x] Add a docstring (or one-line comment) on `Recipe.ingredients` noting the post-Step-2 semantic change: the new surrogate-PK + unique-constraint-on-(recipe_id, ingredient_id, order) schema means the same Ingredient can appear multiple times in the junction at different `order` values, so `recipe.ingredients` (the M2M attribute) can return duplicate Ingredient rows. No caller uses it today (renderer/router go through the junction directly), but future callers should access the junction explicitly if they need de-duplicated ingredients.
+- [x] Verify `backend/models/__init__.py` still imports `recipe_instruction` before `recipe` (currently lines 2 and 5 respectively). No edit required if untouched — Recipe references RecipeInstruction in its relationship declaration so import order must be preserved.
+- [x] Verify `Ingredient.used_in_recipes` M2M still resolves after `RecipeIngredientLink`'s PK restructure (composite → surrogate). Quick check: `cd backend && .venv/bin/python -c "from models import Ingredient; print(Ingredient.used_in_recipes)"` — should print a Relationship descriptor without raising AmbiguousForeignKeysError. The single-FK-per-side topology means the join is unambiguous, but the symmetric M2M change deserves a one-line guard.
+- [x] Before the deletion: grep `RecipeInstructionLink` across `backend/tests/` to confirm no test directly seeds or imports it. Expect zero hits. If any hit exists, the test must be migrated first.
+- [x] After the deletion: confirm `RecipeInstructionLink` is no longer importable anywhere by re-running grep across all of `backend/`. Expect zero hits.
+- [x] Create new file `backend/models/recipe_instruction_segments.py` with Pydantic discriminated unions (both wire-out/storage and wire-in POST shapes — see Step 5 prose for the position-based ref rationale):
   ```python
   from typing import Annotated, Literal
   from pydantic import BaseModel, Field
@@ -101,8 +101,8 @@ Atomic schema change: resolve the two latent schema issues that block segment re
   InstructionSegmentCreate = Annotated[TextSegment | RefSegmentCreate, Field(discriminator="t")]
   ```
   Segment shapes: text spans carry `{"t":"text","v":<str>}`. Stored/wire-out ref segments carry `{"t":"ref","ri_id":<int>,"qty":<float|null>,"unit":<str|null>}`; wire-in (POST) ref segments carry `{"t":"ref","ingredient_index":<int>,"qty":<float|null>,"unit":<str|null>}`. `qty`/`unit` are optional overrides for sub-portions (e.g., "reserve 2 tbsp of the oil") that fall back to the linked `RecipeIngredientLink.qty`/`unit` when absent.
-- [ ] Edit `backend/models/recipe_instruction.py`: add `from sqlalchemy import Column, JSON` import. Add `content: list[dict] = Field(default_factory=list, sa_column=Column(JSON))` to `RecipeInstructionBase` (typed as `list[dict]` on the table base so SQLAlchemy stores raw JSON without coercion).
-- [ ] Override the `content` type in the Create and Public schemas so the API validates/serializes as discriminated union (the table base keeps `list[dict]` for SQLAlchemy JSON transparency; the Pydantic re-declarations shadow it):
+- [x] Edit `backend/models/recipe_instruction.py`: add `from sqlalchemy import Column, JSON` import. Add `content: list[dict] = Field(default_factory=list, sa_column=Column(JSON))` to `RecipeInstructionBase` (typed as `list[dict]` on the table base so SQLAlchemy stores raw JSON without coercion).
+- [x] Override the `content` type in the Create and Public schemas so the API validates/serializes as discriminated union (the table base keeps `list[dict]` for SQLAlchemy JSON transparency; the Pydantic re-declarations shadow it):
   ```python
   from models.recipe_instruction_segments import InstructionSegment
 
@@ -114,9 +114,9 @@ Atomic schema change: resolve the two latent schema issues that block segment re
       content: list[InstructionSegment]  # shadows base's list[dict]
   ```
   (Note: `RecipeInstructionCreate` is exported for symmetry with other models' Create classes; no consumer in this plan — the POST flow uses `RecipeInstructionNestedCreate` from Step 5.)
-- [ ] Update `backend/models/__init__.py` to also export `RecipeIngredientLink` (needed by app.py seeders in Step 6), `RecipeInstruction`, `RecipeInstructionCreate`, `RecipeInstructionPublic`, and the segment types (`TextSegment`, `RefSegment`, `RefSegmentCreate`, `InstructionSegment`, `InstructionSegmentCreate`) — they're consumed by routers and the renderer.
-- [ ] Delete `backend/M4I.db` (no Alembic; lifespan's `needs_seed` canary will reseed on next startup). Do this only on the dev machine — production handling is out of scope (no production environment exists yet).
-- [ ] Verify by running existing suite: `cd backend && .venv/bin/pytest`. All current tests must pass — `RecipeInstructionLink` and the composite PK on `RecipeIngredientLink` are not referenced by any test or router today (confirmed via dependency mapping). Type wiring for segments is exercised by Step 3 (renderer) and Step 5 (API extension).
+- [x] Update `backend/models/__init__.py` to also export `RecipeIngredientLink` (needed by app.py seeders in Step 6), `RecipeInstruction`, `RecipeInstructionCreate`, `RecipeInstructionPublic`, and the segment types (`TextSegment`, `RefSegment`, `RefSegmentCreate`, `InstructionSegment`, `InstructionSegmentCreate`) — they're consumed by routers and the renderer.
+- [x] Delete `backend/M4I.db` (no Alembic; lifespan's `needs_seed` canary will reseed on next startup). Do this only on the dev machine — production handling is out of scope (no production environment exists yet).
+- [x] Verify by running existing suite: `cd backend && .venv/bin/pytest`. All current tests must pass — `RecipeInstructionLink` and the composite PK on `RecipeIngredientLink` are not referenced by any test or router today (confirmed via dependency mapping). Type wiring for segments is exercised by Step 3 (renderer) and Step 5 (API extension).
 
 ### 3. Canonical renderer (TDD)
 

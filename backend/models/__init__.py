@@ -12,6 +12,15 @@ from .ingredient import Ingredient
 from .pantry import PantryItem
 from .recipe_kind import RecipeKind
 from .recipe import Recipe
+from .recipe_ingredient import RecipeIngredientLink
+from .recipe_instruction import RecipeInstruction, RecipeInstructionCreate, RecipeInstructionPublic
+from .recipe_instruction_segments import (
+    InstructionSegment,
+    InstructionSegmentCreate,
+    RefSegment,
+    RefSegmentCreate,
+    TextSegment,
+)
 from .user import User
 from .meal_plan import MealPlan
 from .daily_note import DailyNote, DailyNoteCreate, DailyNotePublic

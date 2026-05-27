@@ -303,7 +303,7 @@ Pass 1 mechanical fixes (M1–M13) and design decisions (DD-1 through DD-9) all 
 | 2 | Refactor: render `<select>` always; toggle visibility via CSS instead of mount/unmount | Larger component change but removes conditional-mount fragility; arguably cleaner UI/UX |
 | 3 | Test via `container.querySelectorAll('select')` (no markup change) | Brittle; against RTL best practice; works today |
 
-**Chosen:** Option 1 — Add markup hooks (data-testid + aria-label). _(user, 2026-05-27)_ — Applied: IngredientUnitConverter.tsx wrapper div gets data-testid; <select> gets aria-label; test bullet uses screen.getByTestId + getByLabelText.
+**Chosen:** Option 1 — Add markup hooks (data-testid + aria-label). _(user, 2026-05-27)_ — Applied: IngredientUnitConverter.tsx wrapper div gets data-testid; `<select>` gets aria-label; test bullet uses screen.getByTestId + getByLabelText.
 
 #### DD-11: [Step 5] Backend nested response shape vs frontend flat type
 
@@ -378,9 +378,9 @@ Pass 1 mechanical fixes (M1–M13) and design decisions (DD-1 through DD-9) all 
 ---
 
 ### Verdict
-[ ] Ready to proceed as-is
-[ ] Proceed after minor fixes
-[x] Requires changes before proceeding (Pass 2 surfaces 1 critical + 15 major; need Pass 3 after DD resolution + mechanical fixes)
+- [ ] Ready to proceed as-is
+- [ ] Proceed after minor fixes
+- [x] Requires changes before proceeding (Pass 2 surfaces 1 critical + 15 major; need Pass 3 after DD resolution + mechanical fixes)
 
 ### Coverage Checklist (Pass 2)
 | Area | Checked? | Notes |
