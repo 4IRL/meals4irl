@@ -3,6 +3,10 @@
 # catches (missing required FK field) and what the FK-enforcing DB catches
 # (orphan recipe_kind_id at INSERT/UPDATE → IntegrityError → 409).
 
+from models.recipe import Recipe
+from models.recipe_instruction import RecipeInstruction
+from models.recipe_kind import RecipeKind
+
 
 def _seed_recipe_kind(client):
     client.post("/recipe_kind", json={"name": "Dairy", "color": "#3b82f6"})
@@ -166,3 +170,52 @@ def test_delete_recipe_with_referenced_meal_plan_returns_409(client):
     response = client.delete("/recipe/1")
     assert response.status_code == 409
     assert response.json() == {"detail": "Recipe is referenced by another resource."}
+
+
+def test_get_recipe_canonical_returns_three_headers(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
+
+    response = client.get("/recipe/1/canonical")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    body = response.text
+    assert "Notes" in body
+    assert "Ingredients" in body
+    assert "Instructions" in body
+    assert body.index("Notes") < body.index("Ingredients") < body.index("Instructions")
+
+
+def test_get_recipe_canonical_404_for_missing(client):
+    response = client.get("/recipe/999/canonical")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Recipe not found."}
+
+
+def test_get_recipe_canonical_unresolved_ri_id_returns_500(client, session):
+    # Seed directly via session so we can construct an invalid RecipeInstruction
+    # whose content references a RecipeIngredientLink that does not exist.
+    kind = RecipeKind(name="Pareve", color="#ffffff")
+    session.add(kind)
+    session.commit()
+    session.refresh(kind)
+
+    recipe = Recipe(title="Bad ref recipe", recipe_kind_id=kind.id)
+    session.add(recipe)
+    session.commit()
+    session.refresh(recipe)
+
+    instruction = RecipeInstruction(
+        recipe_id=recipe.id,
+        order=0,
+        content=[{"t": "ref", "ri_id": 9999}],
+    )
+    session.add(instruction)
+    session.commit()
+    session.refresh(instruction)
+
+    response = client.get(f"/recipe/{recipe.id}/canonical")
+
+    assert response.status_code == 500
+    assert "Failed to render canonical recipe" in response.json()["detail"]

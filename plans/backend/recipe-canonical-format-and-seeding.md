@@ -191,8 +191,8 @@ Mix in 30g salt, kosher. Rest 15 min.
 Expose the renderer via a plain-text endpoint. Use `PlainTextResponse` (not JSON) so consumers get the raw markdown for display, copy-paste, or export. Because the renderer takes pre-fetched ingredient and instruction rows (decision in Step 3), the route handler is responsible for the queries.
 
 **To-do:**
-- [ ] Edit `backend/routers/recipes.py`: add imports. Place `from fastapi.responses import PlainTextResponse` after the existing `from fastapi import ...` (third-party group). Place the three model imports + the services import in the project-import group, alphabetized: `from models.ingredient import Ingredient`, `from models.recipe_ingredient import RecipeIngredientLink`, `from models.recipe_instruction import RecipeInstruction`, `from services.canonical_recipe import render_canonical` (insert into existing project group, keeping the existing `routers._utils` import in its alphabetical slot).
-- [ ] Add new route after the existing `read_recipe` handler:
+- [x] Edit `backend/routers/recipes.py`: add imports. Place `from fastapi.responses import PlainTextResponse` after the existing `from fastapi import ...` (third-party group). Place the three model imports + the services import in the project-import group, alphabetized: `from models.ingredient import Ingredient`, `from models.recipe_ingredient import RecipeIngredientLink`, `from models.recipe_instruction import RecipeInstruction`, `from services.canonical_recipe import render_canonical` (insert into existing project group, keeping the existing `routers._utils` import in its alphabetical slot).
+- [x] Add new route after the existing `read_recipe` handler:
   ```python
   @router.get("/recipe/{recipe_id}/canonical", response_class=PlainTextResponse)
   def read_recipe_canonical(*, session: Session = Depends(get_session), recipe_id: int):
@@ -216,13 +216,13 @@ Expose the renderer via a plain-text endpoint. Use `PlainTextResponse` (not JSON
           raise HTTPException(status_code=500, detail=f"Failed to render canonical recipe: {e}")
   ```
   Returning a `str` with `response_class=PlainTextResponse` sets `Content-Type: text/plain; charset=utf-8` automatically. The `try/except` makes the unresolved-`ri_id` failure mode (Step 3 renderer raises `ValueError`) produce an informative 500 rather than a generic framework default.
-- [ ] Red: in `backend/tests/test_recipes_router.py`, write `test_get_recipe_canonical_returns_three_headers(client)` that seeds a recipe_kind, posts an empty recipe via `client.post("/recipe", json={...})`, then GETs `/recipe/1/canonical`. Assert `status_code == 200`, `headers["content-type"]` starts with `"text/plain"`, and the body contains "Notes", "Ingredients", "Instructions" headers in order.
-- [ ] Green: confirm the new route makes the test pass.
-- [ ] Red: write `test_get_recipe_canonical_404_for_missing(client)` that GETs `/recipe/999/canonical` against an empty database and asserts `status_code == 404` with `response.json() == {"detail": "Recipe not found."}`.
-- [ ] Green: the 404 branch in the handler should already make this pass.
-- [ ] Red: write `test_get_recipe_canonical_unresolved_ri_id_returns_500(client, session)` that seeds a recipe_kind and a recipe (via the session, not the client, so we can bypass POST validation), then inserts a `RecipeInstruction` row directly whose `content` references a non-existent `ri_id` (e.g., `[{"t":"ref","ri_id":9999}]`). Commit, then `client.get("/recipe/{recipe_id}/canonical")`. Assert `response.status_code == 500` and `"Failed to render canonical recipe"` is in `response.json()["detail"]`.
-- [ ] Green: confirm the `try/except ValueError` in the handler makes the test pass.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_recipes_router.py` — all pass.
+- [x] Red: in `backend/tests/test_recipes_router.py`, write `test_get_recipe_canonical_returns_three_headers(client)` that seeds a recipe_kind, posts an empty recipe via `client.post("/recipe", json={...})`, then GETs `/recipe/1/canonical`. Assert `status_code == 200`, `headers["content-type"]` starts with `"text/plain"`, and the body contains "Notes", "Ingredients", "Instructions" headers in order.
+- [x] Green: confirm the new route makes the test pass.
+- [x] Red: write `test_get_recipe_canonical_404_for_missing(client)` that GETs `/recipe/999/canonical` against an empty database and asserts `status_code == 404` with `response.json() == {"detail": "Recipe not found."}`.
+- [x] Green: the 404 branch in the handler should already make this pass.
+- [x] Red: write `test_get_recipe_canonical_unresolved_ri_id_returns_500(client, session)` that seeds a recipe_kind and a recipe (via the session, not the client, so we can bypass POST validation), then inserts a `RecipeInstruction` row directly whose `content` references a non-existent `ri_id` (e.g., `[{"t":"ref","ri_id":9999}]`). Commit, then `client.get("/recipe/{recipe_id}/canonical")`. Assert `response.status_code == 500` and `"Failed to render canonical recipe"` is in `response.json()["detail"]`.
+- [x] Green: confirm the `try/except ValueError` in the handler makes the test pass.
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_recipes_router.py` — all pass.
 
 ### 5. RecipePublicFull + POST nested + GET extended + frontend `recipeInstructions`→`instructions` rename
 
