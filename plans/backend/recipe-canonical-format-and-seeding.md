@@ -21,7 +21,7 @@ Introduce a structured-segment storage format for recipes that lets the database
 Establish a frontend test runner before touching any UI code. The two bugs Step 7 fixes (InstructionsList field mis-mapping, IngredientUnitConverter state-sharing) are exactly the kind that regress silently without tests; the runner exists to prevent regression.
 
 **To-do:**
-- [ ] Add devDependencies with exact pins via `npm install --save-exact <pkg>@<version>` for each (these versions are validated compatible with Vite 6.3.1 + React 19.0.0 as of plan creation). Use the exact pinned version listed above. Do not let patches drift — re-validate compatibility before bumping any pin.
+- [x] Add devDependencies with exact pins via `npm install --save-exact <pkg>@<version>` for each (these versions are validated compatible with Vite 6.3.1 + React 19.0.0 as of plan creation). Use the exact pinned version listed above. Do not let patches drift — re-validate compatibility before bumping any pin.
   ```
   "vitest": "3.2.4",
   "@vitest/ui": "3.2.4",
@@ -32,7 +32,7 @@ Establish a frontend test runner before touching any UI code. The two bugs Step 
   "jsdom": "26.0.0",
   ```
   `package-lock.json` will carry exact transitive versions automatically.
-- [ ] Update `vite.config.ts`: change `import { defineConfig } from 'vite'` to `import { defineConfig } from 'vitest/config'` (Vitest re-exports a defineConfig that accepts both Vite + Vitest fields; the plain `vite` import will cause `tsc -b` to reject the unknown `test` property under `shared/tsconfig.node.json`'s strict mode). Then add the `test:` block:
+- [x] Update `vite.config.ts`: change `import { defineConfig } from 'vite'` to `import { defineConfig } from 'vitest/config'` (Vitest re-exports a defineConfig that accepts both Vite + Vitest fields; the plain `vite` import will cause `tsc -b` to reject the unknown `test` property under `shared/tsconfig.node.json`'s strict mode). Then add the `test:` block:
   ```ts
   test: {
     environment: 'jsdom',
@@ -41,12 +41,12 @@ Establish a frontend test runner before touching any UI code. The two bugs Step 
   }
   ```
   `vite.config.ts` sits at the project root, so the `./frontend/test-setup.ts` path is correct. Note: Vitest's default `include` glob auto-discovers any `*.test.tsx`/`*.test.ts` file anywhere in the repo; the `__tests__/` directory convention used elsewhere in this plan is for organizational clarity only and does not require an `include` override.
-- [ ] Create `frontend/test-setup.ts` containing `import '@testing-library/jest-dom';`.
-- [ ] Add npm scripts to `package.json`: `"test": "vitest run"` and `"test:watch": "vitest"`.
-- [ ] Pre-edit verification: confirm `package.json` `scripts` block currently has no `test` entry (verified at plan-time — none present). If a future change adds one before this step runs, merge rather than overwrite.
-- [ ] Extend `frontend/tsconfig.json` compilerOptions: change `"types": ["react", "react-dom"]` to `"types": ["react", "react-dom", "vitest/globals", "@testing-library/jest-dom"]`. Then add a `"types": ["vitest/globals", "@testing-library/jest-dom"]` array to `shared/tsconfig.app.json` compilerOptions (currently has no `types` field). Both files matter: IDE uses `frontend/tsconfig.json` directly; `shared/tsconfig.app.json` is the strict app-source config used to typecheck the `frontend/` tree (via its `include: ["frontend"]` directive). Both need the new types so vitest globals are recognized in IDE AND under build typecheck. Note: there is no root `tsconfig.json` — `tsc -b` from repo root is already non-functional independent of this plan.
-- [ ] Add a smoke test `frontend/components/MealPlanner/RecipePanel/__tests__/smoke.test.tsx` that renders a trivial `<div>` and asserts it mounts. Run `npm run test` and confirm it passes.
-- [ ] Add a new field `ui_runner_cmd: npm run test` under the Tests section of `.claude/skill-config.md` (the field does not currently exist). Future skills that need a frontend test runner will read it from there.
+- [x] Create `frontend/test-setup.ts` containing `import '@testing-library/jest-dom';`.
+- [x] Add npm scripts to `package.json`: `"test": "vitest run"` and `"test:watch": "vitest"`.
+- [x] Pre-edit verification: confirm `package.json` `scripts` block currently has no `test` entry (verified at plan-time — none present). If a future change adds one before this step runs, merge rather than overwrite.
+- [x] Extend `frontend/tsconfig.json` compilerOptions: change `"types": ["react", "react-dom"]` to `"types": ["react", "react-dom", "vitest/globals", "@testing-library/jest-dom"]`. Then add a `"types": ["vitest/globals", "@testing-library/jest-dom"]` array to `shared/tsconfig.app.json` compilerOptions (currently has no `types` field). Both files matter: IDE uses `frontend/tsconfig.json` directly; `shared/tsconfig.app.json` is the strict app-source config used to typecheck the `frontend/` tree (via its `include: ["frontend"]` directive). Both need the new types so vitest globals are recognized in IDE AND under build typecheck. Note: there is no root `tsconfig.json` — `tsc -b` from repo root is already non-functional independent of this plan.
+- [x] Add a smoke test `frontend/components/MealPlanner/RecipePanel/__tests__/smoke.test.tsx` that renders a trivial `<div>` and asserts it mounts. Run `npm run test` and confirm it passes.
+- [x] Add a new field `ui_runner_cmd: npm run test` under the Tests section of `.claude/skill-config.md` (the field does not currently exist). Future skills that need a frontend test runner will read it from there.
 
 ### 2. Schema cleanup + InstructionSegment + content JSON column
 

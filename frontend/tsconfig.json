@@ -5,7 +5,7 @@
     "paths": {
       "@shared/*": ["../shared/*"]
     },
-    "types": ["react", "react-dom"]
+    "types": ["react", "react-dom", "vitest/globals", "@testing-library/jest-dom"]
   },
   "files": [],
   "references": [

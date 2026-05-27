@@ -21,6 +21,8 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "strict": true,
+
+    "types": ["vitest/globals", "@testing-library/jest-dom"],
   },
   "include": ["frontend"]
 }
