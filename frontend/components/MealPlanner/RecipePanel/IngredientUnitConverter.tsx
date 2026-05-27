@@ -14,13 +14,15 @@ interface IngredientUnitConverterProps {
 
 // TODO: Selection is changing all instances of IngredientUnitConverter, not just the one clicked
 function IngredientUnitConverter({ recipeIngredient }: IngredientUnitConverterProps) {
-    const [selectedQty, setSelectedQty] = useState<number>(recipeIngredient.qty);
-    const [selectedUnit, setSelectedUnit] = useState<UnitOption>(recipeIngredient.unit);
+    const [selectedQty, setSelectedQty] = useState<number>(recipeIngredient.qty ?? 0);
+    const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
+        (recipeIngredient.unit as UnitOption) ?? massUnits[0]
+    );
     const [showUnitDropdown, setShowUnitDropdown] = useState<boolean>(false);
 
-    const density = recipeIngredient.density;
-    const massUnit = recipeIngredient.massUnit;
-    const volumeUnit = recipeIngredient.volumeUnit;
+    const density = recipeIngredient.ingredient.density;
+    const massUnit = recipeIngredient.ingredient.massUnit;
+    const volumeUnit = recipeIngredient.ingredient.volumeUnit;
     const m = massUnitConversion[massUnit ? massUnit : ''];
     const v = volumeUnitConversion[volumeUnit ? volumeUnit : ''];
     const standardDensity = density ? density / m * v : 0;

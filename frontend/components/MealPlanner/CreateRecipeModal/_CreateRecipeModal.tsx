@@ -25,7 +25,6 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
         lastAssigned: dayjs().format("YYYY-MM-DD"),
         notes: '',
         tags: [],
-        // recipeInstructions: [],
 
         recipe_kind_id: 0 // meat, milk, fish, veg, vegan, other
     }

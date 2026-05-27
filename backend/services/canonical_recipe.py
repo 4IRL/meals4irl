@@ -116,9 +116,11 @@ def _format_ingredient_line(
     qty: float | None,
     unit: str | None,
     name: str,
-    qualifiers: str | None,
+    qualifiers: list[str] | None,
 ) -> str:
-    suffix = f", {qualifiers}" if qualifiers else ""
+    # `qualifiers` is a JSON-backed list[str] (DD-18 resolution). Render as
+    # ", q1, q2, ..." appended after `name`. None or empty list -> no suffix.
+    suffix = f", {', '.join(qualifiers)}" if qualifiers else ""
     if qty is None:
         return f"{name}{suffix}"
     qty_str = _format_qty(qty)

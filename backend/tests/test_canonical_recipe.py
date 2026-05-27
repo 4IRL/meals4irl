@@ -58,9 +58,9 @@ def test_ingredients_section_uses_order_field(session: Session) -> None:
     session.commit()
     session.refresh(recipe)
 
-    flour = Ingredient(name="flour", qualifiers="whole wheat")
+    flour = Ingredient(name="flour", qualifiers=["whole wheat"])
     water = Ingredient(name="water")
-    salt = Ingredient(name="salt", qualifiers="kosher")
+    salt = Ingredient(name="salt", qualifiers=["kosher"])
     session.add(flour)
     session.add(water)
     session.add(salt)
@@ -123,7 +123,7 @@ def test_instruction_text_segment_passes_through(session: Session) -> None:
 
 
 def _seed_flour_with_link(session: Session, recipe: Recipe) -> tuple[Ingredient, RecipeIngredientLink]:
-    flour = Ingredient(name="flour", qualifiers="whole wheat")
+    flour = Ingredient(name="flour", qualifiers=["whole wheat"])
     session.add(flour)
     session.commit()
     session.refresh(flour)

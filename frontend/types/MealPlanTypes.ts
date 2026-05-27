@@ -23,14 +23,6 @@ export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 // 113 g / 8 tbsp --> {density = 113/8}{densityUnit = g/tbsp}
 interface IngredientBase {
   name: string;
-  // TODO: tighten to `qualifiers?: string` to match backend `qualifiers: str | None`.
-  // Backend wins by decision (simpler wire shape). Deferred — frontend has multiple
-  // array-shaped consumers (`hooks/ingredients.ts` JSON.stringify, `M4I.tsx` .join(),
-  // `_Pantry.tsx` .concat(), `IngredientListItem.tsx`/`InstructionsListItem.tsx`
-  // .length-style access), the create-pantry modal initializes `qualifiers: undefined`,
-  // and `assets/database.ts` seed data is already inconsistent (mixes `string` and
-  // `string[]` shapes). Migration needs a dedicated pass to pick a delimiter
-  // (e.g. ", ") and update every consumer + seed row.
   qualifiers?: string[]; // e.g. red (bell pepper), unsalted (butter)
   density?: number;
   massUnit?: string;
@@ -45,20 +37,32 @@ export interface IngredientCreate extends IngredientBase {
 
 }
 
-// "{qty}{unit} {IngredientBase.name}',' {IngredientBase.qualifiers[i]}, {RecipeIngredient.modifiers[i]},...
+// Recipe-ingredient junction row (wire shape from backend `RecipeIngredientLinkPublic`).
+// The full Ingredient is nested under `ingredient` so name/qualifiers/density/units travel
+// with the junction in a single GET. Per-link `qty`/`unit`/`modifiers` override the ingredient
+// defaults; `id` is the surrogate PK assigned by the backend on insert.
 // Ex. 3 g ginger, minced
 // Ex. 2 cups flour, all-purpose, sifted
-export interface RecipeIngredient extends IngredientBase {
-  qty: number;
-  unit: MassUnit | VolumeUnit;
+export interface RecipeIngredient {
+  id: number;
   order: number;
-  modifiers?: string[]; // e.g. minced (garlic), sifted (flour), melted (butter)
+  qty?: number;
+  unit?: string;
+  modifiers?: string;
+  ingredient_id: number;
+  ingredient: Ingredient;
 }
+
+// Instruction segments — discriminated union matching the backend's
+// `InstructionSegment` Pydantic union. `TextSegment` carries plain text; `RefSegment`
+// references a junction row by surrogate `ri_id` with optional qty/unit overrides.
+export type TextSegment = { t: "text"; v: string };
+export type RefSegment = { t: "ref"; ri_id: number; qty?: number; unit?: string };
+export type InstructionSegment = TextSegment | RefSegment;
+
 export interface RecipeInstruction {
-  instruction: string;
   order: number;
-  ingredient?: RecipeIngredient;
-  notes?: string;
+  content: InstructionSegment[];
 }
 
 interface RecipeKindBase {
@@ -79,14 +83,9 @@ interface RecipeBase {
   // TODO: Customizable meal types/colors
   lastAssigned: string;
   notes?: string;
-  // tags, recipeIngredients, recipeInstructions: frontend-only today — backend
-  // RecipeBase silently strips them on POST /recipe. The backend wiring is
-  // tracked in plans/backend/recipe-canonical-format-and-seeding.md; when that
-  // lands, RecipePublicFull will carry ingredients + instructions and these
-  // fields become real round-trip data.
   tags?: string[];
   recipeIngredients?: RecipeIngredient[];
-  recipeInstructions?: RecipeInstruction[];
+  instructions?: RecipeInstruction[];
 
   recipe_kind_id: number; // meat, milk, fish, veg, vegan, other
 }

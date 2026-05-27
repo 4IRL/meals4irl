@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Column, JSON
 from sqlmodel import Relationship, Field, SQLModel
 
-from .recipe_instruction_segments import InstructionSegment
+from .recipe_instruction_segments import InstructionSegment, InstructionSegmentCreate
 
 if TYPE_CHECKING:
     from .recipe import Recipe
@@ -30,3 +30,14 @@ class RecipeInstructionCreate(RecipeInstructionBase):
 class RecipeInstructionPublic(RecipeInstructionBase):
     id: int
     content: list[InstructionSegment]  # shadows base's list[dict]
+
+
+class RecipeInstructionNestedCreate(SQLModel):
+    """Wire-in shape for a nested instruction on POST /recipe.
+
+    `recipe_id` is omitted (parent supplies). `content` uses the wire-in segment
+    union with `ingredient_index`-style RefSegmentCreate items; the router resolves
+    each `ingredient_index` to a real `ri_id` post-flush before persisting.
+    """
+    order: int = 0
+    content: list[InstructionSegmentCreate] = Field(default_factory=list)

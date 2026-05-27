@@ -30,6 +30,8 @@ def test_post_recipe_creates_with_seeded_recipe_kind(client):
         "lastAssigned": None,
         "notes": None,
         "recipe_kind_id": 1,
+        "recipeIngredients": [],
+        "instructions": [],
     }
 
 
@@ -61,6 +63,8 @@ def test_post_recipe_with_all_fields_creates(client):
         "lastAssigned": "2026-05-14",
         "notes": "Tasty",
         "recipe_kind_id": 1,
+        "recipeIngredients": [],
+        "instructions": [],
     }
 
 
@@ -83,6 +87,8 @@ def test_get_recipe_by_id_returns_full_shape(client):
         "lastAssigned": "2026-05-14",
         "notes": "Tasty",
         "recipe_kind_id": 1,
+        "recipeIngredients": [],
+        "instructions": [],
     }
 
 
@@ -104,6 +110,8 @@ def test_put_recipe_partial_preserves_unspecified_fields(client):
     assert body["title"] == "Renamed"
     assert body["notes"] == "A"
     assert body["recipe_kind_id"] == 1
+    assert body["recipeIngredients"] == []
+    assert body["instructions"] == []
 
 
 def test_put_recipe_explicit_null_clears_lastAssigned(client):
@@ -120,7 +128,10 @@ def test_put_recipe_explicit_null_clears_lastAssigned(client):
     # this test confirms an explicit null reaches the setattr loop and clears the field.
     response = client.put("/recipe/1", json={"lastAssigned": None})
     assert response.status_code == 200
-    assert response.json()["lastAssigned"] is None
+    body = response.json()
+    assert body["lastAssigned"] is None
+    assert body["recipeIngredients"] == []
+    assert body["instructions"] == []
 
 
 def test_put_recipe_missing_id_returns_404(client):
@@ -219,3 +230,133 @@ def test_get_recipe_canonical_unresolved_ri_id_returns_500(client, session):
 
     assert response.status_code == 500
     assert "Failed to render canonical recipe" in response.json()["detail"]
+
+
+def test_post_recipe_with_nested_ingredients_and_instructions(client):
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
+
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Test",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0, "qty": 500, "unit": "g"},
+            ],
+            "instructions": [
+                {"order": 0, "content": [{"t": "text", "v": "Mix."}]},
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["recipeIngredients"]) == 1
+    assert body["recipeIngredients"][0]["qty"] == 500
+    assert body["recipeIngredients"][0]["unit"] == "g"
+    assert body["recipeIngredients"][0]["ingredient"]["name"] == "flour"
+    assert body["recipeIngredients"][0]["ingredient"]["qualifiers"] == ["all-purpose"]
+    assert len(body["instructions"]) == 1
+    assert body["instructions"][0]["content"][0]["t"] == "text"
+    assert body["instructions"][0]["content"][0]["v"] == "Mix."
+
+
+def test_post_recipe_with_ref_segment_renders_via_canonical(client):
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
+
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Ref Test",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0, "qty": 500, "unit": "g"},
+            ],
+            "instructions": [
+                {
+                    "order": 0,
+                    "content": [
+                        {"t": "text", "v": "Use "},
+                        {"t": "ref", "ingredient_index": 0},
+                        {"t": "text", "v": "."},
+                    ],
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    ri_id = body["recipeIngredients"][0]["id"]
+    # Position-based ref must have been resolved server-side to the surrogate id.
+    assert body["instructions"][0]["content"][1]["t"] == "ref"
+    assert body["instructions"][0]["content"][1]["ri_id"] == ri_id
+
+    recipe_id = body["id"]
+    canonical = client.get(f"/recipe/{recipe_id}/canonical")
+    assert canonical.status_code == 200
+    assert "500g flour, all-purpose" in canonical.text
+
+
+def test_post_recipe_with_empty_arrays(client):
+    _seed_recipe_kind(client)
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "X",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [],
+            "instructions": [],
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["recipeIngredients"] == []
+    assert body["instructions"] == []
+
+
+def test_post_recipe_with_malformed_segment_returns_422(client):
+    _seed_recipe_kind(client)
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Bad",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [],
+            # Missing required `v` field on a TextSegment.
+            "instructions": [{"order": 0, "content": [{"t": "text"}]}],
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_post_recipe_with_orphan_ingredient_index_returns_422(client):
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour"})
+
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Orphan",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0},
+            ],
+            # ingredient_index=5 is out of range for a 1-element recipeIngredients list.
+            "instructions": [
+                {
+                    "order": 0,
+                    "content": [{"t": "ref", "ingredient_index": 5}],
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+    detail_text = str(response.json()["detail"])
+    assert "ingredient_index" in detail_text
+    assert "out of range" in detail_text

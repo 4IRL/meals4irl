@@ -89,13 +89,3 @@ def test_post_recipe_draft_normalizes_input_to_canonical_markdown():
     )
 
 
-@pytest.mark.skip(
-    reason="Frontend qualifier-shape alignment is deferred per Review 2 minor item "
-    "resolution: backend canonical is `qualifiers: str`, but frontend still ships "
-    "`string[]`. This test should fail on purpose when the frontend tightens — that "
-    "is the observable alignment moment."
-)
-def test_post_ingredient_qualifiers_accepts_only_string_not_array():
-    pytest.fail(
-        "Awaiting frontend qualifier-shape migration — implement and remove skip when ready."
-    )

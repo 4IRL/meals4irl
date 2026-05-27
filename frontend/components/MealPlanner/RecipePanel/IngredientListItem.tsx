@@ -8,17 +8,15 @@ export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 
 interface IngredientLIProps {
     recipeIngredient: RecipeIngredient;
-    index: number;
 }
 
-function IngredientLI({ recipeIngredient, index }: IngredientLIProps) {
-    const ingredientName = recipeIngredient.name;
-    const ingredientQualifiers = recipeIngredient.qualifiers ? recipeIngredient.qualifiers : [];
+function IngredientLI({ recipeIngredient }: IngredientLIProps) {
+    const ingredientName = recipeIngredient.ingredient.name;
+    const ingredientQualifiers = recipeIngredient.ingredient.qualifiers ? recipeIngredient.ingredient.qualifiers : [];
 
     return (
         <div className='flex items-center'>
             <IngredientUnitConverter
-                key={index}
                 recipeIngredient={recipeIngredient}
             />
             {' '}{ingredientName}

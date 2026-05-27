@@ -18,10 +18,10 @@ logger = logging.getLogger("uvicorn")
 
 def instantiate_db_ingredients(session: Session) -> dict[str, Ingredient]:
     ingredients = {
-        "strawberries": Ingredient(name="strawberries", qualifiers="dried", density=0.6, massUnit="g", volumeUnit="mL"),
+        "strawberries": Ingredient(name="strawberries", qualifiers=["dried"], density=0.6, massUnit="g", volumeUnit="mL"),
         "prunes": Ingredient(name="prunes"),
-        "nut": Ingredient(name="nut", qualifiers="walnut"),
-        "butter": Ingredient(name="butter", qualifiers="unsalted", density=113 / 8, massUnit="g", volumeUnit="tbsp"),
+        "nut": Ingredient(name="nut", qualifiers=["walnut"]),
+        "butter": Ingredient(name="butter", qualifiers=["unsalted"], density=113 / 8, massUnit="g", volumeUnit="tbsp"),
     }
     session.add_all(ingredients.values())
     return ingredients
