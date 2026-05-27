@@ -8,6 +8,7 @@ from .recipe_instruction import RecipeInstructionLink, RecipeInstruction
 
 if TYPE_CHECKING:
     from .ingredient import Ingredient
+    from .recipe_kind import RecipeKind
 
 
 class RecipeBase(SQLModel):
@@ -19,6 +20,9 @@ class RecipeBase(SQLModel):
 
 class Recipe(RecipeBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
+
+    # Required for SQLAlchemy UnitOfWork to flush recipekind before recipe.
+    recipe_kind: "RecipeKind" = Relationship()
 
     ingredients: list["Ingredient"] = Relationship(
         back_populates="used_in_recipes",

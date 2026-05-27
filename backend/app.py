@@ -16,42 +16,58 @@ from routers import ingredients, pantry, recipes, recipe_kinds, meal_plans, user
 logger = logging.getLogger("uvicorn")
 
 
-def instantiate_db_ingredients(session: Session):
-    session.add(Ingredient(name="strawberries", qualifiers="dried", density=0.6, massUnit="g", volumeUnit="mL"))
-    session.add(Ingredient(name="prunes"))
-    session.add(Ingredient(name="nut", qualifiers="walnut"))
-    session.add(Ingredient(name="butter", qualifiers="unsalted", density=113 / 8, massUnit="g", volumeUnit="tbsp"))
+def instantiate_db_ingredients(session: Session) -> dict[str, Ingredient]:
+    ingredients = {
+        "strawberries": Ingredient(name="strawberries", qualifiers="dried", density=0.6, massUnit="g", volumeUnit="mL"),
+        "prunes": Ingredient(name="prunes"),
+        "nut": Ingredient(name="nut", qualifiers="walnut"),
+        "butter": Ingredient(name="butter", qualifiers="unsalted", density=113 / 8, massUnit="g", volumeUnit="tbsp"),
+    }
+    session.add_all(ingredients.values())
+    return ingredients
 
 
-def instantiate_db_pantry(session: Session):
-    session.add(PantryItem(containerSize=8, containerUnit="oz", qty=2, lastStocked=date(2024, 6, 1), expiryDate=date(2024, 6, 14), ingredient_id=1))
-    session.add(PantryItem(containerSize=24, containerUnit="oz", qty=0, lastStocked=date(2024, 6, 1), ingredient_id=2))
-    session.add(PantryItem(containerSize=8, containerUnit="tbsp", brand="Kerrygold", qty=4, lastStocked=date(2024, 6, 1), ingredient_id=4))
+def instantiate_db_pantry(session: Session, ingredients: dict[str, Ingredient]) -> None:
+    session.add(PantryItem(containerSize=8, containerUnit="oz", qty=2, lastStocked=date(2024, 6, 1), expiryDate=date(2024, 6, 14), ingredient=ingredients["strawberries"]))
+    session.add(PantryItem(containerSize=24, containerUnit="oz", qty=0, lastStocked=date(2024, 6, 1), ingredient=ingredients["prunes"]))
+    session.add(PantryItem(containerSize=8, containerUnit="tbsp", brand="Kerrygold", qty=4, lastStocked=date(2024, 6, 1), ingredient=ingredients["butter"]))
 
 
-def instantiate_db_recipe_kinds(session: Session):
-    session.add(RecipeKind(name="Dairy", color="#3b82f6"))
-    session.add(RecipeKind(name="Meat", color="#ef4444"))
-    session.add(RecipeKind(name="Pareve", color="#009688"))
-    session.add(RecipeKind(name="Other", color="#9c27b0"))
+def instantiate_db_recipe_kinds(session: Session) -> dict[str, RecipeKind]:
+    kinds = {
+        "Dairy": RecipeKind(name="Dairy", color="#3b82f6"),
+        "Meat": RecipeKind(name="Meat", color="#ef4444"),
+        "Pareve": RecipeKind(name="Pareve", color="#009688"),
+        "Other": RecipeKind(name="Other", color="#9c27b0"),
+    }
+    session.add_all(kinds.values())
+    return kinds
 
 
-def instantiate_db_recipes(session: Session):
-    session.add(Recipe(title="Pancakes", lastAssigned=date(2025, 4, 25), recipe_kind_id=1))
-    session.add(Recipe(title="Steak and Potatoes", lastAssigned=date(2025, 1, 30), recipe_kind_id=2))
+def instantiate_db_recipes(session: Session, recipe_kinds: dict[str, RecipeKind]) -> dict[str, Recipe]:
+    recipes = {
+        "Pancakes": Recipe(title="Pancakes", lastAssigned=date(2025, 4, 25), recipe_kind=recipe_kinds["Dairy"]),
+        "Steak and Potatoes": Recipe(title="Steak and Potatoes", lastAssigned=date(2025, 1, 30), recipe_kind=recipe_kinds["Meat"]),
+    }
+    session.add_all(recipes.values())
+    return recipes
 
 
-def instantiate_db_users(session: Session):
-    session.add(User(name="Emily"))
-    session.add(User(name="Rehan"))
+def instantiate_db_users(session: Session) -> dict[str, User]:
+    users = {
+        "Emily": User(name="Emily"),
+        "Rehan": User(name="Rehan"),
+    }
+    session.add_all(users.values())
+    return users
 
 
-def instantiate_db_meal_plans(session: Session):
-    session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user_id=1, recipe_id=2))
-    session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user_id=2, recipe_id=2))
-    session.add(MealPlan(date=date(2025, 10, 6), mealOfDay="Lunch", user_id=2, recipe_id=2))
-    session.add(MealPlan(date=date(2025, 10, 7), mealOfDay="Dinner", user_id=2, recipe_id=1))
-    session.add(MealPlan(date=date(2025, 10, 8), mealOfDay="Lunch", user_id=1, recipe_id=1))
+def instantiate_db_meal_plans(session: Session, users: dict[str, User], recipes: dict[str, Recipe]) -> None:
+    session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user=users["Emily"], recipe=recipes["Steak and Potatoes"]))
+    session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user=users["Rehan"], recipe=recipes["Steak and Potatoes"]))
+    session.add(MealPlan(date=date(2025, 10, 6), mealOfDay="Lunch", user=users["Rehan"], recipe=recipes["Steak and Potatoes"]))
+    session.add(MealPlan(date=date(2025, 10, 7), mealOfDay="Dinner", user=users["Rehan"], recipe=recipes["Pancakes"]))
+    session.add(MealPlan(date=date(2025, 10, 8), mealOfDay="Lunch", user=users["Emily"], recipe=recipes["Pancakes"]))
 
 
 def needs_seed(session: Session) -> bool:
@@ -74,17 +90,18 @@ async def lifespan(app: FastAPI):
         if needs_seed(session):
             logger.info("No seed data present; creating initial data...")
             # Single transaction across all seeders so a mid-seed failure rolls back fully
-            # instead of leaving the DB half-populated. SQLAlchemy auto-flushes parent rows
-            # before child rows that reference them; the add() call order (parents before
-            # children) determines flush order. Hardcoded FK ids (ingredient_id=1, etc.) are
-            # valid only for a fresh DB where autoincrement starts at 1.
+            # instead of leaving the DB half-populated. Children reference parents via the
+            # ORM relationship attrs (ingredient=, recipe_kind=, user=, recipe=) rather than
+            # raw FK ids — SQLAlchemy's UnitOfWork sorts flush order from relationship()
+            # declarations, not from raw ForeignKey columns, so passing the parent object
+            # is what guarantees the parent INSERT fires first.
             try:
-                instantiate_db_ingredients(session)
-                instantiate_db_pantry(session)
-                instantiate_db_recipe_kinds(session)
-                instantiate_db_recipes(session)
-                instantiate_db_users(session)
-                instantiate_db_meal_plans(session)
+                ingredients = instantiate_db_ingredients(session)
+                instantiate_db_pantry(session, ingredients)
+                recipe_kinds = instantiate_db_recipe_kinds(session)
+                recipes = instantiate_db_recipes(session, recipe_kinds)
+                users = instantiate_db_users(session)
+                instantiate_db_meal_plans(session, users, recipes)
                 session.commit()
             except Exception:
                 session.rollback()

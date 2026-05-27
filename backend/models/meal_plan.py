@@ -1,7 +1,12 @@
 from datetime import date as DateType, datetime
+from typing import TYPE_CHECKING
 
 from pydantic import field_validator
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, Relationship, SQLModel
+
+if TYPE_CHECKING:
+    from .recipe import Recipe
+    from .user import User
 
 
 # Python 3.11+'s datetime.fromisoformat accepts bare date strings ("2026-05-14") and
@@ -26,6 +31,13 @@ class MealPlanBase(SQLModel):
 
 class MealPlan(MealPlanBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
+
+    # Relationships are required (not optional ergonomics) — SQLAlchemy's UnitOfWork
+    # uses relationship() declarations, not raw ForeignKey columns, to topologically
+    # sort flush order. Without these, INSERT INTO mealplan can fire before user/recipe
+    # and trip the FK constraint.
+    user: "User" = Relationship()
+    recipe: "Recipe" = Relationship()
 
 
 class MealPlanCreate(MealPlanBase):
