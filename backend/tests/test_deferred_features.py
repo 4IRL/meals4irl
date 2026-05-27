@@ -80,16 +80,6 @@ def test_post_ingredient_invalid_volume_unit_returns_422(client):
 
 
 @pytest.mark.skip(
-    reason="Canonical recipe renderer not yet implemented — "
-    "see plans/backend/recipe-canonical-format-and-seeding.md Step 3."
-)
-def test_render_canonical_returns_three_section_markdown():
-    pytest.fail(
-        "Awaiting canonical recipe renderer — implement and remove skip when ready."
-    )
-
-
-@pytest.mark.skip(
     reason="POST /recipe/draft AI normalization stub not yet implemented — "
     "see plans/backend/recipe-canonical-format-and-seeding.md Step 8."
 )
