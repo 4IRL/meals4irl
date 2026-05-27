@@ -1,230 +1,560 @@
-# Recipe Canonical Format & Seeding
+# Canonical Recipe Format & Seeding
 
 ## Summary
 
-Define a canonical three-section recipe format (Notes / Ingredients / Instructions) where Instructions carry **structured segments** — a mix of plain text and references to specific `Recipe_Ingredient` rows — instead of free-form text. The user-visible markdown view is *rendered* from this structure on read; nothing is stored as a template. This unlocks tap-to-convert on quantities, exact AI-normalization round-tripping, and queryable instructions, while keeping authoring concise (chef shorthand stays in text segments).
-
-Concretely, this plan: tightens the `RecipeInstruction` / `Recipe_Ingredient` schema, adds a JSON `content` column to `RecipeInstruction` holding the segment list, builds a server-side canonical-markdown renderer, backfills ingredient density data, seeds three real recipes (sourdough boule from the user's example + structured rebuilds of the existing Pancakes and Steak seeds), wires the frontend to render segments and tap-to-convert, and lays a stub `POST /recipe/draft` endpoint for the future AI-normalization feature.
+Introduce a structured-segment storage format for recipes that lets the database hold authoritative recipe data while a server-side renderer produces the canonical three-section markdown view (Notes / Ingredients / Instructions) on demand. Each `RecipeInstruction` row stores a JSON `content` list of typed segments: plain-text spans intermixed with references to specific `RecipeIngredientLink` rows so quantities and units appear inline within instructions. A `GET /recipe/{recipe_id}/canonical` endpoint renders the markdown view; the existing `GET /recipe/{recipe_id}` endpoint is extended to return nested ingredients and instructions as structured JSON so the frontend can render natively. The sourdough boule recipe is seeded as the first canonical example; the frontend `InstructionsList` bug and `IngredientUnitConverter` state-sharing bug are fixed in the same plan since they block the user-visible payoff. A deterministic `POST /recipe/draft` stub establishes the future wire contract for AI-normalized recipe ingestion.
 
 ## Research Findings
 
-- **App.py is the source of truth on this branch.** `backend/models/recipe.py` still shows pre-refactor schema (`category: str`, `recipeInstructions: str`); the in-repo `plan.md` claims those are migrated, but on this branch they are not. All schema edits must target `backend/app.py` lines 13-175. See `plans/backend/tmp/research-backend-state.md` §1.1 & §1.2.
-- **`RecipeInstruction` is already a per-step row table** (app.py:144-162) with a `Recipe_Instruction` junction (app.py:22-26) carrying an `order` field. The junction is redundant — `RecipeInstruction.recipe_id` already pins each row to one recipe. Drop the junction, lift `order` onto `RecipeInstruction`.
-- **`Recipe_Ingredient` has no stable id** (composite PK `(ingredient_id, recipe_id)` at app.py:13-20). Inline ingredient-quantity references need a stable PK to point at, so a surrogate `id` PK must be added with the existing pair kept as a unique constraint.
-- **Frontend already converts mass↔volume via density** (`IngredientUnitConverter` at `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx`) — formula `standardDensity = density / m * v` at lines 21-26. Known bug at line 15: clicking one instance changes all instances because `selectedUnit` / `selectedQty` state is hoisted incorrectly.
-- **`InstructionsList.tsx` is commented out** in `_RecipePanel.tsx` (line 33) with a TODO that says "Need a way to identify ingredients in recipe instructions to interject `<IngredientUnitConverter/>` components. Something to do with how it is stored in the DB." This plan answers that TODO directly.
-- **No test framework is configured** (no `conftest.py`, no `pytest.ini`, no test files), even though `pytest==7.4.3` and `httpx>=0.25.2` are pinned in `requirements/requirements.txt`. A minimal pytest scaffold is bootstrapped in Step 7 so the renderer can be tested.
-- **`inStock=True` in `instantiate_db_pantry()` (app.py:220-250) breaks first-run seeding** — the field doesn't exist on `PantryItem` (app.py:85-103). It's adjacent to this work and must be fixed before the DB will rebuild cleanly during verification.
+- **Consolidation has landed.** Backend now has per-entity routers under `backend/routers/` (recipes, ingredients, recipe_kinds, meal_plans, pantry, users) and SQLModel models split across `backend/models/`. The prior plan that targeted `backend/app.py` as the schema source-of-truth is obsolete — `backend/app.py` is now a thin shim (lifespan + middleware + router includes + seeders).
+- **Schema redundancy is latent and safe to refactor.** `RecipeInstructionLink` exists alongside `RecipeInstructionBase.recipe_id` (direct FK) — two contradictory ownership models. No router exercises either path (`backend/routers/recipes.py:1-70` reads/writes only the `Recipe` table); the cleanup is risk-free. `RecipeIngredientLink` has a composite PK with no surrogate id — instruction-segment refs need stable ids so `id` must be added before content references can be written.
+- **JSON column support is built in.** SQLite 3.38+ supports JSON natively; SQLModel/SQLAlchemy serialize transparently via `Field(sa_column=Column(JSON))`. No existing model uses JSON columns — this introduces a new pattern, but no special configuration is needed.
+- **Test infrastructure is ready.** `backend/tests/conftest.py` provides `session` (in-memory SQLite with FK enforcement) and `client` (TestClient with `get_session` override) fixtures plus an autouse `_skip_file_engine_bootstrap` that neuters lifespan side effects. ~130 tests across 12 files use file-based collection (no custom markers). Renderer tests can be pure unit tests on the `session` fixture; endpoint tests can use `client`.
+- **Frontend already anticipates the round-trip.** `frontend/types/MealPlanTypes.ts:77-100` declares optional `recipeIngredients` and `recipeInstructions` on the `Recipe` interface today (frontend-only; backend strips). `InstructionsList.tsx:11` has a known bug (maps `recipeIngredients` instead of `recipeInstructions`) and `IngredientUnitConverter.tsx:15` has a state-sharing bug — both block the user-visible payoff of the structured content.
+- **No Alembic.** Schema rebuilds use `SQLModel.metadata.create_all()` on lifespan startup; schema changes require deleting `backend/M4I.db` so the canary-gated `needs_seed()` reseeds from scratch.
+- **Deferred-test placeholders exist.** `backend/tests/test_deferred_features.py:82-99` has `@pytest.mark.skip` placeholders for `test_render_canonical_returns_three_section_markdown` (Step 3) and `test_post_recipe_draft_normalizes_input_to_canonical_markdown` (Step 8) — this plan replaces those with real tests and removes the skips. Filename `recipe-canonical-format-and-seeding.md` is referenced from those skip reasons; keep this path stable.
 
 ## Steps
 
-### 1. Pre-work — Schema Cleanup in app.py
+### 1. Bootstrap Vitest + React Testing Library
 
-Tighten the existing model definitions so inline ingredient references have a stable target and the redundant junction is gone. Fix the seeding bug that blocks DB rebuild.
-
-**To-do:**
-- [ ] In `backend/app.py:13-20` rewrite `Recipe_Ingredient` to use a surrogate PK and a uniqueness constraint instead of a composite PK. Final shape:
-  - Add `id: int | None = Field(default=None, primary_key=True)` as the first field.
-  - Change `ingredient_id` and `recipe_id` from composite PK columns to regular FKs (drop `primary_key=True`; keep `foreign_key="ingredient.id"` and `foreign_key="recipe.id"`).
-  - Add `__table_args__ = (UniqueConstraint("recipe_id", "ingredient_id", "order", name="uq_recipe_ingredient_order"),)`.
-  - Import `UniqueConstraint` from `sqlalchemy` at the top of `app.py` if not already imported.
-- [ ] In `backend/app.py:22-26` **delete the `Recipe_Instruction` junction class entirely**. Remove all `link_model=Recipe_Instruction` references in this file (in `Recipe.instructions` at app.py:165-168 and in `RecipeInstruction.used_in_recipes` at app.py:193-196).
-- [ ] In `backend/app.py:144-162` rewrite `RecipeInstruction`:
-  - Replace `instruction: str | None` with `text: str | None = None` (keep the column for migration; **content segments replace it functionally in Step 2**).
-  - Add `order: int` to `RecipeInstructionBase` (lifted from the dropped junction).
-  - Keep `recipe_id: int = Field(foreign_key="recipe.id")` exactly as it is.
-  - Delete the `used_in_recipes` relationship on the table class — replace with `recipe: "Recipe" = Relationship(back_populates="instructions")`.
-- [ ] In `backend/app.py:118-142` rewrite `Recipe.instructions` relationship:
-  - From `instructions: list["RecipeInstruction"] = Relationship(back_populates="used_in_recipes", link_model=Recipe_Instruction)` to `instructions: list["RecipeInstruction"] = Relationship(back_populates="recipe", sa_relationship_kwargs={"order_by": "RecipeInstruction.order"})`.
-- [ ] In `backend/app.py:220-250` (`instantiate_db_pantry`) delete both `inStock=True` keyword arguments. They reference a column that doesn't exist on `PantryItem` (see app.py:85-103) and currently crash on a fresh DB.
-- [ ] Delete `backend/M4I.db` so the lifespan rebuilds on next launch. (The file is gitignored — `.gitignore` already excludes `*.db`; verify before deleting.)
-
-### 2. Define the Structured Instruction Segment Schema
-
-Add the structured `content` column to `RecipeInstruction` plus the Pydantic models that validate segment shape on the API boundary.
+Establish a frontend test runner before touching any UI code. The two bugs Step 7 fixes (InstructionsList field mis-mapping, IngredientUnitConverter state-sharing) are exactly the kind that regress silently without tests; the runner exists to prevent regression.
 
 **To-do:**
-- [ ] Create `backend/models/recipe_instruction_segments.py` (a non-table module — pure Pydantic types). Define:
-  - `TextSegment(BaseModel)` with `t: Literal["text"] = "text"` and `v: str`.
-  - `RefSegment(BaseModel)` with `t: Literal["ref"] = "ref"`, `ri_id: int`, `qty: float | None = None`, `unit: str | None = None`. (`qty`/`unit` are overrides for partial-usage cases like "reserve 2 tbsp of the oil"; when `None`, render the full row qty/unit.)
-  - `InstructionSegment = Annotated[TextSegment | RefSegment, Field(discriminator="t")]`. (Use `from typing import Annotated, Literal`.)
-- [ ] In `backend/app.py` `RecipeInstructionBase` add a JSON column:
-  ```python
-  content: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
+- [ ] Add devDependencies to `package.json` (use exact pins; check the latest stable versions on npm before adding):
   ```
-  Import `JSON` from `sqlalchemy` (`from sqlalchemy import JSON, Column, Date, UniqueConstraint`). The column stores the discriminated-union segments as `[{"t":"text","v":"..."}, {"t":"ref","ri_id":42,"qty":250,"unit":"g"}, ...]`.
-- [ ] In `RecipeInstructionCreate` (app.py:198-200) add a `field_validator("content", mode="before")` that validates each element against `TypeAdapter(list[InstructionSegment]).validate_python(v)` and returns the dumped list. Import `TypeAdapter` from `pydantic`.
-- [ ] In `RecipeInstructionPublic` (app.py:201-203) override the type annotation so `content: list[InstructionSegment]` is the public contract.
-- [ ] Keep `text: str | None` on the base for the transition; consumers should treat `content` as canonical and `text` as a no-op legacy field. Add a one-line docstring on `RecipeInstructionBase` noting this.
-
-### 3. Server-Side Canonical Markdown Renderer
-
-Pure-Python function that walks a `Recipe` ORM object and produces the canonical three-section markdown text matching the user's example format. Used by the new GET endpoint in Step 4 and by tests in Step 7.
-
-**To-do:**
-- [ ] Create `backend/services/canonical_recipe.py` (`mkdir -p backend/services && touch backend/services/__init__.py` if missing).
-- [ ] Define `def render_canonical(recipe: Recipe) -> str:` that returns a string with **exactly** three top-level headers in this order: `Notes`, `Ingredients`, `Instructions` (no leading `#` markdown header per the user's example — bare lines followed by a blank line).
-- [ ] **Notes section:** emit literal `Notes` then a blank line, then `recipe.notes or ""` verbatim (preserve embedded newlines).
-- [ ] **Ingredients section:** emit literal `Ingredients` then a blank line, then one line per `Recipe_Ingredient` row sorted by `order`, formatted as `f"{qty}{unit_no_space if unit=='x' else ' '+unit} {ingredient.name}{', '+ingredient.qualifiers if ingredient.qualifiers else ''}"`. Drop the qty entirely if it's `None`. Match the user's "750g flour, whole wheat" example for spacing.
-- [ ] **Instructions section:** emit literal `Instructions` then a blank line, then for each `RecipeInstruction` sorted by `order`, walk `instruction.content` and render each segment:
-  - `TextSegment` → emit `v` verbatim.
-  - `RefSegment` → look up the `Recipe_Ingredient` row with `id == ri_id` from `recipe.ingredients` (build a `{ri.id: ri}` dict once per render). Use `seg.qty or ri.qty` and `seg.unit or ri.unit`. Format as `f"{qty}{unit_no_space if unit=='x' else ' '+unit} {ingredient.name}{', '+ingredient.qualifiers if ingredient.qualifiers else ''}"`. **If `ri_id` does not resolve, raise `ValueError(f"Instruction segment references missing Recipe_Ingredient id={ri_id}")`** so seed/AI errors surface loudly instead of producing silent text.
-  - Join all step segments end-to-end into one line per step. No leading numerals — the user's example uses no list markers.
-- [ ] Add a helper `def _format_qty_unit_name(qty: float | None, unit: str | None, name: str, qualifiers: str | None) -> str:` so the Ingredients section and inline refs use identical formatting. Place it in the same module.
-
-### 4. API: Expose Canonical View; Update POST /recipe to Accept Segments
-
-A new read endpoint emits the canonical markdown; the write side accepts the structured segment array.
-
-**To-do:**
-- [ ] In `backend/app.py` add a new route `@app.get("/recipe/{recipe_id}/canonical", response_class=PlainTextResponse)`:
-  - Import `PlainTextResponse` from `fastapi.responses` at the top.
-  - Implementation: `session.get(Recipe, recipe_id)`; `raise HTTPException(404)` if None; eager-load `ingredients` (each carrying its `Ingredient`) and `instructions` (each carrying `content`) — use `session.exec(select(Recipe).where(Recipe.id == recipe_id).options(selectinload(Recipe.ingredients), selectinload(Recipe.instructions)))` (import `selectinload` from `sqlalchemy.orm`). Return `render_canonical(recipe)`.
-- [ ] Adjust the existing `POST /recipe` handler (app.py:481-… ; the inline route — locate the existing handler and edit it in place). Accept a request body shape `RecipeCreate` *plus* `recipe_ingredients: list[RecipeIngredientCreate]` and `recipe_instructions: list[RecipeInstructionCreate]` — either by extending `RecipeCreate` with two optional list fields, or by creating a new `RecipeFullCreate(BaseModel)` request body. Use the latter — it keeps `RecipeCreate` aligned with the bare-recipe public type.
-  - In the handler: create the `Recipe`, flush to get `recipe.id`, then create each `Recipe_Ingredient` (commit + refresh to get each `ri.id`), then create each `RecipeInstruction` with its `content` segments (segments already reference `ri_id` from earlier rows so the order matters; the handler must materialize ingredients before instructions). Wrap the whole thing in a single transaction; rollback on any exception.
-- [ ] Add a `RecipePublicFull` response model that includes `ingredients: list[RecipeIngredientPublic]` and `instructions: list[RecipeInstructionPublic]`, and return it from `GET /recipe/{recipe_id}` (the existing read-one route). Make sure `RecipeIngredientPublic` includes the new `id` field added in Step 1.
-
-### 5. Backfill Density Data on Ingredients
-
-Tap-to-convert needs `density`, `massUnit`, `volumeUnit` on every ingredient that could ever appear in mass/volume form. Today only strawberries and butter have those (research §9). Add the data for every ingredient referenced by any seed in Step 6 plus the existing pancake/steak seeds.
-
-**To-do:**
-- [ ] In `backend/app.py:189-218` (`instantiate_db_ingredients`) expand the ingredient list to cover everything needed by Step 6's three recipes. Add at minimum:
-  - `flour, whole wheat` — density `0.48`, massUnit `"g"`, volumeUnit `"cup"` (~120 g/cup).
-  - `flour, all-purpose` — density `0.49`, massUnit `"g"`, volumeUnit `"cup"` (~125 g/cup).
-  - `water` — density `1.0`, massUnit `"g"`, volumeUnit `"mL"`.
-  - `salt, kosher` — density `1.20`, massUnit `"g"`, volumeUnit `"tsp"`.
-  - `yeast, active dry` — density `3.5`, massUnit `"g"`, volumeUnit `"tsp"` (~3.5 g/tsp).
-  - `milk, whole` — density `1.03`, massUnit `"g"`, volumeUnit `"mL"`.
-  - `egg, large` — density `None` (counted in `ea`; conversion gated off, per spec).
-  - `baking powder` — density `4.6`, massUnit `"g"`, volumeUnit `"tsp"`.
-  - `sugar, white granulated` — density `0.85`, massUnit `"g"`, volumeUnit `"cup"`.
-  - `steak, ribeye` — density `None` (mass-only, no volume).
-  - `potato, yukon gold` — density `None` (each-counted).
-  - `oil, olive` — density `0.92`, massUnit `"g"`, volumeUnit `"mL"`.
-  - `garlic` — density `None` (each-counted).
-- [ ] For every existing ingredient in `instantiate_db_ingredients()` that still has `density=None`, decide: either populate it with a researched value (use USDA-style references; do not invent), or annotate inline that it's intentionally `None` because the ingredient is purely each-counted or mass-only. This guards the spec rule "If [density] is not available, conversion should be limited to the unit of measure used in the original recipe."
-
-### 6. Seed Real Recipes Using Structured Segments
-
-Replace the two empty-recipe seeds with structured rebuilds, and add the sourdough boule from the user's example as the canonical full-coverage seed.
-
-**To-do:**
-- [ ] In `backend/app.py:277-295` (`instantiate_db_recipes`) rewrite to produce three recipes. Each recipe creation must:
-  1. `session.add(recipe); session.flush()` to materialize `recipe.id`.
-  2. Create each `Recipe_Ingredient` row with explicit `recipe_id`, `ingredient_id`, `qty`, `unit`, `modifiers`, `order`; `session.add(ri); session.flush()` to materialize `ri.id`.
-  3. Create each `RecipeInstruction` row with `recipe_id`, `order`, and `content=[...]` referencing the `ri.id` values from step (2). `text=None` (legacy column kept null).
-  4. `session.commit()` at the end of each recipe.
-- [ ] **Recipe A — Sourdough Boule** (verbatim transcription of the user's example, structured):
-  - `Recipe(title="Sourdough Boule", recipe_kind_id=3, notes="Yields 2x loaves\nFull process 7 hrs. 2 hr active time\n50 min bake each + 20 min rest")`.
-  - `Recipe_Ingredient` rows in this order: `flour, whole wheat 750g`, `flour, all-purpose 250g`, `water 800g 90F` (use `modifiers="90F"`), `salt, kosher 30g`, `yeast, active dry 7g`. Match the user's transcription exactly — `qty` numeric, `unit` as a string from `enums.massUnitsEnum.value`.
-  - 6 `RecipeInstruction` rows whose `content` segments match the user's example verbatim (text + refs). Example for instruction 1 ("Autolyse 750g flour, whole wheat, 250g flour, AP, and 800g water, 90F. Rest 20-30 min."):
-    ```python
-    content=[
-        {"t":"text","v":"Autolyse "},
-        {"t":"ref","ri_id":<ri_flour_ww.id>},
-        {"t":"text","v":", "},
-        {"t":"ref","ri_id":<ri_flour_ap.id>},
-        {"t":"text","v":", and "},
-        {"t":"ref","ri_id":<ri_water.id>},
-        {"t":"text","v":". Rest 20-30 min."},
-    ]
-    ```
-    Repeat for instructions 2-6 — the user's example text is the source of truth.
-- [ ] **Recipe B — Pancakes** (rebuild from `frontend/assets/database.ts:423-482`): use the existing mock ingredient list and three instructions, but author each instruction's `content` as segments with ref segments where amounts appear.
-- [ ] **Recipe C — Steak and Potatoes**: author at least 4 instructions covering sear, baste, rest, plate; reference the steak and potato `Recipe_Ingredient` rows.
-- [ ] Update `instantiate_db_meal_plan()` (app.py:310-348) if any `meal_plan` row points at a `recipe_id` whose seed order changed. Re-verify the FK targets match the new seed ordering before the file is saved.
-
-### 7. Test Bootstrap + Unit Tests for the Renderer
-
-The renderer is pure logic and ideal for testing. Bootstrap minimal pytest infra so this and future work has a verification harness. **TDD: write failing tests first, then implement (or refine) `render_canonical` to pass.**
-
-**To-do:**
-- [ ] Create `backend/conftest.py` with a single in-memory SQLite session fixture:
-  ```python
-  import pytest
-  from sqlmodel import SQLModel, Session, create_engine
-
-  @pytest.fixture
-  def session():
-      engine = create_engine("sqlite://", connect_args={"check_same_thread": False})
-      SQLModel.metadata.create_all(engine)
-      with Session(engine) as s:
-          yield s
+  "vitest": "<latest stable>",
+  "@vitest/ui": "<latest stable>",
+  "@testing-library/react": "<latest stable>",
+  "@testing-library/jest-dom": "<latest stable>",
+  "@testing-library/user-event": "<latest stable>",
+  "jsdom": "<latest stable>",
   ```
-  This must be loaded before the test runs imports any models — `conftest.py` at the `backend/` root ensures pytest discovers it.
-- [ ] Create `backend/pytest.ini`:
-  ```ini
-  [pytest]
-  testpaths = tests
-  python_files = test_*.py
-  ```
-- [ ] Create `backend/tests/__init__.py` (empty) and `backend/tests/test_canonical_recipe.py`.
-- [ ] **Red:** in `test_canonical_recipe.py` write `test_renders_three_headers_in_order(session)` that builds a `Recipe` with no ingredients and no instructions, calls `render_canonical(recipe)`, and asserts the output contains `Notes`, `Ingredients`, `Instructions` in that order (use `output.index("Notes") < output.index("Ingredients") < output.index("Instructions")`). Run `cd backend && pytest tests/ -v` — confirm it fails because section literals aren't emitted in empty cases yet, then adjust `render_canonical` to always emit headers.
-- [ ] **Red → Green:** write `test_ingredients_section_uses_order_field(session)` — build a recipe with three `Recipe_Ingredient` rows whose `order` is reversed from insertion order; assert the rendered Ingredients section is sorted by `order`. Implement/refine renderer to pass.
-- [ ] **Red → Green:** write `test_instruction_text_segment_passes_through(session)` — a single instruction with `content=[{"t":"text","v":"Knead 10 min."}]`. Assert exact string match.
-- [ ] **Red → Green:** write `test_instruction_ref_segment_resolves_to_ingredient_line(session)` — instruction with `content=[{"t":"text","v":"Add "}, {"t":"ref","ri_id":<id>}, {"t":"text","v":" to bowl."}]`; assert the rendered output contains `750g flour, whole wheat` exactly.
-- [ ] **Red → Green:** write `test_ref_qty_unit_override(session)` — same as above but with `{"t":"ref","ri_id":<id>,"qty":250,"unit":"g"}`; assert the rendered text uses the override (`250g`), not the row's qty (`750g`).
-- [ ] **Red → Green:** write `test_unresolved_ri_id_raises(session)` — instruction references `ri_id=99999`; assert `render_canonical` raises `ValueError` with a message containing `99999`.
-- [ ] Run `cd backend && pytest tests/ -v` and confirm all six tests pass.
-
-### 8. Frontend: Render Segments + Fix Converter Bug
-
-Update the TypeScript contract and the React components so the canonical view renders end-to-end with tap-to-convert.
-
-**To-do:**
-- [ ] In `frontend/types/MealPlanTypes.ts` add segment types after line 5:
+  Pin each via `npm install --save-exact <pkg>@<version>` so `package-lock.json` carries exact transitive versions.
+- [ ] Update `vite.config.ts` to add the `test:` block:
   ```ts
-  export interface InstructionTextSegment { t: 'text'; v: string; }
-  export interface InstructionRefSegment { t: 'ref'; ri_id: number; qty?: number; unit?: string; }
-  export type InstructionSegment = InstructionTextSegment | InstructionRefSegment;
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './frontend/test-setup.ts',
+  }
   ```
-  Extend `RecipeInstruction` (lines 49-54) to add `content?: InstructionSegment[];`. Keep `instruction?: string;` (legacy).
-- [ ] Add `id: number` to the `RecipeIngredient` interface (lines 43-48) — needed for ref-segment lookup.
-- [ ] Uncomment `<InstructionsList recipe={recipe} />` in `frontend/components/MealPlanner/RecipePanel/_RecipePanel.tsx` (currently commented at line 33). Delete the inline `<div>...recipeInstructions.map...</div>` block immediately below (lines around 36-43) — `InstructionsList` will own that rendering. Keep the `<p className="text-gray-300 mb-6">{recipe.notes}</p>` for the Notes section.
-- [ ] Rewrite `frontend/components/MealPlanner/RecipePanel/InstructionsList.tsx`:
-  - Fix the bug at line 11: map over `recipe.recipeInstructions`, not `recipe.recipeIngredients`.
-  - Pass `recipe.recipeIngredients` down so `InstructionsListItem` can look up refs by `ri_id`.
-  - Sort by `order` before mapping (`[...recipe.recipeInstructions].sort((a,b)=>a.order-b.order)`).
-  - Use `<ol>` (ordered list) per the existing `_RecipePanel` markup; styling remains `list-decimal pl-5 space-y-2`.
-- [ ] Rewrite `frontend/components/MealPlanner/RecipePanel/InstructionsListItem.tsx`:
-  - New props: `{ instruction: RecipeInstruction; recipeIngredients: RecipeIngredient[]; index: number }`.
-  - Build `const refMap = useMemo(() => Object.fromEntries(recipeIngredients.map(ri => [ri.id, ri])), [recipeIngredients]);` once per item.
-  - Render: for each segment in `instruction.content || []`, emit either a text span (`<span>{seg.v}</span>`) or `<IngredientUnitConverter recipeIngredient={refMap[seg.ri_id]} qtyOverride={seg.qty} unitOverride={seg.unit} />`. If `refMap[seg.ri_id]` is undefined, render the raw fallback text `"[unresolved ingredient]"` and `console.warn` once.
-  - If `content` is missing/empty, fall back to rendering `instruction.instruction` (legacy plain text) to avoid breaking older fixtures.
-- [ ] In `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx`:
-  - **Fix the state-sharing bug noted at line 15.** The current implementation reads/writes shared module-level state — verify by reading the file; if `useState` is correctly scoped per-instance, the bug must be elsewhere (e.g., a key collision in the parent map). The fix path: ensure every `<IngredientUnitConverter>` instance has stable, instance-scoped `selectedQty`/`selectedUnit` state with `useState` *inside* the component, and that the parent passes a stable `key` (use `instruction.id` + segment index, not array index alone).
-  - Add `qtyOverride?: number` and `unitOverride?: string` props. Initialize `selectedQty` from `qtyOverride ?? recipeIngredient.qty` and `selectedUnit` from `unitOverride ?? recipeIngredient.unit`.
-  - Enforce the spec rule: if `density` is null **and** the original unit family differs from the requested unit, hide that option from the dropdown. Practically: when `density === undefined`, filter dropdown to only the same-family units (use `massUnits.includes(originalUnit)` to pick the family).
-- [ ] After the FE work compiles cleanly (`npm run build` succeeds), start the dev server (`npm run dev`) and the backend (`cd backend && uvicorn app:app --reload --port 3000`); open `http://localhost:5173`, navigate to the meal planner, select the sourdough recipe, and verify:
-  - The Notes section shows the multi-line yields/timing block.
-  - The Ingredients section lists all 5 ingredients in the user's order.
-  - The Instructions section renders all 6 steps with inline ingredient quantities as clickable spans.
-  - Clicking `750g` on the flour reference opens the unit dropdown showing only mass units (`g`, `kg`, `ozm`, `lbm`); selecting `kg` converts to `0.75kg` *for that span only* (other instances unchanged).
+  (Adjust the path if `vite.config.ts` is at a different location relative to frontend/.)
+- [ ] Create `frontend/test-setup.ts` containing `import '@testing-library/jest-dom';`.
+- [ ] Add npm scripts to `package.json`: `"test": "vitest run"` and `"test:watch": "vitest"`.
+- [ ] Add `tsconfig.json` `types: ["vitest/globals", "@testing-library/jest-dom"]` so TS knows about `describe`/`test`/`expect` globals.
+- [ ] Add a smoke test `frontend/components/MealPlanner/RecipePanel/__tests__/smoke.test.tsx` that renders a trivial `<div>` and asserts it mounts. Run `npm run test` and confirm it passes.
+- [ ] Update `.claude/skill-config.md` to set `ui_runner_cmd: npm run test` so future plans can verify against it.
 
-### 9. Stub for Future AI Recipe Normalization
+### 2. Schema cleanup + InstructionSegment + content JSON column
 
-Add the endpoint contract so a future LLM-backed implementation can swap in without changing the frontend or the test surface. **No anthropic/openai SDK is added in this plan.**
+Atomic schema change: resolve the two latent schema issues that block segment references AND introduce the structured segment shape with its JSON column in the same step. No router exercises these tables today, so this step is purely additive at the API boundary; only the SQL schema changes. After this step, delete `backend/M4I.db` so the next lifespan startup rebuilds with the new schema. The merged step avoids the transient intermediate state where `RecipeInstruction` would be a no-content row between the two old steps.
 
 **To-do:**
-- [ ] In `backend/app.py` add `POST /recipe/draft`:
-  - Request body: `{ "raw_text": str }` (define a `RecipeDraftRequest(BaseModel)` in `app.py`).
-  - Response: `{ "title": str | None, "notes": str | None, "recipe_kind_id": int | None, "recipe_ingredients": list[RecipeIngredientCreate], "recipe_instructions": list[RecipeInstructionCreate], "warnings": list[str] }` (define `RecipeDraftResponse(BaseModel)`).
-  - Implementation: deterministic best-effort parser in `backend/services/recipe_draft.py`. Split the input on the three literal headers `Notes`, `Ingredients`, `Instructions`; emit `warnings=["unrecognized section: <name>"]` for any other header found; emit `warnings=["ingredient text could not be parsed: '<line>'"]` for ingredient lines that don't match `^([\d./]+)\s*([a-zA-Z]+)?\s+(.+)$`. Instructions are emitted as a single text-segment per step (no ref-resolution yet — that's an LLM job). Do not raise; return what was parsed plus warnings.
-- [ ] Add a test `backend/tests/test_recipe_draft.py` with `test_parses_user_example_into_three_sections()` — feed the user's sourdough example string in; assert `len(recipe_ingredients) == 5`, `len(recipe_instructions) == 6`, `warnings == []`.
-- [ ] Document in a one-line code comment at the top of `recipe_draft.py`: this endpoint's response shape is the contract that a future LLM implementation must produce; the deterministic parser is a stopgap.
+- [ ] Edit `backend/models/recipe_ingredient.py`: add `id: int | None = Field(default=None, primary_key=True)` as the first field of `RecipeIngredientLink`. Change `ingredient_id` and `recipe_id` to plain FKs (drop `primary_key=True` from both). Field declarations:
+  ```python
+  id: int | None = Field(default=None, primary_key=True)
+  order: int
+  qty: float | None = None
+  unit: str | None = None
+  modifiers: str | None = None
+  ingredient_id: int = Field(foreign_key="ingredient.id")
+  recipe_id: int = Field(foreign_key="recipe.id")
+  ```
+- [ ] Add `__table_args__` to `RecipeIngredientLink` with `(UniqueConstraint("recipe_id", "ingredient_id", "order", name="uq_recipe_ingredient_order"),)`. Import `UniqueConstraint` from `sqlalchemy`.
+- [ ] Edit `backend/models/recipe_instruction.py`: delete the entire `RecipeInstructionLink` class. Drop the `instruction: str | None = None` field from `RecipeInstructionBase`. Add `order: int = 0` to `RecipeInstructionBase`. Drop the file-header TODO comment block that flags the redundancy — it's resolved here.
+- [ ] Change `RecipeInstruction` (the table class) relationship from `used_in_recipes: list["Recipe"] = Relationship(back_populates="instructions", link_model=RecipeInstructionLink)` to `recipe: "Recipe" = Relationship(back_populates="instructions")`.
+- [ ] Edit `backend/models/recipe.py`: remove the `RecipeInstructionLink` import. Change `Recipe.instructions` relationship from `Relationship(back_populates="used_in_recipes", link_model=RecipeInstructionLink)` to `Relationship(back_populates="recipe", sa_relationship_kwargs={"order_by": "RecipeInstruction.order"})`.
+- [ ] Edit `backend/models/__init__.py`: remove the `from . import recipe_instruction` line and re-add — verify ordering still produces correct registration (recipe_instruction must register before recipe since Recipe references it).
+- [ ] Before the deletion: grep `RecipeInstructionLink` across `backend/tests/` to confirm no test directly seeds or imports it. Expect zero hits. If any hit exists, the test must be migrated first.
+- [ ] After the deletion: confirm `RecipeInstructionLink` is no longer importable anywhere by re-running grep across all of `backend/`. Expect zero hits.
+- [ ] Create new file `backend/models/recipe_instruction_segments.py` with Pydantic discriminated unions (both wire-out/storage and wire-in POST shapes — see Step 5 prose for the position-based ref rationale):
+  ```python
+  from typing import Annotated, Literal
+  from pydantic import BaseModel, Field
 
-### 10. Verify All Tests Pass + End-to-End Smoke
+  class TextSegment(BaseModel):
+      t: Literal["text"] = "text"
+      v: str
 
-No automated UI test suite exists yet, so frontend verification is manual via the dev server.
+  class RefSegment(BaseModel):
+      # Wire-out and storage form: resolved surrogate RecipeIngredientLink.id
+      t: Literal["ref"] = "ref"
+      ri_id: int
+      qty: float | None = None
+      unit: str | None = None
+
+  class RefSegmentCreate(BaseModel):
+      # Wire-in (POST body) form: position-based reference into the request's
+      # recipeIngredients array. Resolved server-side post-flush to a real ri_id.
+      t: Literal["ref"] = "ref"
+      ingredient_index: int
+      qty: float | None = None
+      unit: str | None = None
+
+  InstructionSegment = Annotated[TextSegment | RefSegment, Field(discriminator="t")]
+  InstructionSegmentCreate = Annotated[TextSegment | RefSegmentCreate, Field(discriminator="t")]
+  ```
+  Segment shapes: text spans carry `{"t":"text","v":<str>}`. Stored/wire-out ref segments carry `{"t":"ref","ri_id":<int>,"qty":<float|null>,"unit":<str|null>}`; wire-in (POST) ref segments carry `{"t":"ref","ingredient_index":<int>,"qty":<float|null>,"unit":<str|null>}`. `qty`/`unit` are optional overrides for sub-portions (e.g., "reserve 2 tbsp of the oil") that fall back to the linked `RecipeIngredientLink.qty`/`unit` when absent.
+- [ ] Edit `backend/models/recipe_instruction.py`: add `from sqlalchemy import Column, JSON` import. Add `content: list[dict] = Field(default_factory=list, sa_column=Column(JSON))` to `RecipeInstructionBase` (typed as `list[dict]` on the table base so SQLAlchemy stores raw JSON without coercion).
+- [ ] Override the `content` type in the Create and Public schemas so the API validates/serializes as discriminated union (the table base keeps `list[dict]` for SQLAlchemy JSON transparency; the Pydantic re-declarations shadow it):
+  ```python
+  from models.recipe_instruction_segments import InstructionSegment
+
+  class RecipeInstructionCreate(RecipeInstructionBase):
+      content: list[InstructionSegment] = Field(default_factory=list)
+
+  class RecipeInstructionPublic(RecipeInstructionBase):
+      id: int
+      content: list[InstructionSegment]  # shadows base's list[dict]
+  ```
+- [ ] Update `backend/models/__init__.py` to also export `RecipeInstruction`, `RecipeInstructionCreate`, `RecipeInstructionPublic`, and the segment types (`TextSegment`, `RefSegment`, `RefSegmentCreate`, `InstructionSegment`, `InstructionSegmentCreate`) — they're consumed by routers and the renderer.
+- [ ] Delete `backend/M4I.db` (no Alembic; lifespan's `needs_seed` canary will reseed on next startup). Do this only on the dev machine — production handling is out of scope (no production environment exists yet).
+- [ ] Verify by running existing suite: `cd backend && .venv/bin/pytest`. All current tests must pass — `RecipeInstructionLink` and the composite PK on `RecipeIngredientLink` are not referenced by any test or router today (confirmed via dependency mapping). Type wiring for segments is exercised by Step 3 (renderer) and Step 5 (API extension).
+
+### 3. Canonical renderer (TDD)
+
+Build the `render_canonical(recipe)` function that produces the three-section markdown view from a fully-loaded `Recipe`. Strict red→green→refactor; each requirement is its own loop. The renderer is the heart of the storage→view contract; tests double as the spec.
+
+Create the test file `backend/tests/test_canonical_recipe.py` and the implementation file `backend/services/canonical_recipe.py` (new `services/` directory; create with `__init__.py`). Tests use the `session` fixture from conftest to build recipes inline (not via HTTP). Each test seeds a `RecipeKind`, `Recipe`, optional `Ingredient`/`RecipeIngredientLink`, and optional `RecipeInstruction` rows directly. Each test that builds a Recipe must seed a RecipeKind row first (the `recipe_kind_id` FK is enforced by `enable_sqlite_foreign_keys` — see backend/tests/conftest.py and backend/database.py). Skipping the RecipeKind seed will raise IntegrityError on Recipe insert.
+
+**Renderer signature:**
+```python
+def render_canonical(recipe: Recipe) -> str:
+    """Render a Recipe as canonical three-section markdown.
+
+    Sections in fixed order: Notes, Ingredients, Instructions.
+    Each section starts with a header line, a blank line, then content,
+    then a blank line. Empty sections still emit header + blank line.
+    Raises ValueError if any RefSegment.ri_id does not resolve to a
+    RecipeIngredientLink belonging to this recipe.
+    """
+```
+
+**Output shape (example, from the user's sourdough boule):**
+```
+Notes
+
+Yields 2x loaves
+Full process 7 hrs. 2 hr active time
+50 min bake each + 20 min rest
+
+Ingredients
+
+750g flour, whole wheat
+250g flour, all-purpose
+800g water
+30g salt, kosher
+7g yeast, active dry
+
+Instructions
+
+Autolyse 750g flour, whole wheat, 250g flour, all-purpose, and 800g water. Rest 20-30 min.
+Mix in 30g salt, kosher. Rest 15 min.
+...
+```
+
+**Ingredient line format:** `f"{qty}{unit} {ingredient.name}{', ' + ingredient.qualifiers if ingredient.qualifiers else ''}"` — e.g., `750g flour, whole wheat`. Qty and unit join with no space (matches user's example "750g" not "750 g"). If `qty` is None, omit qty and unit entirely and emit just name + qualifiers.
+
+**To-do (one TDD loop per bullet — red, then green, then refactor):**
+- [ ] Red: in `backend/tests/test_canonical_recipe.py`, write `test_renders_three_headers_in_order(session)` that builds an empty recipe (no ingredients, no instructions, no notes), calls `render_canonical(recipe)`, and asserts the output contains "Notes", "Ingredients", "Instructions" each on their own line and in that order (use `text.index("Notes") < text.index("Ingredients") < text.index("Instructions")`). Run `cd backend && .venv/bin/pytest tests/test_canonical_recipe.py::test_renders_three_headers_in_order` — confirm `ImportError` for `render_canonical` (red).
+- [ ] Green: create `backend/services/__init__.py` (empty) and `backend/services/canonical_recipe.py` with the minimal `render_canonical(recipe)` that returns `"Notes\n\n\nIngredients\n\n\nInstructions\n\n"`. Rerun the test — confirm pass.
+- [ ] Red: write `test_notes_section_emits_recipe_notes(session)` that builds a recipe with `notes="Yields 2x loaves\nFull process 7 hrs"`, asserts the rendered output contains that exact notes text between "Notes" and "Ingredients" headers.
+- [ ] Green: extend `render_canonical` to insert `recipe.notes or ""` between "Notes" and the next blank line.
+- [ ] Red: write `test_ingredients_section_uses_order_field(session)` that builds a recipe with three `RecipeIngredientLink` rows (e.g., flour at order=0, water at order=1, salt at order=2 — but added in reverse order to the session). The recipe must have its ingredients eager-loaded; in the test, after commit, refresh the recipe and assert the Ingredients section emits them in `order` ascending: `750g flour, whole wheat\n800g water\n30g salt, kosher`.
+- [ ] Green: extend `render_canonical` to walk the `RecipeIngredientLink` rows directly (joined with `Ingredient` to get name/qualifiers), sorted by `order`. Decision: query the junction explicitly inside the renderer rather than relying on `recipe.ingredients` (the M2M attribute returns `Ingredient` objects, not the junction rows that carry qty/unit/order). Pass the session into the renderer or — simpler — change the renderer signature to `render_canonical(recipe: Recipe, ingredient_rows: list[tuple[RecipeIngredientLink, Ingredient]], instruction_rows: list[RecipeInstruction]) -> str` and have the route/test code do the queries. This keeps the renderer pure (no session dependency).
+- [ ] **Refactor (signature change — explicit):** The first three TDD loops above (headers, notes, ingredients) drove the renderer toward needing access to junction rows + Ingredient denormalization. Change the renderer signature from `render_canonical(recipe: Recipe) -> str` to `render_canonical(recipe: Recipe, ingredient_rows: list[tuple[RecipeIngredientLink, Ingredient]], instruction_rows: list[RecipeInstruction]) -> str` so the renderer stays pure (no session dependency). Update all three previously-written tests to pass the new arguments (empty lists for tests that don't use them). Confirm tests stay green before continuing to the instruction-segment loops below.
+- [ ] Refactor: extract `_format_ingredient_line(ri: RecipeIngredientLink, ingredient: Ingredient) -> str` helper and the ingredients-section walker into separate private functions for readability. Keep helpers in the same module (not exported).
+- [ ] Red: write `test_instruction_text_segment_passes_through(session)` that builds a recipe with one `RecipeInstruction` whose `content` is `[{"t":"text","v":"Mix well."}]` and asserts the Instructions section contains exactly `"Mix well."`.
+- [ ] Green: Import: `from pydantic import TypeAdapter`. Extend `render_canonical` to walk `instruction_rows` sorted by `order`. For each instruction, iterate its `content` list. For each segment, parse via `TypeAdapter(InstructionSegment).validate_python(segment)` and dispatch on `t`: `"text"` → append `v` to the line buffer; for now, raise `NotImplementedError` on `"ref"`. Each instruction emits one line.
+- [ ] Red: write `test_instruction_ref_segment_resolves_to_ingredient_line(session)` that seeds an ingredient ("flour, whole wheat"), creates a `RecipeIngredientLink` with `qty=750, unit="g"`, then builds a `RecipeInstruction` whose content is `[{"t":"text","v":"Autolyse "},{"t":"ref","ri_id":<ri_id>},{"t":"text","v":". Rest 20 min."}]`. Assert the rendered Instructions line is `"Autolyse 750g flour, whole wheat. Rest 20 min."`.
+- [ ] Green: replace the `NotImplementedError` in the renderer's ref handler with a lookup: build a `{ri.id: (ri, ingredient)}` dict from `ingredient_rows` at the top of `render_canonical`. On ref, look up by `segment.ri_id` and emit the ingredient-line format. If absent, raise `ValueError` (covered by a later test).
+- [ ] Red: write `test_ref_segment_qty_unit_override(session)` that seeds the same ingredient + RecipeIngredientLink as the prior test (qty=750, unit="g"), then a content segment of `{"t":"ref","ri_id":<ri_id>,"qty":2,"unit":"tbsp"}`. Assert the rendered line uses the override: `"...2tbsp flour, whole wheat..."`.
+- [ ] Green: extend the ref handler to use `segment.qty if segment.qty is not None else ri.qty` and `segment.unit if segment.unit is not None else ri.unit`.
+- [ ] Red: write `test_unresolved_ri_id_raises(session)` that builds an instruction with content `[{"t":"ref","ri_id":9999}]` (an id that doesn't exist on the recipe). Assert `render_canonical(...)` raises `ValueError` with a message that includes `"9999"`.
+- [ ] Green: in the ref handler, when the lookup returns None, raise `ValueError(f"Instruction segment references unknown RecipeIngredientLink id {segment.ri_id} on recipe {recipe.id}")`.
+- [ ] Refactor: review the whole renderer for clarity. Extract `_render_notes_section`, `_render_ingredients_section`, `_render_instructions_section`, `_format_ingredient_line(qty, unit, name, qualifiers)` helpers. Confirm all tests still green.
+- [ ] Delete `backend/tests/test_deferred_features.py::test_render_canonical_returns_three_section_markdown` (the skipped placeholder, currently at lines 82-89). Real coverage now lives in `test_canonical_recipe.py`.
+- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_canonical_recipe.py tests/test_deferred_features.py` — all pass.
+
+### 4. GET /recipe/{recipe_id}/canonical endpoint
+
+Expose the renderer via a plain-text endpoint. Use `PlainTextResponse` (not JSON) so consumers get the raw markdown for display, copy-paste, or export. Because the renderer takes pre-fetched ingredient and instruction rows (decision in Step 3), the route handler is responsible for the queries.
 
 **To-do:**
-- [ ] Run `cd backend && pytest tests/ -v` and confirm every test added in Steps 7 and 9 passes.
-- [ ] Delete `backend/M4I.db`. Start the backend: `cd backend && uvicorn app:app --reload --port 3000`. Verify the lifespan seeds successfully (no `inStock` error, no FK errors, no JSON serialization errors on the new `content` column).
-- [ ] Open `http://localhost:3000/docs`. Confirm `GET /recipe/{recipe_id}/canonical` is listed; invoke it for `recipe_id=1` (sourdough), `2` (pancakes), `3` (steak); confirm each response is plain-text markdown with three headers in the correct order and inline quantities resolved.
-- [ ] `npm run build` — confirm `tsc -b` passes with the new `InstructionSegment` types and updated `RecipeIngredient.id`.
-- [ ] `npm run dev` — open `http://localhost:5173`, open the meal planner, select each of the three seeded recipes, and exercise tap-to-convert on at least one quantity per recipe (e.g., `750g` flour in sourdough, `2 cup` flour in pancakes, `2 tbsp` butter in pancakes). Confirm only the tapped span updates, not all instances.
-- [ ] Investigate and fix any failure before marking the plan finished.
+- [ ] Edit `backend/routers/recipes.py`: add imports `from fastapi.responses import PlainTextResponse`, `from services.canonical_recipe import render_canonical`, `from models.ingredient import Ingredient`, `from models.recipe_ingredient import RecipeIngredientLink`, `from models.recipe_instruction import RecipeInstruction`.
+- [ ] Add new route after the existing `read_recipe` handler:
+  ```python
+  @router.get("/recipe/{recipe_id}/canonical", response_class=PlainTextResponse)
+  def read_recipe_canonical(*, session: Session = Depends(get_session), recipe_id: int):
+      recipe = session.get(Recipe, recipe_id)
+      if not recipe:
+          raise HTTPException(status_code=404, detail="Recipe not found.")
+      ingredient_rows = session.exec(
+          select(RecipeIngredientLink, Ingredient)
+          .join(Ingredient, RecipeIngredientLink.ingredient_id == Ingredient.id)
+          .where(RecipeIngredientLink.recipe_id == recipe_id)
+          .order_by(RecipeIngredientLink.order)
+      ).all()
+      instruction_rows = session.exec(
+          select(RecipeInstruction)
+          .where(RecipeInstruction.recipe_id == recipe_id)
+          .order_by(RecipeInstruction.order)
+      ).all()
+      try:
+          return render_canonical(recipe, ingredient_rows, instruction_rows)
+      except ValueError as e:
+          raise HTTPException(status_code=500, detail=f"Failed to render canonical recipe: {e}")
+  ```
+  Returning a `str` with `response_class=PlainTextResponse` sets `Content-Type: text/plain; charset=utf-8` automatically. The `try/except` makes the unresolved-`ri_id` failure mode (Step 3 renderer raises `ValueError`) produce an informative 500 rather than a generic framework default.
+- [ ] Red: in `backend/tests/test_recipes_router.py`, write `test_get_recipe_canonical_returns_three_headers(client)` that seeds a recipe_kind, posts an empty recipe via `client.post("/recipe", json={...})`, then GETs `/recipe/1/canonical`. Assert `status_code == 200`, `headers["content-type"]` starts with `"text/plain"`, and the body contains "Notes", "Ingredients", "Instructions" headers in order.
+- [ ] Green: confirm the new route makes the test pass.
+- [ ] Red: write `test_get_recipe_canonical_404_for_missing(client)` that GETs `/recipe/999/canonical` against an empty database and asserts `status_code == 404` with `response.json() == {"detail": "Recipe not found."}`.
+- [ ] Green: the 404 branch in the handler should already make this pass.
+- [ ] Red: write `test_get_recipe_canonical_unresolved_ri_id_returns_500(client, session)` that seeds a recipe_kind and a recipe (via the session, not the client, so we can bypass POST validation), then inserts a `RecipeInstruction` row directly whose `content` references a non-existent `ri_id` (e.g., `[{"t":"ref","ri_id":9999}]`). Commit, then `client.get("/recipe/{recipe_id}/canonical")`. Assert `response.status_code == 500` and `"Failed to render canonical recipe"` is in `response.json()["detail"]`.
+- [ ] Green: confirm the `try/except ValueError` in the handler makes the test pass.
+- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_recipes_router.py` — all pass.
+
+### 5. RecipePublicFull + POST nested + GET extended + frontend `recipeInstructions`→`instructions` rename
+
+Extend the existing `/recipe` endpoints so the frontend can read structured ingredients/instructions and write nested recipes in a single request. Frontend and backend field name for instructions aligns to `instructions` (matches ORM relationship name). The frontend's `recipeIngredients` name STAYS (renaming it would collide with SQLAlchemy's `Recipe.ingredients` M2M attribute which returns pure `Ingredient` rows — distinct from the per-recipe junction). So the new Pydantic models use `recipeIngredients` for the junction-row array and `instructions` for the instruction-row array. **The frontend `recipeInstructions` → `instructions` rename lands in this step (atomic with the backend response-key change) so no transient desync window exists between backend and frontend type expectations.**
+
+**Ref-segment id semantics across the wire.** Stored `RefSegment.ri_id` values are surrogate `RecipeIngredientLink.id`s (assigned by the DB on insert). But on POST, the surrogate ids don't exist yet — the caller can't reference them. So the POST wire shape uses **position-based refs**: `{"t":"ref","ingredient_index":<int>}` where `ingredient_index` is the 0-based position in the request's `recipeIngredients` array. The backend resolves `ingredient_index` → real `ri_id` after `flush()` and stores the resolved form. GET responses always carry the resolved `ri_id` form. This means there are **two ref shapes**:
+- Wire-in (POST body): `{"t":"ref","ingredient_index":int,"qty":float?,"unit":str?}`
+- Wire-out + storage: `{"t":"ref","ri_id":int,"qty":float?,"unit":str?}`
+
+Pydantic models reflect this split: `RefSegmentCreate` (with `ingredient_index`) and `RefSegment` (with `ri_id`); `InstructionSegmentCreate = Annotated[TextSegment | RefSegmentCreate, Field(discriminator='t')]` and `InstructionSegment = Annotated[TextSegment | RefSegment, Field(discriminator='t')]`. `RecipeInstructionNestedCreate.content: list[InstructionSegmentCreate]`; `RecipeInstructionPublic.content: list[InstructionSegment]`. (Both unions were declared in Step 2's segment module.)
+
+**To-do:**
+- [ ] Edit `backend/models/recipe_ingredient.py`: add `RecipeIngredientLinkPublic(SQLModel)` and `RecipeIngredientLinkCreate(SQLModel)` classes alongside the existing `RecipeIngredientLink` table class. Public exposes `id: int`, `order: int`, `qty: float | None`, `unit: str | None`, `modifiers: str | None`, `ingredient_id: int`, and a nested `ingredient: IngredientPublic` (for denormalized name/qualifiers in the response). Create exposes `ingredient_id: int`, `order: int`, `qty: float | None = None`, `unit: str | None = None`, `modifiers: str | None = None` (no `id`, no `recipe_id` — both supplied by the parent POST). Import `IngredientPublic` from `models.ingredient`.
+- [ ] Edit `backend/models/recipe_instruction.py`: add `RecipeInstructionNestedCreate(SQLModel)` with `order: int = 0` and `content: list[InstructionSegmentCreate] = Field(default_factory=list)` (no `recipe_id`; parent supplies; uses the wire-in segment union with `ingredient_index`). `RecipeInstructionPublic` and `RecipeInstructionCreate` were already updated in Step 2.
+- [ ] Edit `backend/models/recipe.py`: add `RecipePublicFull(RecipeBase)` with `id: int`, `recipeIngredients: list[RecipeIngredientLinkPublic] = Field(default_factory=list)`, `instructions: list[RecipeInstructionPublic] = Field(default_factory=list)`. Add `RecipeCreateWithNested(RecipeBase)` with `recipeIngredients: list[RecipeIngredientLinkCreate] = Field(default_factory=list)` and `instructions: list[RecipeInstructionNestedCreate] = Field(default_factory=list)`. Add the cross-field validator:
+  ```python
+  from pydantic import model_validator
+  from models.recipe_instruction_segments import RefSegmentCreate
+
+  class RecipeCreateWithNested(RecipeBase):
+      recipeIngredients: list[RecipeIngredientLinkCreate] = Field(default_factory=list)
+      instructions: list[RecipeInstructionNestedCreate] = Field(default_factory=list)
+
+      @model_validator(mode="after")
+      def _validate_ref_segment_indices(self):
+          n = len(self.recipeIngredients)
+          for inst_idx, instr in enumerate(self.instructions):
+              for seg_idx, seg in enumerate(instr.content):
+                  if isinstance(seg, RefSegmentCreate):
+                      if not (0 <= seg.ingredient_index < n):
+                          raise ValueError(
+                              f"instructions[{inst_idx}].content[{seg_idx}].ingredient_index={seg.ingredient_index} "
+                              f"is out of range for recipeIngredients (len={n})"
+                          )
+          return self
+  ```
+  Import the four new classes. The existing `RecipeCreate`/`RecipePublic` stay (used by `read_recipes` list endpoint) but `create_recipe`, `read_recipe`, AND `update_recipe` (PUT) swap to `RecipePublicFull` for response consistency.
+- [ ] Edit `backend/routers/recipes.py`: change `create_recipe` to accept `recipe: RecipeCreateWithNested` and `response_model=RecipePublicFull`. Implementation:
+  1. `db_recipe = Recipe.model_validate(recipe.model_dump(exclude={"recipeIngredients", "instructions"}))`
+  2. `session.add(db_recipe)` then `session.flush()` to obtain `db_recipe.id` without committing.
+  3. For each `ing` in `recipe.recipeIngredients`: build `RecipeIngredientLink(recipe_id=db_recipe.id, **ing.model_dump())` and `session.add(...)`. Track the insertion order so each `RecipeIngredientLink` instance's position maps to its eventual `id` after flush.
+  4. `session.flush()` again to populate `RecipeIngredientLink.id`s. Build the index → ri_id map: `ri_ids_by_index = {idx: link.id for idx, link in enumerate(inserted_links)}`.
+  5. For each `instr` in `recipe.instructions`: resolve any `RefSegmentCreate` segments to stored `RefSegment` form by looking up `ingredient_index` in the map, then build the instruction row:
+     ```python
+     for instr_create in recipe.instructions:
+         resolved_content = [
+             {"t": "ref", "ri_id": ri_ids_by_index[seg.ingredient_index], "qty": seg.qty, "unit": seg.unit}
+             if isinstance(seg, RefSegmentCreate)
+             else seg.model_dump()
+             for seg in instr_create.content
+         ]
+         session.add(RecipeInstruction(recipe_id=db_recipe.id, order=instr_create.order, content=resolved_content))
+     ```
+  6. Wrap in the existing `try/except IntegrityError` → 409 pattern (covers FK orphan on `recipe_kind_id` and on `ingredient_id`).
+  7. After commit, build and return a `RecipePublicFull` populated by querying the recipe with its junction-and-Ingredient join (re-use the same pattern as the canonical route) plus the instruction rows. Construct the nested `RecipeIngredientLinkPublic` instances manually to embed `ingredient: IngredientPublic.model_validate(ing)` — Pydantic doesn't automatically pivot the M2M relationship into the link-table shape.
+  Concrete pattern:
+  ```python
+  ingredient_rows = session.exec(
+      select(RecipeIngredientLink, Ingredient)
+      .join(Ingredient, RecipeIngredientLink.ingredient_id == Ingredient.id)
+      .where(RecipeIngredientLink.recipe_id == db_recipe.id)
+      .order_by(RecipeIngredientLink.order)
+  ).all()
+  response_recipe_ingredients = [
+      RecipeIngredientLinkPublic(
+          id=ri.id,
+          order=ri.order,
+          qty=ri.qty,
+          unit=ri.unit,
+          modifiers=ri.modifiers,
+          ingredient_id=ri.ingredient_id,
+          ingredient=IngredientPublic.model_validate(ing),
+      )
+      for ri, ing in ingredient_rows
+  ]
+  instruction_rows = session.exec(
+      select(RecipeInstruction)
+      .where(RecipeInstruction.recipe_id == db_recipe.id)
+      .order_by(RecipeInstruction.order)
+  ).all()
+  return RecipePublicFull(
+      **db_recipe.model_dump(),
+      recipeIngredients=response_recipe_ingredients,
+      instructions=[RecipeInstructionPublic.model_validate(i) for i in instruction_rows],
+  )
+  ```
+  Extract this construction into a private helper `_build_recipe_public_full(session, db_recipe) -> RecipePublicFull` so `create_recipe`, `read_recipe`, AND `update_recipe` can all call it without duplicating the query+construction logic.
+- [ ] Change `read_recipe` (GET /recipe/{recipe_id}): swap `response_model` to `RecipePublicFull`, re-use the nested-construction helper. Keep `read_recipes` (the list endpoint) returning `list[RecipePublic]` (lightweight) — bulk listings shouldn't fan out into per-recipe joins.
+- [ ] Change `update_recipe` (PUT /recipe/{recipe_id}): request body still uses `RecipeUpdate` (no nested fields — PUT only updates the bare Recipe scalars). Response model **also** switches to `RecipePublicFull` for consistency with POST and GET-single. The response will include `recipeIngredients` and `instructions` arrays (populated from the existing junction + instruction rows, not modified by the PUT). Re-use the `_build_recipe_public_full` helper after applying the update.
+- [ ] Update the existing assertions in `backend/tests/test_recipes_router.py`:
+  - `test_get_recipe_by_id_returns_full_shape`: extend asserted JSON to include `"recipeIngredients": []` and `"instructions": []`.
+  - `test_post_recipe_creates_with_seeded_recipe_kind`: same extension.
+  - `test_post_recipe_with_all_fields_creates`: same extension.
+  - `test_put_recipe_*` tests: response now is `RecipePublicFull`. Extend asserted JSON to include `"recipeIngredients": []` and `"instructions": []` (will be `[]` for any recipe with no nested rows seeded). Keep request bodies on `RecipeUpdate` (no nested fields).
+- [ ] Red: write `test_post_recipe_with_nested_ingredients_and_instructions(client)` that seeds a recipe_kind and an ingredient via `client.post("/ingredient", json={"name": "flour", "qualifiers": "all-purpose"})`, then POSTs a recipe with `{"title": "Test", "recipe_kind_id": 1, "recipeIngredients": [{"ingredient_id": 1, "order": 0, "qty": 500, "unit": "g"}], "instructions": [{"order": 0, "content": [{"t": "text", "v": "Mix."}]}]}`. Assert `status_code == 200`, response `recipeIngredients[0]["qty"] == 500`, `recipeIngredients[0]["ingredient"]["name"] == "flour"`, `instructions[0]["content"][0]["t"] == "text"`, `instructions[0]["content"][0]["v"] == "Mix."`.
+- [ ] Green: confirm the new POST handler makes the test pass.
+- [ ] Red: write `test_post_recipe_with_ref_segment_renders_via_canonical(client)` that (1) seeds a recipe_kind and an ingredient, (2) POSTs a recipe with one ingredient row and one instruction whose content uses position-based refs: `[{"t":"text","v":"Use "},{"t":"ref","ingredient_index":0},{"t":"text","v":"."}]`. Capture `ri_id = response.json()["recipeIngredients"][0]["id"]` and assert that the returned `instructions[0]["content"][1]` has `"ri_id"` equal to that captured id (proves the server-side index→ri_id resolution). Then GET `/recipe/{recipe_id}/canonical` and assert the rendered text contains the ingredient line. Avoid hardcoded `== 1` id assertions so the test stays robust against fixture changes or test ordering.
+- [ ] Green: confirm the index-resolution logic in `create_recipe` makes the test pass.
+- [ ] Red: write `test_post_recipe_with_empty_arrays(client)` — seed a recipe_kind, POST with `{"title":"X","recipe_kind_id":1,"recipeIngredients":[],"instructions":[]}`. Assert `status_code == 200`, response `recipeIngredients == []` and `instructions == []`.
+- [ ] Green: confirm — empty default-factory lists pass the model validator (n=0; loop body never runs).
+- [ ] Red: write `test_post_recipe_with_malformed_segment_returns_422(client)` — POST with instruction `content: [{"t":"text"}]` (missing `v`). Assert `status_code == 422` (Pydantic catches the missing required field).
+- [ ] Green: confirm Pydantic's default validation handles this.
+- [ ] Red: write `test_post_recipe_with_orphan_ingredient_index_returns_422(client)` — POST one ingredient and one instruction with `content: [{"t":"ref","ingredient_index": 5}]`. Assert `status_code == 422` and `response.json()["detail"]` text (search the detail tree) mentions `"ingredient_index"` and `"out of range"`.
+- [ ] Green: confirm the `_validate_ref_segment_indices` model_validator makes the test pass.
+
+**Frontend rename (atomic with backend change):**
+- [ ] Edit `frontend/types/MealPlanTypes.ts`: rename `RecipeBase.instructions` field (currently `recipeInstructions`, was at lines 77-100; line numbers may have shifted). Declare as `instructions?: RecipeInstruction[]` (optional, matches the kept `recipeIngredients?:`). Components that read `recipe.instructions` will use the `?? []` guard pattern (Step 7 applies this in `InstructionsList`).
+- [ ] Drop the placeholder `ingredient?: RecipeIngredient` and `notes?: string` from the `RecipeInstruction` interface — they're replaced by structured `content` segments which Step 7 adds.
+- [ ] Update every consumer that reads `recipe.recipeInstructions` to read `recipe.instructions` instead. Grep `recipeInstructions` across `frontend/` and fix any remaining hit; expect zero hits after this step. (Most likely callers: `InstructionsList.tsx`, possibly `_RecipePanel.tsx`, possibly `assets/database.ts`.)
+- [ ] Keep `recipeIngredients` unchanged everywhere (per the naming-correction rationale in this step's opening prose).
+- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_recipes_router.py tests/test_canonical_recipe.py` — all pass. After the rename, also confirm TypeScript compiles cleanly (`npm run build` or equivalent) — no unresolved `recipeInstructions` references.
+
+### 6. Expand seed data + sourdough fixture
+
+Seed the canonical sourdough-boule recipe so the dev environment has a real, fully-populated example. This also expands the ingredient catalog with density data so cross-family conversion (a future feature) has a working dataset to build on. The sourdough recipe data is stored in a fixture module that the seeder, the renderer smoke test, AND the Step 8 draft-parser test all import — single source of truth for the canonical sourdough text.
+
+**To-do:**
+- [ ] Create new file `backend/services/sourdough_fixture.py` with two exports — `SOURDOUGH_DATA` (structured for seeder consumption, using `ingredient_index` references) and `SOURDOUGH_CANONICAL_TEXT` (the rendered/parseable text form):
+  ```python
+  """Sourdough boule canonical recipe — single source of truth for seeder, renderer
+  snapshot test, and draft-parser test. All three must agree."""
+
+  SOURDOUGH_DATA = {
+      "title": "Sourdough Boule",
+      "recipe_kind_id": 3,  # Pareve
+      "notes": "Yields 2x loaves\nFull process 7 hrs. 2 hr active time\n50 min bake each + 20 min rest",
+      "ingredients": [
+          {"name": "flour", "qualifiers": "whole wheat", "qty": 750, "unit": "g"},
+          {"name": "flour", "qualifiers": "all-purpose", "qty": 250, "unit": "g"},
+          {"name": "water", "qualifiers": None, "qty": 800, "unit": "g"},
+          {"name": "salt", "qualifiers": "kosher", "qty": 30, "unit": "g"},
+          {"name": "yeast", "qualifiers": "active dry", "qty": 7, "unit": "g"},
+      ],
+      # Each content segment uses position-based ingredient_index refs (0-based into
+      # ingredients above). The seeder resolves these to ri_id after flush; the
+      # POST endpoint validator (Step 5) does the same for incoming requests.
+      "instructions": [
+          {"order": 0, "content": [
+              {"t": "text", "v": "Autolyse "},
+              {"t": "ref", "ingredient_index": 0},
+              {"t": "text", "v": ", "},
+              {"t": "ref", "ingredient_index": 1},
+              {"t": "text", "v": ", and "},
+              {"t": "ref", "ingredient_index": 2},
+              {"t": "text", "v": ". Rest 20-30 min."},
+          ]},
+          {"order": 1, "content": [
+              {"t": "text", "v": "Mix in "},
+              {"t": "ref", "ingredient_index": 3},
+              {"t": "text", "v": ". Rest 15 min."},
+          ]},
+          {"order": 2, "content": [
+              {"t": "text", "v": "Add "},
+              {"t": "ref", "ingredient_index": 4},
+              {"t": "text", "v": ". Mix gently. Rest 30 min (bulk fermentation begins)."},
+          ]},
+          {"order": 3, "content": [
+              {"t": "text", "v": "Stretch and fold at 30, 60, 90 min marks."},
+          ]},
+          {"order": 4, "content": [
+              {"t": "text", "v": "Final proof 2 hrs at room temp until 50% size increase."},
+          ]},
+          {"order": 5, "content": [
+              {"t": "text", "v": "Score and bake at 450°F for 50 min covered, 20 min uncovered. Rest 20 min."},
+          ]},
+      ],
+  }
+
+  # Exact text the canonical renderer produces for the seeded sourdough recipe.
+  # Also used as the input to the draft-parser test (proving parser <-> renderer
+  # are inverse for the canonical shape).
+  SOURDOUGH_CANONICAL_TEXT = """Notes
+
+  Yields 2x loaves
+  Full process 7 hrs. 2 hr active time
+  50 min bake each + 20 min rest
+
+  Ingredients
+
+  750g flour, whole wheat
+  250g flour, all-purpose
+  800g water
+  30g salt, kosher
+  7g yeast, active dry
+
+  Instructions
+
+  Autolyse 750g flour, whole wheat, 250g flour, all-purpose, and 800g water. Rest 20-30 min.
+  Mix in 30g salt, kosher. Rest 15 min.
+  Add 7g yeast, active dry. Mix gently. Rest 30 min (bulk fermentation begins).
+  Stretch and fold at 30, 60, 90 min marks.
+  Final proof 2 hrs at room temp until 50% size increase.
+  Score and bake at 450°F for 50 min covered, 20 min uncovered. Rest 20 min.
+  """
+  ```
+  Note: triple-quoted string above is shown indented for readability in the plan; the actual file should not have leading whitespace on the body lines — use a raw string or strip an indent prefix when writing the file. (E.g., declare without the leading 2-space indent so the renderer's output literal-matches.)
+- [ ] Edit `backend/app.py` → `instantiate_db_ingredients`: append five new Ingredient rows (densities sourced from common references; mark approximate in a code comment):
+  ```python
+  # New ingredients for sourdough-boule canonical recipe (densities approximate)
+  session.add(Ingredient(name="flour", qualifiers="whole wheat", density=0.55, massUnit="g", volumeUnit="mL"))
+  session.add(Ingredient(name="flour", qualifiers="all-purpose", density=0.53, massUnit="g", volumeUnit="mL"))
+  session.add(Ingredient(name="water", density=1.0, massUnit="g", volumeUnit="mL"))
+  session.add(Ingredient(name="salt", qualifiers="kosher", density=1.2, massUnit="g", volumeUnit="mL"))
+  session.add(Ingredient(name="yeast", qualifiers="active dry", density=0.85, massUnit="g", volumeUnit="mL"))
+  ```
+  Existing four rows (strawberries, prunes, walnut, butter) stay at ids 1-4 so existing pantry seed rows referencing `ingredient_id=1,2,4` stay valid. New rows land at ids 5-9.
+- [ ] Edit `backend/app.py` → `instantiate_db_recipes`: append a third recipe AFTER the existing two so it lands at `id=3`. Use `SOURDOUGH_DATA["title"]`, `SOURDOUGH_DATA["notes"]`, `SOURDOUGH_DATA["recipe_kind_id"]` from the fixture for source-of-truth consistency. Existing meal_plan seed rows that reference `recipe_id=1,2` stay valid.
+  ```python
+  from services.sourdough_fixture import SOURDOUGH_DATA
+
+  # New seeded recipe — sourdough boule (id=3)
+  session.add(Recipe(
+      title=SOURDOUGH_DATA["title"],
+      lastAssigned=None,
+      notes=SOURDOUGH_DATA["notes"],
+      recipe_kind_id=SOURDOUGH_DATA["recipe_kind_id"],
+  ))
+  ```
+- [ ] Add a new seeder `instantiate_db_sourdough_boule_links(session: Session)` to `backend/app.py`. It must:
+  1. `session.flush()` first so the new ingredient/recipe rows from prior seeders have populated ids.
+  2. Import `SOURDOUGH_DATA`. Look up each ingredient by `(name, qualifiers)`. Note: SQLAlchemy translates `Ingredient.qualifiers == None` to `IS NULL` correctly, so the water lookup (`qualifiers=None`) works the same way: `select(Ingredient).where(Ingredient.name == "water", Ingredient.qualifiers == None)`.
+  3. Create five `RecipeIngredientLink` rows for `recipe_id=3` (sourdough) by iterating `SOURDOUGH_DATA["ingredients"]` in order — each row gets `order=idx` and `qty`/`unit` from the fixture. Track the inserted links in a list `inserted_links` so the position-to-id map can be built after flush.
+  4. `session.flush()` to populate the new `RecipeIngredientLink.id` values. Build the index → ri_id map: `ri_id_by_index = {idx: link.id for idx, link in enumerate(inserted_links)}`.
+  5. For each instruction in `SOURDOUGH_DATA["instructions"]`, resolve `ingredient_index` → `ri_id` in each content segment, then insert the row:
+     ```python
+     for instr in SOURDOUGH_DATA["instructions"]:
+         resolved_content = [
+             {"t": "ref", "ri_id": ri_id_by_index[seg["ingredient_index"]],
+              "qty": seg.get("qty"), "unit": seg.get("unit")}
+             if seg["t"] == "ref"
+             else seg
+             for seg in instr["content"]
+         ]
+         session.add(RecipeInstruction(recipe_id=3, order=instr["order"], content=resolved_content))
+     ```
+- [ ] Edit `backend/app.py`'s lifespan handler: insert `instantiate_db_sourdough_boule_links(session)` AFTER `instantiate_db_recipes(session)` and inside the same `try` block so a failure rolls everything back.
+- [ ] Add a smoke test `test_sourdough_boule_seed_renders_canonical(session)` in a new file `backend/tests/test_sourdough_seed.py`. The test:
+  1. Imports the seeder functions: `from app import instantiate_db_ingredients, instantiate_db_recipe_kinds, instantiate_db_recipes, instantiate_db_sourdough_boule_links`. Also imports `from services.sourdough_fixture import SOURDOUGH_DATA, SOURDOUGH_CANONICAL_TEXT`.
+  2. Calls each seeder in the same order as the lifespan against the test `session` fixture (no client, no TestClient lifespan). Commits after the sourdough boule links seeder.
+  3. Queries `RecipeIngredientLink` and `RecipeInstruction` counts for `recipe_id=3`; asserts 5 ingredients and 6 instructions.
+  4. Queries the sourdough Recipe, builds the ingredient_rows and instruction_rows like the canonical route does, calls `render_canonical(recipe, ingredient_rows, instruction_rows)`, and asserts the output **exactly equals** `SOURDOUGH_CANONICAL_TEXT`. This snapshot comparison catches any seeder typo (in ingredient name, qty, unit, or instruction text) and any renderer regression in one assertion.
+  5. **Ref-segment integrity loop**: collect `ri_ids = {ri.id for ri in junction_rows}`; for every `RefSegment` (`seg["t"] == "ref"`) in every instruction's `content`, assert `seg["ri_id"] in ri_ids`. This belt-and-suspenders check catches typos before the canonical renderer raises at runtime, even if the snapshot assertion above changes.
+- [ ] Update `backend/tests/test_lifespan_seed_rollback.py` if it asserts a specific ingredient or recipe count — bump expectations to 9 ingredients and 3 recipes. If it only probes rollback semantics with a canary row (likely; the existing tests use a `rollback_canary` row), no change needed — read the file first to confirm.
+- [ ] Update `backend/tests/test_needs_seed.py` only if it asserts a specific ingredient count after seed; the canary canonically uses `Ingredient` as canary (returns True iff no Ingredient rows exist), which is unchanged by adding more ingredients.
+- [ ] Verify: delete `backend/M4I.db` (schema changes from Step 2 + larger seed). Run `cd backend && .venv/bin/pytest`. Start the FastAPI app once manually (`cd backend && .venv/bin/uvicorn app:app --reload`) and `curl http://localhost:8000/recipe/3/canonical` to confirm the sourdough boule renders end-to-end with no `ValueError`.
+
+### 7. Frontend bug fixes + API wiring
+
+Wire the new structured shape into the React UI. The TS field rename (`recipeInstructions` → `instructions`) already landed atomically with the backend in Step 5; this step focuses on the two known bugs (`InstructionsList` mis-mapping, `IngredientUnitConverter` state-sharing) and the new structured-content rendering. `recipeIngredients` stays unchanged (see Step 5 prose for the semantic rationale). The Vitest+RTL runner from Step 1 is used to add regression tests for both bug fixes.
+
+**To-do:**
+- [ ] Add `id: number` to the `RecipeIngredient` interface in `frontend/types/MealPlanTypes.ts` (currently around lines 51-56) so the frontend can pass `ri_id` references AND `IngredientUnitConverter` has a stable React key. Backend change in Step 2 added the surrogate PK to `RecipeIngredientLink`, so `id` is now always non-null on responses.
+- [ ] Add new TS types after the existing `RecipeInstruction` interface:
+  ```typescript
+  export type TextSegment = { t: "text"; v: string };
+  export type RefSegment = { t: "ref"; ri_id: number; qty?: number; unit?: string };
+  export type InstructionSegment = TextSegment | RefSegment;
+  ```
+  Replace `RecipeInstruction.instruction: string` with `content: InstructionSegment[]`; keep `order: number`. (`recipeIngredients` field on `RecipeInstruction` was already removed in Step 5.)
+- [ ] Remove the file-level TODO comment at the top of `MealPlanTypes.ts` that flagged the missing round-trip — it's resolved here.
+- [ ] Edit `frontend/components/MealPlanner/RecipePanel/_RecipePanel.tsx`: uncomment the `InstructionsList` import at line 4 and the `<InstructionsList />` usage (currently inline at lines 33-43). Replace the inline block with `<InstructionsList recipe={recipe} />`. Remove the now-dead inline rendering.
+- [ ] Edit `frontend/components/MealPlanner/RecipePanel/InstructionsList.tsx`: fix the field mis-mapping bug at line 11 — change `recipe.recipeIngredients` to `recipe.instructions`. Map each `instruction` to `<InstructionsListItem instruction={instruction} ingredients={recipe.recipeIngredients ?? []} key={instruction.order} />` (pass the parent's `recipeIngredients` array so ref segments can be resolved; `?? []` guards the optional type).
+- [ ] Rewrite (**breaking interface change** — prop signature changes from `{ ingredient: RecipeIngredient }` to `{ instruction: RecipeInstruction, ingredients: RecipeIngredient[] }`; discard the old single-ingredient logic entirely) `frontend/components/MealPlanner/RecipePanel/InstructionsListItem.tsx` to walk `instruction.content` segments. For each `TextSegment` emit a `<span>` with the text. For each `RefSegment` look up `ingredients.find(i => i.id === segment.ri_id)`. If found, render an `<IngredientUnitConverter recipeIngredient={resolvedRi} qtyOverride={segment.qty} unitOverride={segment.unit} key={resolvedRi.id} />`. If not found, render a fallback `<span className="text-red-500">[missing ref {segment.ri_id}]</span>` and `console.warn` — shouldn't happen in valid data but renders gracefully.
+- [ ] **Fix the IngredientUnitConverter state-sharing bug (pre-diagnosed):** The root cause is in `frontend/components/MealPlanner/RecipePanel/InstructionsListItem.tsx:20` (or wherever the parent maps RecipeIngredient → IngredientUnitConverter): the React `key` prop is set to `index` (the loop iterator) rather than a stable identifier. When the parent re-renders and the ingredient array changes order, React reuses the same component instance for different ingredients, causing internal `useState` (selectedQty, selectedUnit) to bleed across instances. **Fix:** change the key from `key={index}` to `key={recipeIngredient.id}` (the `id` field is now available since Step 2 added the surrogate PK and the TS-types update above adds `id: number` to `RecipeIngredient`). Apply the same stable-key pattern wherever `IngredientUnitConverter` is mapped (`IngredientsList.tsx` if applicable). No other component-internal changes needed.
+- [ ] Add `IngredientUnitConverter` prop support for optional `qtyOverride?: number` and `unitOverride?: string`. When present, initial `selectedQty`/`selectedUnit` use the overrides; the dropdown still allows changing to any other unit.
+- [ ] Edit `frontend/apiServiceClasses/recipesAPI.ts`: no signature change needed (return types are already typed as `Recipe`), but the new backend response shape includes `recipeIngredients` and `instructions` arrays. Verify by walking the consumer chain (`_MealPlanner.tsx:51` → `fetchRecipes` → component props).
+- [ ] Edit `frontend/assets/database.ts` (mock data, currently around lines 670-731): the data block was renamed in Step 5 to use `instructions` (already done). This step further restructures instruction entries to use `content: [{t:"text",v:"..."}, ...]` (the legacy `instruction: string` shape no longer compiles after the TS type change above). Run `grep -rE "from\s+['\"].*database['\"]" frontend/ --include='*.ts' --include='*.tsx'` to enumerate every importer of `database.ts`. If only the file itself or test scaffolding hits, delete the recipe mock block. Otherwise restructure the instruction entries to the new content shape. Prefer deletion over maintenance of dead mock data.
+- [ ] Add Vitest regression tests using the runner from Step 1:
+  - `frontend/components/MealPlanner/RecipePanel/__tests__/InstructionsList.test.tsx`: render with a recipe whose `instructions` has 2 items and `recipeIngredients` has 3 items; assert 2 list items rendered (proves field mis-mapping bug is fixed — pre-fix it would render 3).
+  - `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx`: render two `IngredientUnitConverter` instances side-by-side inside a parent that uses `key={recipeIngredient.id}`. Use `@testing-library/user-event` to change the unit dropdown on instance A; assert instance B's selection is unchanged (proves state-sharing bug is fixed).
+- [ ] Manual verification: with `npm run test` green from the regression suite, also start the backend (`cd backend && .venv/bin/uvicorn app:app --reload`) and the Vite dev server. Open `http://localhost:5173`, navigate to the sourdough recipe (recipe_id=3), and confirm: (a) all three sections render, (b) ingredient quantities appear inline within instructions, (c) clicking a unit on one ingredient does not affect other ingredients' state, (d) the dropdown shows mass and volume options for ingredients with density populated.
+
+### 8. POST /recipe/draft stub (deterministic parser)
+
+Establish the wire contract for the future AI-normalization feature with a deterministic header-split parser. The endpoint is functional but the parser is intentionally simple — its replacement with an LLM call is a separate plan.
+
+**To-do:**
+- [ ] Create new file `backend/services/recipe_draft.py` with `parse_recipe_draft(raw_text: str) -> RecipeDraftResponse`. The parser:
+  1. Splits `raw_text` on case-sensitive header literals: lines exactly matching `"Notes"`, `"Ingredients"`, `"Instructions"`.
+  2. Notes section: every non-empty line between "Notes" header and next header, joined with `\n`.
+  3. Ingredients section: each non-empty line parsed via regex `^([\d.]+)\s*([a-zA-Z]+)?\s+(.+?)(?:,\s*(.+))?$` capturing `(qty, unit, name, qualifiers)`. Unparseable lines append `f"Could not parse ingredient line: {line!r}"` to `warnings`. Limitation: this regex only handles whole and decimal quantities (`750`, `2.5`). Mixed fractions like `1 1/2 cups` are not recognized and will append a warning. The LLM replacement (out of scope) is expected to handle the full range.
+  4. Instructions section: each non-empty line becomes a draft instruction with `content=[{"t":"text","v":<line>}]` and `order=<index>`.
+  5. Unknown headers (any line of form `^[A-Z][a-zA-Z]+$` that isn't one of the three known headers) append `f"Unknown section header: {header!r}"` to warnings; the following lines until the next header are skipped.
+  6. Return `RecipeDraftResponse(notes=..., recipe_ingredients=[...], recipe_instructions=[...], warnings=[...])`.
+- [ ] Add Pydantic request/response models to `backend/services/recipe_draft.py` (acceptable to colocate API I/O with this service stub; if the project later prefers a separate `backend/models/recipe_draft.py`, refactor then):
+  ```python
+  class RecipeDraftRequest(BaseModel):
+      raw_text: str
+
+  class RecipeIngredientDraft(BaseModel):
+      qty: float | None = None
+      unit: str | None = None
+      name: str
+      qualifiers: str | None = None
+
+  class RecipeInstructionDraft(BaseModel):
+      order: int
+      content: list[dict]  # stored raw here; downstream validation when actually inserting
+
+  class RecipeDraftResponse(BaseModel):
+      title: str | None = None
+      notes: str | None = None
+      recipe_kind_id: int | None = None
+      recipe_ingredients: list[RecipeIngredientDraft] = Field(default_factory=list)
+      recipe_instructions: list[RecipeInstructionDraft] = Field(default_factory=list)
+      warnings: list[str] = Field(default_factory=list)
+  ```
+- [ ] Edit `backend/routers/recipes.py`: add the route at the bottom (after the canonical endpoint):
+  ```python
+  from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, parse_recipe_draft
+
+  @router.post("/recipe/draft", response_model=RecipeDraftResponse)
+  def draft_recipe(request: RecipeDraftRequest) -> RecipeDraftResponse:
+      return parse_recipe_draft(request.raw_text)
+  ```
+  No session needed — pure parse, no DB writes.
+- [ ] Red: create `backend/tests/test_recipe_draft.py` with `test_parses_user_sourdough_example_into_three_sections(client)` that imports `from services.sourdough_fixture import SOURDOUGH_CANONICAL_TEXT` (the same fixture the seeder and renderer snapshot use — Step 6 — so all three stay in sync) and passes it to `client.post("/recipe/draft", json={"raw_text": SOURDOUGH_CANONICAL_TEXT})`. Assert `status_code == 200`, response has 5 entries in `recipe_ingredients`, 6 in `recipe_instructions`, and an empty `warnings` list. This closes the loop: seeder → renderer → parser all agree on one canonical text.
+- [ ] Green: implement the parser until the test passes.
+- [ ] Red: write `test_unparseable_ingredient_line_adds_warning(client)` that passes a recipe with an ingredient line that doesn't match the regex (e.g., a stray comment line in the Ingredients block). Assert the response includes a warning entry mentioning the offending line, but the rest of the recipe is still parsed (length checks on `recipe_ingredients` and `recipe_instructions` match the expected good lines).
+- [ ] Green: implement the warning branch.
+- [ ] Red: write `test_unknown_section_header_adds_warning(client)` that passes a recipe with a fourth header (e.g., "Equipment"). Assert that header's content is skipped and a warning entry mentions `"Equipment"`.
+- [ ] Green: implement the unknown-header detection.
+- [ ] Delete `backend/tests/test_deferred_features.py::test_post_recipe_draft_normalizes_input_to_canonical_markdown` (the skipped placeholder at lines 92-99). Real coverage lives in `test_recipe_draft.py` now.
+- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft.py tests/test_deferred_features.py` — all pass.
+
+### 9. Verify All Tests Pass
+
+Run the full test suites to confirm nothing is broken:
+
+**To-do:**
+- [ ] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (target: 130+ existing tests still pass, ~15-20 new tests added by this plan all pass).
+- [ ] Run `npm run test` (frontend Vitest runner bootstrapped in Step 1; `.claude/skill-config.md` `ui_runner_cmd` was set there). Confirm the smoke test plus the two regression tests added in Step 7 (`InstructionsList.test.tsx`, `IngredientUnitConverter.test.tsx`) all pass. The two regression tests are the long-lived guard against the bug class fixed in Step 7.
+- [ ] Manual smoke test: delete `backend/M4I.db` if present, start the backend so the lifespan reseeds. `curl http://localhost:8000/recipe/3/canonical` and confirm the sourdough boule renders the three sections with inline ingredient quantities. `curl -X POST http://localhost:8000/recipe/draft -H 'Content-Type: application/json' -d '{"raw_text": "Notes\n\nFoo\n\nIngredients\n\n100g flour\n\nInstructions\n\nMix."}'` and confirm a parsed response.
+- [ ] Investigate and fix any failures before marking the plan finished.
+
+## Out of scope (future plans)
+
+- **Tap-to-convert unit conversion endpoint** (`GET /ingredient/{ingredient_id}/convert?from=X&to=Y&qty=Z`): the data substrate (density on ingredients, surrogate `id` on `RecipeIngredientLink`, `qty`/`unit` overrides on RefSegment) is in place after this plan. The conversion math (same-family + density-bridged mass↔volume) and endpoint are a separate follow-up.
+- **LLM-backed `POST /recipe/draft`**: Step 8 ships a deterministic stub. Swapping the parser for a Claude API call is a separate plan that includes API key handling and rate-limit behavior.
+- **Unit-enum validation on `Ingredient.massUnit` / `Ingredient.volumeUnit`**: `backend/enums.py` defines `massUnitsEnum`, `volumeUnitsEnum`, `densityUnitsEnum` but they aren't wired to model fields. Two `@pytest.mark.xfail` tests in `test_deferred_features.py` track this; out of scope here.
+- **Frontend qualifier-shape migration** (string[] vs str): tracked by the third skipped test in `test_deferred_features.py`; out of scope.
 
 ## Status
 finished: false
