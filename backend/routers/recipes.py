@@ -18,6 +18,7 @@ from models.recipe_instruction import RecipeInstruction, RecipeInstructionPublic
 from models.recipe_instruction_segments import RefSegmentCreate
 from routers._utils import apply_update
 from services.canonical_recipe import render_canonical
+from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, parse_recipe_draft
 
 router = APIRouter(tags=["recipes"])
 
@@ -179,3 +180,14 @@ def delete_recipe(*, session: Session = Depends(get_session), recipe_id: int):
         session.rollback()
         raise HTTPException(status_code=409, detail="Recipe is referenced by another resource.")
     return recipe
+
+
+@router.post("/recipe/draft", response_model=RecipeDraftResponse)
+def draft_recipe(request: RecipeDraftRequest) -> RecipeDraftResponse:
+    """Parse a free-form recipe text into a structured draft response.
+
+    Stub for the future AI-normalized recipe ingestion endpoint — currently a
+    deterministic header-split parser (see `services.recipe_draft`). Pure
+    parse, no DB writes.
+    """
+    return parse_recipe_draft(request.raw_text)

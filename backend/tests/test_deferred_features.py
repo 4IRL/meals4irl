@@ -79,13 +79,3 @@ def test_post_ingredient_invalid_volume_unit_returns_422(client):
     assert response.status_code == 422
 
 
-@pytest.mark.skip(
-    reason="POST /recipe/draft AI normalization stub not yet implemented — "
-    "see plans/backend/recipe-canonical-format-and-seeding.md Step 8."
-)
-def test_post_recipe_draft_normalizes_input_to_canonical_markdown():
-    pytest.fail(
-        "Awaiting POST /recipe/draft AI stub — implement and remove skip when ready."
-    )
-
-

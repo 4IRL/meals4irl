@@ -542,14 +542,14 @@ Wire the new structured shape into the React UI. The TS field rename (`recipeIns
 Establish the wire contract for the future AI-normalization feature with a deterministic header-split parser. The endpoint is functional but the parser is intentionally simple — its replacement with an LLM call is a separate plan.
 
 **To-do:**
-- [ ] Create new file `backend/services/recipe_draft.py` with `parse_recipe_draft(raw_text: str) -> RecipeDraftResponse`. The parser:
+- [x] Create new file `backend/services/recipe_draft.py` with `parse_recipe_draft(raw_text: str) -> RecipeDraftResponse`. The parser:
   1. Splits `raw_text` on case-sensitive header literals: lines exactly matching `"Notes"`, `"Ingredients"`, `"Instructions"`.
   2. Notes section: every non-empty line between "Notes" header and next header, joined with `\n`.
   3. Ingredients section: each non-empty line parsed via regex `^([\d.]+)\s*([a-zA-Z]+)?\s+(.+?)(?:,\s*(.+))?$` capturing `(qty, unit, name, qualifiers)`. Unparseable lines append `f"Could not parse ingredient line: {line!r}"` to `warnings`. Limitation: this regex only handles whole and decimal quantities (`750`, `2.5`). Mixed fractions like `1 1/2 cups` are not recognized and will append a warning. The LLM replacement (out of scope) is expected to handle the full range.
   4. Instructions section: each non-empty line becomes a draft instruction with `content=[{"t":"text","v":<line>}]` and `order=<index>`.
   5. Unknown headers (any line of form `^[A-Z][a-zA-Z]+$` that isn't one of the three known headers) append `f"Unknown section header: {header!r}"` to warnings; the following lines until the next header are skipped.
   6. Return `RecipeDraftResponse(notes=..., recipe_ingredients=[...], recipe_instructions=[...], warnings=[...])`.
-- [ ] Add Pydantic request/response models to `backend/services/recipe_draft.py` (acceptable to colocate API I/O with this service stub; if the project later prefers a separate `backend/models/recipe_draft.py`, refactor then):
+- [x] Add Pydantic request/response models to `backend/services/recipe_draft.py` (acceptable to colocate API I/O with this service stub; if the project later prefers a separate `backend/models/recipe_draft.py`, refactor then):
   ```python
   from pydantic import BaseModel, Field
 
@@ -574,7 +574,7 @@ Establish the wire contract for the future AI-normalization feature with a deter
       recipe_instructions: list[RecipeInstructionDraft] = Field(default_factory=list)
       warnings: list[str] = Field(default_factory=list)
   ```
-- [ ] Edit `backend/routers/recipes.py`: add the route at the bottom (after the canonical endpoint):
+- [x] Edit `backend/routers/recipes.py`: add the route at the bottom (after the canonical endpoint):
   ```python
   from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, parse_recipe_draft
 
@@ -583,14 +583,14 @@ Establish the wire contract for the future AI-normalization feature with a deter
       return parse_recipe_draft(request.raw_text)
   ```
   No session needed — pure parse, no DB writes. Place this import in the top-of-file project import group alphabetized (matches Step 4's import placement guidance for `recipes.py`).
-- [ ] Red: create `backend/tests/test_recipe_draft.py` with `test_parses_user_sourdough_example_into_three_sections(client)` that imports `from services.sourdough_fixture import SOURDOUGH_CANONICAL_TEXT` (the same fixture the seeder and renderer snapshot use — Step 6 — so all three stay in sync) and passes it to `client.post("/recipe/draft", json={"raw_text": SOURDOUGH_CANONICAL_TEXT})`. Assert `status_code == 200`, response has 5 entries in `recipe_ingredients`, 6 in `recipe_instructions`, and an empty `warnings` list. This closes the loop: seeder → renderer → parser all agree on one canonical text.
-- [ ] Green: implement the parser until the test passes.
-- [ ] Red: write `test_unparseable_ingredient_line_adds_warning(client)` that passes a recipe with an ingredient line that doesn't match the regex (e.g., a stray comment line in the Ingredients block). Assert the response includes a warning entry mentioning the offending line, but the rest of the recipe is still parsed (length checks on `recipe_ingredients` and `recipe_instructions` match the expected good lines).
-- [ ] Green: implement the warning branch.
-- [ ] Red: write `test_unknown_section_header_adds_warning(client)` that passes a recipe with a fourth header (e.g., "Equipment"). Assert that header's content is skipped and a warning entry mentions `"Equipment"`.
-- [ ] Green: implement the unknown-header detection.
-- [ ] Delete `backend/tests/test_deferred_features.py::test_post_recipe_draft_normalizes_input_to_canonical_markdown` (the skipped placeholder identified by function name + @pytest.mark.skip decorator; original line range 92-99 will have shifted after Step 3's earlier deletion of test_render_canonical_returns_three_section_markdown from the same file). Real coverage lives in `test_recipe_draft.py` now.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft.py tests/test_deferred_features.py` — all pass.
+- [x] Red: create `backend/tests/test_recipe_draft.py` with `test_parses_user_sourdough_example_into_three_sections(client)` that imports `from services.sourdough_fixture import SOURDOUGH_CANONICAL_TEXT` (the same fixture the seeder and renderer snapshot use — Step 6 — so all three stay in sync) and passes it to `client.post("/recipe/draft", json={"raw_text": SOURDOUGH_CANONICAL_TEXT})`. Assert `status_code == 200`, response has 5 entries in `recipe_ingredients`, 6 in `recipe_instructions`, and an empty `warnings` list. This closes the loop: seeder → renderer → parser all agree on one canonical text.
+- [x] Green: implement the parser until the test passes.
+- [x] Red: write `test_unparseable_ingredient_line_adds_warning(client)` that passes a recipe with an ingredient line that doesn't match the regex (e.g., a stray comment line in the Ingredients block). Assert the response includes a warning entry mentioning the offending line, but the rest of the recipe is still parsed (length checks on `recipe_ingredients` and `recipe_instructions` match the expected good lines).
+- [x] Green: implement the warning branch.
+- [x] Red: write `test_unknown_section_header_adds_warning(client)` that passes a recipe with a fourth header (e.g., "Equipment"). Assert that header's content is skipped and a warning entry mentions `"Equipment"`.
+- [x] Green: implement the unknown-header detection.
+- [x] Delete `backend/tests/test_deferred_features.py::test_post_recipe_draft_normalizes_input_to_canonical_markdown` (the skipped placeholder identified by function name + @pytest.mark.skip decorator; original line range 92-99 will have shifted after Step 3's earlier deletion of test_render_canonical_returns_three_section_markdown from the same file). Real coverage lives in `test_recipe_draft.py` now.
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft.py tests/test_deferred_features.py` — all pass.
 
 ### 9. Verify All Tests Pass
 
