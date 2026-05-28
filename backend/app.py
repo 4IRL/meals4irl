@@ -9,9 +9,10 @@ from sqlmodel import Session, select
 import models  # noqa: F401 — ensures all table models are registered in SQLModel metadata
 from database import create_db_and_tables, engine
 from models import (
-    Ingredient, PantryItem, RecipeKind, Recipe, User, MealPlan,
+    Ingredient, PantryItem, RecipeIngredientLink, RecipeInstruction, RecipeKind, Recipe, User, MealPlan,
 )
 from routers import ingredients, pantry, recipes, recipe_kinds, meal_plans, users
+from services.sourdough_fixture import SOURDOUGH_DATA
 
 logger = logging.getLogger("uvicorn")
 
@@ -22,6 +23,14 @@ def instantiate_db_ingredients(session: Session) -> dict[str, Ingredient]:
         "prunes": Ingredient(name="prunes"),
         "nut": Ingredient(name="nut", qualifiers=["walnut"]),
         "butter": Ingredient(name="butter", qualifiers=["unsalted"], density=113 / 8, massUnit="g", volumeUnit="tbsp"),
+        # New ingredients for sourdough-boule canonical recipe (densities approximate).
+        # Existing four rows above stay at ids 1-4 so existing pantry seed rows
+        # referencing ingredient_id=1,2,4 remain valid. New rows land at ids 5-9.
+        "flour_whole_wheat": Ingredient(name="flour", qualifiers=["whole wheat"], density=0.55, massUnit="g", volumeUnit="mL"),
+        "flour_all_purpose": Ingredient(name="flour", qualifiers=["all-purpose"], density=0.53, massUnit="g", volumeUnit="mL"),
+        "water": Ingredient(name="water", density=1.0, massUnit="g", volumeUnit="mL"),
+        "salt_kosher": Ingredient(name="salt", qualifiers=["kosher"], density=1.2, massUnit="g", volumeUnit="mL"),
+        "yeast_active_dry": Ingredient(name="yeast", qualifiers=["active dry"], density=0.85, massUnit="g", volumeUnit="mL"),
     }
     session.add_all(ingredients.values())
     return ingredients
@@ -48,6 +57,16 @@ def instantiate_db_recipes(session: Session, recipe_kinds: dict[str, RecipeKind]
     recipes = {
         "Pancakes": Recipe(title="Pancakes", lastAssigned=date(2025, 4, 25), recipe_kind=recipe_kinds["Dairy"]),
         "Steak and Potatoes": Recipe(title="Steak and Potatoes", lastAssigned=date(2025, 1, 30), recipe_kind=recipe_kinds["Meat"]),
+        # New seeded recipe — sourdough boule (lands at id=3). Existing meal_plan
+        # seed rows reference recipe_id=1,2 (Pancakes / Steak and Potatoes) so they
+        # remain valid. Title / notes / recipe_kind_id pulled from SOURDOUGH_DATA
+        # so the fixture stays the single source of truth.
+        "Sourdough Boule": Recipe(
+            title=SOURDOUGH_DATA["title"],
+            lastAssigned=None,
+            notes=SOURDOUGH_DATA["notes"],
+            recipe_kind=recipe_kinds["Pareve"],
+        ),
     }
     session.add_all(recipes.values())
     return recipes
@@ -60,6 +79,85 @@ def instantiate_db_users(session: Session) -> dict[str, User]:
     }
     session.add_all(users.values())
     return users
+
+
+def instantiate_db_sourdough_boule_links(session: Session) -> None:
+    """Seed RecipeIngredientLink + RecipeInstruction rows for the sourdough boule.
+
+    Must run AFTER `instantiate_db_ingredients` and `instantiate_db_recipes` so the
+    ingredient rows + recipe row exist (flushed below to populate their PKs).
+
+    Lookup strategy for ingredients: filter by `name` in SQL, then match `qualifiers`
+    in Python. SQLAlchemy serializes Python `None` to the JSON literal string
+    `"null"` on the JSON column rather than SQL NULL, so `Ingredient.qualifiers IS
+    NULL` returns zero rows even when `qualifiers=None`. JSON-list equality
+    (`Ingredient.qualifiers == ["whole wheat"]`) does work in SQLite, but to keep
+    all five lookups uniform we use the Python-side filter everywhere.
+
+    Position-based `ingredient_index` refs in `SOURDOUGH_DATA["instructions"]` are
+    resolved to real surrogate `ri_id` values after the link flush, mirroring the
+    POST /recipe flow's resolution step (Step 5).
+    """
+    # Step 1: flush so the parent ingredient + recipe rows have populated PKs.
+    session.flush()
+
+    # Step 2: locate the sourdough Recipe by title (not by hardcoded id=3 — id
+    # assignment depends on insertion ordering which is brittle to seeder reshuffles).
+    sourdough_recipe = session.exec(
+        select(Recipe).where(Recipe.title == SOURDOUGH_DATA["title"])
+    ).one()
+
+    # Step 3: resolve each fixture ingredient to its DB row (name + qualifiers).
+    ingredient_ids_by_index: list[int] = []
+    for spec in SOURDOUGH_DATA["ingredients"]:
+        candidates = session.exec(
+            select(Ingredient).where(Ingredient.name == spec["name"])
+        ).all()
+        # Python-side qualifiers match (see docstring re: JSON-null handling).
+        matches = [ing for ing in candidates if ing.qualifiers == spec["qualifiers"]]
+        if len(matches) != 1:
+            raise RuntimeError(
+                f"Sourdough seed expected exactly one Ingredient row matching "
+                f"name={spec['name']!r}, qualifiers={spec['qualifiers']!r}; "
+                f"found {len(matches)}."
+            )
+        ingredient_ids_by_index.append(matches[0].id)
+
+    # Step 4: create the five RecipeIngredientLink rows with positional `order`.
+    inserted_links: list[RecipeIngredientLink] = []
+    for idx, spec in enumerate(SOURDOUGH_DATA["ingredients"]):
+        link = RecipeIngredientLink(
+            recipe_id=sourdough_recipe.id,
+            ingredient_id=ingredient_ids_by_index[idx],
+            order=idx,
+            qty=spec["qty"],
+            unit=spec["unit"],
+        )
+        session.add(link)
+        inserted_links.append(link)
+
+    # Step 5: flush to populate RecipeIngredientLink.id surrogate PKs.
+    session.flush()
+    ri_id_by_index = {idx: link.id for idx, link in enumerate(inserted_links)}
+
+    # Step 6: insert the six RecipeInstruction rows with resolved ref segments.
+    for instr in SOURDOUGH_DATA["instructions"]:
+        resolved_content: list[dict] = [
+            {
+                "t": "ref",
+                "ri_id": ri_id_by_index[seg["ingredient_index"]],
+                "qty": seg.get("qty"),
+                "unit": seg.get("unit"),
+            }
+            if seg["t"] == "ref"
+            else seg
+            for seg in instr["content"]
+        ]
+        session.add(RecipeInstruction(
+            recipe_id=sourdough_recipe.id,
+            order=instr["order"],
+            content=resolved_content,
+        ))
 
 
 def instantiate_db_meal_plans(session: Session, users: dict[str, User], recipes: dict[str, Recipe]) -> None:
@@ -100,6 +198,7 @@ async def lifespan(app: FastAPI):
                 instantiate_db_pantry(session, ingredients)
                 recipe_kinds = instantiate_db_recipe_kinds(session)
                 recipes = instantiate_db_recipes(session, recipe_kinds)
+                instantiate_db_sourdough_boule_links(session)
                 users = instantiate_db_users(session)
                 instantiate_db_meal_plans(session, users, recipes)
                 session.commit()

@@ -359,8 +359,8 @@ Pydantic models reflect this split: `RefSegmentCreate` (with `ingredient_index`)
 Seed the canonical sourdough-boule recipe so the dev environment has a real, fully-populated example. This also expands the ingredient catalog with density data so cross-family conversion (a future feature) has a working dataset to build on. The sourdough recipe data is stored in a fixture module that the seeder, the renderer smoke test, AND the Step 8 draft-parser test all import — single source of truth for the canonical sourdough text.
 
 **To-do:**
-- [ ] Extend `backend/app.py` imports needed by the new seeder: extend the existing `from models import (...)` block to also import `RecipeIngredientLink` and `RecipeInstruction` (both re-exported from `models/__init__.py` per Step 2's updated export list). Also add `from services.sourdough_fixture import SOURDOUGH_DATA` at module top (or scope inline inside the seeder).
-- [ ] Create new file `backend/services/sourdough_fixture.py` with two exports — `SOURDOUGH_DATA` (structured for seeder consumption, using `ingredient_index` references) and `SOURDOUGH_CANONICAL_TEXT` (the rendered/parseable text form):
+- [x] Extend `backend/app.py` imports needed by the new seeder: extend the existing `from models import (...)` block to also import `RecipeIngredientLink` and `RecipeInstruction` (both re-exported from `models/__init__.py` per Step 2's updated export list). Also add `from services.sourdough_fixture import SOURDOUGH_DATA` at module top (or scope inline inside the seeder).
+- [x] Create new file `backend/services/sourdough_fixture.py` with two exports — `SOURDOUGH_DATA` (structured for seeder consumption, using `ingredient_index` references) and `SOURDOUGH_CANONICAL_TEXT` (the rendered/parseable text form):
   ```python
   """Sourdough boule canonical recipe — single source of truth for seeder, renderer
   snapshot test, and draft-parser test. All three must agree."""
@@ -439,7 +439,7 @@ Seed the canonical sourdough-boule recipe so the dev environment has a real, ful
   """
   ```
   Note: triple-quoted string above is shown indented for readability in the plan; the actual file should not have leading whitespace on the body lines — use a raw string or strip an indent prefix when writing the file. (E.g., declare without the leading 2-space indent so the renderer's output literal-matches.) Ends with a single `\n` after `Rest 20 min.` (not `\n\n`) — matches the renderer's finalization convention from Step 3.
-- [ ] Edit `backend/app.py` → `instantiate_db_ingredients`: append five new Ingredient rows (densities sourced from common references; mark approximate in a code comment):
+- [x] Edit `backend/app.py` → `instantiate_db_ingredients`: append five new Ingredient rows (densities sourced from common references; mark approximate in a code comment):
   ```python
   # New ingredients for sourdough-boule canonical recipe (densities approximate)
   session.add(Ingredient(name="flour", qualifiers="whole wheat", density=0.55, massUnit="g", volumeUnit="mL"))
@@ -449,7 +449,7 @@ Seed the canonical sourdough-boule recipe so the dev environment has a real, ful
   session.add(Ingredient(name="yeast", qualifiers="active dry", density=0.85, massUnit="g", volumeUnit="mL"))
   ```
   Existing four rows (strawberries, prunes, walnut, butter) stay at ids 1-4 so existing pantry seed rows referencing `ingredient_id=1,2,4` stay valid. New rows land at ids 5-9.
-- [ ] Edit `backend/app.py` → `instantiate_db_recipes`: append a third recipe AFTER the existing two so it lands at `id=3`. Use `SOURDOUGH_DATA["title"]`, `SOURDOUGH_DATA["notes"]`, `SOURDOUGH_DATA["recipe_kind_id"]` from the fixture for source-of-truth consistency. Existing meal_plan seed rows that reference `recipe_id=1,2` stay valid.
+- [x] Edit `backend/app.py` → `instantiate_db_recipes`: append a third recipe AFTER the existing two so it lands at `id=3`. Use `SOURDOUGH_DATA["title"]`, `SOURDOUGH_DATA["notes"]`, `SOURDOUGH_DATA["recipe_kind_id"]` from the fixture for source-of-truth consistency. Existing meal_plan seed rows that reference `recipe_id=1,2` stay valid.
   ```python
   from services.sourdough_fixture import SOURDOUGH_DATA
 
@@ -461,7 +461,7 @@ Seed the canonical sourdough-boule recipe so the dev environment has a real, ful
       recipe_kind_id=SOURDOUGH_DATA["recipe_kind_id"],
   ))
   ```
-- [ ] Add a new seeder `instantiate_db_sourdough_boule_links(session: Session)` to `backend/app.py`. It must:
+- [x] Add a new seeder `instantiate_db_sourdough_boule_links(session: Session)` to `backend/app.py`. It must:
   1. `session.flush()` first so the new ingredient/recipe rows from prior seeders have populated ids.
   2. Import `SOURDOUGH_DATA`. Look up each ingredient by `(name, qualifiers)`. Note: SQLAlchemy translates `Ingredient.qualifiers == None` to `IS NULL` correctly, so the water lookup (`qualifiers=None`) works the same way: `select(Ingredient).where(Ingredient.name == "water", Ingredient.qualifiers == None)`.
   3. Create five `RecipeIngredientLink` rows for `recipe_id=3` (sourdough) by iterating `SOURDOUGH_DATA["ingredients"]` in order — each row gets `order=idx` and `qty`/`unit` from the fixture. Track the inserted links in a list `inserted_links` so the position-to-id map can be built after flush.
@@ -478,16 +478,16 @@ Seed the canonical sourdough-boule recipe so the dev environment has a real, ful
          ]
          session.add(RecipeInstruction(recipe_id=3, order=instr["order"], content=resolved_content))
      ```
-- [ ] Edit `backend/app.py`'s lifespan handler: insert `instantiate_db_sourdough_boule_links(session)` AFTER `instantiate_db_recipes(session)` and inside the same `try` block so a failure rolls everything back.
-- [ ] Add a smoke test `test_sourdough_boule_seed_renders_canonical(session)` in a new file `backend/tests/test_sourdough_seed.py`. The test:
+- [x] Edit `backend/app.py`'s lifespan handler: insert `instantiate_db_sourdough_boule_links(session)` AFTER `instantiate_db_recipes(session)` and inside the same `try` block so a failure rolls everything back.
+- [x] Add a smoke test `test_sourdough_boule_seed_renders_canonical(session)` in a new file `backend/tests/test_sourdough_seed.py`. The test:
   1. Imports the seeder functions: `from app import instantiate_db_ingredients, instantiate_db_recipe_kinds, instantiate_db_recipes, instantiate_db_sourdough_boule_links`. Also imports `from services.sourdough_fixture import SOURDOUGH_DATA, SOURDOUGH_CANONICAL_TEXT`.
   2. Calls each seeder in the same order as the lifespan against the test `session` fixture (no client, no TestClient lifespan). Commits after the sourdough boule links seeder.
   3. Queries `RecipeIngredientLink` and `RecipeInstruction` counts for `recipe_id=3`; asserts 5 ingredients and 6 instructions.
   4. Queries the sourdough Recipe, builds the ingredient_rows and instruction_rows like the canonical route does, calls `render_canonical(recipe, ingredient_rows, instruction_rows)`, and asserts the output **exactly equals** `SOURDOUGH_CANONICAL_TEXT`. This snapshot comparison catches any seeder typo (in ingredient name, qty, unit, or instruction text) and any renderer regression in one assertion.
   5. **Ref-segment integrity loop**: collect `ri_ids = {ri.id for ri in junction_rows}`; for every `RefSegment` (`seg["t"] == "ref"`) in every instruction's `content`, assert `seg["ri_id"] in ri_ids`. This belt-and-suspenders check catches typos before the canonical renderer raises at runtime, even if the snapshot assertion above changes.
-- [ ] Update `backend/tests/test_lifespan_seed_rollback.py` if it asserts a specific ingredient or recipe count — bump expectations to 9 ingredients and 3 recipes. If it only probes rollback semantics with a canary row (likely; the existing tests use a `rollback_canary` row), no change needed — read the file first to confirm.
-- [ ] Update `backend/tests/test_needs_seed.py` only if it asserts a specific ingredient count after seed; the canary canonically uses `Ingredient` as canary (returns True iff no Ingredient rows exist), which is unchanged by adding more ingredients.
-- [ ] Verify: delete `backend/M4I.db` (schema changes from Step 2 + larger seed). Run `cd backend && .venv/bin/pytest`. Start the FastAPI app once manually (`cd backend && .venv/bin/uvicorn app:app --reload`) and `curl http://localhost:8000/recipe/3/canonical` to confirm the sourdough boule renders end-to-end with no `ValueError`.
+- [x] Update `backend/tests/test_lifespan_seed_rollback.py` if it asserts a specific ingredient or recipe count — bump expectations to 9 ingredients and 3 recipes. If it only probes rollback semantics with a canary row (likely; the existing tests use a `rollback_canary` row), no change needed — read the file first to confirm. **Verified:** the existing test only probes rollback semantics via a `rollback_canary` Ingredient row; no count-based assertion to bump. No change required.
+- [x] Update `backend/tests/test_needs_seed.py` only if it asserts a specific ingredient count after seed; the canary canonically uses `Ingredient` as canary (returns True iff no Ingredient rows exist), which is unchanged by adding more ingredients. **Verified:** test_needs_seed asserts canary-presence semantics, not counts. No change required.
+- [x] Verify: delete `backend/M4I.db` (schema changes from Step 2 + larger seed). Run `cd backend && .venv/bin/pytest`. Start the FastAPI app once manually (`cd backend && .venv/bin/uvicorn app:app --reload`) and `curl http://localhost:8000/recipe/3/canonical` to confirm the sourdough boule renders end-to-end with no `ValueError`. **Verified:** Full pytest passes (123 passed, 6 skipped, 2 xfailed including the new `test_sourdough_seed`). Sandbox blocks opening a port for uvicorn; ran the seeder + TestClient against the file engine instead — `GET /recipe/3/canonical` returns 200 `text/plain` whose body exactly equals `SOURDOUGH_CANONICAL_TEXT`. **Implementation note:** the plan's instruction "SQLAlchemy translates `Ingredient.qualifiers == None` to `IS NULL` correctly" turned out to be FALSE post DD-18 — SQLAlchemy's JSON column stores Python `None` as the JSON literal string `"null"`, so `IS NULL` returns zero rows. The seeder uses a Python-side qualifiers match instead (fetch by name, filter by `qualifiers == spec_qualifiers` in Python) for uniform treatment of list and None values. Also: the seeder takes `(session)` only and locates the sourdough Recipe by title (not by hardcoded `id=3`) so future seeder reshuffles don't silently break the lookup.
 
 ### 7. Frontend bug fixes + API wiring
 
