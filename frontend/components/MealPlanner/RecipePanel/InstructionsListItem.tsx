@@ -1,25 +1,36 @@
-import { RecipeIngredient } from '../../../types/MealPlanTypes.ts';
-import { massUnits, volumeUnits } from '../../../assets/constants.ts';
+import { RecipeIngredient, RecipeInstruction, InstructionSegment } from '../../../types/MealPlanTypes.ts';
 import IngredientUnitConverter from './IngredientUnitConverter.tsx';
 
-type MassUnit = typeof massUnits[number];
-type VolumeUnit = typeof volumeUnits[number];
-export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
-
-interface IngredientLIProps {
-    ingredient: RecipeIngredient;
-    index: number;
+interface InstructionsLIProps {
+    instruction: RecipeInstruction;
+    ingredients: RecipeIngredient[];
 }
 
-function InstructionsLI({ ingredient, index }: IngredientLIProps) {
-    const ingredientName = ingredient.ingredient.name;
-    const ingredientQualifiers = ingredient.ingredient.qualifiers ? ingredient.ingredient.qualifiers : [];
-
+function InstructionsLI({ instruction, ingredients }: InstructionsLIProps) {
     return (
-        <div className='flex items-center'>
-            <IngredientUnitConverter key={index} ingredient={ingredient} />
-            {' '}{ingredientName}
-            {ingredientQualifiers.length > 0 && ', ' + ingredientQualifiers.join(', ')}
+        <div className='flex flex-wrap items-center'>
+            {instruction.content.map((segment: InstructionSegment, index: number) => {
+                if (segment.t === 'text') {
+                    return <span key={`text-${index}`}>{segment.v}</span>;
+                }
+                const resolvedRi = ingredients.find(i => i.id === segment.ri_id);
+                if (!resolvedRi) {
+                    console.warn(`[InstructionsListItem] missing RecipeIngredient ref: ri_id=${segment.ri_id}`);
+                    return (
+                        <span key={`missing-${segment.ri_id}-${index}`} className="text-red-500">
+                            [missing ref {segment.ri_id}]
+                        </span>
+                    );
+                }
+                return (
+                    <IngredientUnitConverter
+                        recipeIngredient={resolvedRi}
+                        qtyOverride={segment.qty}
+                        unitOverride={segment.unit}
+                        key={resolvedRi.id}
+                    />
+                );
+            })}
         </div>
     )
 }

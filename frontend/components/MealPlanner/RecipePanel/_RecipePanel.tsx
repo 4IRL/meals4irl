@@ -1,6 +1,7 @@
-import { Recipe, RecipeInstruction, InstructionSegment } from '../../../types/MealPlanTypes.ts';
+import { Recipe } from '../../../types/MealPlanTypes.ts';
 import RecipePanelHeader from "./RecipePanelHeader.tsx";
 import IngredientsList from "./IngredientsList.tsx";
+import InstructionsList from "./InstructionsList.tsx";
 
 interface RecipePanelProps {
     hidePanel: (useState: boolean) => void;
@@ -28,26 +29,8 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe }: Reci
                 {/* Ingredients */}
                 <IngredientsList recipe={recipe} />
 
-                {/* Instructions — placeholder text-only renderer until Step 7's
-                    structured InstructionsListItem rewrite lands. RefSegments are
-                    rendered as their qty+unit only; the full nested rendering
-                    (with IngredientUnitConverter mounts) arrives in Step 7. */}
-                <div>
-                    <h3 className="text-lg font-medium mb-3 text-indigo-400">Instructions</h3>
-                    <ol className="list-decimal pl-5 space-y-2">
-                        {(recipe.instructions ?? []).map((recipeInstruction: RecipeInstruction) => (
-                            <li
-                                key={recipeInstruction.order}
-                                className="text-gray-300">
-                                {recipeInstruction.content.map((segment: InstructionSegment) =>
-                                    segment.t === 'text'
-                                        ? segment.v
-                                        : `${segment.qty ?? ''}${segment.unit ?? ''}`
-                                ).join('')}
-                            </li>
-                        ))}
-                    </ol>
-                </div>
+                {/* Instructions */}
+                <InstructionsList recipe={recipe} />
             </div>
         </div>
     )
