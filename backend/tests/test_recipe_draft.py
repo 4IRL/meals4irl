@@ -47,6 +47,30 @@ def test_unparseable_ingredient_line_adds_warning(client):
     assert "stray comment" in body["warnings"][0]
 
 
+def test_empty_raw_text_returns_empty_collections(client):
+    response = client.post("/recipe/draft", json={"raw_text": ""})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["notes"] is None
+    assert body["recipe_ingredients"] == []
+    assert body["recipe_instructions"] == []
+    assert body["warnings"] == []
+
+
+def test_content_before_any_header_is_dropped(client):
+    # Prose lines that appear before any known header (and that don't match the
+    # header-shaped `^[A-Z][a-zA-Z]+$` pattern) leave `current_section` as None,
+    # so they are silently dropped with no warnings and no parsed content.
+    raw = "just some loose text\nthat has no section headers\nat all\n"
+    response = client.post("/recipe/draft", json={"raw_text": raw})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["notes"] is None
+    assert body["recipe_ingredients"] == []
+    assert body["recipe_instructions"] == []
+    assert body["warnings"] == []
+
+
 def test_unknown_section_header_adds_warning(client):
     raw = (
         "Notes\n"

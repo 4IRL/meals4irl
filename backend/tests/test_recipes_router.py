@@ -262,6 +262,55 @@ def test_post_recipe_with_nested_ingredients_and_instructions(client):
     assert body["instructions"][0]["content"][0]["v"] == "Mix."
 
 
+def test_get_recipe_by_id_hydrates_populated_nested_data(client):
+    # POST a recipe with nested ingredients + instructions, then GET it by id and
+    # confirm the read path (`_build_recipe_public_full`) re-hydrates the nested
+    # `recipeIngredients`/`instructions` from the DB — not just the POST response.
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
+
+    post_response = client.post(
+        "/recipe",
+        json={
+            "title": "Round-trip",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0, "qty": 500, "unit": "g"},
+            ],
+            "instructions": [
+                {
+                    "order": 0,
+                    "content": [
+                        {"t": "text", "v": "Use "},
+                        {"t": "ref", "ingredient_index": 0},
+                        {"t": "text", "v": "."},
+                    ],
+                }
+            ],
+        },
+    )
+    assert post_response.status_code == 200
+    recipe_id = post_response.json()["id"]
+    expected_ri_id = post_response.json()["recipeIngredients"][0]["id"]
+
+    get_response = client.get(f"/recipe/{recipe_id}")
+
+    assert get_response.status_code == 200
+    body = get_response.json()
+    assert len(body["recipeIngredients"]) == 1
+    assert body["recipeIngredients"][0]["qty"] == 500
+    assert body["recipeIngredients"][0]["unit"] == "g"
+    assert body["recipeIngredients"][0]["ingredient"]["name"] == "flour"
+    assert body["recipeIngredients"][0]["ingredient"]["qualifiers"] == ["all-purpose"]
+    assert len(body["instructions"]) == 1
+    content = body["instructions"][0]["content"]
+    assert content[0] == {"t": "text", "v": "Use "}
+    # The position-based ref persisted as a resolved surrogate ri_id and survives the GET.
+    assert content[1]["t"] == "ref"
+    assert content[1]["ri_id"] == expected_ri_id
+    assert content[2] == {"t": "text", "v": "."}
+
+
 def test_post_recipe_with_ref_segment_renders_via_canonical(client):
     _seed_recipe_kind(client)
     client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})

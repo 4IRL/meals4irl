@@ -54,18 +54,27 @@ def instantiate_db_recipe_kinds(session: Session) -> dict[str, RecipeKind]:
 
 
 def instantiate_db_recipes(session: Session, recipe_kinds: dict[str, RecipeKind]) -> dict[str, Recipe]:
+    # Flush so the RecipeKind rows added by instantiate_db_recipe_kinds have
+    # populated surrogate PKs, letting us resolve the sourdough boule's kind by
+    # the fixture's `recipe_kind_id` instead of hardcoding it here. We still pass
+    # the resolved RecipeKind *object* via the `recipe_kind=` relationship attr
+    # (not a raw FK id) so SQLAlchemy's UnitOfWork keeps the parent-before-child
+    # flush ordering documented in the lifespan seeder.
+    session.flush()
+    recipe_kinds_by_id = {kind.id: kind for kind in recipe_kinds.values()}
+    sourdough_kind = recipe_kinds_by_id[SOURDOUGH_DATA["recipe_kind_id"]]
     recipes = {
         "Pancakes": Recipe(title="Pancakes", lastAssigned=date(2025, 4, 25), recipe_kind=recipe_kinds["Dairy"]),
         "Steak and Potatoes": Recipe(title="Steak and Potatoes", lastAssigned=date(2025, 1, 30), recipe_kind=recipe_kinds["Meat"]),
         # New seeded recipe — sourdough boule (lands at id=3). Existing meal_plan
         # seed rows reference recipe_id=1,2 (Pancakes / Steak and Potatoes) so they
-        # remain valid. Title / notes / recipe_kind_id pulled from SOURDOUGH_DATA
+        # remain valid. Title / notes / recipe_kind all sourced from SOURDOUGH_DATA
         # so the fixture stays the single source of truth.
         "Sourdough Boule": Recipe(
             title=SOURDOUGH_DATA["title"],
             lastAssigned=None,
             notes=SOURDOUGH_DATA["notes"],
-            recipe_kind=recipe_kinds["Pareve"],
+            recipe_kind=sourdough_kind,
         ),
     }
     session.add_all(recipes.values())
@@ -107,9 +116,10 @@ def instantiate_db_sourdough_boule_links(session: Session) -> None:
         select(Recipe).where(Recipe.title == SOURDOUGH_DATA["title"])
     ).one()
 
-    # Step 3: resolve each fixture ingredient to its DB row (name + qualifiers).
-    ingredient_ids_by_index: list[int] = []
-    for spec in SOURDOUGH_DATA["ingredients"]:
+    # Step 3+4: resolve each fixture ingredient to its DB row (name + qualifiers)
+    # and create its RecipeIngredientLink with positional `order` in one pass.
+    inserted_links: list[RecipeIngredientLink] = []
+    for idx, spec in enumerate(SOURDOUGH_DATA["ingredients"]):
         candidates = session.exec(
             select(Ingredient).where(Ingredient.name == spec["name"])
         ).all()
@@ -121,14 +131,9 @@ def instantiate_db_sourdough_boule_links(session: Session) -> None:
                 f"name={spec['name']!r}, qualifiers={spec['qualifiers']!r}; "
                 f"found {len(matches)}."
             )
-        ingredient_ids_by_index.append(matches[0].id)
-
-    # Step 4: create the five RecipeIngredientLink rows with positional `order`.
-    inserted_links: list[RecipeIngredientLink] = []
-    for idx, spec in enumerate(SOURDOUGH_DATA["ingredients"]):
         link = RecipeIngredientLink(
             recipe_id=sourdough_recipe.id,
-            ingredient_id=ingredient_ids_by_index[idx],
+            ingredient_id=matches[0].id,
             order=idx,
             qty=spec["qty"],
             unit=spec["unit"],

@@ -99,6 +99,39 @@ def test_ingredients_section_uses_order_field(session: Session) -> None:
     assert section.index("750g flour") < section.index("800g water") < section.index("30g salt")
 
 
+def test_ingredient_line_with_qty_but_no_unit_keeps_single_space(session: Session) -> None:
+    # Regression: when qty is present but unit is None, the line must read
+    # "2 eggs" (single space between qty and name) — not "2eggs" (no space)
+    # nor "2  eggs" (doubled space). The qty+unit token collapses to just the
+    # qty, and exactly one space separates it from the name.
+    kind = _seed_recipe_kind(session)
+    recipe = Recipe(title="Custard", recipe_kind_id=kind.id)
+    session.add(recipe)
+    session.commit()
+    session.refresh(recipe)
+
+    eggs = Ingredient(name="eggs")
+    session.add(eggs)
+    session.commit()
+    session.refresh(eggs)
+
+    link_eggs = RecipeIngredientLink(
+        recipe_id=recipe.id, ingredient_id=eggs.id, order=0, qty=2, unit=None
+    )
+    session.add(link_eggs)
+    session.commit()
+    session.refresh(link_eggs)
+
+    text = render_canonical(recipe, [(link_eggs, eggs)], [])
+
+    ingredients_idx = text.index("Ingredients")
+    instructions_idx = text.index("Instructions")
+    section = text[ingredients_idx:instructions_idx]
+    assert "2 eggs" in section
+    assert "2eggs" not in section
+    assert "2  eggs" not in section
+
+
 def test_instruction_text_segment_passes_through(session: Session) -> None:
     kind = _seed_recipe_kind(session)
     recipe = Recipe(title="Mix recipe", recipe_kind_id=kind.id)

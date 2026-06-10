@@ -20,7 +20,6 @@ from .recipe import (
 from .recipe_ingredient import RecipeIngredientLink, RecipeIngredientLinkCreate
 from .recipe_instruction import (
     RecipeInstruction,
-    RecipeInstructionCreate,
     RecipeInstructionNestedCreate,
     RecipeInstructionPublic,
 )

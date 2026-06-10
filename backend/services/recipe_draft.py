@@ -29,6 +29,17 @@ _HEADER_RE = re.compile(r"^[A-Z][a-zA-Z]+$")
 # handle the full range.
 _INGREDIENT_RE = re.compile(r"^([\d.]+)\s*([a-zA-Z]+)?\s+(.+?)(?:,\s*(.+))?$")
 
+# Cap on how much raw user input is reflected back in warning strings, so a
+# pathologically long line can't bloat the response body or logs.
+_MAX_WARNING_LINE_LEN = 200
+
+
+def _truncate_for_warning(line: str) -> str:
+    """Cap reflected user input embedded in warning messages."""
+    if len(line) <= _MAX_WARNING_LINE_LEN:
+        return line
+    return line[:_MAX_WARNING_LINE_LEN] + "…"
+
 
 class RecipeDraftRequest(BaseModel):
     raw_text: str
@@ -93,7 +104,7 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
             current_section = line
             continue
         if _HEADER_RE.match(line):
-            warnings.append(f"Unknown section header: {line!r}")
+            warnings.append(f"Unknown section header: {_truncate_for_warning(line)!r}")
             current_section = None
             continue
 
@@ -103,13 +114,17 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
         elif current_section == "Ingredients":
             match = _INGREDIENT_RE.match(line)
             if match is None:
-                warnings.append(f"Could not parse ingredient line: {line!r}")
+                warnings.append(
+                    f"Could not parse ingredient line: {_truncate_for_warning(line)!r}"
+                )
                 continue
             qty_str, unit, name, qualifiers = match.groups()
             try:
                 qty = float(qty_str)
             except ValueError:
-                warnings.append(f"Could not parse ingredient line: {line!r}")
+                warnings.append(
+                    f"Could not parse ingredient line: {_truncate_for_warning(line)!r}"
+                )
                 continue
             recipe_ingredients.append(
                 RecipeIngredientDraft(

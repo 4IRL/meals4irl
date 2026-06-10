@@ -26,6 +26,53 @@ describe('InstructionsList', () => {
         expect(items).toHaveLength(2);
     });
 
+    it('renders a resolved ref segment as an IngredientUnitConverter', () => {
+        const recipe: Recipe = {
+            id: 3,
+            title: 'Ref Recipe',
+            recipe_kind_id: 1,
+            lastAssigned: '2025-01-01',
+            recipeIngredients: [
+                { id: 11, order: 1, ingredient_id: 1, qty: 2, unit: 'cup', ingredient: { id: 1, name: 'flour', qualifiers: ['all-purpose'], density: 120, massUnit: 'g', volumeUnit: 'cup' } },
+            ],
+            instructions: [
+                { order: 1, content: [{ t: 'text', v: 'Add ' }, { t: 'ref', ri_id: 11 }, { t: 'text', v: ' to the bowl.' }] },
+            ],
+        };
+
+        render(<InstructionsList recipe={recipe} />);
+
+        // IngredientUnitConverter renders a `data-testid="ingredient-unit-<id>"`
+        // node showing the resolved junction row's qty + unit.
+        const converter = screen.getByTestId('ingredient-unit-11');
+        expect(converter).toHaveTextContent('2 cup');
+        // Surrounding text segments still render.
+        expect(screen.getByText('Add')).toBeInTheDocument();
+        expect(screen.getByText('to the bowl.')).toBeInTheDocument();
+    });
+
+    it('renders an unresolved ref segment as a [missing ref N] fallback', () => {
+        const recipe: Recipe = {
+            id: 4,
+            title: 'Dangling Ref Recipe',
+            recipe_kind_id: 1,
+            lastAssigned: '2025-01-01',
+            recipeIngredients: [
+                { id: 11, order: 1, ingredient_id: 1, qty: 2, unit: 'cup', ingredient: { id: 1, name: 'flour', density: 120, massUnit: 'g', volumeUnit: 'cup' } },
+            ],
+            instructions: [
+                // ri_id 99 is not present in recipeIngredients (only id 11 exists).
+                { order: 1, content: [{ t: 'ref', ri_id: 99 }] },
+            ],
+        };
+
+        render(<InstructionsList recipe={recipe} />);
+
+        expect(screen.getByText('[missing ref 99]')).toBeInTheDocument();
+        // The resolved-ref converter must NOT render for the dangling id.
+        expect(screen.queryByTestId('ingredient-unit-99')).not.toBeInTheDocument();
+    });
+
     it('renders gracefully when instructions is undefined', () => {
         const recipe: Recipe = {
             id: 2,

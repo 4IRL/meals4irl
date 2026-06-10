@@ -22,8 +22,10 @@ class RecipeInstruction(RecipeInstructionBase, table=True):
 
 
 class RecipeInstructionCreate(RecipeInstructionBase):
-    # Exported for symmetry with other models' Create classes; no consumer in this
-    # plan — the POST flow uses `RecipeInstructionNestedCreate` introduced in Step 5.
+    # Retained for a future consumer (symmetry with other models' Create classes);
+    # not yet used — the POST flow uses `RecipeInstructionNestedCreate` introduced
+    # in Step 5. Intentionally NOT re-exported from `models/__init__.py` so it stays
+    # off the public package surface until a consumer imports it directly.
     content: list[InstructionSegment] = Field(default_factory=list)
 
 

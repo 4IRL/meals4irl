@@ -114,13 +114,13 @@ class RecipeCreateWithNested(RecipeBase):
 
     @model_validator(mode="after")
     def _validate_ref_segment_indices(self):
-        n = len(self.recipeIngredients)
+        num_ingredients = len(self.recipeIngredients)
         for inst_idx, instr in enumerate(self.instructions):
             for seg_idx, seg in enumerate(instr.content):
                 if isinstance(seg, RefSegmentCreate):
-                    if not (0 <= seg.ingredient_index < n):
+                    if not (0 <= seg.ingredient_index < num_ingredients):
                         raise ValueError(
                             f"instructions[{inst_idx}].content[{seg_idx}].ingredient_index="
-                            f"{seg.ingredient_index} is out of range for recipeIngredients (len={n})"
+                            f"{seg.ingredient_index} is out of range for recipeIngredients (len={num_ingredients})"
                         )
         return self

@@ -77,7 +77,7 @@ def _render_instructions_section(
     ri_lookup: dict[int, tuple[RecipeIngredientLink, Ingredient]],
     recipe_id: int | None,
 ) -> str:
-    sorted_instructions = sorted(instruction_rows, key=lambda i: i.order)
+    sorted_instructions = sorted(instruction_rows, key=lambda instr: instr.order)
     lines = [
         _render_instruction_line(instruction, ri_lookup, recipe_id)
         for instruction in sorted_instructions
@@ -131,6 +131,6 @@ def _format_ingredient_line(
 def _format_qty(qty: float) -> str:
     # Render whole numbers without a trailing `.0` to match the user's example
     # (e.g., "750g" not "750.0g"). Non-integer values keep their float repr.
-    if float(qty).is_integer():
+    if qty.is_integer():
         return str(int(qty))
     return str(qty)

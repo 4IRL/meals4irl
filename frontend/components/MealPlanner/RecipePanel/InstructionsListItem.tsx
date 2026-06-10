@@ -13,9 +13,11 @@ function InstructionsLI({ instruction, ingredients }: InstructionsLIProps) {
                 if (segment.t === 'text') {
                     return <span key={`text-${index}`}>{segment.v}</span>;
                 }
-                const resolvedRi = ingredients.find(i => i.id === segment.ri_id);
+                const resolvedRi = ingredients.find(ingredient => ingredient.id === segment.ri_id);
                 if (!resolvedRi) {
-                    console.warn(`[InstructionsListItem] missing RecipeIngredient ref: ri_id=${segment.ri_id}`);
+                    if (import.meta.env.DEV) {
+                        console.warn(`[InstructionsListItem] missing RecipeIngredient ref: ri_id=${segment.ri_id}`);
+                    }
                     return (
                         <span key={`missing-${segment.ri_id}-${index}`} className="text-red-500">
                             [missing ref {segment.ri_id}]
