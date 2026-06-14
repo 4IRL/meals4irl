@@ -1,16 +1,16 @@
-import { ArrowLeftRight, Edit, X } from "lucide-react";
-
-import { Recipe } from "../../../types/MealPlanTypes";
+import { ArrowLeftRight, Edit, FileText, X } from "lucide-react";
 
 interface RecipePanelHeaderProps {
     hidePanel: (useState: boolean) => void;
     changeMeal: () => void;
+    toggleCanonical: () => void;
+    showCanonical: boolean;
     recipeTitle?: string;
     recipeKindColor?: string;
 }
 
-const RecipePanelHeader = ({ hidePanel, changeMeal, recipeTitle, recipeKindColor }: RecipePanelHeaderProps) => {
-    
+const RecipePanelHeader = ({ hidePanel, changeMeal, toggleCanonical, showCanonical, recipeTitle, recipeKindColor }: RecipePanelHeaderProps) => {
+
     return (
         <div className="flex justify-between items-center mb-6">
             <div className="flex items-center">
@@ -25,6 +25,14 @@ const RecipePanelHeader = ({ hidePanel, changeMeal, recipeTitle, recipeKindColor
                 </button>
             </div>
             <div className="flex items-center">
+                <button
+                    onClick={toggleCanonical}
+                    aria-pressed={showCanonical}
+                    className={`p-2 mr-2 rounded-full hover:bg-gray-700 flex items-center ${showCanonical ? 'bg-gray-700 text-indigo-400' : ''}`}
+                    title={showCanonical ? "Show structured view" : "Show canonical view"}
+                >
+                    <FileText size={20} />
+                </button>
                 {/* TODO:  */}
                 <button
                     onClick={changeMeal}

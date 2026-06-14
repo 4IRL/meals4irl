@@ -17,6 +17,10 @@ class RecipesAPI extends BaseAPI {
         return this.request<Recipe>(`/recipe/${recipeId}`);
     }
 
+    async getRecipeCanonical(recipeId: number): Promise<string> {
+        return this.requestText(`/recipe/${recipeId}/canonical`);
+    }
+
     async updateRecipe(recipeId: number, recipe: Partial<Recipe>): Promise<Recipe> {
         return this.request<Recipe>(`/recipe/${recipeId}`, {
             method: 'PUT',
