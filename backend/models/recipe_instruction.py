@@ -21,14 +21,6 @@ class RecipeInstruction(RecipeInstructionBase, table=True):
     recipe: "Recipe" = Relationship(back_populates="instructions")
 
 
-class RecipeInstructionCreate(RecipeInstructionBase):
-    # Retained for a future consumer (symmetry with other models' Create classes);
-    # not yet used — the POST flow uses `RecipeInstructionNestedCreate` introduced
-    # in Step 5. Intentionally NOT re-exported from `models/__init__.py` so it stays
-    # off the public package surface until a consumer imports it directly.
-    content: list[InstructionSegment] = Field(default_factory=list)
-
-
 class RecipeInstructionPublic(RecipeInstructionBase):
     id: int
     content: list[InstructionSegment]  # shadows base's list[dict]

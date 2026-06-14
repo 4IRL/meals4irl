@@ -12,6 +12,7 @@ Drives the seed functions in the same order as `app.lifespan`, then asserts:
      index → ri_id resolution in the seeder didn't typo through to a stale ref.
 """
 
+import pytest
 from sqlmodel import Session, select
 
 from app import (
@@ -81,3 +82,35 @@ def test_sourdough_boule_seed_renders_canonical(session: Session) -> None:
                     f"Instruction order={instruction.order} references unknown "
                     f"ri_id={segment['ri_id']}; known ids={sorted(ri_ids)}"
                 )
+
+
+def test_sourdough_boule_seed_raises_when_ingredient_missing(session: Session) -> None:
+    """The `len(matches) != 1` guard must raise when a fixture ingredient is absent.
+
+    Seed the recipe kinds + recipes (so the sourdough Recipe resolves by title) but
+    deliberately skip `instantiate_db_ingredients`, so the first fixture ingredient
+    lookup finds zero candidate rows and the seeder aborts the whole seed.
+    """
+    recipe_kinds = instantiate_db_recipe_kinds(session)
+    instantiate_db_recipes(session, recipe_kinds)
+
+    with pytest.raises(RuntimeError, match="expected exactly one Ingredient row"):
+        instantiate_db_sourdough_boule_links(session)
+
+
+def test_sourdough_boule_seed_raises_when_ingredient_ambiguous(session: Session) -> None:
+    """The `len(matches) != 1` guard must also raise on the >1 side.
+
+    Seed everything the happy path needs, then insert a duplicate Ingredient row
+    matching the first fixture spec's name + qualifiers so its lookup returns two
+    candidates instead of one.
+    """
+    instantiate_db_ingredients(session)
+    recipe_kinds = instantiate_db_recipe_kinds(session)
+    instantiate_db_recipes(session, recipe_kinds)
+
+    first_spec = SOURDOUGH_DATA["ingredients"][0]
+    session.add(Ingredient(name=first_spec["name"], qualifiers=first_spec["qualifiers"]))
+
+    with pytest.raises(RuntimeError, match="expected exactly one Ingredient row"):
+        instantiate_db_sourdough_boule_links(session)

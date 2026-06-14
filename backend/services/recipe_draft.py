@@ -33,6 +33,15 @@ _INGREDIENT_RE = re.compile(r"^([\d.]+)\s*([a-zA-Z]+)?\s+(.+?)(?:,\s*(.+))?$")
 # pathologically long line can't bloat the response body or logs.
 _MAX_WARNING_LINE_LEN = 200
 
+# Cap on the raw request body size, so a pathologically large payload can't
+# bloat memory or the response. Enforced at the request-model boundary via
+# Field(max_length=...), surfacing as a 422 rather than being parsed.
+_MAX_RAW_TEXT_LEN = 50_000
+
+# Cap on how many warnings are collected, so a body full of unparseable lines
+# can't grow the warnings list (and response) unboundedly.
+_MAX_WARNINGS = 50
+
 
 def _truncate_for_warning(line: str) -> str:
     """Cap reflected user input embedded in warning messages."""
@@ -42,7 +51,7 @@ def _truncate_for_warning(line: str) -> str:
 
 
 class RecipeDraftRequest(BaseModel):
-    raw_text: str
+    raw_text: str = Field(max_length=_MAX_RAW_TEXT_LEN)
 
 
 class RecipeIngredientDraft(BaseModel):
@@ -93,6 +102,17 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
     current_section: str | None = None
     instruction_idx = 0
 
+    def add_warning(message: str) -> None:
+        """Append a warning only while under the cap, then emit a single
+        terminal note so a body full of unparseable lines can't grow the
+        list unboundedly."""
+        if len(warnings) < _MAX_WARNINGS:
+            warnings.append(message)
+        elif len(warnings) == _MAX_WARNINGS:
+            warnings.append(
+                f"Additional warnings suppressed (cap {_MAX_WARNINGS} reached)."
+            )
+
     for raw_line in raw_text.splitlines():
         line = raw_line.strip()
         if not line:
@@ -104,7 +124,7 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
             current_section = line
             continue
         if _HEADER_RE.match(line):
-            warnings.append(f"Unknown section header: {_truncate_for_warning(line)!r}")
+            add_warning(f"Unknown section header: {_truncate_for_warning(line)!r}")
             current_section = None
             continue
 
@@ -114,7 +134,7 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
         elif current_section == "Ingredients":
             match = _INGREDIENT_RE.match(line)
             if match is None:
-                warnings.append(
+                add_warning(
                     f"Could not parse ingredient line: {_truncate_for_warning(line)!r}"
                 )
                 continue
@@ -122,7 +142,7 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
             try:
                 qty = float(qty_str)
             except ValueError:
-                warnings.append(
+                add_warning(
                     f"Could not parse ingredient line: {_truncate_for_warning(line)!r}"
                 )
                 continue

@@ -2,6 +2,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
+from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -43,15 +44,15 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
     ).all()
     response_recipe_ingredients = [
         RecipeIngredientLinkPublic(
-            id=ri.id,
-            order=ri.order,
-            qty=ri.qty,
-            unit=ri.unit,
-            modifiers=ri.modifiers,
-            ingredient_id=ri.ingredient_id,
-            ingredient=IngredientPublic.model_validate(ing),
+            id=link.id,
+            order=link.order,
+            qty=link.qty,
+            unit=link.unit,
+            modifiers=link.modifiers,
+            ingredient_id=link.ingredient_id,
+            ingredient=IngredientPublic.model_validate(ingredient),
         )
-        for ri, ing in ingredient_rows
+        for link, ingredient in ingredient_rows
     ]
     instruction_rows = session.exec(
         select(RecipeInstruction)
@@ -61,7 +62,9 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
     return RecipePublicFull(
         **db_recipe.model_dump(),
         recipeIngredients=response_recipe_ingredients,
-        instructions=[RecipeInstructionPublic.model_validate(i) for i in instruction_rows],
+        instructions=[
+            RecipeInstructionPublic.model_validate(instr) for instr in instruction_rows
+        ],
     )
 
 
@@ -91,12 +94,12 @@ def create_recipe(*, session: Session = Depends(get_session), recipe: RecipeCrea
         # Add junction rows in submitted order; track insertions so position->ri_id
         # can be resolved after the next flush.
         inserted_links: list[RecipeIngredientLink] = []
-        for ing in recipe.recipeIngredients:
-            link = RecipeIngredientLink(recipe_id=db_recipe.id, **ing.model_dump())
+        for link_create in recipe.recipeIngredients:
+            link = RecipeIngredientLink(recipe_id=db_recipe.id, **link_create.model_dump())
             session.add(link)
             inserted_links.append(link)
         session.flush()  # populate RecipeIngredientLink.id values
-        ri_ids_by_index = {idx: link.id for idx, link in enumerate(inserted_links)}
+        ri_id_by_index = {idx: link.id for idx, link in enumerate(inserted_links)}
 
         # Resolve any RefSegmentCreate (position-based) -> stored RefSegment form
         # (with ri_id) before persisting the instruction.
@@ -104,7 +107,7 @@ def create_recipe(*, session: Session = Depends(get_session), recipe: RecipeCrea
             resolved_content = [
                 {
                     "t": "ref",
-                    "ri_id": ri_ids_by_index[seg.ingredient_index],
+                    "ri_id": ri_id_by_index[seg.ingredient_index],
                     "qty": seg.qty,
                     "unit": seg.unit,
                 }
@@ -159,7 +162,7 @@ def read_recipe_canonical(*, session: Session = Depends(get_session), recipe_id:
     ).all()
     try:
         return render_canonical(recipe, ingredient_rows, instruction_rows)
-    except ValueError:
+    except (ValueError, ValidationError):
         logger.exception("Failed to render canonical recipe for recipe_id=%s", recipe_id)
         raise HTTPException(
             status_code=500, detail="Failed to render canonical recipe"

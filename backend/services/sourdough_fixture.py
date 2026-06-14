@@ -3,7 +3,7 @@ snapshot test, and draft-parser test. All three must agree."""
 
 SOURDOUGH_DATA: dict = {
     "title": "Sourdough Boule",
-    "recipe_kind_id": 3,  # Pareve
+    "recipe_kind_name": "Pareve",
     "notes": "Yields 2x loaves\nFull process 7 hrs. 2 hr active time\n50 min bake each + 20 min rest",
     # Per DD-18: `qualifiers` is `list[str] | None` (JSON column on Ingredient).
     "ingredients": [

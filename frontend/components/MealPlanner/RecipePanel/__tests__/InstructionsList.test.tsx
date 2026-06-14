@@ -51,6 +51,28 @@ describe('InstructionsList', () => {
         expect(screen.getByText('to the bowl.')).toBeInTheDocument();
     });
 
+    it('renders a ref segment with qty/unit overrides using the override values', () => {
+        const recipe: Recipe = {
+            id: 5,
+            title: 'Override Ref Recipe',
+            recipe_kind_id: 1,
+            lastAssigned: '2025-01-01',
+            recipeIngredients: [
+                { id: 11, order: 1, ingredient_id: 1, qty: 8, unit: 'cup', ingredient: { id: 1, name: 'flour', qualifiers: ['all-purpose'], density: 120, massUnit: 'g', volumeUnit: 'cup' } },
+            ],
+            instructions: [
+                // The ref's qty 2 / unit tbsp must shadow the junction default (8 cup).
+                { order: 1, content: [{ t: 'ref', ri_id: 11, qty: 2, unit: 'tbsp' }] },
+            ],
+        };
+
+        render(<InstructionsList recipe={recipe} />);
+
+        const converter = screen.getByTestId('ingredient-unit-11');
+        expect(converter).toHaveTextContent('2 tbsp');
+        expect(converter).not.toHaveTextContent('8 cup');
+    });
+
     it('renders an unresolved ref segment as a [missing ref N] fallback', () => {
         const recipe: Recipe = {
             id: 4,

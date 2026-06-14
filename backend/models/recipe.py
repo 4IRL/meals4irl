@@ -50,10 +50,6 @@ class Recipe(RecipeBase, table=True):
     )
 
 
-class RecipeCreate(RecipeBase):
-    pass
-
-
 class RecipePublic(RecipeBase):
     id: int
 

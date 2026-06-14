@@ -43,7 +43,7 @@ def render_canonical(
             RecipeIngredientLink in `ingredient_rows`.
     """
     ri_lookup: dict[int, tuple[RecipeIngredientLink, Ingredient]] = {
-        ri.id: (ri, ingredient) for ri, ingredient in ingredient_rows
+        link.id: (link, ingredient) for link, ingredient in ingredient_rows
     }
 
     notes_section = _render_notes_section(recipe)
@@ -65,8 +65,8 @@ def _render_ingredients_section(
 ) -> str:
     sorted_ingredients = sorted(ingredient_rows, key=lambda pair: pair[0].order)
     lines = [
-        _format_ingredient_line(ri.qty, ri.unit, ingredient.name, ingredient.qualifiers)
-        for ri, ingredient in sorted_ingredients
+        _format_ingredient_line(link.qty, link.unit, ingredient.name, ingredient.qualifiers)
+        for link, ingredient in sorted_ingredients
     ]
     body = "\n".join(lines)
     return f"Ingredients\n\n{body}"
@@ -103,9 +103,9 @@ def _render_instruction_line(
                     f"Instruction segment references unknown RecipeIngredientLink id "
                     f"{segment.ri_id} on recipe {recipe_id}"
                 )
-            ri, ingredient = resolved
-            qty = segment.qty if segment.qty is not None else ri.qty
-            unit = segment.unit if segment.unit is not None else ri.unit
+            link, ingredient = resolved
+            qty = segment.qty if segment.qty is not None else link.qty
+            unit = segment.unit if segment.unit is not None else link.unit
             parts.append(
                 _format_ingredient_line(qty, unit, ingredient.name, ingredient.qualifiers)
             )

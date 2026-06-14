@@ -17,13 +17,12 @@ export const ingredientsAPIHook = () => {
             // Format form data for API request
             const apiRequestData: IngredientCreate = {
                 name: formData.name.trim(),
-                
-                // Convert arrays to JSON strings for backend storage
-                qualifiers: JSON.stringify(
-                    Array.isArray(formData.qualifiers)
-                        ? formData.qualifiers.filter(ingredient => ingredient.trim())
-                        : []
-                )
+
+                // Post qualifiers as a native array — the backend `Ingredient.qualifiers`
+                // field is a `list[str]` (DD-18), so a JSON-stringified array would 422.
+                qualifiers: Array.isArray(formData.qualifiers)
+                    ? formData.qualifiers.filter(qualifier => qualifier.trim())
+                    : undefined
             };
 
             const newMeal = await ingredientsAPI.createIngredient(apiRequestData);

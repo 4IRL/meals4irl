@@ -183,9 +183,9 @@ User flagged that renaming `recipeIngredients` → `ingredients` on Recipe types
 ---
 
 ### Verdict
-[ ] Ready to proceed as-is
-[x] Proceed after Pass 2 review (all DDs resolved; mechanical fixes applied; plan restructured)
-[ ] Requires further changes before proceeding
+- [ ] Ready to proceed as-is
+- [x] Proceed after Pass 2 review (all DDs resolved; mechanical fixes applied; plan restructured)
+- [ ] Requires further changes before proceeding
 
 ### Coverage Checklist
 | Area | Checked? | Notes |

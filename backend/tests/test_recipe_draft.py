@@ -10,6 +10,11 @@ to swap in cleanly:
 3. Unknown section headers warn and skip rather than blowing up.
 """
 
+from services.recipe_draft import (
+    _MAX_RAW_TEXT_LEN,
+    _MAX_WARNING_LINE_LEN,
+    _MAX_WARNINGS,
+)
 from services.sourdough_fixture import SOURDOUGH_CANONICAL_TEXT
 
 
@@ -69,6 +74,48 @@ def test_content_before_any_header_is_dropped(client):
     assert body["recipe_ingredients"] == []
     assert body["recipe_instructions"] == []
     assert body["warnings"] == []
+
+
+def test_raw_text_over_max_length_is_rejected(client):
+    # The request model caps raw_text via Field(max_length=...), so an
+    # oversized body is rejected at validation (422) rather than parsed.
+    oversized = "a" * (_MAX_RAW_TEXT_LEN + 1)
+    response = client.post("/recipe/draft", json={"raw_text": oversized})
+    assert response.status_code == 422
+
+
+def test_warnings_list_is_capped(client):
+    # A body full of unparseable ingredient lines must not grow the warnings
+    # list unboundedly — it caps at _MAX_WARNINGS plus one terminal note.
+    bad_lines = "\n".join(
+        f"stray comment number {idx} that is not an ingredient"
+        for idx in range(_MAX_WARNINGS + 25)
+    )
+    raw = f"Ingredients\n\n{bad_lines}\n"
+    response = client.post("/recipe/draft", json={"raw_text": raw})
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["warnings"]) == _MAX_WARNINGS + 1
+    assert "Additional warnings suppressed" in body["warnings"][-1]
+
+
+def test_unparseable_ingredient_line_warning_is_truncated(client):
+    # A pathologically long unparseable ingredient line (one char over the cap)
+    # is truncated to _MAX_WARNING_LINE_LEN with a trailing "…" before being
+    # reflected back, so the response can't echo unbounded user input. An
+    # all-lowercase run avoids both the header regex and the ingredient regex.
+    long_line = "z" * (_MAX_WARNING_LINE_LEN + 1)
+    raw = f"Ingredients\n\n{long_line}\n"
+    response = client.post("/recipe/draft", json={"raw_text": raw})
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["warnings"]) == 1
+    warning = body["warnings"][0]
+    assert "Could not parse ingredient line" in warning
+    assert "…" in warning
+    # The kept prefix is exactly _MAX_WARNING_LINE_LEN chars; the final char is dropped.
+    assert "z" * _MAX_WARNING_LINE_LEN in warning
+    assert "z" * (_MAX_WARNING_LINE_LEN + 1) not in warning
 
 
 def test_unknown_section_header_adds_warning(client):

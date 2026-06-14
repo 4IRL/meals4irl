@@ -232,6 +232,36 @@ def test_get_recipe_canonical_unresolved_ri_id_returns_500(client, session):
     assert "Failed to render canonical recipe" in response.json()["detail"]
 
 
+def test_get_recipe_canonical_malformed_segment_returns_500(client, session):
+    # A stored instruction segment with an unknown discriminator can't be
+    # validated against the InstructionSegment union — render raises a
+    # pydantic.ValidationError, which the endpoint now catches alongside
+    # ValueError and turns into the same generic 500 (not an unhandled crash).
+    kind = RecipeKind(name="Pareve", color="#ffffff")
+    session.add(kind)
+    session.commit()
+    session.refresh(kind)
+
+    recipe = Recipe(title="Bad segment recipe", recipe_kind_id=kind.id)
+    session.add(recipe)
+    session.commit()
+    session.refresh(recipe)
+
+    instruction = RecipeInstruction(
+        recipe_id=recipe.id,
+        order=0,
+        content=[{"t": "bogus", "v": "not a real segment kind"}],
+    )
+    session.add(instruction)
+    session.commit()
+    session.refresh(instruction)
+
+    response = client.get(f"/recipe/{recipe.id}/canonical")
+
+    assert response.status_code == 500
+    assert "Failed to render canonical recipe" in response.json()["detail"]
+
+
 def test_post_recipe_with_nested_ingredients_and_instructions(client):
     _seed_recipe_kind(client)
     client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
@@ -409,3 +439,66 @@ def test_post_recipe_with_orphan_ingredient_index_returns_422(client):
     detail_text = str(response.json()["detail"])
     assert "ingredient_index" in detail_text
     assert "out of range" in detail_text
+
+
+def test_post_recipe_with_negative_ingredient_index_returns_422(client):
+    # The lower bound of the range check (0 <= ingredient_index < len) must also
+    # reject a negative index — Python list indexing would otherwise silently
+    # wrap -1 to the last element.
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour"})
+
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Negative",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0},
+            ],
+            "instructions": [
+                {
+                    "order": 0,
+                    "content": [{"t": "ref", "ingredient_index": -1}],
+                }
+            ],
+        },
+    )
+
+    assert response.status_code == 422
+    detail_text = str(response.json()["detail"])
+    assert "ingredient_index" in detail_text
+    assert "out of range" in detail_text
+
+
+def test_put_recipe_scalar_only_preserves_nested_children(client):
+    # A scalar-only PUT (title change) must not wipe the recipe's pre-existing
+    # nested ingredients/instructions — RecipeUpdate carries no nested fields, so
+    # the junction/instruction rows are untouched and the read-back re-hydrates them.
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
+    client.post(
+        "/recipe",
+        json={
+            "title": "Original",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0, "qty": 500, "unit": "g"},
+            ],
+            "instructions": [
+                {"order": 0, "content": [{"t": "text", "v": "Mix."}]},
+            ],
+        },
+    )
+
+    response = client.put("/recipe/1", json={"title": "Renamed"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["title"] == "Renamed"
+    assert len(body["recipeIngredients"]) == 1
+    assert body["recipeIngredients"][0]["qty"] == 500
+    assert body["recipeIngredients"][0]["unit"] == "g"
+    assert body["recipeIngredients"][0]["ingredient"]["name"] == "flour"
+    assert len(body["instructions"]) == 1
+    assert body["instructions"][0]["content"][0]["v"] == "Mix."

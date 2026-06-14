@@ -12,6 +12,7 @@ from models import (
     Ingredient, PantryItem, RecipeIngredientLink, RecipeInstruction, RecipeKind, Recipe, User, MealPlan,
 )
 from routers import ingredients, pantry, recipes, recipe_kinds, meal_plans, users
+from services.sample_recipes_fixture import SAMPLE_RECIPES, SAMPLE_RECIPE_INGREDIENTS
 from services.sourdough_fixture import SOURDOUGH_DATA
 
 logger = logging.getLogger("uvicorn")
@@ -36,6 +37,20 @@ def instantiate_db_ingredients(session: Session) -> dict[str, Ingredient]:
     return ingredients
 
 
+def instantiate_db_sample_recipe_ingredients(session: Session) -> None:
+    """Add the extra Ingredient rows the ported sample recipes reference.
+
+    Kept separate from `instantiate_db_ingredients` (whose return value feeds the
+    pantry seed) because these rows are consumed only by the recipe seeder via
+    name+qualifiers lookup, not by name-keyed callers. The four ingredients the
+    sample recipes share with the base seed — flour [all-purpose], salt [kosher],
+    butter [unsalted], water — are deliberately NOT in `SAMPLE_RECIPE_INGREDIENTS`
+    so each (name, qualifiers) pair stays unique and the seeder's exactly-one-match
+    invariant holds.
+    """
+    session.add_all(Ingredient(**row) for row in SAMPLE_RECIPE_INGREDIENTS)
+
+
 def instantiate_db_pantry(session: Session, ingredients: dict[str, Ingredient]) -> None:
     session.add(PantryItem(containerSize=8, containerUnit="oz", qty=2, lastStocked=date(2024, 6, 1), expiryDate=date(2024, 6, 14), ingredient=ingredients["strawberries"]))
     session.add(PantryItem(containerSize=24, containerUnit="oz", qty=0, lastStocked=date(2024, 6, 1), ingredient=ingredients["prunes"]))
@@ -54,29 +69,27 @@ def instantiate_db_recipe_kinds(session: Session) -> dict[str, RecipeKind]:
 
 
 def instantiate_db_recipes(session: Session, recipe_kinds: dict[str, RecipeKind]) -> dict[str, Recipe]:
-    # Flush so the RecipeKind rows added by instantiate_db_recipe_kinds have
-    # populated surrogate PKs, letting us resolve the sourdough boule's kind by
-    # the fixture's `recipe_kind_id` instead of hardcoding it here. We still pass
-    # the resolved RecipeKind *object* via the `recipe_kind=` relationship attr
-    # (not a raw FK id) so SQLAlchemy's UnitOfWork keeps the parent-before-child
-    # flush ordering documented in the lifespan seeder.
-    session.flush()
-    recipe_kinds_by_id = {kind.id: kind for kind in recipe_kinds.values()}
-    sourdough_kind = recipe_kinds_by_id[SOURDOUGH_DATA["recipe_kind_id"]]
-    recipes = {
-        "Pancakes": Recipe(title="Pancakes", lastAssigned=date(2025, 4, 25), recipe_kind=recipe_kinds["Dairy"]),
-        "Steak and Potatoes": Recipe(title="Steak and Potatoes", lastAssigned=date(2025, 1, 30), recipe_kind=recipe_kinds["Meat"]),
-        # New seeded recipe — sourdough boule (lands at id=3). Existing meal_plan
-        # seed rows reference recipe_id=1,2 (Pancakes / Steak and Potatoes) so they
-        # remain valid. Title / notes / recipe_kind all sourced from SOURDOUGH_DATA
-        # so the fixture stays the single source of truth.
-        "Sourdough Boule": Recipe(
-            title=SOURDOUGH_DATA["title"],
-            lastAssigned=None,
-            notes=SOURDOUGH_DATA["notes"],
-            recipe_kind=sourdough_kind,
-        ),
-    }
+    # Build every Recipe row from a canonical fixture (sourdough + the seven sample
+    # recipes ported from the frontend mock). Title / notes / lastAssigned / kind
+    # all come from the fixtures so they stay the single source of truth, and the
+    # `instantiate_db_recipe_links` seeder re-locates each recipe by title to attach
+    # its ingredient + instruction rows. The meal_plan seed references the
+    # "Pancakes" and "Steak and Potatoes" titles, both present in SAMPLE_RECIPES.
+    #
+    # Each fixture names its kind by `recipe_kind_name` (e.g. "Pareve"), resolved
+    # against the name-keyed `recipe_kinds` dict from instantiate_db_recipe_kinds.
+    # Keying by name (not a surrogate id) drops the RecipeKind insertion-order
+    # coupling and needs no pre-flush — the resolved RecipeKind *object* is passed
+    # via the `recipe_kind=` relationship attr (not a raw FK id), so SQLAlchemy's
+    # UnitOfWork still fires the parent RecipeKind INSERT before the child Recipe.
+    recipes: dict[str, Recipe] = {}
+    for data in (SOURDOUGH_DATA, *SAMPLE_RECIPES):
+        recipes[data["title"]] = Recipe(
+            title=data["title"],
+            notes=data.get("notes"),
+            lastAssigned=data.get("lastAssigned"),
+            recipe_kind=recipe_kinds[data["recipe_kind_name"]],
+        )
     session.add_all(recipes.values())
     return recipes
 
@@ -90,63 +103,68 @@ def instantiate_db_users(session: Session) -> dict[str, User]:
     return users
 
 
-def instantiate_db_sourdough_boule_links(session: Session) -> None:
-    """Seed RecipeIngredientLink + RecipeInstruction rows for the sourdough boule.
+def seed_recipe_from_fixture(session: Session, data: dict) -> None:
+    """Seed RecipeIngredientLink + RecipeInstruction rows for one canonical-shaped
+    recipe fixture (`SOURDOUGH_DATA` or any entry of `SAMPLE_RECIPES`).
 
-    Must run AFTER `instantiate_db_ingredients` and `instantiate_db_recipes` so the
-    ingredient rows + recipe row exist (flushed below to populate their PKs).
+    The caller must `session.flush()` first (see `instantiate_db_recipe_links`) so
+    the parent Recipe + Ingredient rows have populated PKs before this runs.
 
     Lookup strategy for ingredients: filter by `name` in SQL, then match `qualifiers`
     in Python. SQLAlchemy serializes Python `None` to the JSON literal string
     `"null"` on the JSON column rather than SQL NULL, so `Ingredient.qualifiers IS
     NULL` returns zero rows even when `qualifiers=None`. JSON-list equality
     (`Ingredient.qualifiers == ["whole wheat"]`) does work in SQLite, but to keep
-    all five lookups uniform we use the Python-side filter everywhere.
+    every lookup uniform we use the Python-side filter throughout.
 
-    Position-based `ingredient_index` refs in `SOURDOUGH_DATA["instructions"]` are
-    resolved to real surrogate `ri_id` values after the link flush, mirroring the
-    POST /recipe flow's resolution step (Step 5).
+    Position-based `ingredient_index` refs in an instruction's `content` are resolved
+    to real surrogate `ri_id` values after the link flush, mirroring the POST /recipe
+    flow's resolution step. The ported sample recipes use only text segments, so this
+    branch is exercised by the sourdough fixture alone.
     """
-    # Step 1: flush so the parent ingredient + recipe rows have populated PKs.
-    session.flush()
-
-    # Step 2: locate the sourdough Recipe by title (not by hardcoded id=3 — id
-    # assignment depends on insertion ordering which is brittle to seeder reshuffles).
-    sourdough_recipe = session.exec(
-        select(Recipe).where(Recipe.title == SOURDOUGH_DATA["title"])
+    # Locate the Recipe by title (not by hardcoded id — id assignment depends on
+    # insertion ordering which is brittle to seeder reshuffles).
+    recipe = session.exec(
+        select(Recipe).where(Recipe.title == data["title"])
     ).one()
 
-    # Step 3+4: resolve each fixture ingredient to its DB row (name + qualifiers)
-    # and create its RecipeIngredientLink with positional `order` in one pass.
+    # Resolve each fixture ingredient to its DB row (name + qualifiers) and create
+    # its RecipeIngredientLink with positional `order` in one pass.
     inserted_links: list[RecipeIngredientLink] = []
-    for idx, spec in enumerate(SOURDOUGH_DATA["ingredients"]):
+    for idx, spec in enumerate(data["ingredients"]):
         candidates = session.exec(
             select(Ingredient).where(Ingredient.name == spec["name"])
         ).all()
         # Python-side qualifiers match (see docstring re: JSON-null handling).
-        matches = [ing for ing in candidates if ing.qualifiers == spec["qualifiers"]]
+        matches = [
+            candidate
+            for candidate in candidates
+            if candidate.qualifiers == spec.get("qualifiers")
+        ]
         if len(matches) != 1:
             raise RuntimeError(
-                f"Sourdough seed expected exactly one Ingredient row matching "
-                f"name={spec['name']!r}, qualifiers={spec['qualifiers']!r}; "
+                f"Recipe {data['title']!r} seed expected exactly one Ingredient row "
+                f"matching name={spec['name']!r}, qualifiers={spec.get('qualifiers')!r}; "
                 f"found {len(matches)}."
             )
         link = RecipeIngredientLink(
-            recipe_id=sourdough_recipe.id,
+            recipe_id=recipe.id,
             ingredient_id=matches[0].id,
             order=idx,
-            qty=spec["qty"],
-            unit=spec["unit"],
+            qty=spec.get("qty"),
+            unit=spec.get("unit"),
+            modifiers=spec.get("modifiers"),
         )
         session.add(link)
         inserted_links.append(link)
 
-    # Step 5: flush to populate RecipeIngredientLink.id surrogate PKs.
+    # Flush to populate RecipeIngredientLink.id surrogate PKs before refs resolve.
     session.flush()
     ri_id_by_index = {idx: link.id for idx, link in enumerate(inserted_links)}
 
-    # Step 6: insert the six RecipeInstruction rows with resolved ref segments.
-    for instr in SOURDOUGH_DATA["instructions"]:
+    # Insert the RecipeInstruction rows, resolving any `ingredient_index` ref segment
+    # to the freshly-assigned ri_id; text segments pass through unchanged.
+    for instr in data["instructions"]:
         resolved_content: list[dict] = [
             {
                 "t": "ref",
@@ -159,10 +177,33 @@ def instantiate_db_sourdough_boule_links(session: Session) -> None:
             for seg in instr["content"]
         ]
         session.add(RecipeInstruction(
-            recipe_id=sourdough_recipe.id,
+            recipe_id=recipe.id,
             order=instr["order"],
             content=resolved_content,
         ))
+
+
+def instantiate_db_recipe_links(session: Session) -> None:
+    """Seed the junction + instruction rows for every fixture recipe.
+
+    Runs AFTER `instantiate_db_ingredients` / `instantiate_db_sample_recipe_ingredients`
+    and `instantiate_db_recipes`. The single up-front flush populates all parent
+    Recipe + Ingredient PKs; `seed_recipe_from_fixture` then attaches each recipe's
+    children (it flushes again per-recipe to surface link ids for ref resolution).
+    """
+    session.flush()
+    for data in (SOURDOUGH_DATA, *SAMPLE_RECIPES):
+        seed_recipe_from_fixture(session, data)
+
+
+def instantiate_db_sourdough_boule_links(session: Session) -> None:
+    """Back-compat shim: seed only the sourdough boule's links + instructions.
+
+    Retained so `tests/test_sourdough_seed.py` can drive the sourdough seed in
+    isolation. The lifespan uses `instantiate_db_recipe_links` (all recipes) instead.
+    """
+    session.flush()
+    seed_recipe_from_fixture(session, SOURDOUGH_DATA)
 
 
 def instantiate_db_meal_plans(session: Session, users: dict[str, User], recipes: dict[str, Recipe]) -> None:
@@ -200,10 +241,11 @@ async def lifespan(app: FastAPI):
             # is what guarantees the parent INSERT fires first.
             try:
                 ingredients = instantiate_db_ingredients(session)
+                instantiate_db_sample_recipe_ingredients(session)
                 instantiate_db_pantry(session, ingredients)
                 recipe_kinds = instantiate_db_recipe_kinds(session)
                 recipes = instantiate_db_recipes(session, recipe_kinds)
-                instantiate_db_sourdough_boule_links(session)
+                instantiate_db_recipe_links(session)
                 users = instantiate_db_users(session)
                 instantiate_db_meal_plans(session, users, recipes)
                 session.commit()

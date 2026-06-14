@@ -132,6 +132,37 @@ def test_ingredient_line_with_qty_but_no_unit_keeps_single_space(session: Sessio
     assert "2  eggs" not in section
 
 
+def test_format_qty_non_integer_keeps_decimal(session: Session) -> None:
+    # A non-integer qty keeps its decimal repr ("2.5g"), unlike whole numbers
+    # which render without a trailing ".0" (750g not 750.0g). Exercises the
+    # `_format_qty` non-integer branch via the renderer.
+    kind = _seed_recipe_kind(session)
+    recipe = Recipe(title="Decimal recipe", recipe_kind_id=kind.id)
+    session.add(recipe)
+    session.commit()
+    session.refresh(recipe)
+
+    yeast = Ingredient(name="yeast")
+    session.add(yeast)
+    session.commit()
+    session.refresh(yeast)
+
+    link = RecipeIngredientLink(
+        recipe_id=recipe.id, ingredient_id=yeast.id, order=0, qty=2.5, unit="g"
+    )
+    session.add(link)
+    session.commit()
+    session.refresh(link)
+
+    text = render_canonical(recipe, [(link, yeast)], [])
+
+    ingredients_idx = text.index("Ingredients")
+    instructions_idx = text.index("Instructions")
+    section = text[ingredients_idx:instructions_idx]
+    assert "2.5g yeast" in section
+    assert "2.50g" not in section
+
+
 def test_instruction_text_segment_passes_through(session: Session) -> None:
     kind = _seed_recipe_kind(session)
     recipe = Recipe(title="Mix recipe", recipe_kind_id=kind.id)
