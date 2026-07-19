@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import date
 import logging
+import time
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +12,7 @@ from database import create_db_and_tables, engine
 from models import (
     Ingredient, PantryItem, RecipeIngredientLink, RecipeInstruction, RecipeKind, Recipe, User, MealPlan,
 )
-from routers import ingredients, pantry, recipes, recipe_kinds, meal_plans, users
+from routers import health, ingredients, pantry, recipes, recipe_kinds, meal_plans, users
 from services.sample_recipes_fixture import SAMPLE_RECIPES, SAMPLE_RECIPE_INGREDIENTS
 from services.sourdough_fixture import SOURDOUGH_DATA
 
@@ -258,6 +259,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+# Set at module load so /healthz reports process uptime even when callers
+# (e.g. TestClient without `with`) skip the lifespan context.
+app.state.started_at = time.monotonic()
 
 app.add_middleware(
     CORSMiddleware,
@@ -271,6 +275,7 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
+app.include_router(health.router)
 app.include_router(ingredients.router)
 app.include_router(pantry.router)
 app.include_router(recipes.router)
