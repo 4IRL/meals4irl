@@ -293,13 +293,12 @@ def test_post_recipe_with_nested_ingredients_and_instructions(client):
 
 
 def test_post_recipe_nested_orphan_recipe_kind_id_returns_409_and_rolls_back(client):
-    # The nested POST shape (recipeIngredients + instructions) must still surface
-    # a DB IntegrityError as 409 and roll the whole transaction back — no partial
-    # Recipe / link / instruction rows may persist. An orphan recipe_kind_id is
-    # the only IntegrityError this schema raises: Recipe.title has NO unique
-    # constraint, so duplicate titles are accepted (200), not rejected (409).
-    # The FK violation trips on the first flush, before the ingredient/instruction
+    # The nested POST shape (recipeIngredients + instructions) must surface a DB
+    # IntegrityError as 409 and roll the whole transaction back — no partial
+    # Recipe / link / instruction rows may persist. The orphan recipe_kind_id FK
+    # violation trips on the first flush, before the ingredient/instruction
     # inserts, so this pins the rollback of the accepted-but-unpersisted payload.
+    # (Duplicate-title 409 is covered separately below.)
     _seed_recipe_kind(client)
     client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
 
@@ -327,6 +326,52 @@ def test_post_recipe_nested_orphan_recipe_kind_id_returns_409_and_rolls_back(cli
     assert response.json() == {"detail": "Recipe already exists."}
     # Whole transaction rolled back: no recipe row persisted.
     assert client.get("/recipes/").json() == []
+
+
+def test_post_recipe_duplicate_title_returns_409(client):
+    # Recipe.title carries a UNIQUE constraint: a second recipe with an existing
+    # title (here the nested-payload one) must be rejected with 409, and the
+    # first recipe must remain the only row.
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
+
+    first = client.post("/recipe", json={"title": "Sourdough", "recipe_kind_id": 1})
+    assert first.status_code == 200
+
+    duplicate = client.post(
+        "/recipe",
+        json={
+            "title": "Sourdough",  # collides with the row above
+            "recipe_kind_id": 1,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0, "qty": 500, "unit": "g"},
+            ],
+            "instructions": [
+                {"order": 0, "content": [{"t": "text", "v": "Mix."}]},
+            ],
+        },
+    )
+
+    assert duplicate.status_code == 409
+    assert duplicate.json() == {"detail": "Recipe already exists."}
+    # Only the first recipe persisted; the duplicate rolled back.
+    recipes = client.get("/recipes/").json()
+    assert [r["title"] for r in recipes] == ["Sourdough"]
+
+
+def test_put_recipe_rename_to_existing_title_returns_409(client):
+    # The UNIQUE constraint also guards renames: PUT-ing recipe B's title to
+    # match recipe A must 409 rather than silently creating a duplicate.
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Alpha", "recipe_kind_id": 1})
+    client.post("/recipe", json={"title": "Beta", "recipe_kind_id": 1})
+
+    response = client.put("/recipe/2", json={"title": "Alpha"})
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe already exists."}
+    # Beta kept its original title (rename rolled back).
+    assert client.get("/recipe/2").json()["title"] == "Beta"
 
 
 def test_get_recipe_by_id_hydrates_populated_nested_data(client):
