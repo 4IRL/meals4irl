@@ -56,3 +56,50 @@ All schema changes (qualifiers -> JSON column, `RecipeIngredientLink` surrogate 
 - [x] **Handle single-letter headers in the draft parser** — `backend/services/recipe_draft.py` — kept `_HEADER_RE` as `^[A-Z][a-zA-Z]+$` and documented the two-character minimum as intentional (a stray single capital falls through as content rather than being misread as an unknown header).
 - [x] **Simplify `requestText` config construction** — `frontend/apiServiceClasses/baseAPI.ts` — replaced the double-spread with `const config: RequestInit = { ...options }` plus a comment on why `requestText` sends no default `Content-Type`. (Left the `_fetch` helper extraction out — sharing error handling across `request`/`requestText` is a larger refactor beyond this minor item.)
 - [x] **Remove the sourdough seeder shim** — `backend/app.py` / `backend/tests/test_sourdough_seed.py` — dropped `instantiate_db_sourdough_boule_links`; the three test call sites now `session.flush()` then call `seed_recipe_from_fixture(session, SOURDOUGH_DATA)` directly.
+
+## Review 2
+Generated: 2026-07-19 10:58
+Comparison: 132e915..HEAD (authored delta: push-review item fixes + unique-title constraint, on top of the origin/main merge)
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No findings. New unique-title constraint routes through the existing generic 409 handler (rollback + static message, no schema-info leak); DEV-gated console.error reduces prod error-detail exposure.
+
+#### 2. Correctness — PASS
+No findings. Flush ordering in the inlined `seed_recipe_from_fixture` calls, IntegrityError rollback paths, and the async test flush all check out.
+
+#### 3. Simplicity & Conciseness — PASS
+- Minor: `backend/models/recipe.py` — 4-line comment is long relative to the one-line `Field(unique=True)` change; could trim to 1-2 lines.
+- Minor: `backend/tests/test_recipes_router.py` — the three 409 tests repeat `_seed_recipe_kind` + ingredient-POST setup inline; a shared fixture could dedupe (matches existing per-test style).
+
+#### 4. Test Coverage — PASS
+- Minor: both nested-POST 409 tests trip on the router's *first* flush (before any link/instruction row is staged). Neither pins rollback of rows flushed *after* the first checkpoint. Add a test POSTing a valid title + orphan `ingredient_id` in `recipeIngredients[1]` (with `[0]` valid) → 409 → GET /recipes/ empty.
+- Minor: `handleCellClick.test.tsx` reject-path test stubs `console.error` only to silence it and never asserts on it, so the new DEV-gating is unverified (would pass whether the guard exists, is inverted, or removed). Assert on the spy (or stub `import.meta.env.DEV`).
+
+#### 5. Completeness & Cleanup — PASS
+No findings. Cleanly removes the shim, the empty TODO, and the ungated console.error; added comments are accurate and why-focused.
+
+#### 6. Consistency & Style — PASS
+- Minor: `handleCellClick.test.tsx` imports local modules with explicit `.tsx`/`.ts` extensions while sibling `__tests__` files import extensionless. Drop the suffixes (including the `vi.mock` path).
+
+#### 7. Integration Risk — PASS
+No findings. Unique-title constraint is schema-compatible with the 8 distinct seed titles; M4I.db-delete requirement is in the commit message; removed shim has no remaining references.
+
+#### 8. Error Handling & Silent Failures — PASS
+- Minor: `UIFunctions.tsx` — the DEV-gated `console.error` is NOT a true silent failure because `BaseAPI.request` already logs the failure unconditionally (by endpoint) in all build modes. Add a one-line comment noting that dependency so a future reader doesn't misread the gate as suppressing all visibility.
+- Minor (pre-existing, out of scope): `routers/recipes.py`'s `except IntegrityError` emits the same "Recipe already exists." for both FK-violation and title-collision. Follow-up: inspect `IntegrityError.orig`/constraint name to distinguish the two causes.
+
+#### 9. Type Design — PASS
+No findings. `Field(unique=True)` on `RecipeBase.title` materializes as a column-level UNIQUE constraint only on the `table=True` `Recipe` class, is inert on the non-table subclasses, and is uniformly enforced at the DB/IntegrityError boundary in both POST and PUT.
+
+### To-Do: Required Changes
+
+- [ ] **Add a mid-transaction nested-POST rollback test** — `backend/tests/test_recipes_router.py` — POST a nested payload with a valid `title`/`recipe_kind_id` but an orphan `ingredient_id` in `recipeIngredients[1]` (with `[0]` valid), assert 409, and assert `GET /recipes/` is empty — pins that rows flushed after the first checkpoint also roll back.
+- [ ] **Assert the DEV-gating in the handleCellClick reject test** — `frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/handleCellClick.test.tsx` — add an assertion on the `console.error` spy (assert called under DEV, or stub `import.meta.env.DEV` false and assert NOT called) so the gate introduced in `UIFunctions.tsx` is actually verified.
+- [ ] **Drop explicit import extensions in the new test file** — `frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/handleCellClick.test.tsx` — remove the `.tsx`/`.ts` suffixes from local imports and the `vi.mock` path to match sibling `__tests__` files.
+- [ ] **Note the BaseAPI logging dependency at the gated catch** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx` — add a one-line comment that `BaseAPI.request` already logs the failure unconditionally, so the DEV gate only suppresses a redundant duplicate log, not error visibility.
+- [ ] **Distinguish FK vs UNIQUE IntegrityError messages** — `backend/routers/recipes.py` — inspect `IntegrityError.orig`/constraint name to emit distinct 409 details for orphan-FK vs duplicate-title (currently both say "Recipe already exists."), or document the ambiguity. (Pre-existing; not introduced by this diff.)
+- [ ] **Trim the unique-title comment** — `backend/models/recipe.py` — optionally shorten the 4-line rationale comment on `title: str = Field(unique=True)` to 1-2 lines.
+- [ ] **Share 409-test setup via a fixture** — `backend/tests/test_recipes_router.py` — optionally extract the repeated `_seed_recipe_kind` + ingredient-POST setup used by the 409 tests into a shared fixture.
