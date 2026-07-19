@@ -50,7 +50,11 @@ export const handleCellClick = (
         recipesAPI
             .getRecipe(recipe.id)
             .then((fullRecipe) => setSelectedRecipe(fullRecipe))
-            .catch((err) => console.error("Failed to load recipe details:", err));
+            .catch((err) => {
+                if (import.meta.env.DEV) {
+                    console.error("Failed to load recipe details:", err);
+                }
+            });
     } else {
         setShowMealSelectionPanel(true);
     }

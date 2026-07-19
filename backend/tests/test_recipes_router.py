@@ -292,6 +292,43 @@ def test_post_recipe_with_nested_ingredients_and_instructions(client):
     assert body["instructions"][0]["content"][0]["v"] == "Mix."
 
 
+def test_post_recipe_nested_orphan_recipe_kind_id_returns_409_and_rolls_back(client):
+    # The nested POST shape (recipeIngredients + instructions) must still surface
+    # a DB IntegrityError as 409 and roll the whole transaction back — no partial
+    # Recipe / link / instruction rows may persist. An orphan recipe_kind_id is
+    # the only IntegrityError this schema raises: Recipe.title has NO unique
+    # constraint, so duplicate titles are accepted (200), not rejected (409).
+    # The FK violation trips on the first flush, before the ingredient/instruction
+    # inserts, so this pins the rollback of the accepted-but-unpersisted payload.
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
+
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Test",
+            "recipe_kind_id": 999,  # orphan FK -> IntegrityError -> 409
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0, "qty": 500, "unit": "g"},
+            ],
+            "instructions": [
+                {
+                    "order": 0,
+                    "content": [
+                        {"t": "text", "v": "Mix "},
+                        {"t": "ref", "ingredient_index": 0},
+                    ],
+                },
+            ],
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe already exists."}
+    # Whole transaction rolled back: no recipe row persisted.
+    assert client.get("/recipes/").json() == []
+
+
 def test_get_recipe_by_id_hydrates_populated_nested_data(client):
     # POST a recipe with nested ingredients + instructions, then GET it by id and
     # confirm the read path (`_build_recipe_public_full`) re-hydrates the nested

@@ -197,16 +197,6 @@ def instantiate_db_recipe_links(session: Session) -> None:
         seed_recipe_from_fixture(session, data)
 
 
-def instantiate_db_sourdough_boule_links(session: Session) -> None:
-    """Back-compat shim: seed only the sourdough boule's links + instructions.
-
-    Retained so `tests/test_sourdough_seed.py` can drive the sourdough seed in
-    isolation. The lifespan uses `instantiate_db_recipe_links` (all recipes) instead.
-    """
-    session.flush()
-    seed_recipe_from_fixture(session, SOURDOUGH_DATA)
-
-
 def instantiate_db_meal_plans(session: Session, users: dict[str, User], recipes: dict[str, Recipe]) -> None:
     session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user=users["Emily"], recipe=recipes["Steak and Potatoes"]))
     session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user=users["Rehan"], recipe=recipes["Steak and Potatoes"]))

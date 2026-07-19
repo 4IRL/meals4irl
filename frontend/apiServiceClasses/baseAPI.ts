@@ -44,12 +44,9 @@ export class BaseAPI {
 
         const url = `${API_BASE_URL}${endpoint}`;
 
-        const config: RequestInit = {
-            headers: {
-                ...options.headers,
-            },
-            ...options,
-        };
+        // No default Content-Type: this reads text (e.g. the canonical view),
+        // so pass options through as-is rather than forcing a JSON header.
+        const config: RequestInit = { ...options };
 
         try {
             const response = await fetch(url, config);
