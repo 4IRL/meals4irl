@@ -1,7 +1,11 @@
 from datetime import date
+from typing import TYPE_CHECKING
 
 from pydantic import field_validator
-from sqlmodel import Column, Date, Field, SQLModel
+from sqlmodel import Column, Date, Field, Relationship, SQLModel
+
+if TYPE_CHECKING:
+    from .ingredient import Ingredient
 
 
 class PantryItemBase(SQLModel):
@@ -20,6 +24,9 @@ class PantryItem(PantryItemBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
     # Override forces an explicit NOT NULL DATE column; sa_column must live on the table class, not the Base.
     lastStocked: date = Field(sa_column=Column(Date, nullable=False))
+
+    # Required for SQLAlchemy UnitOfWork to flush ingredient before pantryitem.
+    ingredient: "Ingredient" = Relationship()
 
 
 class PantryItemCreate(PantryItemBase):

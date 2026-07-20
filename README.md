@@ -10,6 +10,8 @@ The backend stores data in a local SQLite file `backend/M4I.db`. The app uses `S
 
 The `backend/consolidation` PR is one such schema-changing commit — it renames the link tables (`recipe_ingredient` → `recipeingredientlink`, `recipe_instruction` → `recipeinstructionlink`), tightens several FK columns to NOT NULL, and drops several phantom columns. A pre-existing `M4I.db` will not be migrated; delete it before running.
 
+The `backend/recipe-database-formatting-and-seeding` branch is another such schema-changing commit. Most notably, `Ingredient.qualifiers` changed from a plain-TEXT scalar string to a **JSON-encoded `list[str]`** column (DD-18); it also restructures the recipe-ingredient junction to a surrogate `id` primary key (unique on `(recipe_id, ingredient_id, order)`). Because `create_all` never alters an existing column, old rows keep plain-string `qualifiers` values that are not valid JSON and fail to deserialize on read. A pre-existing `M4I.db` **must be deleted and recreated** — a plain `create_all` run is not enough.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh

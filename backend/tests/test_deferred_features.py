@@ -79,33 +79,3 @@ def test_post_ingredient_invalid_volume_unit_returns_422(client):
     assert response.status_code == 422
 
 
-@pytest.mark.skip(
-    reason="Canonical recipe renderer not yet implemented — "
-    "see plans/backend/recipe-canonical-format-and-seeding.md Step 3."
-)
-def test_render_canonical_returns_three_section_markdown():
-    pytest.fail(
-        "Awaiting canonical recipe renderer — implement and remove skip when ready."
-    )
-
-
-@pytest.mark.skip(
-    reason="POST /recipe/draft AI normalization stub not yet implemented — "
-    "see plans/backend/recipe-canonical-format-and-seeding.md Step 8."
-)
-def test_post_recipe_draft_normalizes_input_to_canonical_markdown():
-    pytest.fail(
-        "Awaiting POST /recipe/draft AI stub — implement and remove skip when ready."
-    )
-
-
-@pytest.mark.skip(
-    reason="Frontend qualifier-shape alignment is deferred per Review 2 minor item "
-    "resolution: backend canonical is `qualifiers: str`, but frontend still ships "
-    "`string[]`. This test should fail on purpose when the frontend tightens — that "
-    "is the observable alignment moment."
-)
-def test_post_ingredient_qualifiers_accepts_only_string_not_array():
-    pytest.fail(
-        "Awaiting frontend qualifier-shape migration — implement and remove skip when ready."
-    )

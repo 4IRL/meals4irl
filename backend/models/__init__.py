@@ -11,7 +11,25 @@ from . import daily_note  # noqa: F401
 from .ingredient import Ingredient
 from .pantry import PantryItem
 from .recipe_kind import RecipeKind
-from .recipe import Recipe
+from .recipe import (
+    Recipe,
+    RecipeCreateWithNested,
+    RecipeIngredientLinkPublic,
+    RecipePublicFull,
+)
+from .recipe_ingredient import RecipeIngredientLink, RecipeIngredientLinkCreate
+from .recipe_instruction import (
+    RecipeInstruction,
+    RecipeInstructionNestedCreate,
+    RecipeInstructionPublic,
+)
+from .recipe_instruction_segments import (
+    InstructionSegment,
+    InstructionSegmentCreate,
+    RefSegment,
+    RefSegmentCreate,
+    TextSegment,
+)
 from .user import User
 from .meal_plan import MealPlan
 from .daily_note import DailyNote, DailyNoteCreate, DailyNotePublic

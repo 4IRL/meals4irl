@@ -105,7 +105,7 @@ const Meals4IRL: React.FC = () => {
 
         const ingredients: Ingredient[] = await ingredientsAPI.getIngredients();
         const foundIng = ingredients.find(ing => {
-            const ingredientStringsInDB = ing.name + ", " + (ing.qualifiers ? ing.qualifiers : '');
+            const ingredientStringsInDB = ing.name + ", " + (ing.qualifiers?.join(", ") ?? '');
             return ingredientStringsInDB === searchStrings;
         });
 

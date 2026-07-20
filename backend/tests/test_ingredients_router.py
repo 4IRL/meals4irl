@@ -22,7 +22,7 @@ def test_post_ingredient_with_all_fields_creates(client):
         "/ingredient",
         json={
             "name": "butter",
-            "qualifiers": "unsalted",
+            "qualifiers": ["unsalted"],
             "density": 14.125,
             "massUnit": "g",
             "volumeUnit": "tbsp",
@@ -32,7 +32,7 @@ def test_post_ingredient_with_all_fields_creates(client):
     assert response.json() == {
         "id": 1,
         "name": "butter",
-        "qualifiers": "unsalted",
+        "qualifiers": ["unsalted"],
         "density": 14.125,
         "massUnit": "g",
         "volumeUnit": "tbsp",
@@ -44,7 +44,7 @@ def test_get_ingredient_by_id_returns_full_shape(client):
         "/ingredient",
         json={
             "name": "butter",
-            "qualifiers": "unsalted",
+            "qualifiers": ["unsalted"],
             "density": 14.125,
             "massUnit": "g",
             "volumeUnit": "tbsp",
@@ -55,7 +55,7 @@ def test_get_ingredient_by_id_returns_full_shape(client):
     assert response.json() == {
         "id": 1,
         "name": "butter",
-        "qualifiers": "unsalted",
+        "qualifiers": ["unsalted"],
         "density": 14.125,
         "massUnit": "g",
         "volumeUnit": "tbsp",
@@ -73,7 +73,7 @@ def test_put_ingredient_partial_preserves_other_fields(client):
         "/ingredient",
         json={
             "name": "butter",
-            "qualifiers": "unsalted",
+            "qualifiers": ["unsalted"],
             "density": 14.125,
             "massUnit": "g",
             "volumeUnit": "tbsp",
@@ -84,7 +84,7 @@ def test_put_ingredient_partial_preserves_other_fields(client):
     assert response.json() == {
         "id": 1,
         "name": "butter",
-        "qualifiers": "unsalted",
+        "qualifiers": ["unsalted"],
         "density": 20.0,
         "massUnit": "g",
         "volumeUnit": "tbsp",

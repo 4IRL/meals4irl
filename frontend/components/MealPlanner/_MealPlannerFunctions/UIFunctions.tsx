@@ -1,5 +1,6 @@
 import { Dispatch, SetStateAction, useEffect, useRef } from "react";
 import { MealPlan, MealPlanCellSelection, Recipe } from "../../../types/MealPlanTypes";
+import { recipesAPI } from "../../../apiServiceClasses/recipesAPI";
 
 export type PanelSetters = {
     setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
@@ -40,8 +41,20 @@ export const handleCellClick = (
     setCellClickBool(false);
 
     if (recipe && recipeKindColor) {
+        // Show the panel immediately off the lightweight list recipe (header/notes
+        // only), then hydrate the nested recipeIngredients/instructions: GET /recipes/
+        // returns the scalar RecipePublic shape, so the full RecipePanel body only
+        // populates after the per-recipe GET /recipe/{id} resolves.
         setSelectedRecipe(recipe);
         setShowRecipePanel(true);
+        recipesAPI
+            .getRecipe(recipe.id)
+            .then((fullRecipe) => setSelectedRecipe(fullRecipe))
+            .catch((err) => {
+                if (import.meta.env.DEV) {
+                    console.error("Failed to load recipe details:", err);
+                }
+            });
     } else {
         setShowMealSelectionPanel(true);
     }

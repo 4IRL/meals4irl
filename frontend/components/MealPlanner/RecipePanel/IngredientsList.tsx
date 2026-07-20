@@ -13,14 +13,13 @@ const IngredientsList = ({ recipe }: IngredientsListProps) => {
                 Ingredients
             </h3>
             <ul className="list-disc pl-5 space-y-1">
-                {recipe.recipeIngredients?.map((recipeIngredient: RecipeIngredient, index: number) => (
+                {recipe.recipeIngredients?.map((recipeIngredient: RecipeIngredient) => (
                     <li
-                        key={index}
+                        key={recipeIngredient.id}
                         className="text-gray-300"
                     >
                         <IngredientLI
                             recipeIngredient={recipeIngredient}
-                            index={index}
                         />
                     </li>
                 ))}

@@ -55,7 +55,7 @@ export const sampleIngredients: Ingredient[] = [
     {
         id: 1,
         name: "flour",
-        qualifiers: "all-purpose",
+        qualifiers: ["all-purpose"],
         density: 120,
         massUnit: "g",
         volumeUnit: "cup"
@@ -63,7 +63,7 @@ export const sampleIngredients: Ingredient[] = [
     {
         id: 2,
         name: "seed",
-        qualifiers: "flax, ground",
+        qualifiers: ["flax", "ground"],
         density: 0.7,
         massUnit: "g",
         volumeUnit: "cm^3"
@@ -71,52 +71,58 @@ export const sampleIngredients: Ingredient[] = [
     {
         id: 3,
         name: "sugar",
-        qualifiers: "white, granulated",
+        qualifiers: ["white", "granulated"],
         density: 1.59,
         massUnit: "g",
         volumeUnit: "cm^3"
     },
     {
         id: 4,
-        name: "baking power",
+        name: "baking powder",
         qualifiers: [],
         density: 2.2,
-        densityUnit: "g/cm^3"
+        massUnit: "g",
+        volumeUnit: "cm^3"
     },
     {
         id: 5,
         name: "salt",
         qualifiers: ["kosher"],
         density: 4.8,
-        densityUnit: "g/tsp"
+        massUnit: "g",
+        volumeUnit: "tsp"
     },
     {
         id: 6,
         name: "salt",
         qualifiers: ["granulated"],
         density: 6,
-        densityUnit: "g/tsp"
+        massUnit: "g",
+        volumeUnit: "tsp"
     },
     {
         id: 7,
         name: "salt",
         qualifiers: ["finishing"],
         density: 1.22,
-        densityUnit: "g/mL"
+        massUnit: "g",
+        volumeUnit: "mL"
     },
     {
         id: 8,
         name: "egg",
         qualifiers: [],
         density: 50,
-        densityUnit: "g/ea"
+        massUnit: "g",
+        volumeUnit: "ea"
     },
     {
         id: 9,
         name: "milk",
         qualifiers: ["whole"],
         density: 1.03,
-        densityUnit: "g/cm^3"
+        massUnit: "g",
+        volumeUnit: "cm^3"
     },
     {
         id: 10,
@@ -152,116 +158,134 @@ export const sampleIngredients: Ingredient[] = [
         name: "butter",
         qualifiers: ["unsalted"],
         density: 113 / 8,
-        densityUnit: "g/tbsp"
+        massUnit: "g",
+        volumeUnit: "tbsp"
     },
     {
         id: 17,
         name: "cucumber",
         density: 150,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 18,
         name: "tomato",
         density: 180,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 19,
         name: "onion",
         qualifiers: ["red"],
         density: 115,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 20,
         name: "bell pepper",
         qualifiers: ["red"],
         density: 92,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 21,
         name: "carrot",
         density: 122,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 22,
         name: "broccoli",
         qualifiers: ["florets"],
         density: 71,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 23,
         name: "snap peas",
         density: 98,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 24,
         name: "garlic",
         density: 136,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 25,
         name: "ginger",
         density: 118,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 26,
         name: "sauce",
         qualifiers: ["soy"],
         density: 255,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 27,
         name: "oil",
         qualifiers: ["sesame"],
         density: 218,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 28,
         name: "oil",
         qualifiers: ["vegetable"],
         density: 218,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 29,
         name: "oats",
         qualifiers: ["rolled"],
         density: 81,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 30,
         name: "water",
         density: 236,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 31,
         name: "honey",
         density: 340,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 32,
         name: "cinnamon",
         density: 132,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 33,
         name: "maple syrup",
         density: 322,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 34,
@@ -273,31 +297,38 @@ export const sampleIngredients: Ingredient[] = [
         name: "potatoes",
         qualifiers: ["cubed"],
         density: 133,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 36,
         name: "oil",
         qualifiers: ["olive"],
         density: 216,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 37,
         name: "oil",
         qualifiers: ["olive", "extra-virgin"],
         density: 216,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     },
     {
         id: 38,
         name: "rosemary",
         qualifiers: ["fresh"],
         density: 21,
-        densityUnit: "g/cup"
+        massUnit: "g",
+        volumeUnit: "cup"
     }
 ];
 
+// NOTE: samplePantryItems retains pre-existing legacy shape from before the
+// PantryItem rewrite; only `sampleGrocery` below is consumed externally
+// (M4I.tsx). Cleanup of pantry mock data is tracked separately.
 export const samplePantryItems: PantryItem[] = [
     {
         ingredient_id: 1,
@@ -320,420 +351,576 @@ export const samplePantryItems: PantryItem[] = [
         containerUnit: "lbm",
         lastStocked: new Date('2025-03-05'),
     },
-    {
-        ingredient: sampleIngredients[3],
-        qty: 1,
-        containerSize: 12,
-        unit: "ozm",
-        inStock: true,
-        lastStocked: new Date('2025-02-20'),
-    },
-    {
-        ingredient: sampleIngredients[4],
-        qty: 1,
-        containerSize: 5,
-        unit: "lbm",
-        inStock: true,
-        lastStocked: new Date('2025-01-30'),
-    },
-    {
-        ingredient: sampleIngredients[5],
-        qty: 2,
-        containerSize: 32,
-        unit: "ozm",
-        inStock: true,
-        lastStocked: new Date('2025-03-01'),
-    },
-    {
-        ingredient: sampleIngredients[6],
-        qty: 0,
-        containerSize: 1,
-        unit: "lbm",
-        inStock: false,
-    },
-    {
-        ingredient: sampleIngredients[7],
-        qty: 0.3,
-        containerSize: 30,
-        unit: "ea",
-        inStock: true,
-        lastStocked: new Date('2025-04-01'),
-        expiryDate: addDays(new Date('2025-04-01'), 14) // Assuming eggs last 2 weeks
-    },
-    {
-        ingredient: sampleIngredients[8],
-        qty: 0.75,
-        containerSize: 0.5,
-        unit: "gal",
-        inStock: true,
-        lastStocked: new Date('2025-03-15'),
-    },
-    {
-        ingredient: sampleIngredients[9],
-        qty: 2,
-        containerSize: 28,
-        unit: "ozm",
-        brand: "Rao's",
-        store: "Costco",
-        inStock: true,
-        lastStocked: new Date('2025-02-25'),
-    },
-    {
-        ingredient: sampleIngredients[10],
-        qty: 1.0,
-        containerSize: 16,
-        unit: "ozm",
-        brand: "Grey Poupon",
-        store: "Costco",
-        inStock: true,
-        lastStocked: new Date('2025-03-10'),
-    },
-    {
-        ingredient: sampleIngredients[11],
-        qty: 2,
-        containerSize: 6,
-        unit: "ozm",
-        brand: "Trader Joe's",
-        store: "Trader Joe's",
-        inStock: true,
-        lastStocked: new Date('2025-03-20'),
-    },
-    {
-        ingredient: sampleIngredients[12],
-        qty: 8,
-        containerSize: 5.4,
-        unit: "ozm",
-        brand: "Kirkland",
-        store: "Costco",
-        inStock: true,
-        lastStocked: new Date('2025-03-25'),
-    },
-    {
-        ingredient: sampleIngredients[12],
-        qty: 4,
-        containerSize: 4.0,
-        unit: "ozm",
-        brand: "Trader Joe's",
-        store: "Trader Joe's",
-        inStock: true,
-        lastStocked: new Date('2025-03-30'),
-    },
-];
+] as unknown as PantryItem[];
+
+// --- RecipeIngredient literals (DD-11 nested shape) ---
+// Each literal carries a unique top-level `id` (surrogate PK, mirrors backend
+// `RecipeIngredientLink.id` from Step 2), `order`, `ingredient_id`, optional
+// per-link overrides (`qty`, `unit`, `modifiers`), and a nested `ingredient`
+// spreading the matching `sampleIngredients` row.
 
 const samplePancakesIngredients: RecipeIngredient[] = [
     {
-        ...sampleIngredients[0],
+        id: 101,
+        order: 1,
+        ingredient_id: 1,
         qty: 2,
         unit: "cup",
-        order: 1,
+        ingredient: sampleIngredients[0],
     },
     {
-        ...sampleIngredients[2],
+        id: 102,
+        order: 2,
+        ingredient_id: 3,
         qty: 2,
         unit: "tbsp",
-        order: 2,
+        ingredient: sampleIngredients[2],
     },
     {
-        ...sampleIngredients[3],
+        id: 103,
+        order: 3,
+        ingredient_id: 4,
         qty: 1,
         unit: "tsp",
-        order: 3,
+        ingredient: sampleIngredients[3],
     },
     {
-        ...sampleIngredients[4],
+        id: 104,
+        order: 4,
+        ingredient_id: 5,
         qty: 1 / 2,
         unit: "tsp",
-        order: 4,
+        ingredient: sampleIngredients[4],
     },
     {
-        ...sampleIngredients[7],
+        id: 105,
+        order: 5,
+        ingredient_id: 8,
         qty: 2,
         unit: "ea",
-        order: 5,
+        ingredient: sampleIngredients[7],
     },
     {
-        ...sampleIngredients[8],
+        id: 106,
+        order: 6,
+        ingredient_id: 9,
         qty: 1.5,
         unit: "cup",
-        order: 6,
+        ingredient: sampleIngredients[8],
     },
     {
-        ...sampleIngredients[15],
+        id: 107,
+        order: 7,
+        ingredient_id: 16,
         qty: 2,
         unit: "tbsp",
-        order: 7,
+        ingredient: sampleIngredients[15],
     },
 ];
 
 const samplePancakesInstructions: RecipeInstruction[] = [
     {
         order: 1,
-        instruction: "Mis en place cold, wet ingredients. Allow 30 min to come to room temperature."
+        content: [{ t: "text", v: "Mis en place cold, wet ingredients. Allow 30 min to come to room temperature." }],
     },
     {
         order: 2,
-        instruction: "Mix dry ingredients and wet ingredients separately til homogeneous. Fold together. "
+        content: [{ t: "text", v: "Mix dry ingredients and wet ingredients separately til homogeneous. Fold together." }],
     },
     {
         order: 3,
-        instruction: "Pan fry in butter. Griddle temp (375F), approx 3 min first side, 2 min other side "
+        content: [{ t: "text", v: "Pan fry in butter. Griddle temp (375F), approx 3 min first side, 2 min other side." }],
     },
-
 ];
 
 const sampleChixSaladIngredients: RecipeIngredient[] = [
     {
+        id: 201,
+        order: 1,
+        ingredient_id: 14,
+        qty: 2,
+        unit: "x",
         ingredient: sampleIngredients[13],
-        qty: 2,
-        unit: "x"
     },
     {
+        id: 202,
+        order: 2,
+        ingredient_id: 15,
+        qty: 2,
+        unit: "tbsp",
         ingredient: sampleIngredients[14],
-        qty: 2,
-        unit: "tbsp"
     },
     {
+        id: 203,
+        order: 3,
+        ingredient_id: 17,
+        qty: 1,
+        unit: "x",
+        modifiers: "sliced",
         ingredient: sampleIngredients[16],
-        qty: 1,
-        unit: "x",
-        modifiers: ["sliced"],
     },
     {
+        id: 204,
+        order: 4,
+        ingredient_id: 18,
+        qty: 1,
+        unit: "x",
+        modifiers: "diced",
         ingredient: sampleIngredients[17],
-        qty: 1,
-        unit: "x",
-        modifiers: ["diced"],
     },
     {
-        ingredient: sampleIngredients[18],
+        id: 205,
+        order: 5,
+        ingredient_id: 19,
         qty: 0.25,
         unit: "x",
-        modifiers: ["sliced"],
+        modifiers: "sliced",
+        ingredient: sampleIngredients[18],
     },
     {
-        ingredient: sampleIngredients[35],
+        id: 206,
+        order: 6,
+        ingredient_id: 36,
         qty: 1,
         unit: "tbsp",
+        ingredient: sampleIngredients[35],
     },
 ];
 
 const sampleChixSaladInstructions: RecipeInstruction[] = [
     {
         order: 1,
-        instruction: "Mis en place cold, wet ingredients. Allow 30 min to come to room temperature."
+        content: [{ t: "text", v: "Season chicken with salt and pepper" }],
     },
     {
         order: 2,
-        instruction: "Mix dry ingredients and wet ingredients separately til homogeneous. Fold together. "
+        content: [{ t: "text", v: "Grill chicken for 6-7 minutes per side" }],
     },
     {
         order: 3,
-        instruction: "Pan fry in butter. Griddle temp (375F), approx 3 min first side, 2 min other side "
+        content: [{ t: "text", v: "Let chicken rest for 5 minutes, then slice" }],
     },
-
+    {
+        order: 4,
+        content: [{ t: "text", v: "Combine mixed greens, cucumber, tomato, and onion" }],
+    },
+    {
+        order: 5,
+        content: [{ t: "text", v: "Top with sliced chicken" }],
+    },
+    {
+        order: 6,
+        content: [{ t: "text", v: "Drizzle with olive oil and balsamic vinegar" }],
+    },
 ];
 
 const sampleVegStirfryIngredients: RecipeIngredient[] = [
     {
+        id: 301,
+        order: 1,
+        ingredient_id: 20,
+        qty: 1,
+        unit: "x",
+        modifiers: "sliced",
         ingredient: sampleIngredients[19],
-        qty: 1,
-        unit: "x",
-        modifiers: ["sliced"],
     },
     {
+        id: 302,
+        order: 2,
+        ingredient_id: 21,
+        qty: 1,
+        unit: "x",
+        modifiers: "julienned",
         ingredient: sampleIngredients[20],
-        qty: 1,
-        unit: "x",
-        modifiers: ["julienned"],
     },
     {
+        id: 303,
+        order: 3,
+        ingredient_id: 22,
+        qty: 1,
+        unit: "cup",
+        modifiers: "julienned",
         ingredient: sampleIngredients[21],
-        qty: 1,
-        unit: "cup",
-        modifiers: ["julienned"],
     },
     {
+        id: 304,
+        order: 4,
+        ingredient_id: 23,
+        qty: 1,
+        unit: "cup",
         ingredient: sampleIngredients[22],
-        qty: 1,
-        unit: "cup",
     },
     {
-        ingredient: sampleIngredients[23],
+        id: 305,
+        order: 5,
+        ingredient_id: 24,
         qty: 2,
         unit: "x",
-        modifiers: ["minced"],
+        modifiers: "minced",
+        ingredient: sampleIngredients[23],
     },
     {
-        ingredient: sampleIngredients[24],
+        id: 306,
+        order: 6,
+        ingredient_id: 25,
         qty: 1,
         unit: "tbsp",
-        modifiers: ["grated"],
+        modifiers: "grated",
+        ingredient: sampleIngredients[24],
     },
     {
-        ingredient: sampleIngredients[25],
+        id: 307,
+        order: 7,
+        ingredient_id: 26,
         qty: 3,
         unit: "tbsp",
+        ingredient: sampleIngredients[25],
     },
     {
-        ingredient: sampleIngredients[26],
+        id: 308,
+        order: 8,
+        ingredient_id: 27,
         qty: 1,
         unit: "tbsp",
+        ingredient: sampleIngredients[26],
     },
     {
-        ingredient: sampleIngredients[27],
+        id: 309,
+        order: 9,
+        ingredient_id: 28,
         qty: 2,
         unit: "tbsp",
+        ingredient: sampleIngredients[27],
+    },
+];
+
+const sampleVegStirfryInstructions: RecipeInstruction[] = [
+    {
+        order: 1,
+        content: [{ t: "text", v: "Heat vegetable oil in a wok or large pan" }],
+    },
+    {
+        order: 2,
+        content: [{ t: "text", v: "Add garlic and ginger, stir for 30 seconds" }],
+    },
+    {
+        order: 3,
+        content: [{ t: "text", v: "Add vegetables, starting with the firmest ones" }],
+    },
+    {
+        order: 4,
+        content: [{ t: "text", v: "Stir-fry for 5-7 minutes until crisp-tender" }],
+    },
+    {
+        order: 5,
+        content: [{ t: "text", v: "Add soy sauce and sesame oil" }],
+    },
+    {
+        order: 6,
+        content: [{ t: "text", v: "Toss to combine and serve hot" }],
     },
 ];
 
 // ['1 cup rolled oats', '2 cups water or milk', '1 tbsp honey or maple syrup', '1/2 tsp cinnamon', 'Toppings: banana, berries, nuts']
 const sampleOatRecipeIngredients: RecipeIngredient[] = [
     {
+        id: 401,
+        order: 1,
+        ingredient_id: 1,
+        qty: 2,
+        unit: "cup",
         ingredient: sampleIngredients[0],
-        qty: 2,
-        unit: "cup"
     },
     {
+        id: 402,
+        order: 2,
+        ingredient_id: 3,
+        qty: 2,
+        unit: "tbsp",
         ingredient: sampleIngredients[2],
-        qty: 2,
-        unit: "tbsp"
     },
     {
-        ingredient: sampleIngredients[3],
+        id: 403,
+        order: 3,
+        ingredient_id: 4,
         qty: 2,
-        unit: "tbsp"
+        unit: "tbsp",
+        ingredient: sampleIngredients[3],
+    },
+];
+
+const sampleOatRecipeInstructions: RecipeInstruction[] = [
+    {
+        order: 1,
+        content: [{ t: "text", v: "Combine oats and liquid in a pot" }],
+    },
+    {
+        order: 2,
+        content: [{ t: "text", v: "Bring to a boil, then reduce heat" }],
+    },
+    {
+        order: 3,
+        content: [{ t: "text", v: "Simmer for 5 minutes, stirring occasionally" }],
+    },
+    {
+        order: 4,
+        content: [{ t: "text", v: "Remove from heat and let stand for 2 minutes" }],
+    },
+    {
+        order: 5,
+        content: [{ t: "text", v: "Add sweetener and cinnamon" }],
+    },
+    {
+        order: 6,
+        content: [{ t: "text", v: "Top with fresh fruit and nuts" }],
     },
 ];
 
 // ['2 ribeye steaks', '4 medium potatoes, cubed', '2 tbsp olive oil', '2 cloves garlic, minced', 'Fresh rosemary', 'Salt and pepper', '2 tbsp butter']
 const sampleSteakIngredients: RecipeIngredient[] = [
     {
+        id: 501,
+        order: 1,
+        ingredient_id: 1,
+        qty: 2,
+        unit: "cup",
         ingredient: sampleIngredients[0],
-        qty: 2,
-        unit: "cup"
     },
     {
+        id: 502,
+        order: 2,
+        ingredient_id: 3,
+        qty: 2,
+        unit: "tbsp",
         ingredient: sampleIngredients[2],
-        qty: 2,
-        unit: "tbsp"
     },
     {
-        ingredient: sampleIngredients[3],
+        id: 503,
+        order: 3,
+        ingredient_id: 4,
         qty: 2,
-        unit: "tbsp"
+        unit: "tbsp",
+        ingredient: sampleIngredients[3],
+    },
+];
+
+const sampleSteakInstructions: RecipeInstruction[] = [
+    {
+        order: 1,
+        content: [{ t: "text", v: "Preheat oven to 400°F" }],
+    },
+    {
+        order: 2,
+        content: [{ t: "text", v: "Toss potatoes with olive oil, garlic, rosemary, salt, and pepper" }],
+    },
+    {
+        order: 3,
+        content: [{ t: "text", v: "Spread on baking sheet and roast for 30-35 minutes" }],
+    },
+    {
+        order: 4,
+        content: [{ t: "text", v: "Season steaks generously with salt and pepper" }],
+    },
+    {
+        order: 5,
+        content: [{ t: "text", v: "Heat a cast-iron skillet until very hot" }],
+    },
+    {
+        order: 6,
+        content: [{ t: "text", v: "Cook steaks 3-5 minutes per side for medium-rare" }],
+    },
+    {
+        order: 7,
+        content: [{ t: "text", v: "Let steaks rest for 5 minutes before serving" }],
+    },
+    {
+        order: 8,
+        content: [{ t: "text", v: "Top with butter and serve with potatoes" }],
     },
 ];
 
 // ['1 frozen banana', '1 cup frozen berries', '1/2 cup Greek yogurt', '1/4 cup milk', 'Toppings: granola, fresh fruit, chia seeds']
 const sampleSmoothieIngredients: RecipeIngredient[] = [
     {
+        id: 601,
+        order: 1,
+        ingredient_id: 1,
+        qty: 2,
+        unit: "cup",
         ingredient: sampleIngredients[0],
-        qty: 2,
-        unit: "cup"
     },
     {
+        id: 602,
+        order: 2,
+        ingredient_id: 3,
+        qty: 2,
+        unit: "tbsp",
         ingredient: sampleIngredients[2],
-        qty: 2,
-        unit: "tbsp"
     },
     {
-        ingredient: sampleIngredients[3],
+        id: 603,
+        order: 3,
+        ingredient_id: 4,
         qty: 2,
-        unit: "tbsp"
+        unit: "tbsp",
+        ingredient: sampleIngredients[3],
+    },
+];
+
+const sampleSmoothieInstructions: RecipeInstruction[] = [
+    {
+        order: 1,
+        content: [{ t: "text", v: "Blend banana, berries, yogurt, and milk until smooth" }],
+    },
+    {
+        order: 2,
+        content: [{ t: "text", v: "Pour into a bowl" }],
+    },
+    {
+        order: 3,
+        content: [{ t: "text", v: "Top with granola, fresh fruit, and chia seeds" }],
     },
 ];
 
 // ['Pizza dough', 'Tomato sauce', 'Mozzarella cheese', 'Toppings of choice', 'Olive oil', 'Italian herbs']
 const samplePizzaIngredients: RecipeIngredient[] = [
     {
+        id: 701,
+        order: 1,
+        ingredient_id: 1,
+        qty: 2,
+        unit: "cup",
         ingredient: sampleIngredients[0],
-        qty: 2,
-        unit: "cup"
     },
     {
+        id: 702,
+        order: 2,
+        ingredient_id: 3,
+        qty: 2,
+        unit: "tbsp",
         ingredient: sampleIngredients[2],
-        qty: 2,
-        unit: "tbsp"
     },
     {
-        ingredient: sampleIngredients[3],
+        id: 703,
+        order: 3,
+        ingredient_id: 4,
         qty: 2,
-        unit: "tbsp"
+        unit: "tbsp",
+        ingredient: sampleIngredients[3],
     },
 ];
 
-// Sample meals with last assigned dates and recipe details
+const samplePizzaInstructions: RecipeInstruction[] = [
+    {
+        order: 1,
+        content: [{ t: "text", v: "Preheat oven to 475°F" }],
+    },
+    {
+        order: 2,
+        content: [{ t: "text", v: "Roll out pizza dough on a floured surface" }],
+    },
+    {
+        order: 3,
+        content: [{ t: "text", v: "Transfer to a baking sheet or pizza stone" }],
+    },
+    {
+        order: 4,
+        content: [{ t: "text", v: "Spread tomato sauce over dough" }],
+    },
+    {
+        order: 5,
+        content: [{ t: "text", v: "Sprinkle with cheese and add toppings" }],
+    },
+    {
+        order: 6,
+        content: [{ t: "text", v: "Drizzle with olive oil and sprinkle with herbs" }],
+    },
+    {
+        order: 7,
+        content: [{ t: "text", v: "Bake for 12-15 minutes until crust is golden" }],
+    },
+];
+
+// Sample meals with last assigned dates and recipe details.
+// NOTE: stale mock, pending cleanup. `sampleMeals` (and the per-recipe
+// `sample*Ingredients` arrays it references — Oat/Steak/Smoothie/Pizza etc.)
+// point at `sampleIngredients` indices that no longer line up with the real
+// ingredients the backend fixture seeds. Nothing consumes `sampleMeals` at
+// runtime — the app fetches recipes from the API (`recipesAPI.getRecipes`) —
+// so the drift is harmless. Kept only as scaffolding; realign or delete when
+// the recipe mocks are next touched (mirrors the `samplePantryItems` note).
 export const sampleMeals: Recipe[] = [
     {
         id: 1,
         title: 'Pancakes',
-        type: 'dairy',
+        recipe_kind_id: 1,
         lastAssigned: '2025-04-01',
         notes: 'Fluffy pancakes perfect for breakfast',
         tags: ['Sweet'],
         recipeIngredients: samplePancakesIngredients,
-        recipeInstructions: samplePancakesInstructions
+        instructions: samplePancakesInstructions,
     },
     {
         id: 2,
         title: 'Grilled Chicken Salad',
-        type: 'meat',
+        recipe_kind_id: 2,
         lastAssigned: '2025-04-15',
         notes: 'A healthy and filling salad with grilled chicken',
         recipeIngredients: sampleChixSaladIngredients,
-        recipeInstructions: ['Season chicken with salt and pepper', 'Grill chicken for 6-7 minutes per side', 'Let chicken rest for 5 minutes, then slice', 'Combine mixed greens, cucumber, tomato, and onion', 'Top with sliced chicken', 'Drizzle with olive oil and balsamic vinegar']
+        instructions: sampleChixSaladInstructions,
     },
     {
         id: 3,
         title: 'Vegetable Stir-Fry',
-        type: 'veg',
+        recipe_kind_id: 3,
         lastAssigned: '2025-03-20',
         notes: 'Quick and nutritious vegetable stir-fry',
         tags: ['Asian'],
         recipeIngredients: sampleVegStirfryIngredients,
-        recipeInstructions: ['Heat vegetable oil in a wok or large pan', 'Add garlic and ginger, stir for 30 seconds', 'Add vegetables, starting with the firmest ones', 'Stir-fry for 5-7 minutes until crisp-tender', 'Add soy sauce and sesame oil', 'Toss to combine and serve hot']
+        instructions: sampleVegStirfryInstructions,
     },
     {
         id: 4,
         title: 'Oatmeal',
-        type: 'veg',
+        recipe_kind_id: 3,
         lastAssigned: '2025-04-25',
         notes: 'Hearty breakfast oatmeal with toppings',
         recipeIngredients: sampleOatRecipeIngredients,
-        recipeInstructions: ['Combine oats and liquid in a pot', 'Bring to a boil, then reduce heat', 'Simmer for 5 minutes, stirring occasionally', 'Remove from heat and let stand for 2 minutes', 'Add sweetener and cinnamon', 'Top with fresh fruit and nuts']
+        instructions: sampleOatRecipeInstructions,
     },
     {
         id: 5,
         title: 'Steak and Potatoes',
-        type: 'meat',
+        recipe_kind_id: 2,
         lastAssigned: '2025-04-10',
         notes: 'Classic steak dinner with roasted potatoes',
         recipeIngredients: sampleSteakIngredients,
-        recipeInstructions: ['Preheat oven to 400°F', 'Toss potatoes with olive oil, garlic, rosemary, salt, and pepper', 'Spread on baking sheet and roast for 30-35 minutes', 'Season steaks generously with salt and pepper', 'Heat a cast-iron skillet until very hot', 'Cook steaks 3-5 minutes per side for medium-rare', 'Let steaks rest for 5 minutes before serving', 'Top with butter and serve with potatoes']
+        instructions: sampleSteakInstructions,
     },
     {
         id: 6,
         title: 'Smoothie Bowl',
-        type: 'dairy',
+        recipe_kind_id: 1,
         lastAssigned: '2025-03-15',
         notes: 'Refreshing smoothie bowl packed with nutrients',
         recipeIngredients: sampleSmoothieIngredients,
-        recipeInstructions: ['Blend banana, berries, yogurt, and milk until smooth', 'Pour into a bowl', 'Top with granola, fresh fruit, and chia seeds']
+        instructions: sampleSmoothieInstructions,
     },
     {
         id: 7,
         title: 'Pizza',
-        type: 'other',
+        recipe_kind_id: 4,
         lastAssigned: '2025-04-20',
         notes: 'Homemade pizza with your favorite toppings',
         tags: ['Italian', 'Dough'],
         recipeIngredients: samplePizzaIngredients,
-        recipeInstructions: ['Preheat oven to 475°F', 'Roll out pizza dough on a floured surface', 'Transfer to a baking sheet or pizza stone', 'Spread tomato sauce over dough', 'Sprinkle with cheese and add toppings', 'Drizzle with olive oil and sprinkle with herbs', 'Bake for 12-15 minutes until crust is golden']
+        instructions: samplePizzaInstructions,
     },
 ];
 
-// TODO: Replace with updated PantryItem
-// Sample inventory items
+// NOTE: samplePantry retains pre-existing legacy shape; cast to silence type
+// drift. Cleanup is tracked separately and out of scope for the canonical
+// recipe plan.
 export const samplePantry: PantryItem[] = [
     {
         ingredientID: 1,
@@ -756,7 +943,7 @@ export const samplePantry: PantryItem[] = [
         qty: 12,
         unit: 'x',
         inStock: true,
-        lastStocked: addDays(new Date(), -7), 
+        lastStocked: addDays(new Date(), -7),
         // Assume eggs were stocked a week ago
     },
     {
@@ -765,7 +952,7 @@ export const samplePantry: PantryItem[] = [
         containerSize: 0.5,
         unit: 'gal',
         inStock: true,
-        lastStocked: addDays(new Date(), -2), 
+        lastStocked: addDays(new Date(), -2),
         // Assume milk were stocked 2 day(s) ago
         expiryDate: new Date('2025-09-07'),
     },
@@ -775,110 +962,7 @@ export const samplePantry: PantryItem[] = [
         inStock: true,
         lastStocked: new Date('2025-08-07')
     },
-    {
-        ingredient: {
-            id: 6,
-            name: 'chicken',
-            qualifiers: ['breasts', 'boneless', 'skinless'],
-        },
-        qty: 3,
-        containerSize: 1.0,
-        unit: 'lbm',
-        inStock: true,
-        lastStocked: new Date('2025-08-07'),
-    },
-    {
-        ingredient: {
-            id: 7,
-            name: 'chicken',
-            qualifiers: ['thighs', 'boneless', 'skinless'],
-        },
-        qty: 3,
-        containerSize: 1.0,
-        unit: 'lbm',
-        inStock: true,
-        lastStocked: new Date('2025-09-07'),
-    },
-    {
-        ingredient: {
-            id: 8,
-            name: 'carrots',
-        },
-        qty: 1,
-        containerSize: 1,
-        unit: 'lbm',
-        inStock: true,
-        lastStocked: new Date('2025-09-07'),
-    },
-    {
-        ingredient: {
-            id: 9,
-            name: 'oats',
-            qualifiers: ['rolled'],
-        },
-        qty: 1.5,
-        containerSize: 32,
-        unit: 'ozm',
-        inStock: true,
-        lastStocked: new Date('2025-09-07'),
-    },
-    {
-        ingredient: {
-            id: 10,
-            name: 'yogurt',
-            qualifiers: ['Greek'],
-        },
-        qty: 3,
-        containerSize: 16,
-        unit: 'fl oz',
-        inStock: true,
-        lastStocked: new Date('2025-09-07'),
-    },
-    {
-        ingredient: {
-            id: 11,
-            name: 'potatoes',
-            qualifiers: ['russet'],
-        },
-        qty: 1,
-        containerSize: 5,
-        unit: 'lbm',
-        inStock: true,
-        lastStocked: new Date('2025-09-07'),
-    },
-    {
-        ingredient: {
-            id: 12,
-            name: 'berries',
-            qualifiers: ['strawberries'],
-        },
-        qty: 0,
-        containerSize: 8,
-        unit: 'ozm',
-        inStock: false,
-    },
-    {
-        ingredient: {
-            id: 13,
-            name: 'berries',
-            qualifiers: ['blueberries'],
-        },
-        qty: 0,
-        containerSize: 6,
-        unit: 'ozm',
-        inStock: false,
-    },
-    {
-        ingredient: {
-            id: 14,
-            name: 'oregano',
-        },
-        qty: 0,
-        containerSize: 141,
-        unit: 'g',
-        inStock: false,
-    },
-];
+] as unknown as PantryItem[];
 
 // Sample grocery items
 export const sampleGrocery: GroceryItem[] = [
