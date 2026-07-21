@@ -87,7 +87,7 @@ Port ScanModal's flow (source: `barcode-scanner/src/components/scanner/ScanModal
 - [x] Wire the pantry row's dead buttons: Edit (pencil) opens an edit modal (qty, containerSize/Unit, room, brand, store, lastStocked, expiryDate → PUT), X archives (`listed:false`) with confirm; add a "Show archived" toggle alongside "Show Out of Stock" that fetches with `include_unlisted=true` and offers Restore. Leave "Add to Grocery List" as a no-op placeholder (grocery engine is a future plan) but add a tooltip saying so. *(`EditPantryItemModal.tsx` PUTs via the new `PantryItemUpdate` wire type (added to `MealPlanTypes.ts`; `pantryAPI.updatePantry` retyped) — explicit nulls clear brand/store/expiryDate/room_id, `lastStocked` is required. Archived rows render dimmed with a Restore button (qty 0 restores at 1, matching ScanModal); archive/restore share an in-flight guard against double-clicks; action failures surface in a panel-level error line. The grocery button is tooltipped "Grocery list generation is coming in a future plan".)*
 - ✅ Validation: `npm run test` 86/86 green (12 files, up from 53); backend `pytest` untouched-sanity 192 passed / 5 skipped / 2 xfailed; strict file-scoped `tsc --noEmit` clean on all touched files when `vite-env.d.ts` + `test-setup.ts` are included for ambient types (repo-level `tsc -b` still broken pre-existing; the only remaining file-scoped errors are pre-existing implicit-anys in the untouched `_CreatePantryItemModal.tsx`). Subagent review: 1 major (edit-modal sad-path tests missing) + 10 minor — all resolved: `String(item.qty)` seed (no silent 0.01 rounding on save), blank-qty and cleared-date validation errors instead of silent coercion, `noValidate` so inline errors render, "(unknown room)" fallback option for stale `room_id`, orphan-room rows in RoomManager, in-flight action guard, `.ts` import extensions, `event` param naming, plus 8 new sad-path tests (edit-modal validation/PUT-failure, archive failure, room create/delete failure, rooms-load failure). One reviewer NBSP-indent finding was already satisfied (options indent with U+00A0).
 
-### 7. Optional: one-off data import from the HomeLog Supabase instance
+### 7. Optional: one-off data import from the HomeLog Supabase instance — DEFERRED, AWAITING USER DECISION (2026-07-21)
 
 Only if the household's existing scanned data is worth keeping. The agent must NOT access Supabase credentials — the user exports data themselves (Supabase dashboard → table CSV/JSON export for `barcode_definitions`, `catalogue_items`, `rooms`).
 
@@ -99,8 +99,8 @@ Only if the household's existing scanned data is worth keeping. The agent must N
 ### 8. Verify
 
 **To-do:**
-- [ ] `cd backend && .venv/bin/pytest` — full suite green.
-- [ ] `npm run test` — full suite green.
+- [x] `cd backend && .venv/bin/pytest` — full suite green. *(2026-07-21: 192 passed, 0 failed, 5 skipped, 2 xfailed.)*
+- [x] `npm run test` — full suite green. *(2026-07-21: 86 passed, 0 failed, across 12 test files.)*
 - [ ] Manual smoke: delete `backend/M4I.db`, start backend + `npm run dev`, open Pantry tab → seeded Ragu row shows 0.5x / 24 fl oz / room "Pantry". Scan flow: use a phone/laptop camera on any EAN-13 grocery item → unknown-product form appears; create it linked to an ingredient; re-scan → list mode with the instance. Verify archive-at-zero and restore round-trip.
 - [ ] Investigate and fix any failures before marking the plan finished.
 
