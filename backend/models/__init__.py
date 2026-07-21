@@ -3,6 +3,8 @@ from . import recipe_instruction  # noqa: F401
 from . import recipe_kind  # noqa: F401
 from . import ingredient  # noqa: F401
 from . import recipe  # noqa: F401
+from . import room  # noqa: F401
+from . import product  # noqa: F401
 from . import pantry  # noqa: F401
 from . import meal_plan  # noqa: F401
 from . import user  # noqa: F401
@@ -10,6 +12,8 @@ from . import daily_note  # noqa: F401
 
 from .ingredient import Ingredient
 from .pantry import PantryItem
+from .product import Product
+from .room import Room
 from .recipe_kind import RecipeKind
 from .recipe import (
     Recipe,

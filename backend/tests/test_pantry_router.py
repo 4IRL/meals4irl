@@ -82,6 +82,9 @@ def test_get_pantry_item_by_id_returns_full_shape(client):
         "containerUnit": "oz",
         "lastStocked": "2026-05-01",
         "ingredient_id": 1,
+        "product_id": None,
+        "room_id": None,
+        "listed": True,
         "brand": None,
         "store": None,
         "expiryDate": None,
@@ -186,4 +189,25 @@ def test_put_pantry_item_negative_containerSize_returns_422(client):
     _seed_ingredient(client)
     client.post("/pantry_item", json=_full_pantry_payload())
     response = client.put("/pantry_item/1", json={"containerSize": -1})
+    assert response.status_code == 422
+
+
+def test_post_pantry_item_zero_qty_is_valid(client):
+    # qty=0 means out of stock — must be accepted.
+    _seed_ingredient(client)
+    response = client.post("/pantry_item", json={**_full_pantry_payload(), "qty": 0})
+    assert response.status_code == 200
+    assert response.json()["qty"] == 0
+
+
+def test_post_pantry_item_negative_qty_returns_422(client):
+    _seed_ingredient(client)
+    response = client.post("/pantry_item", json={**_full_pantry_payload(), "qty": -1})
+    assert response.status_code == 422
+
+
+def test_put_pantry_item_negative_qty_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"qty": -0.5})
     assert response.status_code == 422

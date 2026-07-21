@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 import models  # noqa: F401 — ensures all table models are registered in SQLModel metadata
 from database import create_db_and_tables, engine
 from models import (
-    Ingredient, PantryItem, RecipeIngredientLink, RecipeInstruction, RecipeKind, Recipe, User, MealPlan,
+    Ingredient, PantryItem, Product, RecipeIngredientLink, RecipeInstruction, RecipeKind, Recipe, Room, User, MealPlan,
 )
 from routers import ingredients, pantry, recipes, recipe_kinds, meal_plans, users
 from services.sample_recipes_fixture import SAMPLE_RECIPES, SAMPLE_RECIPE_INGREDIENTS
@@ -25,8 +25,9 @@ def instantiate_db_ingredients(session: Session) -> dict[str, Ingredient]:
         "nut": Ingredient(name="nut", qualifiers=["walnut"]),
         "butter": Ingredient(name="butter", qualifiers=["unsalted"], density=113 / 8, massUnit="g", volumeUnit="tbsp"),
         # New ingredients for sourdough-boule canonical recipe (densities approximate).
-        # Existing four rows above stay at ids 1-4 so existing pantry seed rows
-        # referencing ingredient_id=1,2,4 remain valid. New rows land at ids 5-9.
+        # The pantry seed references strawberries and butter from this dict via
+        # relationship attrs (not raw ids); the Ragu pantry row instead uses the
+        # marinara sample-recipe ingredient resolved in `instantiate_db_products`.
         "flour_whole_wheat": Ingredient(name="flour", qualifiers=["whole wheat"], density=0.55, massUnit="g", volumeUnit="mL"),
         "flour_all_purpose": Ingredient(name="flour", qualifiers=["all-purpose"], density=0.53, massUnit="g", volumeUnit="mL"),
         "water": Ingredient(name="water", density=1.0, massUnit="g", volumeUnit="mL"),
@@ -51,9 +52,57 @@ def instantiate_db_sample_recipe_ingredients(session: Session) -> None:
     session.add_all(Ingredient(**row) for row in SAMPLE_RECIPE_INGREDIENTS)
 
 
-def instantiate_db_pantry(session: Session, ingredients: dict[str, Ingredient]) -> None:
+def instantiate_db_rooms(session: Session) -> dict[str, Room]:
+    rooms = {
+        "Pantry": Room(name="Pantry"),
+        "Freezer": Room(name="Freezer"),
+    }
+    session.add_all(rooms.values())
+    return rooms
+
+
+def instantiate_db_products(session: Session) -> dict[str, Product]:
+    """Seed the demo Product from the project brief's worked example (Ragu 24 fl oz).
+
+    Linked to the marinara sauce Ingredient added by
+    `instantiate_db_sample_recipe_ingredients` — looked up by name in SQL then
+    qualifiers in Python (same JSON-null caveat as `seed_recipe_from_fixture`;
+    autoflush surfaces the pending row to the SELECT).
+    """
+    candidates = session.exec(select(Ingredient).where(Ingredient.name == "sauce")).all()
+    marinara_qualifiers = ["pasta", "tomato", "red", "marinara"]
+    matches = [candidate for candidate in candidates if candidate.qualifiers == marinara_qualifiers]
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Product seed expected exactly one Ingredient row matching "
+            f"name='sauce', qualifiers={marinara_qualifiers!r}; found {len(matches)}."
+        )
+    products = {
+        "ragu_spaghetti": Product(
+            barcode="036200002506",
+            format="upc_a",
+            name="Old World Style Traditional Spaghetti Sauce",
+            brand="Ragu",
+            containerSize=24,
+            containerUnit="fl oz",
+            ingredient=matches[0],
+        ),
+    }
+    session.add_all(products.values())
+    return products
+
+
+def instantiate_db_pantry(session: Session, ingredients: dict[str, Ingredient], products: dict[str, Product], rooms: dict[str, Room]) -> None:
+    # PantryItem carries raw product_id/room_id FKs (no ORM relationship), so the
+    # UnitOfWork cannot order those inserts — flush first to populate the new
+    # Room + Product PKs before referencing them.
+    session.flush()
+    ragu = products["ragu_spaghetti"]
     session.add(PantryItem(containerSize=8, containerUnit="oz", qty=2, lastStocked=date(2024, 6, 1), expiryDate=date(2024, 6, 14), ingredient=ingredients["strawberries"]))
-    session.add(PantryItem(containerSize=24, containerUnit="oz", qty=0, lastStocked=date(2024, 6, 1), ingredient=ingredients["prunes"]))
+    # The worked-example demo row: half a jar of Ragu in the Pantry room, mirroring
+    # the product's package size per design decision (a) (copy at creation time) and
+    # its ingredient per design decision (b).
+    session.add(PantryItem(containerSize=24, containerUnit="fl oz", brand="Ragu", qty=0.5, lastStocked=date(2024, 6, 1), ingredient=ragu.ingredient, product_id=ragu.id, room_id=rooms["Pantry"].id))
     session.add(PantryItem(containerSize=8, containerUnit="tbsp", brand="Kerrygold", qty=4, lastStocked=date(2024, 6, 1), ingredient=ingredients["butter"]))
 
 
@@ -242,7 +291,9 @@ async def lifespan(app: FastAPI):
             try:
                 ingredients = instantiate_db_ingredients(session)
                 instantiate_db_sample_recipe_ingredients(session)
-                instantiate_db_pantry(session, ingredients)
+                rooms = instantiate_db_rooms(session)
+                products = instantiate_db_products(session)
+                instantiate_db_pantry(session, ingredients, products, rooms)
                 recipe_kinds = instantiate_db_recipe_kinds(session)
                 recipes = instantiate_db_recipes(session, recipe_kinds)
                 instantiate_db_recipe_links(session)
