@@ -123,21 +123,69 @@ export interface MealPlanCellSelection {
   mealOfDay: string;
 }
 
+// Product — wire mirror of backend `ProductPublic` (backend/models/product.py).
+// A specific purchasable item, usually identified by barcode, carrying its
+// package size (containerSize + containerUnit). Linked to an Ingredient so
+// grocery-list generation can translate pantry stock into ingredient terms.
+// Note: backend ProductCreate defaults containerSize=1 / containerUnit="each",
+// but the client contract keeps them required so the create form always sends
+// an explicit package size.
+interface ProductBase {
+  barcode?: string | null; // unique when present; null for non-barcoded products
+  format?: string | null; // BarcodeDetector format that produced the code, e.g. "ean_13"
+  name: string;
+  brand?: string | null;
+  description?: string | null;
+  containerSize: number; // package size, e.g. 24 (with containerUnit "fl oz")
+  containerUnit: string;
+  ingredient_id?: number | null;
+}
+
+export interface Product extends ProductBase {
+  id: number;
+}
+
+export interface ProductCreate extends ProductBase {
+
+}
+
+// Room — wire mirror of backend `RoomPublic` (backend/models/room.py).
+// Kitchen storage location; hierarchy is a flat list with self-referential
+// parent_id — clients resolve the tree (buildRoomOptions-style).
+interface RoomBase {
+  name: string;
+  parent_id?: number | null; // null/absent = top-level room
+}
+
+export interface Room extends RoomBase {
+  id: number;
+}
+
+export interface RoomCreate extends RoomBase {
+
+}
+
 // "{containerSize}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""
 // Ex. 1.75x 16 oz seed, flax, ground
 export interface PantryItemBase {
   ingredient_id: number;
   containerSize: number; // quantity of ingredient per container
   containerUnit: MassUnit | VolumeUnit;
-  qty: number; // number of containers
+  qty: number; // number of containers; fractional allowed (e.g. 0.5 = half a jar)
   expiryDate?: string;
   lastStocked: string;
   brand?: string;
   store?: string;
+  // Soft-delete flag: false = archived (rows are never DELETEd by the scan
+  // flow). Optional on create — the backend defaults it to true.
+  listed?: boolean;
+  product_id?: number | null; // set when the item was created via barcode scan
+  room_id?: number | null; // storage location; null = unassigned
 }
 
 export interface PantryItem extends PantryItemBase {
   id: number;
+  listed: boolean; // always present on the wire
 }
 
 export interface PantryItemCreate extends PantryItemBase {

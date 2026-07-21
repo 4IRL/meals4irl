@@ -6,6 +6,7 @@ import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModa
 import { Ingredient, IngredientCreate, PantryItem } from "../../types/MealPlanTypes.ts";
 import { pantryAPI } from "../../apiServiceClasses/pantryAPI.ts";
 import { ingredientsAPI } from "../../apiServiceClasses/ingredientsAPI.ts";
+import { formatQty } from "../../lib/format.ts";
 
 type PantryProps = {
     checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
@@ -110,7 +111,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                     <button className="m-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
                                         <Edit size={16} />
                                     </button>
-                                    {item.qty}x
+                                    {formatQty(item.qty)}x
                                 </div>
                                 <div>{(item.containerSize && item.containerUnit) ? item.containerSize + " " + item.containerUnit : ""}</div>
                                 <div className="font-medium">{
