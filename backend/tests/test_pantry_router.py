@@ -211,3 +211,115 @@ def test_put_pantry_item_negative_qty_returns_422(client):
     client.post("/pantry_item", json=_full_pantry_payload())
     response = client.put("/pantry_item/1", json={"qty": -0.5})
     assert response.status_code == 422
+
+
+def _seed_product(client, barcode="036200002506"):
+    client.post(
+        "/product",
+        json={"barcode": barcode, "name": "Spaghetti Sauce", "containerSize": 24, "containerUnit": "fl oz"},
+    )
+
+
+def test_post_pantry_item_fractional_qty_round_trips(client):
+    _seed_ingredient(client)
+    response = client.post("/pantry_item", json={**_full_pantry_payload(), "qty": 0.5})
+    assert response.status_code == 200
+    assert response.json()["qty"] == 0.5
+    assert client.get("/pantry_item/1").json()["qty"] == 0.5
+
+
+def test_post_pantry_item_with_product_and_room_round_trips(client):
+    _seed_ingredient(client)
+    _seed_product(client)
+    client.post("/room", json={"name": "Pantry"})
+    response = client.post(
+        "/pantry_item", json={**_full_pantry_payload(), "product_id": 1, "room_id": 1}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["product_id"] == 1
+    assert body["room_id"] == 1
+    assert body["listed"] is True
+
+
+def test_post_pantry_item_orphan_product_id_returns_409(client):
+    _seed_ingredient(client)
+    response = client.post("/pantry_item", json={**_full_pantry_payload(), "product_id": 999})
+    assert response.status_code == 409
+
+
+def test_put_pantry_item_toggles_listed(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    archive = client.put("/pantry_item/1", json={"listed": False})
+    assert archive.status_code == 200
+    assert archive.json()["listed"] is False
+    restore = client.put("/pantry_item/1", json={"listed": True})
+    assert restore.status_code == 200
+    assert restore.json()["listed"] is True
+
+
+def test_get_pantry_items_excludes_unlisted_by_default(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    client.post("/pantry_item", json=_full_pantry_payload())
+    client.put("/pantry_item/2", json={"listed": False})
+    response = client.get("/pantry_items/")
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [1]
+
+
+def test_get_pantry_items_include_unlisted_returns_archived(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    client.post("/pantry_item", json=_full_pantry_payload())
+    client.put("/pantry_item/2", json={"listed": False})
+    response = client.get("/pantry_items/", params={"include_unlisted": True})
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [1, 2]
+
+
+def test_get_pantry_items_filters_by_product_id(client):
+    _seed_ingredient(client)
+    _seed_product(client)
+    client.post("/pantry_item", json={**_full_pantry_payload(), "product_id": 1})
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.get("/pantry_items/", params={"product_id": 1})
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [1]
+
+
+def test_get_pantry_items_filters_by_barcode(client):
+    _seed_ingredient(client)
+    _seed_product(client, barcode="036200002506")
+    _seed_product(client, barcode="111111111111")
+    client.post("/pantry_item", json={**_full_pantry_payload(), "product_id": 1})
+    client.post("/pantry_item", json={**_full_pantry_payload(), "product_id": 2})
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.get("/pantry_items/", params={"barcode": "036200002506"})
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [1]
+
+
+def test_get_pantry_items_barcode_filter_no_match_returns_empty(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.get("/pantry_items/", params={"barcode": "000000000000"})
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_get_pantry_items_product_filter_with_unlisted(client):
+    # The scan modal's exact query: product_id filter + include_unlisted=true
+    # so archived instances remain matchable/restorable.
+    _seed_ingredient(client)
+    _seed_product(client)
+    client.post("/pantry_item", json={**_full_pantry_payload(), "product_id": 1})
+    client.post("/pantry_item", json={**_full_pantry_payload(), "product_id": 1})
+    client.put("/pantry_item/2", json={"listed": False})
+    default_response = client.get("/pantry_items/", params={"product_id": 1})
+    assert [item["id"] for item in default_response.json()] == [1]
+    full_response = client.get(
+        "/pantry_items/", params={"product_id": 1, "include_unlisted": True}
+    )
+    assert [item["id"] for item in full_response.json()] == [1, 2]

@@ -4,6 +4,7 @@ from sqlmodel import Session, select
 
 from database import get_session
 from models.pantry import PantryItem, PantryItemCreate, PantryItemPublic, PantryItemUpdate
+from models.product import Product
 from routers._utils import apply_update
 
 router = APIRouter(tags=["pantry_items"])
@@ -23,8 +24,25 @@ def create_pantry_item(*, session: Session = Depends(get_session), pantry_item: 
 
 
 @router.get("/pantry_items/", response_model=list[PantryItemPublic])
-def read_pantry_items(*, session: Session = Depends(get_session)):
-    return session.exec(select(PantryItem)).all()
+def read_pantry_items(
+    *,
+    session: Session = Depends(get_session),
+    product_id: int | None = None,
+    barcode: str | None = None,
+    include_unlisted: bool = False,
+):
+    query = select(PantryItem)
+    if product_id is not None:
+        query = query.where(PantryItem.product_id == product_id)
+    if barcode is not None:
+        query = query.join(Product, PantryItem.product_id == Product.id).where(
+            Product.barcode == barcode
+        )
+    if not include_unlisted:
+        # Archived (soft-deleted) items are hidden by default; the scan modal
+        # passes include_unlisted=true so they stay matchable/restorable.
+        query = query.where(PantryItem.listed == True)  # noqa: E712 — SQLAlchemy expression
+    return session.exec(query).all()
 
 
 @router.get("/pantry_item/{pantry_item_id}", response_model=PantryItemPublic)

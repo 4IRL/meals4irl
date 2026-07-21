@@ -11,7 +11,7 @@ from database import create_db_and_tables, engine
 from models import (
     Ingredient, PantryItem, Product, RecipeIngredientLink, RecipeInstruction, RecipeKind, Recipe, Room, User, MealPlan,
 )
-from routers import ingredients, pantry, recipes, recipe_kinds, meal_plans, users
+from routers import ingredients, pantry, products, recipes, recipe_kinds, meal_plans, rooms, users
 from services.sample_recipes_fixture import SAMPLE_RECIPES, SAMPLE_RECIPE_INGREDIENTS
 from services.sourdough_fixture import SOURDOUGH_DATA
 
@@ -324,6 +324,8 @@ app.add_middleware(
 
 app.include_router(ingredients.router)
 app.include_router(pantry.router)
+app.include_router(products.router)
+app.include_router(rooms.router)
 app.include_router(recipes.router)
 app.include_router(recipe_kinds.router)
 app.include_router(meal_plans.router)
