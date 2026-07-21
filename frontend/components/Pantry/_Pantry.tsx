@@ -1,52 +1,79 @@
-import { useEffect, useState } from "react";
-import { X, Plus, Edit, ScanLine } from 'lucide-react';
+import { useEffect, useRef, useState } from "react";
+import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
 
 import PantrySearchBar from "./PantrySearchBar.tsx";
 import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal.tsx";
+import EditPantryItemModal from "./EditPantryItemModal.tsx";
 import ScanModal from "./ScanModal/_ScanModal.tsx";
-import { Ingredient, IngredientCreate, PantryItem } from "../../types/MealPlanTypes.ts";
+import { Ingredient, IngredientCreate, PantryItem, Room } from "../../types/MealPlanTypes.ts";
 import { pantryAPI } from "../../apiServiceClasses/pantryAPI.ts";
 import { ingredientsAPI } from "../../apiServiceClasses/ingredientsAPI.ts";
+import { roomsAPI } from "../../apiServiceClasses/roomsAPI.ts";
 import { formatQty } from "../../lib/format.ts";
+import { buildRoomOptions, getRoomPath } from "../../lib/rooms.ts";
 
 type PantryProps = {
     checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
 }
 
+// Room filter: 'all', 'unassigned' (room_id null), or a room id as a string.
+const ALL_ROOMS = 'all';
+const UNASSIGNED = 'unassigned';
+
 const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [pantry, setPantry] = useState<PantryItem[]>([]);
     const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+    const [rooms, setRooms] = useState<Room[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    // In-flight guard for row mutations: blocks rapid double-clicks from
+    // firing duplicate archive/restore PUTs.
+    const [actionBusy, setActionBusy] = useState<boolean>(false);
     const [searchQuery, setSearchQuery] = useState<string>('');
+    const [roomFilter, setRoomFilter] = useState<string>(ALL_ROOMS);
     const [showOutOfStock, setShowOutOfStock] = useState<boolean>(false);
+    const [showArchived, setShowArchived] = useState<boolean>(false);
     const [showCreateIngredientModal, setShowCreateIngredientModal] = useState<boolean>(false);
     const [showScanModal, setShowScanModal] = useState<boolean>(false);
+    const [editItem, setEditItem] = useState<PantryItem | null>(null);
 
-    // Filters pantry by substring entered by user
+    const initialLoadRef = useRef(true);
+
+    // Filters pantry by archived state, room, stock, and the user's substring search
     const filteredPantryItems: PantryItem[] = pantry.filter(item => {
-        const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
+        // Archived rows only appear under the toggle (the default fetch already
+        // excludes them server-side; this guards the toggle-off re-render window).
+        if (item.listed === false && !showArchived) return false;
+        if (roomFilter === UNASSIGNED && item.room_id != null) return false;
+        if (roomFilter !== ALL_ROOMS && roomFilter !== UNASSIGNED &&
+            item.room_id !== Number(roomFilter)) return false;
+        // Out-of-stock hiding applies to active rows; archived rows are shown
+        // regardless (most sit at qty 0, which is why they were archived).
+        if (item.listed !== false && !showOutOfStock && item.qty <= 0) return false;
 
+        const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
         if (!ingredient) return false;
-        else {
-            let searchStrings: string[] = [ingredient.name]
-            if (ingredient.qualifiers) searchStrings = searchStrings.concat(ingredient.qualifiers);
-            return searchStrings.some(searchString =>
-                typeof searchString === 'string' &&
-                searchString.toLowerCase().includes(searchQuery.toLowerCase()) &&
-                (showOutOfStock || item.qty > 0)
-            );
-        }
+        let searchStrings: string[] = [ingredient.name]
+        if (ingredient.qualifiers) searchStrings = searchStrings.concat(ingredient.qualifiers);
+        return searchStrings.some(searchString =>
+            typeof searchString === 'string' &&
+            searchString.toLowerCase().includes(searchQuery.toLowerCase())
+        );
     })
 
     const fetchPantry = async (initialLoad = false) => {
         try {
             // No setLoading(true) here: refreshes must not trip the loading
             // early-return, or open modals (e.g. ScanModal) unmount mid-flow.
-            const pantry = await pantryAPI.getPantryItems();
+            const pantry = await pantryAPI.getPantryItems(
+                showArchived ? { include_unlisted: true } : undefined
+            );
             const ingredients = await ingredientsAPI.getIngredients();
+            const rooms = await roomsAPI.getRooms();
             setPantry(pantry);
             setIngredients(ingredients);
+            setRooms(rooms);
             setError(null);
         } catch (err) {
             // Only the initial load may replace the panel with the error view;
@@ -62,9 +89,46 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         }
     };
 
+    // Initial load, and refetch whenever the archived toggle changes fetch params.
     useEffect(() => {
-        fetchPantry(true);
-    }, []);
+        fetchPantry(initialLoadRef.current);
+        initialLoadRef.current = false;
+    }, [showArchived]);
+
+    // X button: soft-delete (listed:false) with confirm — rows are never DELETEd.
+    const archiveItem = async (item: PantryItem) => {
+        if (actionBusy) return;
+        if (!window.confirm('Archive this item? It can be restored via "Show archived".')) return;
+        setActionError(null);
+        setActionBusy(true);
+        try {
+            await pantryAPI.updatePantry(item.id, { listed: false });
+            await fetchPantry();
+        } catch (err) {
+            setActionError(err instanceof Error ? err.message : 'Failed to archive item');
+        } finally {
+            setActionBusy(false);
+        }
+    };
+
+    // Restore an archived row; a zero-qty row comes back as 1 so it doesn't
+    // reappear already out of stock (same semantics as the ScanModal restore).
+    const restoreItem = async (item: PantryItem) => {
+        if (actionBusy) return;
+        setActionError(null);
+        setActionBusy(true);
+        try {
+            await pantryAPI.updatePantry(item.id, {
+                listed: true,
+                qty: item.qty > 0 ? item.qty : 1
+            });
+            await fetchPantry();
+        } catch (err) {
+            setActionError(err instanceof Error ? err.message : 'Failed to restore item');
+        } finally {
+            setActionBusy(false);
+        }
+    };
 
     if (loading) return <p>Loading...</p>;
     if (error) return <p>Error: {error}</p>;
@@ -72,7 +136,24 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     return (
         <div className="h-full flex flex-col overflow-hidden">
 
-            <PantrySearchBar value={searchQuery} onChange={setSearchQuery} />
+            {/* Search + room filter */}
+            <div className="flex gap-2 mb-6">
+                <PantrySearchBar value={searchQuery} onChange={setSearchQuery} />
+                <select
+                    aria-label="Filter by room"
+                    className="p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                    value={roomFilter}
+                    onChange={event => setRoomFilter(event.target.value)}
+                >
+                    <option value={ALL_ROOMS}>All rooms</option>
+                    <option value={UNASSIGNED}>(unassigned)</option>
+                    {buildRoomOptions(rooms).map(option => (
+                        <option key={option.id} value={option.id}>
+                            {getRoomPath(rooms, option.id) ?? option.name}
+                        </option>
+                    ))}
+                </select>
+            </div>
 
             {/* Header */}
             <div className="flex justify-between items-center mb-6">
@@ -94,6 +175,19 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     </button>
                     <button
                         className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                        onClick={() => setShowArchived(!showArchived)}
+                    >
+                        <input
+                            type="checkbox"
+                            className="text-gray-300 mr-2"
+                            checked={showArchived}
+                            onChange={() => setShowArchived(!showArchived)}
+                            aria-label="Show archived"
+                        />
+                        Show archived
+                    </button>
+                    <button
+                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
                         onClick={() => setShowScanModal(true)}
                     >
                         <ScanLine size={18} className="mr-2" />
@@ -109,13 +203,16 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                 </div>
             </div>
 
+            {actionError && <p className="text-red-500 mb-2">{actionError}</p>}
+
             {/* Pantry Items */}
             <div className="bg-gray-800 rounded-lg p-4 mb-4">
                 <div className="flex-grow ">
-                    <div className="grid grid-cols-5 font-medium text-gray-300 pb-2 border-b border-gray-700">
+                    <div className="grid grid-cols-6 font-medium text-gray-300 pb-2 border-b border-gray-700">
                         <div>Quantity</div>
                         <div>Container Size</div>
                         <div>Item</div>
+                        <div>Room</div>
                         <div>Stocked on</div>
                         <div className="text-right">Actions</div>
                     </div>
@@ -123,34 +220,71 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     <div className="overflow-y-auto h-100">
                         {/* Keyed by row id: the scan flow can create multiple
                             instances of the same ingredient (one per product/room). */}
-                        {filteredPantryItems.map(item => (
-                            <div key={item.id} className="grid grid-cols-5 items-center">
-                                <div>
-                                    <button className="m-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
-                                        <Edit size={16} />
-                                    </button>
-                                    {formatQty(item.qty)}x
+                        {filteredPantryItems.map(item => {
+                            const archived = item.listed === false;
+                            return (
+                                <div
+                                    key={item.id}
+                                    className={`grid grid-cols-6 items-center${archived ? ' text-gray-500' : ''}`}
+                                >
+                                    <div>
+                                        {!archived && (
+                                            <button
+                                                aria-label="Edit item"
+                                                className="p-2 m-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
+                                                onClick={() => setEditItem(item)}
+                                            >
+                                                <Edit size={16} />
+                                            </button>
+                                        )}
+                                        {formatQty(item.qty)}x
+                                    </div>
+                                    <div>{(item.containerSize && item.containerUnit) ? item.containerSize + " " + item.containerUnit : ""}</div>
+                                    <div className="font-medium">{
+                                        (() => {
+                                            const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
+                                            return ingredient?.name;
+                                        })()
+                                    }</div>
+                                    <div>{getRoomPath(rooms, item.room_id) ?? '—'}</div>
+                                    <div>{item.qty > 0 ? new Date(item.lastStocked).toLocaleDateString() : ""}
+                                    </div>
+                                    <div className="flex justify-end space-x-2">
+                                        {archived ? (
+                                            <button
+                                                className="bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors flex items-center disabled:opacity-50"
+                                                disabled={actionBusy}
+                                                onClick={() => restoreItem(item)}
+                                            >
+                                                <ArchiveRestore size={16} className="mr-2" />
+                                                Restore
+                                            </button>
+                                        ) : (
+                                            <>
+                                                {/* Placeholder: the grocery engine is a future plan */}
+                                                <button
+                                                    className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center cursor-not-allowed opacity-60"
+                                                    title="Grocery list generation is coming in a future plan"
+                                                    aria-disabled="true"
+                                                >
+                                                    <Plus size={16} className="mr-2" />
+                                                    Add to Grocery List
+                                                </button>
+                                                <button
+                                                    aria-label="Archive item"
+                                                    title="Archive (soft-delete) this item"
+                                                    className="p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
+                                                    disabled={actionBusy}
+                                                    onClick={() => archiveItem(item)}
+                                                >
+                                                    <X size={16} />
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
                                 </div>
-                                <div>{(item.containerSize && item.containerUnit) ? item.containerSize + " " + item.containerUnit : ""}</div>
-                                <div className="font-medium">{
-                                    (() => {
-                                        const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
-                                        return ingredient?.name;
-                                    })()
-                                }</div>
-                                <div>{item.qty > 0 ? new Date(item.lastStocked).toLocaleDateString() : ""}
-                                </div>
-                                <div className="flex justify-end space-x-2">
-                                    <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
-                                        <Plus size={16} className="mr-2" />
-                                        Add to Grocery List
-                                    </button>
-                                    <button className="p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors">
-                                        <X size={16} />
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
                 </div>
             </div>
@@ -160,6 +294,17 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                 <CreatePantryItemModal
                     setShowCreateIngredientModal={setShowCreateIngredientModal}
                     checkDBForIngredient={checkDBForIngredient}
+                    refreshPantry={fetchPantry}
+                />
+            )}
+
+            {/* Edit Pantry Item Modal */}
+            {editItem && (
+                <EditPantryItemModal
+                    item={editItem}
+                    itemName={ingredients.find(ing => ing.id === editItem.ingredient_id)?.name ?? ''}
+                    rooms={rooms}
+                    onClose={() => setEditItem(null)}
                     refreshPantry={fetchPantry}
                 />
             )}

@@ -1,4 +1,4 @@
-import { PantryItem, PantryItemCreate } from "../types/MealPlanTypes";
+import { PantryItem, PantryItemCreate, PantryItemUpdate } from "../types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 // Optional filters mirroring the backend's GET /pantry_items/ query params
@@ -27,7 +27,8 @@ class PantryAPI extends BaseAPI {
         return this.request<PantryItem[]>(`/pantry_items/${query ? `?${query}` : ''}`);
     }
 
-    async updatePantry(pantryId: number, pantry_item: Partial<PantryItem>): Promise<PantryItem> {
+    // PUT is a partial update — see PantryItemUpdate for null-vs-omit semantics.
+    async updatePantry(pantryId: number, pantry_item: PantryItemUpdate): Promise<PantryItem> {
         return this.request<PantryItem>(`/pantry_item/${pantryId}`, {
             method: 'PUT',
             body: JSON.stringify(pantry_item),

@@ -192,6 +192,25 @@ export interface PantryItemCreate extends PantryItemBase {
 
 }
 
+// Wire mirror of backend `PantryItemUpdate` (backend/models/pantry.py). PUT is
+// an exclude_unset partial update: omitted fields keep their stored value,
+// while an explicit null clears the nullable fields (brand/store/expiryDate/
+// product_id/room_id). `lastStocked` may be omitted but never null — the
+// backend rejects null.
+export interface PantryItemUpdate {
+  qty?: number;
+  containerSize?: number;
+  containerUnit?: string;
+  lastStocked?: string;
+  brand?: string | null;
+  store?: string | null;
+  expiryDate?: string | null;
+  listed?: boolean;
+  ingredient_id?: number;
+  product_id?: number | null;
+  room_id?: number | null;
+}
+
 export interface UserBase {
   name: string;
 }
