@@ -69,6 +69,16 @@ describe('productsAPI.getProductByBarcode', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it('returns null for a dot-only barcode without issuing a request', async () => {
+        // encodeURIComponent leaves dots intact, so "." / ".." would become dot
+        // path segments and URL normalization would retarget the request.
+        await expect(productsAPI.getProductByBarcode('.')).resolves.toBeNull();
+        await expect(productsAPI.getProductByBarcode('..')).resolves.toBeNull();
+        await expect(productsAPI.getProductByBarcode(' ... ')).resolves.toBeNull();
+
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('URL-encodes barcodes so path-unsafe characters cannot break the route', async () => {
         fetchMock.mockResolvedValue(fetchResponse(404, { detail: 'Product not found.' }));
 

@@ -22,7 +22,11 @@ class ProductsAPI extends BaseAPI {
     // null instead of throwing; every other failure still propagates.
     async getProductByBarcode(barcode: string): Promise<Product | null> {
         // Empty barcode can only mean "no product" — skip the doomed request.
-        if (!barcode.trim()) return null;
+        // Dot-only barcodes ("." / "..") get the same treatment: dots survive
+        // encodeURIComponent, so they'd become dot path segments and URL
+        // normalization would retarget the request.
+        const trimmed = barcode.trim();
+        if (!trimmed || /^\.+$/.test(trimmed)) return null;
         try {
             return await this.request<Product>(`/product/by_barcode/${encodeURIComponent(barcode)}`);
         } catch (error) {

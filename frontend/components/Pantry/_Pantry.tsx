@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { X, Plus, Edit } from 'lucide-react';
+import { X, Plus, Edit, ScanLine } from 'lucide-react';
 
 import PantrySearchBar from "./PantrySearchBar.tsx";
 import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal.tsx";
+import ScanModal from "./ScanModal/_ScanModal.tsx";
 import { Ingredient, IngredientCreate, PantryItem } from "../../types/MealPlanTypes.ts";
 import { pantryAPI } from "../../apiServiceClasses/pantryAPI.ts";
 import { ingredientsAPI } from "../../apiServiceClasses/ingredientsAPI.ts";
@@ -20,6 +21,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [searchQuery, setSearchQuery] = useState<string>('');
     const [showOutOfStock, setShowOutOfStock] = useState<boolean>(false);
     const [showCreateIngredientModal, setShowCreateIngredientModal] = useState<boolean>(false);
+    const [showScanModal, setShowScanModal] = useState<boolean>(false);
 
     // Filters pantry by substring entered by user
     const filteredPantryItems: PantryItem[] = pantry.filter(item => {
@@ -37,15 +39,22 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         }
     })
 
-    const fetchPantry = async () => {
+    const fetchPantry = async (initialLoad = false) => {
         try {
-            setLoading(true);
+            // No setLoading(true) here: refreshes must not trip the loading
+            // early-return, or open modals (e.g. ScanModal) unmount mid-flow.
             const pantry = await pantryAPI.getPantryItems();
             const ingredients = await ingredientsAPI.getIngredients();
             setPantry(pantry);
             setIngredients(ingredients);
+            setError(null);
         } catch (err) {
-            setError(err instanceof Error ? err.message : 'Failed to load ingredients');
+            // Only the initial load may replace the panel with the error view;
+            // a failed background refresh (e.g. ScanModal's post-commit
+            // refreshPantry) must not unmount an open modal mid-flow.
+            if (initialLoad) {
+                setError(err instanceof Error ? err.message : 'Failed to load ingredients');
+            }
             console.error('Load ingredients error:', err);
             return null;
         } finally {
@@ -54,7 +63,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     };
 
     useEffect(() => {
-        fetchPantry();
+        fetchPantry(true);
     }, []);
 
     if (loading) return <p>Loading...</p>;
@@ -85,6 +94,13 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     </button>
                     <button
                         className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                        onClick={() => setShowScanModal(true)}
+                    >
+                        <ScanLine size={18} className="mr-2" />
+                        Scan Item
+                    </button>
+                    <button
+                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
                         onClick={() => setShowCreateIngredientModal(true)}
                     >
                         <Plus size={18} className="mr-2" />
@@ -105,8 +121,10 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     </div>
 
                     <div className="overflow-y-auto h-100">
+                        {/* Keyed by row id: the scan flow can create multiple
+                            instances of the same ingredient (one per product/room). */}
                         {filteredPantryItems.map(item => (
-                            <div key={item.ingredient_id} className="grid grid-cols-5 items-center">
+                            <div key={item.id} className="grid grid-cols-5 items-center">
                                 <div>
                                     <button className="m-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
                                         <Edit size={16} />
@@ -117,9 +135,6 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                 <div className="font-medium">{
                                     (() => {
                                         const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
-                                        // return ingredient?.qualifiers && ingredient.qualifiers.length > 0
-                                        //     ? ingredient.name + " (" + ingredient.qualifiers.join(", ") + ")"
-                                        //     : ingredient?.name;
                                         return ingredient?.name;
                                     })()
                                 }</div>
@@ -144,6 +159,15 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             {showCreateIngredientModal && (
                 <CreatePantryItemModal
                     setShowCreateIngredientModal={setShowCreateIngredientModal}
+                    checkDBForIngredient={checkDBForIngredient}
+                    refreshPantry={fetchPantry}
+                />
+            )}
+
+            {/* Barcode Scanner Modal — unmounting releases the camera */}
+            {showScanModal && (
+                <ScanModal
+                    onClose={() => setShowScanModal(false)}
                     checkDBForIngredient={checkDBForIngredient}
                     refreshPantry={fetchPantry}
                 />
