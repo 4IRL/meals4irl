@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 
-import { units } from '../../assets/constants.ts';
-import { PantryItem, Room } from '../../types/MealPlanTypes.ts';
-import { pantryAPI } from '../../apiServiceClasses/pantryAPI.ts';
-import { buildRoomOptions } from '../../lib/rooms.ts';
-import { inputClasses, labelClasses } from './formStyles.ts';
+import { units } from '../../assets/constants';
+import { PantryItem, Room } from '../../types/MealPlanTypes';
+import { pantryAPI } from '../../apiServiceClasses/pantryAPI';
+import { buildRoomOptions } from '../../lib/rooms';
+import { inputClasses, labelClasses } from './formStyles';
 
 // Edit modal for a pantry row: instance fields only (qty, container size/unit,
 // room, brand, store, dates) → PUT /pantry_item/{id}. The ingredient link is
