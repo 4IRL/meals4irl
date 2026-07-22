@@ -5,6 +5,7 @@ import { units } from '../../assets/constants.ts';
 import { PantryItem, Room } from '../../types/MealPlanTypes.ts';
 import { pantryAPI } from '../../apiServiceClasses/pantryAPI.ts';
 import { buildRoomOptions } from '../../lib/rooms.ts';
+import { inputClasses, labelClasses } from './formStyles.ts';
 
 // Edit modal for a pantry row: instance fields only (qty, container size/unit,
 // room, brand, store, dates) → PUT /pantry_item/{id}. The ingredient link is
@@ -17,9 +18,6 @@ type EditPantryItemModalProps = {
     onClose: () => void;
     refreshPantry: () => void;
 };
-
-const inputClasses = 'w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white';
-const labelClasses = 'block text-sm font-medium mb-1';
 
 const EditPantryItemModal = ({
     item,

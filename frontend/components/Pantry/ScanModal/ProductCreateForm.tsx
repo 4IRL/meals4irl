@@ -3,6 +3,7 @@ import dayjs from 'dayjs';
 
 import { units } from '../../../assets/constants';
 import { Ingredient, Room } from '../../../types/MealPlanTypes';
+import { inputClasses, labelClasses } from '../formStyles';
 
 // Unknown-barcode "create form": product fields + a required ingredient link
 // (pick an existing Ingredient by (name, qualifiers) or inline-create one) +
@@ -39,9 +40,6 @@ const parseQualifiers = (raw: string): string[] | undefined => {
         .filter(Boolean);
     return qualifiers.length > 0 ? qualifiers : undefined;
 };
-
-const inputClasses = 'w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white';
-const labelClasses = 'block text-sm font-medium mb-1';
 
 const ProductCreateForm = ({
     rooms,
