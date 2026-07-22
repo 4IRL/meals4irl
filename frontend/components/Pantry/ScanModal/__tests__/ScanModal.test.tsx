@@ -271,6 +271,93 @@ describe('ScanModal unknown-product create flow', () => {
     });
 });
 
+describe('ProductCreateForm validation', () => {
+    // Land the modal in unknown-barcode form mode, then drive the create form.
+    async function openCreateForm() {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+    }
+
+    function expectNoCreateCalls() {
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    }
+
+    it('rejects a blank product name without calling the API', async () => {
+        await openCreateForm();
+
+        // Whitespace passes the native `required` check but fails trim().
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: '   ' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(await screen.findByText('Product name is required.')).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+
+    it('rejects a cleared (zero) container size without calling the API', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        // A literal '0' is blocked by the input's native min="0.01" before the
+        // JS handler runs; a cleared input (Number('') === 0) reaches the
+        // <= 0 branch in handleSubmit, matching real-browser behavior.
+        fireEvent.change(screen.getByLabelText('Container Size'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Container size must be greater than 0.')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+
+    it('rejects a missing ingredient link without calling the API', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: '   ' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('An ingredient link is required (pick or create one).')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+
+    it('rejects a cleared (zero) quantity without calling the API', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        // Cleared input → Number('') === 0 → exercises the qty <= 0 branch
+        // (a literal '0' is blocked by the native min="0.01" constraint).
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Quantity must be greater than 0.')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+});
+
 describe('ScanModal add-another', () => {
     beforeEach(() => {
         mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
