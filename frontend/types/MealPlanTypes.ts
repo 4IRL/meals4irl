@@ -149,6 +149,22 @@ export interface ProductCreate extends ProductBase {
 
 }
 
+// Wire mirror of backend `ProductUpdate` (backend/models/product.py). PUT is
+// an exclude_unset partial update: omitted fields keep their stored value,
+// while an explicit null clears the nullable fields (barcode/format/brand/
+// description/ingredient_id). name/containerSize/containerUnit may be omitted
+// but never null — the columns are NOT NULL.
+export interface ProductUpdate {
+  barcode?: string | null;
+  format?: string | null;
+  name?: string;
+  brand?: string | null;
+  description?: string | null;
+  containerSize?: number;
+  containerUnit?: string;
+  ingredient_id?: number | null;
+}
+
 // Room — wire mirror of backend `RoomPublic` (backend/models/room.py).
 // Kitchen storage location; hierarchy is a flat list with self-referential
 // parent_id — clients resolve the tree (buildRoomOptions-style).
@@ -163,6 +179,15 @@ export interface Room extends RoomBase {
 
 export interface RoomCreate extends RoomBase {
 
+}
+
+// Wire mirror of backend `RoomUpdate` (backend/models/room.py). PUT is an
+// exclude_unset partial update: omitted fields keep their stored value, while
+// an explicit `parent_id: null` reparents the room to top level. `name` may
+// be omitted but never null.
+export interface RoomUpdate {
+  name?: string;
+  parent_id?: number | null;
 }
 
 // "{containerSize}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""

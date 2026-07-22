@@ -1,4 +1,4 @@
-import { Room, RoomCreate } from "../types/MealPlanTypes";
+import { Room, RoomCreate, RoomUpdate } from "../types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class RoomsAPI extends BaseAPI {
@@ -17,8 +17,9 @@ class RoomsAPI extends BaseAPI {
         return this.request<Room>(`/room/${roomId}`);
     }
 
-    // PUT is a partial update; send `parent_id: null` to reparent to top level.
-    async updateRoom(roomId: number, room: Partial<Room>): Promise<Room> {
+    // PUT is a partial update — see RoomUpdate for null-vs-omit semantics
+    // (send `parent_id: null` to reparent to top level).
+    async updateRoom(roomId: number, room: RoomUpdate): Promise<Room> {
         return this.request<Room>(`/room/${roomId}`, {
             method: 'PUT',
             body: JSON.stringify(room),

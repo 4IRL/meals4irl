@@ -1,4 +1,4 @@
-import { Product, ProductCreate } from "../types/MealPlanTypes";
+import { Product, ProductCreate, ProductUpdate } from "../types/MealPlanTypes";
 import { APIError, BaseAPI } from "./baseAPI";
 
 class ProductsAPI extends BaseAPI {
@@ -35,7 +35,8 @@ class ProductsAPI extends BaseAPI {
         }
     }
 
-    async updateProduct(productId: number, product: Partial<Product>): Promise<Product> {
+    // PUT is a partial update — see ProductUpdate for null-vs-omit semantics.
+    async updateProduct(productId: number, product: ProductUpdate): Promise<Product> {
         return this.request<Product>(`/product/${productId}`, {
             method: 'PUT',
             body: JSON.stringify(product),
