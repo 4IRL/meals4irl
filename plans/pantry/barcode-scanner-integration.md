@@ -96,13 +96,13 @@ Only if the household's existing scanned data is worth keeping. The agent must N
 - [ ] Idempotency: match on barcode for products and `(product, room, lastStocked)` for items; re-running must not duplicate.
 - [ ] Document the export-then-run procedure at the top of the script.
 
-### 8. Verify
+### 8. Verify — COMPLETE (2026-07-21)
 
 **To-do:**
 - [x] `cd backend && .venv/bin/pytest` — full suite green. *(2026-07-21: 192 passed, 0 failed, 5 skipped, 2 xfailed.)*
 - [x] `npm run test` — full suite green. *(2026-07-21: 86 passed, 0 failed, across 12 test files.)*
-- [ ] Manual smoke: delete `backend/M4I.db`, start backend + `npm run dev`, open Pantry tab → seeded Ragu row shows 0.5x / 24 fl oz / room "Pantry". Scan flow: use a phone/laptop camera on any EAN-13 grocery item → unknown-product form appears; create it linked to an ingredient; re-scan → list mode with the instance. Verify archive-at-zero and restore round-trip. *(First attempt 2026-07-21: Ragu seed row verified ✓; scanning found nothing — root cause was `barcodeDetector.ts` trusting any present `window.BarcodeDetector`, but desktop Chrome on Windows/Linux exposes the API with zero supported formats, so the ponyfill never loaded and `detect()` silently returned nothing. Fixed: `barcodeDetectorReady` now probes `getSupportedFormats()` and installs the ponyfill unless the native detector covers every scan format; `SCAN_FORMATS` expanded to the full source-app set (qr_code, ean_13, ean_8, code_128, code_39, upc_a, upc_e, data_matrix, pdf417, aztec) per user preference — UPC-A is the household's most common format. Awaiting re-test.)*
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] Manual smoke: delete `backend/M4I.db`, start backend + `npm run dev`, open Pantry tab → seeded Ragu row shows 0.5x / 24 fl oz / room "Pantry". Scan flow: use a phone/laptop camera on any EAN-13 grocery item → unknown-product form appears; create it linked to an ingredient; re-scan → list mode with the instance. Verify archive-at-zero and restore round-trip. *(First attempt 2026-07-21: Ragu seed row verified ✓; scanning found nothing — root cause was `barcodeDetector.ts` trusting any present `window.BarcodeDetector`, but desktop Chrome on Windows/Linux exposes the API with zero supported formats, so the ponyfill never loaded and `detect()` silently returned nothing. Fixed: `barcodeDetectorReady` now probes `getSupportedFormats()` and installs the ponyfill unless the native detector covers every scan format; `SCAN_FORMATS` expanded to the full source-app set (qr_code, ean_13, ean_8, code_128, code_39, upc_a, upc_e, data_matrix, pdf417, aztec) per user preference — UPC-A is the household's most common format. Re-test 2026-07-21: smoke test passed ✓.)*
+- [x] Investigate and fix any failures before marking the plan finished. *(One failure surfaced by the first smoke attempt — the desktop-Chrome zero-format BarcodeDetector bug — root-caused and fixed in `5127dae`; smoke re-test passed.)*
 
 ## Out of scope (future plans)
 
@@ -113,4 +113,4 @@ Only if the household's existing scanned data is worth keeping. The agent must N
 - **Retiring the barcode-scanner repo**: once this plan ships and any data import is done, archive it.
 
 ## Status
-finished: false
+finished: true
