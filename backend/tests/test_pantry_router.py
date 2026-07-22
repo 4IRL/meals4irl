@@ -121,6 +121,28 @@ def test_put_pantry_item_partial_preserves_unspecified_fields(client):
     assert body["ingredient_id"] == 1
 
 
+def test_put_pantry_item_explicit_null_clears_optional_fields(client):
+    # EditPantryItemModal clears brand/store by sending explicit nulls; apply_update's
+    # exclude_unset semantics must treat them as "set to null", not "unset".
+    _seed_ingredient(client)
+    client.post(
+        "/pantry_item",
+        json={
+            **_full_pantry_payload(),
+            "brand": "Driscoll's",
+            "store": "Costco",
+        },
+    )
+    response = client.put("/pantry_item/1", json={"brand": None, "store": None})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["brand"] is None
+    assert body["store"] is None
+    get_body = client.get("/pantry_item/1").json()
+    assert get_body["brand"] is None
+    assert get_body["store"] is None
+
+
 def test_put_pantry_item_missing_id_returns_404(client):
     response = client.put("/pantry_item/999", json={"qty": 1})
     assert response.status_code == 404
