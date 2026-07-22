@@ -129,6 +129,19 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
         refreshPantry();
     };
 
+    // Refetch a product's pantry instances (archived included, so they stay
+    // restorable). Best-effort: on failure the list just misses the latest
+    // rows until the next lookup.
+    const refetchInstances = async (productId: number) => {
+        try {
+            setInstances(
+                await pantryAPI.getPantryItems({ product_id: productId, include_unlisted: true })
+            );
+        } catch {
+            // Best-effort refetch — keep whatever list is already shown.
+        }
+    };
+
     // Quantity commit: qty ≤ 0 (or unparseable input coerced to 0) means
     // archive — confirmed with the user, then soft-deleted via listed:false.
     const commitQty = async (item: PantryItem, qty: number) => {
@@ -197,16 +210,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
             // The POST succeeded — the refetch below is only a display refresh.
             // If it fails, still report success: returning false would keep the
             // form open, and a retry would create a duplicate row.
-            try {
-                const items = await pantryAPI.getPantryItems({
-                    product_id: product.id,
-                    include_unlisted: true
-                });
-                setInstances(items);
-            } catch {
-                // Best-effort refetch — the list just misses the new row until
-                // the next lookup.
-            }
+            await refetchInstances(product.id);
             refreshPantry();
             return true;
         } catch (err) {
@@ -257,16 +261,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                 if (err instanceof APIError && err.status === 409) {
                     const existing = await productsAPI.getProductByBarcode(detected.value);
                     if (existing) {
-                        let items: PantryItem[] = [];
-                        try {
-                            items = await pantryAPI.getPantryItems({
-                                product_id: existing.id,
-                                include_unlisted: true
-                            });
-                        } catch {
-                            // Best-effort fetch — fall back to an empty list.
-                        }
-                        setInstances(items);
+                        await refetchInstances(existing.id);
                         setProduct(existing);
                         setApiError(
                             'This barcode was just added elsewhere — showing the existing product.'
@@ -298,16 +293,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                 setProduct(createdProduct);
                 setJustSaved(true);
             } catch {
-                let items: PantryItem[] = [];
-                try {
-                    items = await pantryAPI.getPantryItems({
-                        product_id: createdProduct.id,
-                        include_unlisted: true
-                    });
-                } catch {
-                    // Best-effort fetch — fall back to an empty list.
-                }
-                setInstances(items);
+                await refetchInstances(createdProduct.id);
                 setProduct(createdProduct);
                 setApiError(
                     'Product saved, but the pantry entry failed — use "Add another" to retry.'
