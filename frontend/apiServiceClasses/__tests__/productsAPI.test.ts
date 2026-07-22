@@ -12,8 +12,8 @@ function fetchResponse(status: number, body: object) {
     } as Response;
 }
 
-const ragu = {
-    id: 1,
+// Create payload: `ragu` without the server-assigned id.
+const raguCreate = {
     barcode: '036200002506',
     format: 'ean_13',
     name: 'Old World Style Traditional Spaghetti Sauce',
@@ -22,6 +22,8 @@ const ragu = {
     containerUnit: 'fl oz',
     ingredient_id: 7,
 };
+
+const ragu = { id: 1, ...raguCreate };
 
 describe('productsAPI.getProductByBarcode', () => {
     let fetchMock: ReturnType<typeof vi.fn>;
@@ -88,5 +90,75 @@ describe('productsAPI.getProductByBarcode', () => {
             'http://localhost:8000/product/by_barcode/AB%2F12%20%233',
             expect.any(Object)
         );
+    });
+});
+
+describe('productsAPI CRUD requests', () => {
+    let fetchMock: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+        fetchMock = vi.fn().mockResolvedValue(fetchResponse(200, ragu));
+        vi.stubGlobal('fetch', fetchMock);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('createProduct POSTs the new product to /product', async () => {
+        const product = await productsAPI.createProduct(raguCreate);
+
+        expect(product).toEqual(ragu);
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:8000/product',
+            expect.objectContaining({
+                method: 'POST',
+                body: JSON.stringify(raguCreate),
+            })
+        );
+    });
+
+    it('getProducts GETs the collection at /products/', async () => {
+        fetchMock.mockResolvedValue(fetchResponse(200, [ragu]));
+
+        const products = await productsAPI.getProducts();
+
+        expect(products).toEqual([ragu]);
+        const [url, options] = fetchMock.mock.calls[0];
+        expect(url).toBe('http://localhost:8000/products/');
+        expect(options.method).toBeUndefined(); // default GET
+        expect(options.body).toBeUndefined();
+    });
+
+    it('getProduct GETs a single product by id', async () => {
+        const product = await productsAPI.getProduct(1);
+
+        expect(product).toEqual(ragu);
+        const [url, options] = fetchMock.mock.calls[0];
+        expect(url).toBe('http://localhost:8000/product/1');
+        expect(options.method).toBeUndefined(); // default GET
+        expect(options.body).toBeUndefined();
+    });
+
+    it('updateProduct PUTs a partial update to /product/{id}', async () => {
+        await productsAPI.updateProduct(1, { brand: 'Ragu Foods' });
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:8000/product/1',
+            expect.objectContaining({
+                method: 'PUT',
+                body: JSON.stringify({ brand: 'Ragu Foods' }),
+            })
+        );
+    });
+
+    it('deleteProduct sends DELETE to /product/{id} with no body', async () => {
+        await productsAPI.deleteProduct(1);
+
+        const [url, options] = fetchMock.mock.calls[0];
+        expect(url).toBe('http://localhost:8000/product/1');
+        expect(options.method).toBe('DELETE');
+        expect(options.body).toBeUndefined();
     });
 });
