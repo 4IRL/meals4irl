@@ -72,6 +72,9 @@ def update_product(
     if not product:
         raise HTTPException(status_code=404, detail="Product not found.")
     apply_update(product, product_data)
+    # Capture the applied barcode now: a failed commit expires the instance, and
+    # product_data.barcode is None when the payload didn't set it.
+    applied_barcode = product.barcode
     try:
         session.add(product)
         session.commit()
@@ -79,7 +82,7 @@ def update_product(
         return product
     except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail=_integrity_detail(exc, product_data.barcode))
+        raise HTTPException(status_code=409, detail=_integrity_detail(exc, applied_barcode))
 
 
 @router.delete("/product/{product_id}", response_model=ProductPublic)
