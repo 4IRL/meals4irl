@@ -10,6 +10,7 @@ import { pantryAPI } from "../../apiServiceClasses/pantryAPI.ts";
 import { ingredientsAPI } from "../../apiServiceClasses/ingredientsAPI.ts";
 import { roomsAPI } from "../../apiServiceClasses/roomsAPI.ts";
 import { formatQty } from "../../lib/format.ts";
+import { restorePantryItem } from "../../lib/pantry.ts";
 import { buildRoomOptions, getRoomPath } from "../../lib/rooms.ts";
 
 type PantryProps = {
@@ -111,17 +112,14 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         }
     };
 
-    // Restore an archived row; a zero-qty row comes back as 1 so it doesn't
-    // reappear already out of stock (same semantics as the ScanModal restore).
+    // Restore an archived row via the shared helper (same semantics as the
+    // ScanModal restore).
     const restoreItem = async (item: PantryItem) => {
         if (actionBusy) return;
         setActionError(null);
         setActionBusy(true);
         try {
-            await pantryAPI.updatePantry(item.id, {
-                listed: true,
-                qty: item.qty > 0 ? item.qty : 1
-            });
+            await restorePantryItem(item);
             await fetchPantry();
         } catch (err) {
             setActionError(err instanceof Error ? err.message : 'Failed to restore item');

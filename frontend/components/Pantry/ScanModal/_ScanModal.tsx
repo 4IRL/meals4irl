@@ -12,6 +12,7 @@ import { productsAPI } from '../../../apiServiceClasses/productsAPI';
 import { pantryAPI } from '../../../apiServiceClasses/pantryAPI';
 import { roomsAPI } from '../../../apiServiceClasses/roomsAPI';
 import { ingredientsAPI } from '../../../apiServiceClasses/ingredientsAPI';
+import { restorePantryItem } from '../../../lib/pantry';
 import {
     Ingredient,
     IngredientCreate,
@@ -166,16 +167,13 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
         }
     };
 
-    // Restore an archived instance; a zero-qty row comes back as 1 so it
-    // doesn't reappear already out of stock.
+    // Restore an archived instance via the shared helper (same semantics as
+    // the Pantry list restore).
     const restoreInstance = async (item: PantryItem) => {
         setSaving(true);
         setApiError(null);
         try {
-            const updated = await pantryAPI.updatePantry(item.id, {
-                listed: true,
-                qty: item.qty > 0 ? item.qty : 1
-            });
+            const updated = await restorePantryItem(item);
             applyInstanceUpdate(updated);
         } catch (err) {
             setApiError(err instanceof Error ? err.message : 'Failed to restore item');
