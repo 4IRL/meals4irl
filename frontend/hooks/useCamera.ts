@@ -48,13 +48,22 @@ export const useCamera = () => {
     // non-null. Only then can we safely assign srcObject and call play().
     useEffect(() => {
         if (!cameraActive || !streamRef.current || !videoRef.current) return;
+        const token = startTokenRef.current;
         videoRef.current.srcObject = streamRef.current;
-        videoRef.current.play().catch(err => {
+        videoRef.current.play().catch((err: unknown) => {
+            // stopCamera/unmount tore the stream down mid-play(): the resulting
+            // AbortError is expected teardown noise, not a playback failure.
+            if (token !== startTokenRef.current) return;
             if (import.meta.env.DEV) {
                 console.warn('[useCamera] video play() failed:', err);
             }
+            // Playback never started (autoplay policy NotAllowedError,
+            // NotSupportedError, AbortError): stop the camera so the UI falls
+            // back to the "Camera is off" view instead of claiming to scan.
+            stopCamera();
+            setCameraError('Camera video playback failed — try starting the camera again');
         });
-    }, [cameraActive]);
+    }, [cameraActive, stopCamera]);
 
     const startCamera = useCallback(async () => {
         if (!supported) return;
