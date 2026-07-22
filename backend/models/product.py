@@ -43,6 +43,8 @@ class Product(ProductBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
 
     # Required for SQLAlchemy UnitOfWork to flush ingredient before product.
+    # Optional[] (not `| None`): a forward-ref string can't be combined with
+    # `| None` at runtime without `from __future__ import annotations`.
     ingredient: Optional["Ingredient"] = Relationship()
 
 
