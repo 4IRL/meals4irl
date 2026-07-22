@@ -257,6 +257,36 @@ describe('Edit modal validation and failure paths', () => {
         expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
     });
 
+    it('rejects a cleared stocked-on date without calling the API', async () => {
+        await openEditModal();
+
+        // Clearing to '' is a real user action (the input's clear control) and
+        // drives the JS branch that checks the empty value, so jsdom's native
+        // date-input constraints don't get in the way.
+        fireEvent.change(screen.getByLabelText('Stocked on'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+        expect(await screen.findByText('Stocked-on date is required.')).toBeInTheDocument();
+        expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
+    });
+
+    it('shows a selected "(unknown room)" option when room_id matches no room', async () => {
+        // Seed an item pointing at a room id absent from the rooms list
+        // (deleted/orphaned room) — the modal must keep it visible and
+        // selected rather than rendering an unselected select.
+        const orphanedItem: PantryItem = { ...sauceItem, room_id: 99 };
+        mockedPantry.getPantryItems.mockResolvedValue([orphanedItem]);
+        await renderPantry();
+
+        fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
+        expect(await screen.findByText('Edit sauce')).toBeInTheDocument();
+
+        const unknownOption = screen.getByRole<HTMLOptionElement>('option', {
+            name: '(unknown room)'
+        });
+        expect(unknownOption.selected).toBe(true);
+    });
+
     it('keeps the modal open and shows the error when the PUT fails', async () => {
         mockedPantry.updatePantry.mockRejectedValue(new Error('Server exploded'));
         await openEditModal();
