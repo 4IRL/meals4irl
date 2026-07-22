@@ -28,6 +28,10 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
+    // Set when a background refresh fails (post-mutation refetch, a modal's
+    // refreshPantry, or the archived toggle): the server state may have moved
+    // on but the visible list no longer reflects it.
+    const [listStale, setListStale] = useState<boolean>(false);
     // In-flight guard for row mutations: blocks rapid double-clicks from
     // firing duplicate archive/restore PUTs.
     const [actionBusy, setActionBusy] = useState<boolean>(false);
@@ -40,6 +44,9 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [editItem, setEditItem] = useState<PantryItem | null>(null);
 
     const initialLoadRef = useRef(true);
+    // Only the latest in-flight fetch may write state, so an out-of-order
+    // response can't set or clear the staleness notice incorrectly.
+    const fetchSeqRef = useRef(0);
 
     // Filters pantry by archived state, room, stock, and the user's substring search
     const filteredPantryItems: PantryItem[] = pantry.filter(item => {
@@ -63,7 +70,13 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         );
     })
 
-    const fetchPantry = async (initialLoad = false) => {
+    // Returns true when the fetch succeeded so callers can react to a failed
+    // background refresh. Background failures also surface the staleness
+    // notice here, so every caller path (row actions, modal refreshPantry
+    // props, the archived toggle) behaves consistently — and any successful
+    // fetch clears it.
+    const fetchPantry = async (initialLoad = false): Promise<boolean> => {
+        const fetchSeq = ++fetchSeqRef.current;
         try {
             // No setLoading(true) here: refreshes must not trip the loading
             // early-return, or open modals (e.g. ScanModal) unmount mid-flow.
@@ -72,19 +85,30 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             );
             const ingredients = await ingredientsAPI.getIngredients();
             const rooms = await roomsAPI.getRooms();
-            setPantry(pantry);
-            setIngredients(ingredients);
-            setRooms(rooms);
-            setError(null);
+            if (fetchSeq === fetchSeqRef.current) {
+                setPantry(pantry);
+                setIngredients(ingredients);
+                setRooms(rooms);
+                setError(null);
+                // Any successful fetch means the list is current again.
+                setListStale(false);
+            }
+            return true;
         } catch (err) {
             // Only the initial load may replace the panel with the error view;
             // a failed background refresh (e.g. ScanModal's post-commit
-            // refreshPantry) must not unmount an open modal mid-flow.
-            if (initialLoad) {
-                setError(err instanceof Error ? err.message : 'Failed to load ingredients');
+            // refreshPantry) must not unmount an open modal mid-flow, so
+            // non-initial failures surface the lightweight staleness notice
+            // instead of the error page.
+            if (fetchSeq === fetchSeqRef.current) {
+                if (initialLoad) {
+                    setError(err instanceof Error ? err.message : 'Failed to load ingredients');
+                } else {
+                    setListStale(true);
+                }
             }
             console.error('Load ingredients error:', err);
-            return null;
+            return false;
         } finally {
             setLoading(false);
         }
@@ -202,6 +226,16 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             </div>
 
             {actionError && <p className="text-red-500 mb-2">{actionError}</p>}
+
+            {listStale && (
+                <p className="text-yellow-500 mb-2" role="status">
+                    The pantry list may be out of date.{' '}
+                    <button className="underline" onClick={() => fetchPantry()}>
+                        Refresh
+                    </button>{' '}
+                    to update.
+                </p>
+            )}
 
             {/* Pantry Items */}
             <div className="bg-gray-800 rounded-lg p-4 mb-4">

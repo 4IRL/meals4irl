@@ -207,6 +207,61 @@ describe('Pantry row actions', () => {
         expect(await screen.findByText('Archive failed')).toBeInTheDocument();
     });
 
+    it('shows the stale-list notice when the post-archive refresh fails, then clears it on a successful refresh', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedPantry.updatePantry.mockResolvedValue({ ...sauceItem, listed: false });
+        await renderPantry();
+
+        // The initial load already consumed a getPantryItems call; fail only
+        // the post-archive background refetch, then fall back to the default
+        // implementation for the manual refresh.
+        mockedPantry.getPantryItems.mockRejectedValueOnce(new Error('refresh down'));
+        fireEvent.click(screen.getAllByLabelText('Archive item')[0]);
+
+        expect(await screen.findByText(/may be out of date/i)).toBeInTheDocument();
+        // The mutation itself succeeded: no action error, no error page.
+        expect(screen.queryByText('refresh down')).not.toBeInTheDocument();
+        expect(screen.getByText('sauce')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+        await waitFor(() =>
+            expect(screen.queryByText(/may be out of date/i)).not.toBeInTheDocument()
+        );
+    });
+
+    it('keeps the stale-list notice up when the manual refresh fails again', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedPantry.updatePantry.mockResolvedValue({ ...sauceItem, listed: false });
+        await renderPantry();
+
+        mockedPantry.getPantryItems.mockRejectedValue(new Error('still down'));
+        fireEvent.click(screen.getAllByLabelText('Archive item')[0]);
+        expect(await screen.findByText(/may be out of date/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.getPantryItems).toHaveBeenCalledTimes(3)
+        );
+        expect(screen.getByText(/may be out of date/i)).toBeInTheDocument();
+    });
+
+    it('shows the stale-list notice when the archived-toggle refetch fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        await renderPantry();
+
+        // The initial load already consumed a getPantryItems call; fail only
+        // the refetch triggered by toggling "Show archived".
+        mockedPantry.getPantryItems.mockRejectedValueOnce(new Error('toggle refetch down'));
+        fireEvent.click(screen.getByRole('button', { name: /Show archived/i }));
+
+        expect(await screen.findByText(/may be out of date/i)).toBeInTheDocument();
+        // The panel stays up — no page-level error view.
+        expect(screen.getByText('sauce')).toBeInTheDocument();
+    });
+
     it('keeps "Add to Grocery List" as a tooltipped placeholder', async () => {
         await renderPantry();
 
