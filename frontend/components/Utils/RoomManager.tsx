@@ -12,7 +12,7 @@ import { buildRoomOptions } from '../../lib/rooms.ts';
 // and re-expressed over roomsAPI. Deleting a room unassigns its pantry items
 // (room_id → null) and reparents child rooms server-side, so deletes refetch.
 
-const byName = (a: Room, b: Room): number => a.name.localeCompare(b.name);
+const byName = (roomA: Room, roomB: Room): number => roomA.name.localeCompare(roomB.name);
 
 const RoomManager = () => {
     const [rooms, setRooms] = useState<Room[]>([]);
