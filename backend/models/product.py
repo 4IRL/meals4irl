@@ -24,6 +24,9 @@ class ProductBase(SQLModel):
     `barcode` is nullable to allow future non-barcoded products; SQLite permits
     multiple NULLs under a UNIQUE constraint, so uniqueness applies only to rows
     that actually carry a barcode.
+
+    `ingredient_id` is required: every product must map to an ingredient for
+    grocery-list generation. The ProductCreateForm UI enforces this constraint.
     """
     barcode: str | None = Field(default=None, unique=True, index=True)
     # BarcodeDetector format that produced the code, e.g. "ean_13" / "upc_a".
@@ -34,7 +37,7 @@ class ProductBase(SQLModel):
     containerSize: float = Field(default=1, gt=0)
     containerUnit: str = "each"
 
-    ingredient_id: int | None = Field(default=None, foreign_key="ingredient.id")
+    ingredient_id: int = Field(foreign_key="ingredient.id")
 
     normalize_barcode = field_validator("barcode", mode="before")(_normalize_barcode)
 

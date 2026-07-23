@@ -177,7 +177,7 @@ def test_post_pantry_item_orphan_ingredient_id_returns_409(client):
     payload = {**_full_pantry_payload(), "ingredient_id": 999}
     response = client.post("/pantry_item", json=payload)
     assert response.status_code == 409
-    assert response.json() == {"detail": "Pantry item already exists."}
+    assert response.json() == {"detail": "Referenced ingredient, product, or room does not exist."}
 
 
 def test_put_pantry_item_orphan_ingredient_id_returns_409(client):
@@ -185,7 +185,7 @@ def test_put_pantry_item_orphan_ingredient_id_returns_409(client):
     client.post("/pantry_item", json=_full_pantry_payload())
     response = client.put("/pantry_item/1", json={"ingredient_id": 999})
     assert response.status_code == 409
-    assert response.json() == {"detail": "Pantry item already exists."}
+    assert response.json() == {"detail": "Referenced ingredient, product, or room does not exist."}
 
 
 def test_post_pantry_item_zero_containerSize_returns_422(client):
@@ -238,7 +238,7 @@ def test_put_pantry_item_negative_qty_returns_422(client):
 def _seed_product(client, barcode="036200002506"):
     client.post(
         "/product",
-        json={"barcode": barcode, "name": "Spaghetti Sauce", "containerSize": 24, "containerUnit": "fl oz"},
+        json={"barcode": barcode, "name": "Spaghetti Sauce", "containerSize": 24, "containerUnit": "fl oz", "ingredient_id": 1},
     )
 
 

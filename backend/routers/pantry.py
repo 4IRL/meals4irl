@@ -10,6 +10,17 @@ from routers._utils import apply_update
 router = APIRouter(tags=["pantry_items"])
 
 
+def _integrity_detail(exc: IntegrityError) -> str:
+    # IntegrityError in pantry.py is always an FK violation (ingredient_id,
+    # product_id, or room_id referencing nonexistent rows). Inspect the driver
+    # message to provide a specific message (all three FKs report the same message
+    # since the UI creates them all at once and the customer only sees one error).
+    if "FOREIGN KEY" in str(exc.orig).upper():
+        return "Referenced ingredient, product, or room does not exist."
+    # Fallback (shouldn't happen in practice since PantryItem has no UNIQUE columns).
+    return "Database integrity constraint violated."
+
+
 @router.post("/pantry_item", response_model=PantryItemPublic)
 def create_pantry_item(*, session: Session = Depends(get_session), pantry_item: PantryItemCreate):
     db_item = PantryItem.model_validate(pantry_item)
@@ -18,9 +29,9 @@ def create_pantry_item(*, session: Session = Depends(get_session), pantry_item: 
         session.commit()
         session.refresh(db_item)
         return db_item
-    except IntegrityError:
+    except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Pantry item already exists.")
+        raise HTTPException(status_code=409, detail=_integrity_detail(exc))
 
 
 @router.get("/pantry_items/", response_model=list[PantryItemPublic])
@@ -69,9 +80,9 @@ def update_pantry_item(
         session.commit()
         session.refresh(item)
         return item
-    except IntegrityError:
+    except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Pantry item already exists.")
+        raise HTTPException(status_code=409, detail=_integrity_detail(exc))
 
 
 @router.delete("/pantry_item/{pantry_item_id}", response_model=PantryItemPublic)

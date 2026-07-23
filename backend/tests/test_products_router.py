@@ -37,13 +37,14 @@ def test_post_product_creates(client):
 
 
 def test_post_product_minimal_uses_defaults(client):
-    response = client.post("/product", json={"name": "loose apples"})
+    _seed_ingredient(client)
+    response = client.post("/product", json={"name": "loose apples", "ingredient_id": 1})
     assert response.status_code == 200
     body = response.json()
     assert body["barcode"] is None
     assert body["containerSize"] == 1
     assert body["containerUnit"] == "each"
-    assert body["ingredient_id"] is None
+    assert body["ingredient_id"] == 1
 
 
 def test_post_product_duplicate_barcode_returns_409_naming_barcode(client):
@@ -56,8 +57,9 @@ def test_post_product_duplicate_barcode_returns_409_naming_barcode(client):
 
 def test_post_two_products_without_barcode_both_succeed(client):
     # SQLite allows multiple NULLs under UNIQUE — non-barcoded products must not collide.
-    first = client.post("/product", json={"name": "loose apples"})
-    second = client.post("/product", json={"name": "loose pears"})
+    _seed_ingredient(client)
+    first = client.post("/product", json={"name": "loose apples", "ingredient_id": 1})
+    second = client.post("/product", json={"name": "loose pears", "ingredient_id": 1})
     assert first.status_code == 200
     assert second.status_code == 200
 
@@ -66,6 +68,30 @@ def test_post_product_orphan_ingredient_id_returns_409(client):
     response = client.post("/product", json={**_full_product_payload(), "ingredient_id": 999})
     assert response.status_code == 409
     assert response.json() == {"detail": "Ingredient does not exist."}
+
+
+def test_post_product_whitespace_only_barcode_stored_as_null(client):
+    # Barcode with only whitespace should normalize to None.
+    _seed_ingredient(client)
+    response = client.post("/product", json={"name": "test product", "barcode": "   ", "ingredient_id": 1})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["barcode"] is None
+    # Verify it's stored as null in the database.
+    get_response = client.get("/product/1")
+    assert get_response.json()["barcode"] is None
+
+
+def test_post_product_barcode_with_whitespace_trimmed(client):
+    # Barcode with leading/trailing whitespace should be stripped.
+    _seed_ingredient(client)
+    response = client.post("/product", json={"name": "test product", "barcode": " 123 ", "ingredient_id": 1})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["barcode"] == "123"
+    # Verify it's stored trimmed in the database.
+    get_response = client.get("/product/1")
+    assert get_response.json()["barcode"] == "123"
 
 
 def test_get_product_by_id_returns_full_shape(client):
@@ -130,7 +156,7 @@ def test_put_product_missing_id_returns_404(client):
 def test_put_product_duplicate_barcode_returns_409(client):
     _seed_ingredient(client)
     client.post("/product", json=_full_product_payload())
-    client.post("/product", json={"name": "other sauce", "barcode": "111111111111"})
+    client.post("/product", json={"name": "other sauce", "barcode": "111111111111", "ingredient_id": 1})
     response = client.put("/product/2", json={"barcode": "036200002506"})
     assert response.status_code == 409
     assert "036200002506" in response.json()["detail"]
@@ -149,6 +175,32 @@ def test_put_product_zero_containerSize_returns_422(client):
     client.post("/product", json=_full_product_payload())
     response = client.put("/product/1", json={"containerSize": 0})
     assert response.status_code == 422
+
+
+def test_put_product_whitespace_only_barcode_stored_as_null(client):
+    # PUT barcode with only whitespace should normalize to None.
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"barcode": "   "})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["barcode"] is None
+    # Verify it's stored as null in the database.
+    get_response = client.get("/product/1")
+    assert get_response.json()["barcode"] is None
+
+
+def test_put_product_barcode_with_whitespace_trimmed(client):
+    # PUT barcode with leading/trailing whitespace should be stripped.
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"barcode": " 987654321098 "})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["barcode"] == "987654321098"
+    # Verify it's stored trimmed in the database.
+    get_response = client.get("/product/1")
+    assert get_response.json()["barcode"] == "987654321098"
 
 
 def test_delete_product_removes(client):

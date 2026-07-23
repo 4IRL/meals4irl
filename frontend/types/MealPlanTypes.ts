@@ -130,6 +130,8 @@ export interface MealPlanCellSelection {
 // Note: backend ProductCreate defaults containerSize=1 / containerUnit="each",
 // but the client contract keeps them required so the create form always sends
 // an explicit package size.
+// ingredient_id is required: every product must map to an ingredient for
+// grocery-list generation. The ProductCreateForm UI enforces this constraint.
 interface ProductBase {
   barcode?: string | null; // unique when present; null for non-barcoded products
   format?: string | null; // BarcodeDetector format that produced the code, e.g. "ean_13"
@@ -138,7 +140,7 @@ interface ProductBase {
   description?: string | null;
   containerSize: number; // package size, e.g. 24 (with containerUnit "fl oz")
   containerUnit: string;
-  ingredient_id?: number | null;
+  ingredient_id: number;
 }
 
 export interface Product extends ProductBase {
@@ -152,7 +154,7 @@ export interface ProductCreate extends ProductBase {
 // Wire mirror of backend `ProductUpdate` (backend/models/product.py). PUT is
 // an exclude_unset partial update: omitted fields keep their stored value,
 // while an explicit null clears the nullable fields (barcode/format/brand/
-// description/ingredient_id). name/containerSize/containerUnit may be omitted
+// description). name/containerSize/containerUnit/ingredient_id may be omitted
 // but never null — the columns are NOT NULL.
 export interface ProductUpdate {
   barcode?: string | null;
@@ -162,7 +164,7 @@ export interface ProductUpdate {
   description?: string | null;
   containerSize?: number;
   containerUnit?: string;
-  ingredient_id?: number | null;
+  ingredient_id?: number;
 }
 
 // Room — wire mirror of backend `RoomPublic` (backend/models/room.py).
