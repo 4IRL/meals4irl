@@ -138,8 +138,11 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
             setInstances(
                 await pantryAPI.getPantryItems({ product_id: productId, include_unlisted: true })
             );
-        } catch {
+        } catch (err) {
             // Best-effort refetch — keep whatever list is already shown.
+            if (import.meta.env.DEV) {
+                console.error('Failed to refresh instances for product', productId, err);
+            }
         }
     };
 

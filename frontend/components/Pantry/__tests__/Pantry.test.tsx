@@ -170,6 +170,26 @@ describe('Pantry row actions', () => {
         );
     });
 
+    it('restores an archived item with qty > 0 at its original qty, not 1', async () => {
+        const archivedItemWithQty: PantryItem = { ...archivedItem, qty: 3 };
+        mockedPantry.updatePantry.mockResolvedValue({ ...archivedItemWithQty, listed: true });
+        mockedPantry.getPantryItems.mockImplementation(async filters =>
+            filters?.include_unlisted
+                ? [sauceItem, beansItem, archivedItemWithQty]
+                : [sauceItem, beansItem]
+        );
+        await renderPantry();
+
+        fireEvent.click(screen.getByRole('button', { name: /Show archived/i }));
+
+        const restoreButtons = await screen.findAllByRole('button', { name: /Restore/i });
+        fireEvent.click(restoreButtons[0]);
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(13, { listed: true, qty: 3 })
+        );
+    });
+
     it('opens the edit modal and PUTs the edited fields', async () => {
         mockedPantry.updatePantry.mockResolvedValue({ ...sauceItem, qty: 3 });
         await renderPantry();
