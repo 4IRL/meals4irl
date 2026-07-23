@@ -164,4 +164,35 @@ describe('RoomManager', () => {
 
         expect(await screen.findByText('Failed to load rooms')).toBeInTheDocument();
     });
+
+    it('renders orphan rooms with nonexistent parents as depth-0 rows', async () => {
+        // Seed a room whose parent_id points at a nonexistent room (id: 999).
+        // buildRoomOptions will exclude it (parent chain doesn't resolve),
+        // but the orphan-parent fallback should append it as a depth-0 row.
+        mockedRooms.getRooms.mockResolvedValue([
+            { id: 1, name: 'Kitchen', parent_id: null },
+            { id: 2, name: 'Freezer', parent_id: 1 },
+            { id: 3, name: 'Orphan Room', parent_id: 999 }
+        ]);
+
+        await renderManager();
+
+        // Verify the orphan room renders with its name visible.
+        const orphanRow = rowFor('Orphan Room');
+        expect(orphanRow).toBeTruthy();
+
+        // Verify the orphan room has no assigned items and renders at depth-0
+        // (by checking no indentation — the row's parent should have the default padding).
+        const rowContainer = orphanRow?.closest('div[class*="flex items-center gap-2"]');
+        expect(rowContainer).toBeTruthy();
+        // depth-0 rows have paddingLeft: 0 (no style attribute or style with paddingLeft: 0).
+        const style = rowContainer?.getAttribute('style') || '';
+        expect(style).not.toMatch(/paddingLeft:\s*\d+px/);
+
+        // Verify 0 items count for the orphan room and 3 rooms total.
+        expect(screen.getByText('3 rooms')).toBeInTheDocument();
+        // The orphan row should display "0 items" since no pantry items are assigned to it.
+        const orphanRowText = orphanRow?.parentElement?.textContent || '';
+        expect(orphanRowText).toContain('0 items');
+    });
 });
