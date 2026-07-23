@@ -24,10 +24,11 @@ const RoomManager = () => {
     const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
     const [saving, setSaving] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
+    const [itemsWarning, setItemsWarning] = useState<string | null>(null);
 
     const fetchRooms = async () => {
         // Pantry items feed the per-room counts and the delete warning; their
-        // failure is non-fatal (counts just read 0).
+        // failure is non-fatal (counts may show stale or zero values on refetch).
         const [roomsResult, itemsResult] = await Promise.allSettled([
             roomsAPI.getRooms(),
             pantryAPI.getPantryItems()
@@ -38,7 +39,17 @@ const RoomManager = () => {
         } else {
             setError('Failed to load rooms');
         }
-        if (itemsResult.status === 'fulfilled') setPantryItems(itemsResult.value);
+        if (itemsResult.status === 'fulfilled') {
+            setPantryItems(itemsResult.value);
+            setItemsWarning(null);
+        } else {
+            // Log the rejection reason so the failure is discoverable; surface
+            // a non-blocking warning so the delete-confirm warning doesn't
+            // silently disappear when item counts fail to load.
+            const reason = itemsResult.reason instanceof Error ? itemsResult.reason.message : String(itemsResult.reason);
+            console.error('Failed to load pantry items:', reason);
+            setItemsWarning('Item counts may be inaccurate (failed to load)');
+        }
     };
 
     useEffect(() => {
@@ -155,7 +166,7 @@ const RoomManager = () => {
                         onChange={event => setNewRoomParentId(event.target.value)}
                     >
                         <option value="">Top-level room</option>
-                        {buildRoomOptions(rooms).map(option => (
+                        {hierarchyOptions.map(option => (
                             <option key={option.id} value={option.id}>
                                 {'  '.repeat(option.depth)}
                                 {option.name}
@@ -173,6 +184,7 @@ const RoomManager = () => {
                 </div>
 
                 {error && <p className="text-red-500 text-sm mt-2">{error}</p>}
+                {itemsWarning && <p className="text-yellow-500 text-sm mt-2">{itemsWarning}</p>}
 
                 {rooms.length === 0 ? (
                     <p className="text-gray-400 mt-3">No rooms yet. Add one above.</p>
