@@ -142,7 +142,6 @@ describe('useCamera', () => {
                 video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
             });
             expect(result.current.cameraActive).toBe(true);
-            expect(result.current.streamRef.current).toBe(stream);
             expect(video.srcObject).toBe(stream);
             expect(video.play).toHaveBeenCalledTimes(1);
             expect(detectorCtor).toHaveBeenCalledWith({ formats: ['ean_13', 'upc_a'] });
@@ -173,7 +172,6 @@ describe('useCamera', () => {
 
             tracks.forEach(track => expect(track.stop).toHaveBeenCalledTimes(1));
             expect(video.srcObject).toBeNull();
-            expect(result.current.streamRef.current).toBeNull();
             expect(result.current.cameraActive).toBe(false);
         });
 
@@ -234,7 +232,6 @@ describe('useCamera', () => {
 
             tracks.forEach(track => expect(track.stop).toHaveBeenCalledTimes(1));
             expect(result.current.cameraActive).toBe(false);
-            expect(result.current.streamRef.current).toBeNull();
         });
 
         it('stops a stream that resolves after unmount', async () => {

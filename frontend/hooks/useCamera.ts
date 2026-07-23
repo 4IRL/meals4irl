@@ -120,11 +120,9 @@ export const useCamera = () => {
 
     return {
         cameraActive,
-        setCameraActive,
         supported,
         cameraError,
         videoRef,
-        streamRef,
         detectorRef,
         startCamera,
         stopCamera
