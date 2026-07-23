@@ -227,6 +227,18 @@ describe('Pantry row actions', () => {
         expect(await screen.findByText('Archive failed')).toBeInTheDocument();
     });
 
+    it('surfaces the action error in the panel when restoring fails', async () => {
+        mockedPantry.updatePantry.mockRejectedValue(new Error('Restore failed'));
+        await renderPantry();
+
+        fireEvent.click(screen.getByRole('button', { name: /Show archived/i }));
+
+        const restoreButton = await screen.findByRole('button', { name: /Restore/i });
+        fireEvent.click(restoreButton);
+
+        expect(await screen.findByText('Restore failed')).toBeInTheDocument();
+    });
+
     it('shows the stale-list notice when the post-archive refresh fails, then clears it on a successful refresh', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         vi.spyOn(console, 'error').mockImplementation(() => {});
