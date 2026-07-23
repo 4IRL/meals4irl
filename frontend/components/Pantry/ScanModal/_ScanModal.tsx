@@ -56,6 +56,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
     const [saving, setSaving] = useState<boolean>(false);
     const [apiError, setApiError] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState<boolean>(false);
+    const [refDataWarning, setRefDataWarning] = useState<string | null>(null);
 
     // Auto-start the camera on open: the "Scan Item" click is the user gesture,
     // and startCamera no-ops when unsupported or already running.
@@ -64,14 +65,40 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
     }, [startCamera]);
 
     // Reference data for the room pickers and ingredient suggestions. Failures
-    // are non-fatal: the pickers just render their empty/default options.
+    // are non-fatal to the flow (the pickers just render their empty/default
+    // options), but are logged and surfaced as a non-blocking notice so a
+    // failed fetch isn't indistinguishable from "no rooms/ingredients exist".
     useEffect(() => {
         let cancelled = false;
         void Promise.allSettled([roomsAPI.getRooms(), ingredientsAPI.getIngredients()]).then(
             ([roomsResult, ingredientsResult]) => {
                 if (cancelled) return;
-                if (roomsResult.status === 'fulfilled') setRooms(roomsResult.value);
-                if (ingredientsResult.status === 'fulfilled') setIngredients(ingredientsResult.value);
+                const failed: string[] = [];
+                if (roomsResult.status === 'fulfilled') {
+                    setRooms(roomsResult.value);
+                } else {
+                    const reason =
+                        roomsResult.reason instanceof Error
+                            ? roomsResult.reason.message
+                            : String(roomsResult.reason);
+                    console.error('Failed to load rooms:', reason);
+                    failed.push('rooms');
+                }
+                if (ingredientsResult.status === 'fulfilled') {
+                    setIngredients(ingredientsResult.value);
+                } else {
+                    const reason =
+                        ingredientsResult.reason instanceof Error
+                            ? ingredientsResult.reason.message
+                            : String(ingredientsResult.reason);
+                    console.error('Failed to load ingredients:', reason);
+                    failed.push('ingredients');
+                }
+                // Non-blocking: a failed fetch here would otherwise be
+                // indistinguishable from "no rooms/ingredients exist yet".
+                setRefDataWarning(
+                    failed.length > 0 ? `Failed to load ${failed.join(' and ')} — pickers may be empty` : null
+                );
             }
         );
         return () => {
@@ -343,6 +370,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
             {/* Body */}
             <div className="flex-grow overflow-y-auto p-4 w-full max-w-2xl mx-auto">
                 {apiError && <p className="text-red-500 mb-4">{apiError}</p>}
+                {refDataWarning && <p className="text-yellow-500 mb-4">{refDataWarning}</p>}
 
                 {justSaved && product ? (
                     <div className="bg-gray-800 rounded-lg p-6 text-center border border-gray-700">

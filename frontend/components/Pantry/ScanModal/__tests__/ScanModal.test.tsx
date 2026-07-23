@@ -427,6 +427,21 @@ describe('ScanModal scan-another', () => {
 });
 
 describe('ScanModal sad paths', () => {
+    it('logs and surfaces a non-blocking notice when the rooms/ingredients fetch rejects', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedRooms.getRooms.mockRejectedValue(new Error('rooms down'));
+        scanState.detected = null;
+
+        renderModal();
+        // Flush the mount-time rooms/ingredients reference fetch.
+        await act(async () => {});
+
+        expect(
+            await screen.findByText(/Failed to load rooms — pickers may be empty/i)
+        ).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load rooms:', 'rooms down');
+    });
+
     it('shows the lookup error and offers Scan another when the barcode lookup fails', async () => {
         mockedProducts.getProductByBarcode.mockRejectedValue(new Error('boom'));
 
