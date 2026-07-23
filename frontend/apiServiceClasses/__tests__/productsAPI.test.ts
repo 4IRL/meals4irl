@@ -91,6 +91,17 @@ describe('productsAPI.getProductByBarcode', () => {
             expect.any(Object)
         );
     });
+
+    it('sends the trimmed barcode so incidental surrounding whitespace still matches a stored, normalized barcode', async () => {
+        fetchMock.mockResolvedValue(fetchResponse(200, ragu));
+
+        await productsAPI.getProductByBarcode('  036200002506  ');
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            'http://localhost:8000/product/by_barcode/036200002506',
+            expect.any(Object)
+        );
+    });
 });
 
 describe('productsAPI CRUD requests', () => {

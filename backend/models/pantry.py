@@ -1,7 +1,7 @@
 from datetime import date
 from typing import TYPE_CHECKING
 
-from pydantic import field_validator
+from pydantic import ValidationInfo, field_validator
 from sqlmodel import Column, Date, Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
@@ -57,9 +57,9 @@ class PantryItemUpdate(SQLModel):
     product_id: int | None = None
     room_id: int | None = None
 
-    @field_validator("lastStocked", mode="before")
+    @field_validator("qty", "containerSize", "containerUnit", "ingredient_id", "lastStocked", "listed", mode="before")
     @classmethod
-    def parse_last_stocked(cls, raw_value: object) -> object:
+    def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
         if raw_value is None:
-            raise ValueError("lastStocked cannot be null")
+            raise ValueError(f"{info.field_name} cannot be null")
         return raw_value

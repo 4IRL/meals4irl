@@ -73,7 +73,7 @@ class ProductUpdate(SQLModel):
     # payloads need the same barcode normalization applied explicitly.
     normalize_barcode = field_validator("barcode", mode="before")(_normalize_barcode)
 
-    @field_validator("name", "containerUnit", "ingredient_id", mode="before")
+    @field_validator("name", "containerSize", "containerUnit", "ingredient_id", mode="before")
     @classmethod
     def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
         if raw_value is None:

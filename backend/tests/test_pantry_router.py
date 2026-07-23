@@ -173,6 +173,46 @@ def test_put_pantry_item_explicit_null_lastStocked_returns_422(client):
     assert "lastStocked cannot be null" in response.text
 
 
+def test_put_pantry_item_explicit_null_qty_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"qty": None})
+    assert response.status_code == 422
+    assert "qty cannot be null" in response.text
+
+
+def test_put_pantry_item_explicit_null_containerSize_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"containerSize": None})
+    assert response.status_code == 422
+    assert "containerSize cannot be null" in response.text
+
+
+def test_put_pantry_item_explicit_null_containerUnit_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"containerUnit": None})
+    assert response.status_code == 422
+    assert "containerUnit cannot be null" in response.text
+
+
+def test_put_pantry_item_explicit_null_ingredient_id_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"ingredient_id": None})
+    assert response.status_code == 422
+    assert "ingredient_id cannot be null" in response.text
+
+
+def test_put_pantry_item_explicit_null_listed_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"listed": None})
+    assert response.status_code == 422
+    assert "listed cannot be null" in response.text
+
+
 def test_post_pantry_item_orphan_ingredient_id_returns_409(client):
     payload = {**_full_pantry_payload(), "ingredient_id": 999}
     response = client.post("/pantry_item", json=payload)

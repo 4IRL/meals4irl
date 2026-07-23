@@ -185,6 +185,14 @@ def test_put_product_explicit_null_name_returns_422(client):
     assert "name cannot be null" in response.text
 
 
+def test_put_product_explicit_null_containerSize_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"containerSize": None})
+    assert response.status_code == 422
+    assert "containerSize cannot be null" in response.text
+
+
 def test_put_product_explicit_null_containerUnit_returns_422(client):
     _seed_ingredient(client)
     client.post("/product", json=_full_product_payload())

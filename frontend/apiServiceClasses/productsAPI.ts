@@ -28,7 +28,7 @@ class ProductsAPI extends BaseAPI {
         const trimmed = barcode.trim();
         if (!trimmed || /^\.+$/.test(trimmed)) return null;
         try {
-            return await this.request<Product>(`/product/by_barcode/${encodeURIComponent(barcode)}`);
+            return await this.request<Product>(`/product/by_barcode/${encodeURIComponent(trimmed)}`);
         } catch (error) {
             if (error instanceof APIError && error.status === 404) return null;
             throw error;
