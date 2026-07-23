@@ -72,3 +72,66 @@ New Product/Room SQLModel types and frontend mirrors are well-designed (barcode 
 - [x] **Let fetchPantry callers detect background-refresh failures** — `frontend/components/Pantry/_Pantry.tsx` — Have `fetchPantry` return a success/failure boolean (or rethrow) so archiveItem/restoreItem and ScanModal's `refreshPantry` can surface a lightweight "list may be out of date, refresh to update" notice instead of only `console.error` on background refreshes.
 - [x] **Add ProductUpdate/RoomUpdate wire types** — `frontend/types/MealPlanTypes.ts`, `frontend/apiServiceClasses/productsAPI.ts`, `frontend/apiServiceClasses/roomsAPI.ts` — Define ProductUpdate and RoomUpdate interfaces mirroring the backend classes (all fields optional, nullable fields `T | null`) and use them in updateProduct/updateRoom instead of `Partial<Product>`/`Partial<Room>`, matching the PantryItemUpdate pattern established in this diff.
 - [x] **(Optional) Constrain Product.format to known scanner formats** — `backend/models/product.py`, `frontend/types/MealPlanTypes.ts` — If `format` is ever branched on downstream, constrain it to the `SCAN_FORMATS` set (Literal/enum + backend validation); low priority since it is display-only today and the detector layer types raw output as `string`. — *evaluated 2026-07-22: swept backend (excluding .venv) and frontend (excluding node_modules) for any branch/filter/comparison on `format` — none found; it is only assigned (seed in `backend/app.py`, detector pass-through in `useScanLoop.ts`/`_ScanModal.tsx`) and displayed (`BarcodeResult.tsx`); constraint deferred per this item's own condition*
+
+## Review 2
+Generated: 2026-07-22 04:35
+Comparison: origin/main...HEAD
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+Clean: parameterized SQLModel/SQLAlchemy throughout (no raw SQL), Pydantic validators enforce non-negative quantities and barcode normalization, frontend URL construction uses encodeURIComponent with the deliberate dot-only-barcode guard.
+
+#### 2. Correctness — PASS
+No correctness issues found: models, routers (FK/UNIQUE integrity handling, room cycle detection, pantry filter query building), app.py seed ordering/flush semantics, and the frontend scan-flow/rooms/camera hooks all behave correctly for their stated edge cases.
+
+#### 3. Simplicity & Conciseness — FAIL
+- **major** — `frontend/hooks/useScanLoop.ts` — the hook maintains a full "flash" subsystem (`flash` state, `FLASH_MS` constant, `flashTimeoutRef`, the `setFlash(true)`/timeout call on detection, and a dedicated unmount-only cleanup effect) and returns `flash` — but no consumer ever reads it; `_ScanModal.tsx` destructures only `{ detected, clearDetected }`. Dead-weight complexity.
+- minor — `frontend/hooks/useCamera.ts` — `setCameraActive` and `streamRef` are in the hook's public return surface but only `useCamera.test.ts` reads them; no production component consumes either.
+- minor — `frontend/components/Utils/RoomManager.tsx` — `buildRoomOptions(rooms)` is computed into `hierarchyOptions` and then called a second time inline for the parent-room `<select>`, redoing the tree flattening on every render.
+
+#### 4. Test Coverage — PASS
+Coverage described as "unusually thorough"; remaining edge-case gaps only:
+- minor — `backend/models/product.py` `_normalize_barcode` validator (blank→None, strip) untested on POST and PUT.
+- minor — `frontend/lib/pantry.ts` `restorePantryItem` qty>0 branch never asserted (all restore tests use qty 0).
+- minor — `frontend/apiServiceClasses/baseAPI.ts` `errorMessage()` JSON.stringify branch for structured (non-string) FastAPI 422 detail untested.
+- minor — `RoomManager.tsx` orphan-parent fallback (rooms excluded by `buildRoomOptions` re-appended as depth-0) untested at component level.
+
+#### 5. Completeness & Cleanup — PASS
+Clean: no debug code, no new TODO/FIXME/HACK, no stubs beyond the intentional disabled+tooltipped+tested "Add to Grocery List" placeholder; comments explain rationale and are accurate.
+
+#### 6. Consistency & Style — PASS
+Consistent throughout: naming, no single-letter identifiers, no quoted type hints outside the documented product.py exception, no window-global module communication, per-directory import/extension styles respected, router/model structure mirrors existing patterns.
+
+#### 7. Integration Risk — PASS
+Additive, well-documented changes; no breaking changes to existing endpoints, shared utilities, or dependency versions.
+- minor — `backend/routers/ingredients.py` — module comment lists PantryItem and RecipeIngredientLink as inbound FKs to Ingredient but omits the new Product.ingredient_id; behavior is correct (generic IntegrityError catch), comment is incomplete.
+
+#### 8. Error Handling & Silent Failures — PASS
+Backend and the bulk of the new frontend handle errors thoroughly; remaining minors:
+- minor — `_ScanModal.tsx` `refetchInstances` — bare `catch { /* best-effort */ }` with zero logging (not even the DEV-gated console.warn used elsewhere); a persistent refetch failure is undiscoverable.
+- minor — `RoomManager.tsx` `fetchRooms` — the rejected pantry-items leg of `Promise.allSettled` is silently ignored; item counts read 0 and the delete-confirm "items will be unassigned" warning silently disappears.
+- minor — `frontend/lib/barcodeDetector.ts` `nativeSupportsAllFormats` — catch around `getSupportedFormats()` returns false with no logging, unlike `installPonyfill`'s DEV-warn pattern.
+
+#### 9. Type Design — PASS
+Well-constructed types; PantryItemUpdate/ProductUpdate/RoomUpdate correctly model exclude_unset PUT semantics.
+- minor — `backend/models/product.py` — `ingredient_id` is nullable while the docstring and the only construction path (ProductCreateForm: "Every product must map to an ingredient") treat the link as mandatory; either require it or document why unlinked products are allowed.
+- minor — `backend/routers/pantry.py` — create/update catch IntegrityError and always report "Pantry item already exists.", but PantryItem has no UNIQUE column — every IntegrityError there is actually an FK violation (ingredient_id, or the new product_id/room_id), so the message is misleading; products.py's `_integrity_detail`-style inspection would fix it.
+
+### To-Do: Required Changes
+
+- [x] **Remove or wire up the unused flash subsystem in useScanLoop** — `frontend/hooks/useScanLoop.ts` (and `frontend/hooks/__tests__/useScanLoop.test.ts`) — No component consumes the returned `flash` value; either wire it into ScannerView/BarcodeResult as a brief detection highlight, or drop the `flash` state, `FLASH_MS` constant, `flashTimeoutRef`, the setTimeout on detection, and the dedicated unmount cleanup effect, updating the hook's tests accordingly. — *completed 2026-07-22: removed flash subsystem entirely per review decision*
+- [ ] **Trim useCamera's public surface** — `frontend/hooks/useCamera.ts`, `frontend/hooks/__tests__/useCamera.test.ts` — Remove `setCameraActive` and `streamRef` from the returned object (only tests read them); adjust tests to assert behavior via `cameraActive`/`startCamera`/`stopCamera` instead of internals.
+- [ ] **Reuse hierarchyOptions for the parent-room select** — `frontend/components/Utils/RoomManager.tsx` — Replace the second inline `buildRoomOptions(rooms)` call in the parent-room `<select>` with the already-computed `hierarchyOptions`.
+- [ ] **Test barcode normalization on the backend** — `backend/tests/test_products_router.py` — POST a product with `barcode: "   "` asserting the stored/returned barcode is null, and one with `" 123 "` asserting it is stored trimmed; cover the same via PUT /product/{id} since ProductUpdate re-declares the validator.
+- [ ] **Test restorePantryItem's qty>0 branch** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` or `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` — Add a restore test using an archived item with qty > 0 and assert `updatePantry` is called with that qty, not 1.
+- [ ] **Test errorMessage's structured-detail branch** — `frontend/apiServiceClasses/__tests__/` (any of the API test files) — Feed a FastAPI-style structured detail (e.g. `[{"msg": "...", "loc": [...]}]`) and assert the thrown APIError.message is the JSON-stringified value rather than "[object Object]".
+- [ ] **Test RoomManager's orphan-parent fallback** — `frontend/components/Utils/__tests__/RoomManager.test.tsx` — Seed a room whose `parent_id` points at a nonexistent room and assert it still renders in the list (as a depth-0 row) rather than being silently dropped.
+- [ ] **Update ingredients.py FK comment** — `backend/routers/ingredients.py` — Extend the module comment listing inbound FKs to Ingredient to include the new `Product.ingredient_id` alongside PantryItem and RecipeIngredientLink.
+- [ ] **Log refetchInstances failures** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — Add at minimum `console.error('Failed to refresh instances for product', productId, err)` inside `refetchInstances`'s currently-bare catch so persistent failures are discoverable.
+- [ ] **Surface the rejected pantry-items leg in RoomManager.fetchRooms** — `frontend/components/Utils/RoomManager.tsx` — Handle `itemsResult.status === 'rejected'`: log the reason via console.error and consider a non-blocking "item counts may be inaccurate" notice so the delete-confirm unassignment warning isn't silently downgraded to absent.
+- [ ] **Log getSupportedFormats failures in barcodeDetector** — `frontend/lib/barcodeDetector.ts` — In `nativeSupportsAllFormats`'s catch, mirror `installPonyfill`'s pattern: `if (import.meta.env.DEV) console.warn('[barcodeDetector] getSupportedFormats() failed:', err)` before returning false.
+- [ ] **Resolve the nullable ingredient_id ambiguity on Product** — `backend/models/product.py` (and `frontend/types/MealPlanTypes.ts` if changed) — The docstring and the only construction path treat the ingredient link as mandatory while the column is nullable; either make `ingredient_id: int` required on ProductCreate/Product, or amend the docstring to state that unlinked products are intentionally representable and why.
+- [ ] **Report accurate FK-violation details in pantry router** — `backend/routers/pantry.py` — create/update always answer IntegrityError with "Pantry item already exists." though PantryItem has no UNIQUE column; reuse the products.py `_integrity_detail`-style exc.orig inspection (or extract a shared helper) so invalid ingredient_id/product_id/room_id report "Referenced ingredient/product/room does not exist."
+
