@@ -256,3 +256,73 @@ Notably careful error handling throughout (typed IntegrityError→4xx mapping, f
 - [x] **Add null-guards to PantryItemUpdate's required fields** — `backend/models/pantry.py` (~line 48) — Extend the existing null-guard pattern (mirroring `parse_last_stocked`) to `qty`, `containerSize`, `containerUnit`, and `ingredient_id` via a `field_validator("qty", "containerSize", "containerUnit", "ingredient_id", "lastStocked", mode="before")` that rejects explicit `None`; add regression tests in `backend/tests/test_pantry_router.py` for each field asserting a 422 on `PUT` with that field set to `null`. — *also extended to `listed` (same NOT NULL shape, caught by review-pipeline Quality reviewer during this item's own review pass) with a matching test.*
 - [x] **Fix untrimmed barcode sent in getProductByBarcode** — `frontend/apiServiceClasses/productsAPI.ts` — Send `encodeURIComponent(trimmed)` instead of `encodeURIComponent(barcode)`, consistent with how the emptiness/dot-only check was computed.
 
+## Review 5
+Generated: 2026-07-23 07:01
+Comparison: origin/main...HEAD
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No security issues: all DB access uses parameterized SQLModel/select() queries (no raw SQL interpolation), *Update models use explicit allow-lists (no mass-assignment risk), barcode input is URI-encoded with a dot-only path-traversal guard, no dangerouslySetInnerHTML/innerHTML/eval usage, camera access uses standard getUserMedia with denial/unsupported-browser states handled gracefully, and no secrets appear in the diff.
+
+#### 2. Correctness — PASS
+No critical or major defects; backend FK-flush ordering, room cycle detection, soft-delete/listed filtering, and partial-update null-vs-omit semantics are all consistent with their test coverage.
+- minor — `frontend/components/Pantry/ScanModal/InstanceList.tsx` — `InstanceRow`'s `parsedQty = Number(qtyText) || 0` doesn't clamp a manually-typed negative value the way the +/- steppers do (`Math.max(0, ...)`), letting Save submit a negative qty client-side (still rejected server-side by `PantryItemUpdate.qty`'s `ge=0`).
+
+#### 3. Simplicity & Conciseness — PASS
+Well-scoped diff; no over-engineering, dead code, or unnecessary abstraction — only minor non-blocking duplication/readability nits.
+- minor — `backend/routers/pantry.py` / `backend/routers/products.py` — the FK-violation string-sniffing check (`"FOREIGN KEY" in str(exc.orig).upper()`) is duplicated near-verbatim in both routers' `_integrity_detail`.
+- minor — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — the reference-data-loading effect repeats the same fulfilled/rejected branching twice (rooms, ingredients); the modal `title` computation is a 4-level nested ternary.
+- minor — `frontend/components/Utils/RoomManager.tsx` — `listRows.map` does an O(n) `.find()` per row instead of a `Map` lookup; harmless at household scale.
+
+#### 4. Test Coverage — PASS
+Exceptionally thorough backend (pantry/products/rooms routers incl. FK integrity, cycle detection, explicit-null-on-NOT-NULL guards) and frontend (ScanModal, hooks, RoomManager, EditPantryItemModal) coverage across five review iterations; only minor untested UI micro-interactions remain.
+- minor — `frontend/components/Pantry/ScanModal/InstanceList.tsx` — the qty stepper's Minus/Plus click handler is never exercised (tests only drive the input via `fireEvent.change`).
+- minor — `backend/routers/products.py` — no negative-`containerSize` test on POST/PUT `/product` (zero is covered; negative isn't, same `gt=0` constraint).
+- minor — `frontend/components/Utils/RoomManager.tsx` — the inline-rename Escape-key handler has no test.
+- minor — `frontend/components/Pantry/EditPantryItemModal.tsx` — the containerUnit `<select>` branch that keeps a stored-but-nonstandard unit selectable is untested.
+
+#### 5. Completeness & Cleanup — PASS
+Clean diff: no leftover debug code, no new TODO/FIXME/HACK, no unintentional stubs; prior dead code was removed rather than added; comments are accurate and explain rationale.
+- minor — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — `refetchInstances`'s catch gates `console.error` behind `import.meta.env.DEV`, unlike the rooms/ingredients failure handling a few lines above which logs unconditionally and sets a warning banner.
+- note — the disabled "Add to Grocery List" button in `_Pantry.tsx` is an intentional, clearly-labeled stub (tooltipped "coming in a future plan"), not a completeness gap.
+
+#### 6. Consistency & Style — PASS
+Clean, well-organized diff closely following existing conventions.
+- minor — `backend/models/product.py` — `ingredient: Optional["Ingredient"] = Relationship()` is the only use of `typing.Optional` in backend/; every other required-FK relationship uses a bare forward-ref string, since the accompanying comment's rationale doesn't apply to a required (NOT NULL) relationship.
+- minor — `backend/app.py` — `instantiate_db_pantry`'s signature is ~142 characters on one line, longer than other multi-line signatures in the codebase.
+- minor — `frontend/apiServiceClasses/__tests__/pantryAPI.test.ts` — the local `fetchResponse` test helper is missing a trailing comma present in the near-identical copies in the other three API test files.
+- minor — `backend/models/__init__.py` — the two import blocks order `room`/`product` inconsistently between the `from . import X` and `from .X import Y` sections; cosmetic only.
+
+#### 7. Integration Risk — PASS
+No breaking or undocumented cross-module changes; schema changes consistent with the project's delete-M4I.db convention, and all new Product/Room/PantryItem wiring is internally consistent with no orphaned callers.
+- minor — confirm dev/deploy instructions call out deleting `backend/M4I.db` before first run on this branch (PantryItem.qty/containerSize int→float, plus new Product/Room tables).
+- minor — `package.json`'s `build` script no longer runs `tsc -b` (documented as a deliberate Review 3 decision) — confirm CI also runs `npm run typecheck`.
+- minor — `frontend/apiServiceClasses/baseAPI.ts` — the `RequestInit` merge order was flipped so `...options` no longer clobbers the whole `headers` key; verified as an intentional correctness fix with no current caller relying on the old behavior.
+
+#### 8. Error Handling & Silent Failures — PASS
+Notably careful error handling throughout (typed IntegrityError→4xx mapping, field_validators rejecting explicit-null on NOT NULL columns, user-visible cameraError state, fetchPantry stale-list notice, RoomManager's Promise.allSettled leg surfaced with logged reason in most branches).
+- minor — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — `createProductAndInstance`'s catch around the pantry-item POST (after a successful product POST) is a bare `catch {}` with zero logging, unlike the DEV-gated pattern used elsewhere in the same file.
+- minor — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — `refetchInstances` gates its `console.error` behind `import.meta.env.DEV`, so a persistent production failure leaves no trace anywhere.
+- minor — `frontend/hooks/useScanLoop.ts` — `detect()` failures are DEV-gated and reschedule silently every 300ms; a systemic detector failure (e.g. WASM load regression) is indistinguishable from "hasn't found the code yet."
+- minor — `frontend/components/Utils/RoomManager.tsx` — `fetchRooms`'s `roomsResult` failure branch discards `roomsResult.reason` entirely (no logging), unlike the `itemsResult` branch a few lines below which logs the extracted reason.
+
+#### 9. Type Design — PASS
+The Review 4 major findings are now fixed and tested: `ProductUpdate`'s null-guard now covers all four NOT NULL fields (`name`, `containerSize`, `containerUnit`, `ingredient_id`), and `PantryItemUpdate`'s null-guard now covers `qty`, `containerSize`, `containerUnit`, `ingredient_id`, `listed`, and `lastStocked` — each backed by a 422 regression test.
+- minor — `backend/models/product.py` — `barcode` and `format` have an implied but unenforced relationship (`format` is only meaningful when `barcode` is set); a PUT that clears `barcode` can leave a stale `format` value. Low impact since `format` is display-only today.
+- minor — `backend/models/product.py` — `_normalize_barcode` and the null-guard pattern are each independently redefined per Update type (`ProductUpdate`, `PantryItemUpdate`, `RoomUpdate`) rather than shared — a documented, low-risk duplication.
+
+### To-Do: Required Changes
+
+- [ ] **Clamp negative qty from direct text entry in InstanceRow** — `frontend/components/Pantry/ScanModal/InstanceList.tsx` — Change `parsedQty = Number(qtyText) || 0` to `Math.max(0, Number(qtyText) || 0)` so typing a negative value directly can't produce a negative `parsedQty` before commit (server still rejects via `ge=0`, this closes the client-side UX gap).
+- [ ] **Extract shared FK-violation check** — `backend/routers/pantry.py`, `backend/routers/products.py` — Add an `is_fk_violation(exc: IntegrityError) -> bool` helper (e.g. in a shared `backend/routers/_utils.py`) and have both routers' `_integrity_detail` call it instead of duplicating the `"FOREIGN KEY" in str(exc.orig).upper()` check.
+- [ ] **Add qty stepper click test** — `frontend/components/Pantry/ScanModal/__tests__/*` — Add a test that clicks the InstanceRow Minus/Plus buttons and asserts the displayed qty updates and clamps at 0.
+- [ ] **Add negative-containerSize product tests** — `backend/tests/test_products_router.py` — Add `test_post_product_negative_containerSize_returns_422` / `test_put_product_negative_containerSize_returns_422` mirroring the existing pantry-item negative-value tests.
+- [ ] **Add RoomManager Escape-key rename test** — `frontend/components/Utils/__tests__/RoomManager.test.tsx` — Add a test that presses Escape while renaming a room and asserts the input closes without calling `updateRoom`.
+- [ ] **Add EditPantryItemModal nonstandard-unit test** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — Seed a pantry item with a `containerUnit` not in the standard units list and assert the edit modal renders it as a selected option.
+- [ ] **Log refetchInstances failures unconditionally** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — Remove the `import.meta.env.DEV` gate on `refetchInstances`'s `console.error`, matching the unconditional logging used for the rooms/ingredients `Promise.allSettled` failures a few lines above.
+- [ ] **Fix inconsistent Optional relationship on Product.ingredient** — `backend/models/product.py` — Drop `Optional`/the `typing` import and use `ingredient: "Ingredient" = Relationship()`, matching every other required-FK relationship in the codebase (`pantry.py`, `meal_plan.py`, `recipe.py`, `recipe_instruction.py`).
+- [ ] **Log the createProductAndInstance pantry-item-POST failure** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — Replace the bare `catch {}` around the pantry-item POST with a logged catch (mirroring `refetchInstances`'s DEV-gated `console.error`), so a repeated failure here leaves a trace.
+- [ ] **Log RoomManager's roomsResult rejection reason** — `frontend/components/Utils/RoomManager.tsx` — In `fetchRooms`, extract and `console.error` `roomsResult.reason` (mirroring the `itemsResult` branch a few lines below) instead of discarding it silently.
+
