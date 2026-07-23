@@ -1,3 +1,7 @@
+// NOTE: not part of the active build/typecheck graph. `npm run build` / `npm run typecheck`
+// resolve via the root tsconfig.json -> shared/tsconfig.app.json + shared/tsconfig.node.json.
+// This file (and shared/tsconfig.json, which it references) is unreferenced by that graph;
+// `@shared/*` currently has no importers. Kept for IDE editing convenience in this directory.
 {
   "compilerOptions": {
     "jsx": "react-jsx", // or "react-jsx" for React 17+ with new JSX transform
