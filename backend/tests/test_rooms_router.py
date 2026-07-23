@@ -114,6 +114,13 @@ def test_put_room_missing_id_returns_404(client):
     assert response.json() == {"detail": "Room not found."}
 
 
+def test_put_room_explicit_null_name_returns_422(client):
+    client.post("/room", json={"name": "Kitchen"})
+    response = client.put("/room/1", json={"name": None})
+    assert response.status_code == 422
+    assert "name cannot be null" in response.text
+
+
 def test_delete_room_removes(client):
     client.post("/room", json={"name": "Kitchen"})
     delete_response = client.delete("/room/1")

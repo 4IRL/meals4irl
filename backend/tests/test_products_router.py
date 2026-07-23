@@ -177,6 +177,30 @@ def test_put_product_zero_containerSize_returns_422(client):
     assert response.status_code == 422
 
 
+def test_put_product_explicit_null_name_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"name": None})
+    assert response.status_code == 422
+    assert "name cannot be null" in response.text
+
+
+def test_put_product_explicit_null_containerUnit_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"containerUnit": None})
+    assert response.status_code == 422
+    assert "containerUnit cannot be null" in response.text
+
+
+def test_put_product_explicit_null_ingredient_id_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"ingredient_id": None})
+    assert response.status_code == 422
+    assert "ingredient_id cannot be null" in response.text
+
+
 def test_put_product_whitespace_only_barcode_stored_as_null(client):
     # PUT barcode with only whitespace should normalize to None.
     _seed_ingredient(client)

@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from sqlmodel import Field, SQLModel
 
 
@@ -29,3 +30,10 @@ class RoomPublic(RoomBase):
 class RoomUpdate(SQLModel):
     name: str | None = None
     parent_id: int | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def reject_null_name(cls, raw_value: object) -> object:
+        if raw_value is None:
+            raise ValueError("name cannot be null")
+        return raw_value
