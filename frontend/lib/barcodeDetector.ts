@@ -31,7 +31,8 @@ const nativeSupportsAllFormats = async (): Promise<boolean> => {
     try {
         const supported = await native.getSupportedFormats();
         return SCAN_FORMATS.every(format => supported.includes(format));
-    } catch {
+    } catch (err) {
+        if (import.meta.env.DEV) console.warn('[barcodeDetector] getSupportedFormats() failed:', err);
         return false;
     }
 };
