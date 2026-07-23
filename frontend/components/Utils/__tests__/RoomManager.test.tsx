@@ -165,6 +165,21 @@ describe('RoomManager', () => {
         expect(await screen.findByText('Failed to load rooms')).toBeInTheDocument();
     });
 
+    it('warns about inaccurate item counts when getPantryItems fails but getRooms succeeds', async () => {
+        mockedPantry.getPantryItems.mockRejectedValue(new Error('boom'));
+
+        render(<RoomManager />);
+
+        expect(
+            await screen.findByText('Item counts may be inaccurate (failed to load)')
+        ).toBeInTheDocument();
+        // Room rows still render correctly from the successful getRooms call.
+        expect(rowFor('Kitchen')).toBeTruthy();
+        expect(rowFor('Freezer')).toBeTruthy();
+        // Item counts fall back to 0 since pantry items never loaded.
+        expect(screen.getAllByText('0 items').length).toBeGreaterThan(0);
+    });
+
     it('renders orphan rooms with nonexistent parents as depth-0 rows', async () => {
         // Seed a room whose parent_id points at a nonexistent room (id: 999).
         // buildRoomOptions will exclude it (parent chain doesn't resolve),
