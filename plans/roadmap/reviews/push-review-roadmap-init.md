@@ -135,3 +135,62 @@ Well-constructed types; PantryItemUpdate/ProductUpdate/RoomUpdate correctly mode
 - [x] **Resolve the nullable ingredient_id ambiguity on Product** — `backend/models/product.py` (and `frontend/types/MealPlanTypes.ts` if changed) — The docstring and the only construction path treat the ingredient link as mandatory while the column is nullable; either make `ingredient_id: int` required on ProductCreate/Product, or amend the docstring to state that unlinked products are intentionally representable and why.
 - [x] **Report accurate FK-violation details in pantry router** — `backend/routers/pantry.py` — create/update always answer IntegrityError with "Pantry item already exists." though PantryItem has no UNIQUE column; reuse the products.py `_integrity_detail`-style exc.orig inspection (or extract a shared helper) so invalid ingredient_id/product_id/room_id report "Referenced ingredient/product/room does not exist."
 
+## Review 3
+Generated: 2026-07-22 21:12
+Comparison: origin/main...HEAD
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No XSS, injection, secret-leak, or destructive-operation issues; parameterized queries throughout, no dangerouslySetInnerHTML/innerHTML/eval, barcode values properly encoded with a dot-only-barcode path-traversal guard, room-hierarchy traversal is visited-set guarded against cycles, and *Update models constrain PUT payloads to an explicit allow-list (no mass-assignment risk).
+
+#### 2. Correctness — PASS
+No logic/functional errors found across Product/Room models, pantry FK routers, cycle-detection/reparenting, or the scan-flow frontend; edge cases (qty=0 archiving, fractional qty rounding, cycle/self-parent guards, orphan FK handling, barcode normalization, race-guarded camera start/stop) all handled correctly.
+
+#### 3. Simplicity & Conciseness — PASS
+Prior review fixes (flash removal, useCamera surface trim, RoomManager hierarchyOptions reuse) verified resolved.
+- minor — `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` — the useCamera mock still returns `setCameraActive`/`streamRef` and the useScanLoop mock still returns `flash: false`, both removed from the real hooks' public surface in Review 2; harmless but misleading mock cruft.
+- minor — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — the `title` computation is a 4-level nested ternary; correct but harder to scan than the file's if/else style elsewhere.
+
+#### 4. Test Coverage — FAIL
+- **major** — `frontend/components/Pantry/ScanModal/ScannerView.tsx` — no dedicated test file exists, and every ScanModal.test.tsx test mocks useCamera with `supported: true`/`cameraError: null` for the whole suite, so ScannerView's two conditional user-facing branches (the "not supported in this browser" message, and the camera-off error text when `cameraError && !cameraActive`) are never rendered or asserted. A regression here (wrong condition, swallowed cameraError, blank screen on unsupported browsers) ships undetected — exactly the environment-dependent failure class the roadmap's own manual-smoke notes flag as a real risk for this feature.
+- minor — `frontend/components/Pantry/_Pantry.tsx` — `restoreItem()`'s failure path (`setActionError('Failed to restore item')`) has no test, unlike the equivalent archive-failure test.
+- minor — `frontend/components/Utils/RoomManager.tsx` — the branch where `getPantryItems()` rejects but `getRooms()` succeeds (setting `itemsWarning`) is untested; only the getRooms()-rejects path is covered.
+- minor — `frontend/components/Pantry/EditPantryItemModal.tsx` — no test selects "No room" to verify the edit form actually sends `room_id: null`.
+- minor — `frontend/components/Pantry/_Pantry.tsx` — `fetchPantry`'s `fetchSeqRef` out-of-order-response guard has no test driving two overlapping fetches that resolve out of order.
+
+#### 5. Completeness & Cleanup — PASS
+No debug leftovers, no new TODO/FIXME/HACK, no stubs; prior review-pass fixes all verified present in code.
+- minor — `frontend/components/Pantry/ScanModal/InstanceList.tsx` — a comment says hierarchical room labels "arrive with the Step 6 rooms port," but that step is already implemented and used elsewhere in this diff; the comment should instead state that flat room names here are a deliberate choice (single-product scan context), not pending work.
+- minor — `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` / `frontend/components/Pantry/__tests__/Pantry.test.tsx` — same stale `setCameraActive`/`streamRef`/`flash` mock properties flagged by the Simplicity reviewer.
+
+#### 6. Consistency & Style — PASS
+No violations found; all three previously-flagged issues (RoomManager's a/b comparator, EditPantryItemModal's stray import extensions, unpinned barcode-detector range) are genuinely resolved, no new issues introduced.
+
+#### 7. Integration Risk — PASS
+Additive, well-integrated Phase 1 diff; the ingredients.py FK comment fix and both prior passes' integration-risk items are resolved on disk.
+- minor — the new `barcode-detector` ponyfill (bundling `zxing-wasm`) has never been exercised through an actual `vite build` — this diff's own plan notes that `npm run build` is pre-existing-broken (no root tsconfig.json for `tsc -b`), so validation has only ever been vitest/jsdom + file-scoped `tsc --noEmit`. A production-bundling failure for non-Chromium browsers would only surface at deploy time.
+
+#### 8. Error Handling & Silent Failures — PASS
+Thorough and well-calibrated; backend routers give accurate 409 detail via targeted exc.orig inspection, frontend APIError/errorMessage machinery correctly handles structured 422 detail; all six issues from the two prior passes independently re-verified as resolved with no regressions.
+- minor — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — the mount-time `Promise.allSettled([roomsAPI.getRooms(), ingredientsAPI.getIngredients()])` has no rejected-leg handling (no log, no user notice), unlike the identical pattern already fixed in RoomManager.fetchRooms.
+
+#### 9. Type Design — FAIL
+- **major** — `backend/models/product.py` (~line 247) and `backend/models/room.py` — `ProductUpdate` declares `name`/`containerUnit`/`ingredient_id` as `X | None = None` even though these are NOT NULL columns; a PUT of `{"ingredient_id": null}` (or `name`/`containerUnit`) passes Pydantic validation, `apply_update` sets the attribute to `None`, and the commit fails with a SQLite NOT NULL IntegrityError — which doesn't contain "FOREIGN KEY", so `_integrity_detail` falls through to a wrong, confusing "already exists" 409 instead of a clean 422. The identical gap exists in `RoomUpdate.name` (misreported as "Room parent does not exist." by update_room's generic catch). This diff already established the fix pattern elsewhere — `PantryItemUpdate.lastStocked` has a `field_validator(mode='before')` that raises `ValueError` on explicit null — but it wasn't applied to these three new required fields. No test exercises an explicit-null PUT for any of them.
+- minor — `frontend/components/Pantry/ScanModal/InstanceList.tsx` (~line 2470) and `_ScanModal.tsx`'s `addInstance` — the `product.ingredient_id == null` dead-code guard (and its "no linked ingredient" UI copy) is now unreachable since `ingredient_id` was made required/non-nullable in Review 2; leaving it in contradicts the type invariant it sits next to.
+
+### To-Do: Required Changes
+
+- [x] **Add ScannerView test coverage for unsupported-browser and camera-error messaging** — `frontend/components/Pantry/ScanModal/ScannerView.tsx` (new `ScannerView.test.tsx`, or extend `ScanModal.test.tsx`) — Render with `supported=false` and assert the "not supported in this browser" message; render with `cameraActive=false` + `cameraError` set and assert the error text renders. No existing test exercises either branch since ScanModal.test.tsx's useCamera mock always sets `supported: true, cameraError: null`.
+- [ ] **Reject explicit null for required fields in ProductUpdate/RoomUpdate** — `backend/models/product.py`, `backend/models/room.py`, plus regression tests in `backend/tests/test_products_router.py`/`test_rooms_router.py` — Add a `field_validator(mode='before')` to `ProductUpdate` for `name`, `containerUnit`, and `ingredient_id`, and to `RoomUpdate` for `name`, that raises `ValueError` on explicit `None`, mirroring `PantryItemUpdate.parse_last_stocked` (`backend/models/pantry.py`). This turns a NOT-NULL-violation IntegrityError (currently misreported as a confusing 409 "already exists"/"parent does not exist") into a clean 422 at the schema boundary. Add a PUT-with-null test for each of the three fields.
+- [ ] **Trim stale mock properties for removed hook fields** — `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, `frontend/components/Pantry/__tests__/Pantry.test.tsx` — Remove `setCameraActive`/`streamRef` from the useCamera mocks and `flash: false` from the useScanLoop mocks in both files; these fields were dropped from the real hooks' public surface in Review 2 item 2 but the test mocks still declare them.
+- [ ] **Remove the dead ingredient_id null-check in the scan UI** — `frontend/components/Pantry/ScanModal/InstanceList.tsx` (~line 2470, `canAddInstance`), `frontend/components/Pantry/ScanModal/_ScanModal.tsx` (`addInstance`'s `product.ingredient_id == null` guard) — Both checks and their associated "no linked ingredient" UI copy are unreachable now that `Product.ingredient_id` is required/non-nullable; remove the dead branch (or leave a one-line comment noting it's unreachable post-refactor) so the code doesn't contradict its own type invariant.
+- [ ] **Fix the stale "Step 6" comment in InstanceList** — `frontend/components/Pantry/ScanModal/InstanceList.tsx` — The comment says hierarchical room labels "arrive with the Step 6 rooms port," but that port (`frontend/lib/rooms.ts`, including `getRoomPath`) is already implemented and used elsewhere in this diff; reword to say flat room names here are a deliberate choice for the single-product scan context, not pending work.
+- [ ] **Add rejected-leg handling to ScanModal's mount-time reference-data fetch** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` (~line 70) — The `Promise.allSettled([roomsAPI.getRooms(), ingredientsAPI.getIngredients()])` call has no handling for a rejected leg; mirror RoomManager.fetchRooms's pattern (log the rejection reason, optionally show a small non-blocking notice) so a failed fetch isn't indistinguishable from "no rooms/ingredients exist yet."
+- [ ] **Add a restore-failure test to Pantry.test.tsx** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — Mock `pantryAPI.updatePantry` (via `restorePantryItem`) to reject during a restore click and assert the action error text renders, mirroring the existing archive-failure test.
+- [ ] **Add a RoomManager test for the pantry-items-rejected/rooms-succeed branch** — `frontend/components/Utils/__tests__/RoomManager.test.tsx` — Mock `getPantryItems` to reject while `getRooms` resolves, and assert the `itemsWarning` notice renders while room rows still display correctly.
+- [ ] **Add an EditPantryItemModal test for clearing room to null** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — Change the Room select to "No room" and assert `pantryAPI.updatePantry` is called with `room_id: null`.
+- [ ] **Add a fetchPantry race-guard test** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — Trigger two overlapping `getPantryItems` calls with reversed resolution order (deferred promises) and assert the final rendered state reflects only the later-triggered fetch, verifying the `fetchSeqRef` guard actually discards the stale response.
+- [ ] **(Optional) Get a real `vite build` running for the barcode-detector ponyfill** — `vite.config.ts` / root `tsconfig.json` — `npm run build` is currently broken (missing root tsconfig for `tsc -b`), so the new ponyfill's WASM bundling (via `zxing-wasm`) has never been exercised outside vitest/jsdom mocks; fix the build gap (or otherwise run a real `vite build`) so a non-Chromium bundling failure would surface in CI rather than at deploy time. Low priority — pre-existing gap, not introduced by this diff.
+
