@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import Pantry from '../_Pantry';
@@ -302,6 +302,51 @@ describe('Pantry row actions', () => {
             'title',
             'Grocery list generation is coming in a future plan'
         );
+    });
+});
+
+describe('fetchPantry race guard', () => {
+    // A manually resolvable promise, so the test controls exactly when each
+    // overlapping getPantryItems call settles (independent of trigger order).
+    function createDeferred<T>() {
+        let resolve!: (value: T) => void;
+        const promise = new Promise<T>(res => { resolve = res; });
+        return { promise, resolve };
+    }
+
+    it('discards a stale response that resolves after a newer, later-triggered fetch', async () => {
+        await renderPantry();
+
+        const staleFetch = createDeferred<PantryItem[]>();
+        const freshFetch = createDeferred<PantryItem[]>();
+        // Queue two deferred implementations ahead of the beforeEach default:
+        // the "Show archived" toggle below fires them in this order, so the
+        // first click's response is the stale one and the second is fresh.
+        mockedPantry.getPantryItems
+            .mockImplementationOnce(() => staleFetch.promise)
+            .mockImplementationOnce(() => freshFetch.promise);
+
+        // Two overlapping refetches, triggered in order: stale, then fresh.
+        fireEvent.click(screen.getByRole('button', { name: /Show archived/i }));
+        fireEvent.click(screen.getByRole('button', { name: /Show archived/i }));
+
+        // Resolve out of order: the later-triggered ("fresh") request wins the race.
+        await act(async () => {
+            freshFetch.resolve([beansItem]);
+            await freshFetch.promise;
+        });
+        expect(await screen.findByText('beans')).toBeInTheDocument();
+        expect(screen.queryByText('sauce')).not.toBeInTheDocument();
+
+        // Now let the earlier-triggered, slower request resolve. It must be
+        // discarded by the fetchSeqRef guard rather than overwriting state.
+        await act(async () => {
+            staleFetch.resolve([sauceItem]);
+            await staleFetch.promise;
+        });
+
+        expect(screen.queryByText('sauce')).not.toBeInTheDocument();
+        expect(screen.getByText('beans')).toBeInTheDocument();
     });
 });
 
