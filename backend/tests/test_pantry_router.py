@@ -268,6 +268,30 @@ def test_post_pantry_item_orphan_product_id_returns_409(client):
     _seed_ingredient(client)
     response = client.post("/pantry_item", json={**_full_pantry_payload(), "product_id": 999})
     assert response.status_code == 409
+    assert response.json() == {"detail": "Referenced ingredient, product, or room does not exist."}
+
+
+def test_put_pantry_item_orphan_product_id_returns_409(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"product_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Referenced ingredient, product, or room does not exist."}
+
+
+def test_post_pantry_item_orphan_room_id_returns_409(client):
+    _seed_ingredient(client)
+    response = client.post("/pantry_item", json={**_full_pantry_payload(), "room_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Referenced ingredient, product, or room does not exist."}
+
+
+def test_put_pantry_item_orphan_room_id_returns_409(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"room_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Referenced ingredient, product, or room does not exist."}
 
 
 def test_put_pantry_item_toggles_listed(client):
