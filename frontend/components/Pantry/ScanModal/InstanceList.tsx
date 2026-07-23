@@ -26,8 +26,9 @@ type InstanceListProps = {
     onAddInstance: (payload: AddInstancePayload) => Promise<boolean>;
 };
 
-// Flat room name for now — hierarchical labels via getRoomPath arrive with the
-// Step 6 rooms port (frontend/lib/rooms.ts).
+// Deliberately flat room name (not the hierarchical getRoomPath from
+// frontend/lib/rooms.ts) — this single-product scan context doesn't need the
+// full room path, so a plain name keeps the row compact.
 const roomName = (rooms: Room[], roomId: number | null | undefined): string =>
     rooms.find(room => room.id === roomId)?.name ?? 'No room';
 
