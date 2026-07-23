@@ -55,7 +55,7 @@ afterEach(() => {
 });
 
 describe('useScanLoop', () => {
-    it('reports the first detected barcode, flashes, and stops the camera', async () => {
+    it('reports the first detected barcode and stops the camera', async () => {
         const harness = makeHarness();
         harness.detect.mockResolvedValue(hit('036200002506'));
 
@@ -65,12 +65,7 @@ describe('useScanLoop', () => {
         await tick();
 
         expect(result.current.detected).toEqual({ value: '036200002506', format: 'ean_13' });
-        expect(result.current.flash).toBe(true);
         expect(harness.stopCamera).toHaveBeenCalledTimes(1);
-
-        // Flash clears after 400ms.
-        await tick(400);
-        expect(result.current.flash).toBe(false);
     });
 
     it('halts the poll loop after a hit', async () => {

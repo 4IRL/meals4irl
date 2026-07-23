@@ -2,7 +2,6 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import type { RefObject } from 'react';
 
 const SCAN_INTERVAL_MS = 300;
-const FLASH_MS = 400;
 
 /** Structural subset of BarcodeDetector that the scan loop needs (keeps tests mock-friendly). */
 export interface ScanDetector {
@@ -25,16 +24,14 @@ interface UseScanLoopArgs {
  * Polls the live video frame for barcodes every 300ms while the camera is active.
  *
  * Ported from barcode-scanner's src/hooks/useScanLoop.js. On a hit it records the
- * first barcode, flashes, stops the camera, and halts the loop. `lastDetectedRef`
+ * first barcode, stops the camera, and halts the loop. `lastDetectedRef`
  * dedupes the same code across camera restarts until `clearDetected()` is called
  * ("Scan another"), after which the same code re-triggers.
  */
 export const useScanLoop = ({ cameraActive, detectorRef, videoRef, stopCamera }: UseScanLoopArgs) => {
     const [detected, setDetected] = useState<ScannedBarcode | null>(null);
-    const [flash, setFlash] = useState<boolean>(false);
 
     const scanLoopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const flashTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const lastDetectedRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -57,8 +54,6 @@ export const useScanLoop = ({ cameraActive, detectorRef, videoRef, stopCamera }:
                         if (barcode.rawValue !== lastDetectedRef.current) {
                             lastDetectedRef.current = barcode.rawValue;
                             setDetected({ value: barcode.rawValue, format: barcode.format });
-                            setFlash(true);
-                            flashTimeoutRef.current = setTimeout(() => setFlash(false), FLASH_MS);
                             stopCamera?.();
                             return; // hit: halt the loop (camera is stopping)
                         }
@@ -80,20 +75,10 @@ export const useScanLoop = ({ cameraActive, detectorRef, videoRef, stopCamera }:
         };
     }, [cameraActive, detectorRef, videoRef, stopCamera]);
 
-    // Unmount-only: clear the pending flash reset. Deliberately NOT part of the scan
-    // effect's cleanup — a hit stops the camera, which re-runs that cleanup while the
-    // flash timeout must survive to flip `flash` back off.
-    useEffect(
-        () => () => {
-            if (flashTimeoutRef.current) clearTimeout(flashTimeoutRef.current);
-        },
-        []
-    );
-
     const clearDetected = useCallback(() => {
         setDetected(null);
         lastDetectedRef.current = null;
     }, []);
 
-    return { detected, clearDetected, flash };
+    return { detected, clearDetected };
 };
