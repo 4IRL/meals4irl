@@ -123,9 +123,6 @@ const InstanceList = ({
 
     const listedInstances = instances.filter(item => item.listed);
     const archivedInstances = instances.filter(item => !item.listed);
-    // Products imported without an ingredient link can't spawn pantry rows
-    // (PantryItem.ingredient_id is required).
-    const canAddInstance = product.ingredient_id != null;
 
     const handleAdd = async () => {
         const qty = Number(addQty);
@@ -275,18 +272,11 @@ const InstanceList = ({
                 <div className="mt-4">
                     <button
                         className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
-                        disabled={!canAddInstance}
                         onClick={() => setShowAddForm(true)}
                     >
                         <Plus size={16} className="mr-2" />
                         Add another
                     </button>
-                    {!canAddInstance && (
-                        <p className="text-sm text-amber-500 mt-2">
-                            This product has no linked ingredient yet, so pantry entries can't be
-                            created for it.
-                        </p>
-                    )}
                 </div>
             )}
         </div>
