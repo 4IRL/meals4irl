@@ -374,6 +374,29 @@ describe('Edit modal validation and failure paths', () => {
         expect(unknownOption.selected).toBe(true);
     });
 
+    it('sends room_id: null when the Room select is changed to "No room"', async () => {
+        mockedPantry.updatePantry.mockResolvedValue({ ...sauceItem, room_id: null });
+        await openEditModal();
+
+        fireEvent.change(screen.getByLabelText('Room'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
+                qty: 0.5,
+                containerSize: 24,
+                containerUnit: 'fl oz',
+                room_id: null,
+                brand: 'Ragu',
+                store: null,
+                lastStocked: '2026-07-01',
+                expiryDate: null
+            })
+        );
+        // Modal closes on success.
+        await waitFor(() => expect(screen.queryByText('Edit sauce')).not.toBeInTheDocument());
+    });
+
     it('keeps the modal open and shows the error when the PUT fails', async () => {
         mockedPantry.updatePantry.mockRejectedValue(new Error('Server exploded'));
         await openEditModal();
