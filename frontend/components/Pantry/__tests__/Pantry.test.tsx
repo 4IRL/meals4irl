@@ -21,7 +21,7 @@ vi.mock('../../../hooks/useCamera', () => ({
     })
 }));
 vi.mock('../../../hooks/useScanLoop', () => ({
-    useScanLoop: () => ({ detected: null, clearDetected: vi.fn(), flash: false })
+    useScanLoop: () => ({ detected: null, clearDetected: vi.fn() })
 }));
 
 vi.mock('../../../apiServiceClasses/pantryAPI', () => ({

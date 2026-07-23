@@ -19,11 +19,9 @@ const startCamera = vi.fn();
 vi.mock('../../../../hooks/useCamera', () => ({
     useCamera: () => ({
         cameraActive: false,
-        setCameraActive: vi.fn(),
         supported: true,
         cameraError: null,
         videoRef: { current: null },
-        streamRef: { current: null },
         detectorRef: { current: null },
         startCamera,
         stopCamera: vi.fn()
@@ -31,7 +29,7 @@ vi.mock('../../../../hooks/useCamera', () => ({
 }));
 
 vi.mock('../../../../hooks/useScanLoop', () => ({
-    useScanLoop: () => ({ detected: scanState.detected, clearDetected, flash: false })
+    useScanLoop: () => ({ detected: scanState.detected, clearDetected })
 }));
 
 vi.mock('../../../../apiServiceClasses/productsAPI', () => ({
