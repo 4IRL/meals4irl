@@ -104,6 +104,32 @@ describe('RoomManager', () => {
         await waitFor(() => expect(rowFor('Cocina')).toBeTruthy());
     });
 
+    it('cancels an inline rename on Escape without calling the API', async () => {
+        await renderManager();
+
+        fireEvent.click(screen.getByLabelText('Rename Kitchen'));
+        const renameInput = screen.getByDisplayValue('Kitchen');
+        fireEvent.change(renameInput, { target: { value: 'Cocina' } });
+        fireEvent.keyDown(renameInput, { key: 'Escape' });
+
+        expect(screen.queryByDisplayValue('Cocina')).not.toBeInTheDocument();
+        expect(rowFor('Kitchen')).toBeTruthy();
+        expect(mockedRooms.updateRoom).not.toHaveBeenCalled();
+    });
+
+    it('cancels an inline rename via the Cancel button without calling the API', async () => {
+        await renderManager();
+
+        fireEvent.click(screen.getByLabelText('Rename Kitchen'));
+        const renameInput = screen.getByDisplayValue('Kitchen');
+        fireEvent.change(renameInput, { target: { value: 'Cocina' } });
+        fireEvent.click(screen.getByLabelText('Cancel rename'));
+
+        expect(screen.queryByDisplayValue('Cocina')).not.toBeInTheDocument();
+        expect(rowFor('Kitchen')).toBeTruthy();
+        expect(mockedRooms.updateRoom).not.toHaveBeenCalled();
+    });
+
     it('deletes a room after an inline confirm that warns about assigned items', async () => {
         mockedRooms.deleteRoom.mockResolvedValue({ id: 1, name: 'Kitchen', parent_id: null });
         await renderManager();

@@ -4,7 +4,7 @@ from sqlmodel import Session, select
 
 from database import get_session
 from models.product import Product, ProductCreate, ProductPublic, ProductUpdate
-from routers._utils import apply_update
+from routers._utils import apply_update, is_fk_violation
 
 router = APIRouter(tags=["products"])
 
@@ -20,7 +20,7 @@ def _conflict_detail(product_barcode: str | None) -> str:
 def _integrity_detail(exc: IntegrityError, product_barcode: str | None) -> str:
     # IntegrityError here means either an orphan ingredient_id (FK) or a
     # duplicate barcode (UNIQUE); inspect the driver message to tell them apart.
-    if "FOREIGN KEY" in str(exc.orig).upper():
+    if is_fk_violation(exc):
         return "Ingredient does not exist."
     return _conflict_detail(product_barcode)
 

@@ -177,6 +177,19 @@ def test_put_product_zero_containerSize_returns_422(client):
     assert response.status_code == 422
 
 
+def test_post_product_negative_containerSize_returns_422(client):
+    _seed_ingredient(client)
+    response = client.post("/product", json={**_full_product_payload(), "containerSize": -1})
+    assert response.status_code == 422
+
+
+def test_put_product_negative_containerSize_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"containerSize": -1})
+    assert response.status_code == 422
+
+
 def test_put_product_explicit_null_name_returns_422(client):
     _seed_ingredient(client)
     client.post("/product", json=_full_product_payload())

@@ -48,8 +48,13 @@ const InstanceRow = ({ item, product, rooms, saving, onCommitQty }: InstanceRowP
         setQtyText(formatQty(item.qty));
     }, [item.qty]);
 
-    // Empty/unparseable input coerces to 0 → the parent's archive-confirm path.
-    const parsedQty = Number(qtyText) || 0;
+    // Empty/unparseable/non-finite input (e.g. "1e400" overflowing to Infinity,
+    // which JSON.stringify would silently serialize as null) coerces to 0 →
+    // the parent's archive-confirm path. Clamped so typing a negative value
+    // directly can't produce a negative qty (the +/- steppers already clamp
+    // via Math.max(0, ...) below).
+    const parsedQtyRaw = Number(qtyText);
+    const parsedQty = Math.max(0, Number.isFinite(parsedQtyRaw) ? parsedQtyRaw : 0);
     // Compare in display precision: qtyText is seeded from formatQty(item.qty)
     // (2-decimal rounding), so comparing against raw item.qty would render a
     // stored qty with >2 decimals dirty on mount and Save would silently round

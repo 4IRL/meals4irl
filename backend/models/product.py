@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from pydantic import ValidationInfo, field_validator
 from sqlmodel import Field, Relationship, SQLModel
@@ -46,9 +46,7 @@ class Product(ProductBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
 
     # Required for SQLAlchemy UnitOfWork to flush ingredient before product.
-    # Optional[] (not `| None`): a forward-ref string can't be combined with
-    # `| None` at runtime without `from __future__ import annotations`.
-    ingredient: Optional["Ingredient"] = Relationship()
+    ingredient: "Ingredient" = Relationship()
 
 
 class ProductCreate(ProductBase):

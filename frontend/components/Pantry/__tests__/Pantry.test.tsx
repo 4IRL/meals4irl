@@ -419,6 +419,39 @@ describe('Edit modal validation and failure paths', () => {
         expect(unknownOption.selected).toBe(true);
     });
 
+    it('shows a selected nonstandard containerUnit option not in the standard units list', async () => {
+        // Seed an item with a unit outside the standard massUnits/volumeUnits
+        // list (e.g. a legacy or scanned-in value) — the modal must keep it
+        // visible and selected rather than silently falling back to another unit.
+        const nonstandardUnitItem: PantryItem = { ...sauceItem, containerUnit: 'jar' };
+        mockedPantry.getPantryItems.mockResolvedValue([nonstandardUnitItem]);
+        mockedPantry.updatePantry.mockResolvedValue(nonstandardUnitItem);
+        await renderPantry();
+
+        fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
+        expect(await screen.findByText('Edit sauce')).toBeInTheDocument();
+
+        const jarOption = screen.getByRole<HTMLOptionElement>('option', { name: 'jar' });
+        expect(jarOption.selected).toBe(true);
+
+        fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
+                qty: 0.5,
+                containerSize: 24,
+                containerUnit: 'jar',
+                room_id: 2,
+                brand: 'Ragu',
+                store: null,
+                lastStocked: '2026-07-01',
+                expiryDate: null
+            })
+        );
+        // Modal closes on success.
+        await waitFor(() => expect(screen.queryByText('Edit sauce')).not.toBeInTheDocument());
+    });
+
     it('sends room_id: null when the Room select is changed to "No room"', async () => {
         mockedPantry.updatePantry.mockResolvedValue({ ...sauceItem, room_id: null });
         await openEditModal();

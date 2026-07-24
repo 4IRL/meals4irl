@@ -5,17 +5,17 @@ from sqlmodel import Session, select
 from database import get_session
 from models.pantry import PantryItem, PantryItemCreate, PantryItemPublic, PantryItemUpdate
 from models.product import Product
-from routers._utils import apply_update
+from routers._utils import apply_update, is_fk_violation
 
 router = APIRouter(tags=["pantry_items"])
 
 
 def _integrity_detail(exc: IntegrityError) -> str:
     # IntegrityError in pantry.py is always an FK violation (ingredient_id,
-    # product_id, or room_id referencing nonexistent rows). Inspect the driver
-    # message to provide a specific message (all three FKs report the same message
-    # since the UI creates them all at once and the customer only sees one error).
-    if "FOREIGN KEY" in str(exc.orig).upper():
+    # product_id, or room_id referencing nonexistent rows). All three FKs report
+    # the same message since the UI creates them all at once and the customer
+    # only sees one error.
+    if is_fk_violation(exc):
         return "Referenced ingredient, product, or room does not exist."
     # Fallback (shouldn't happen in practice since PantryItem has no UNIQUE columns).
     return "Database integrity constraint violated."

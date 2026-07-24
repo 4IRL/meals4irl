@@ -154,6 +154,22 @@ describe('ScanModal archive-at-zero', () => {
         expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/archive/i));
     });
 
+    it('clamps a directly-typed negative quantity to 0 before committing', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 0, listed: false });
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '-5' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0, listed: false })
+        );
+        expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/archive/i));
+    });
+
     it('does not archive when the confirm is declined', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(false);
 
@@ -180,6 +196,34 @@ describe('ScanModal archive-at-zero', () => {
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0.25 })
         );
         expect(confirmSpy).not.toHaveBeenCalled();
+    });
+});
+
+describe('ScanModal quantity stepper', () => {
+    beforeEach(() => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+    });
+
+    it('increments and decrements via the +/- buttons, clamping at 0', async () => {
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        const qtyInput = screen.getByLabelText('Quantity') as HTMLInputElement;
+        expect(qtyInput.value).toBe('0.5');
+
+        fireEvent.click(screen.getByRole('button', { name: /Increase quantity/i }));
+        expect(qtyInput.value).toBe('1.5');
+
+        fireEvent.click(screen.getByRole('button', { name: /Decrease quantity/i }));
+        expect(qtyInput.value).toBe('0.5');
+
+        fireEvent.click(screen.getByRole('button', { name: /Decrease quantity/i }));
+        expect(qtyInput.value).toBe('0');
+
+        // Already at 0 — another decrement must clamp rather than go negative.
+        fireEvent.click(screen.getByRole('button', { name: /Decrease quantity/i }));
+        expect(qtyInput.value).toBe('0');
     });
 });
 
@@ -511,6 +555,7 @@ describe('ScanModal sad paths', () => {
     });
 
     it('lands in list mode with a retry hint when the product saves but the pantry entry fails', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         mockedProducts.getProductByBarcode.mockResolvedValue(null);
         mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
         mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
@@ -535,5 +580,10 @@ describe('ScanModal sad paths', () => {
             await screen.findByRole('button', { name: /Add another/i })
         ).toBeInTheDocument();
         expect(screen.getByText(/pantry entry failed/i)).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+            'Failed to create pantry item for product',
+            9,
+            'pantry write failed'
+        );
     });
 });

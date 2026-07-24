@@ -166,10 +166,11 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                 await pantryAPI.getPantryItems({ product_id: productId, include_unlisted: true })
             );
         } catch (err) {
-            // Best-effort refetch — keep whatever list is already shown.
-            if (import.meta.env.DEV) {
-                console.error('Failed to refresh instances for product', productId, err);
-            }
+            // Best-effort refetch — keep whatever list is already shown, but
+            // still log unconditionally (mirroring the rooms/ingredients
+            // failures above) so a persistent production failure isn't invisible.
+            const reason = err instanceof Error ? err.message : String(err);
+            console.error('Failed to refresh instances for product', productId, reason);
         }
     };
 
@@ -314,7 +315,9 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                 refreshPantry();
                 setProduct(createdProduct);
                 setJustSaved(true);
-            } catch {
+            } catch (err) {
+                const reason = err instanceof Error ? err.message : String(err);
+                console.error('Failed to create pantry item for product', createdProduct.id, reason);
                 await refetchInstances(createdProduct.id);
                 setProduct(createdProduct);
                 setApiError(

@@ -37,6 +37,8 @@ const RoomManager = () => {
             setRooms([...roomsResult.value].sort(byName));
             setError(null);
         } else {
+            const reason = roomsResult.reason instanceof Error ? roomsResult.reason.message : String(roomsResult.reason);
+            console.error('Failed to load rooms:', reason);
             setError('Failed to load rooms');
         }
         if (itemsResult.status === 'fulfilled') {
