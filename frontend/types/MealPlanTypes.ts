@@ -123,25 +123,119 @@ export interface MealPlanCellSelection {
   mealOfDay: string;
 }
 
+// Product — wire mirror of backend `ProductPublic` (backend/models/product.py).
+// A specific purchasable item, usually identified by barcode, carrying its
+// package size (containerSize + containerUnit). Linked to an Ingredient so
+// grocery-list generation can translate pantry stock into ingredient terms.
+// Note: backend ProductCreate defaults containerSize=1 / containerUnit="each",
+// but the client contract keeps them required so the create form always sends
+// an explicit package size.
+// ingredient_id is required: every product must map to an ingredient for
+// grocery-list generation. The ProductCreateForm UI enforces this constraint.
+interface ProductBase {
+  barcode?: string | null; // unique when present; null for non-barcoded products
+  format?: string | null; // BarcodeDetector format that produced the code, e.g. "ean_13"
+  name: string;
+  brand?: string | null;
+  description?: string | null;
+  containerSize: number; // package size, e.g. 24 (with containerUnit "fl oz")
+  containerUnit: string;
+  ingredient_id: number;
+}
+
+export interface Product extends ProductBase {
+  id: number;
+}
+
+export interface ProductCreate extends ProductBase {
+
+}
+
+// Wire mirror of backend `ProductUpdate` (backend/models/product.py). PUT is
+// an exclude_unset partial update: omitted fields keep their stored value,
+// while an explicit null clears the nullable fields (barcode/format/brand/
+// description). name/containerSize/containerUnit/ingredient_id may be omitted
+// but never null — the columns are NOT NULL.
+export interface ProductUpdate {
+  barcode?: string | null;
+  format?: string | null;
+  name?: string;
+  brand?: string | null;
+  description?: string | null;
+  containerSize?: number;
+  containerUnit?: string;
+  ingredient_id?: number;
+}
+
+// Room — wire mirror of backend `RoomPublic` (backend/models/room.py).
+// Kitchen storage location; hierarchy is a flat list with self-referential
+// parent_id — clients resolve the tree (buildRoomOptions-style).
+interface RoomBase {
+  name: string;
+  parent_id?: number | null; // null/absent = top-level room
+}
+
+export interface Room extends RoomBase {
+  id: number;
+}
+
+export interface RoomCreate extends RoomBase {
+
+}
+
+// Wire mirror of backend `RoomUpdate` (backend/models/room.py). PUT is an
+// exclude_unset partial update: omitted fields keep their stored value, while
+// an explicit `parent_id: null` reparents the room to top level. `name` may
+// be omitted but never null.
+export interface RoomUpdate {
+  name?: string;
+  parent_id?: number | null;
+}
+
 // "{containerSize}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""
 // Ex. 1.75x 16 oz seed, flax, ground
 export interface PantryItemBase {
   ingredient_id: number;
   containerSize: number; // quantity of ingredient per container
   containerUnit: MassUnit | VolumeUnit;
-  qty: number; // number of containers
+  qty: number; // number of containers; fractional allowed (e.g. 0.5 = half a jar)
   expiryDate?: string;
   lastStocked: string;
   brand?: string;
   store?: string;
+  // Soft-delete flag: false = archived (rows are never DELETEd by the scan
+  // flow). Optional on create — the backend defaults it to true.
+  listed?: boolean;
+  product_id?: number | null; // set when the item was created via barcode scan
+  room_id?: number | null; // storage location; null = unassigned
 }
 
 export interface PantryItem extends PantryItemBase {
   id: number;
+  listed: boolean; // always present on the wire
 }
 
 export interface PantryItemCreate extends PantryItemBase {
 
+}
+
+// Wire mirror of backend `PantryItemUpdate` (backend/models/pantry.py). PUT is
+// an exclude_unset partial update: omitted fields keep their stored value,
+// while an explicit null clears the nullable fields (brand/store/expiryDate/
+// product_id/room_id). `lastStocked` may be omitted but never null — the
+// backend rejects null.
+export interface PantryItemUpdate {
+  qty?: number;
+  containerSize?: number;
+  containerUnit?: string;
+  lastStocked?: string;
+  brand?: string | null;
+  store?: string | null;
+  expiryDate?: string | null;
+  listed?: boolean;
+  ingredient_id?: number;
+  product_id?: number | null;
+  room_id?: number | null;
 }
 
 export interface UserBase {

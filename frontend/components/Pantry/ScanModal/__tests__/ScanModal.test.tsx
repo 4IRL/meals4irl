@@ -1,0 +1,589 @@
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+
+import ScanModal from '../_ScanModal';
+import { APIError } from '../../../../apiServiceClasses/baseAPI';
+import { productsAPI } from '../../../../apiServiceClasses/productsAPI';
+import { pantryAPI } from '../../../../apiServiceClasses/pantryAPI';
+import { roomsAPI } from '../../../../apiServiceClasses/roomsAPI';
+import { ingredientsAPI } from '../../../../apiServiceClasses/ingredientsAPI';
+import { PantryItem, Product } from '../../../../types/MealPlanTypes';
+
+// The camera/scan-loop hooks are device-bound; tests drive the modal's modes by
+// controlling what useScanLoop reports as detected (modeled on barcode-scanner's
+// ScanModal.test.jsx, which injected `detected` as a prop).
+const scanState: { detected: { value: string; format: string } | null } = { detected: null };
+const clearDetected = vi.fn();
+const startCamera = vi.fn();
+
+vi.mock('../../../../hooks/useCamera', () => ({
+    useCamera: () => ({
+        cameraActive: false,
+        supported: true,
+        cameraError: null,
+        videoRef: { current: null },
+        detectorRef: { current: null },
+        startCamera,
+        stopCamera: vi.fn()
+    })
+}));
+
+vi.mock('../../../../hooks/useScanLoop', () => ({
+    useScanLoop: () => ({ detected: scanState.detected, clearDetected })
+}));
+
+vi.mock('../../../../apiServiceClasses/productsAPI', () => ({
+    productsAPI: { getProductByBarcode: vi.fn(), createProduct: vi.fn() }
+}));
+vi.mock('../../../../apiServiceClasses/pantryAPI', () => ({
+    pantryAPI: { getPantryItems: vi.fn(), updatePantry: vi.fn(), createPantryItem: vi.fn() }
+}));
+vi.mock('../../../../apiServiceClasses/roomsAPI', () => ({
+    roomsAPI: { getRooms: vi.fn() }
+}));
+vi.mock('../../../../apiServiceClasses/ingredientsAPI', () => ({
+    ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() }
+}));
+
+const mockedProducts = vi.mocked(productsAPI);
+const mockedPantry = vi.mocked(pantryAPI);
+const mockedRooms = vi.mocked(roomsAPI);
+const mockedIngredients = vi.mocked(ingredientsAPI);
+
+const ragu: Product = {
+    id: 1,
+    barcode: '036200002506',
+    format: 'ean_13',
+    name: 'Old World Style Traditional Spaghetti Sauce',
+    brand: 'Ragu',
+    containerSize: 24,
+    containerUnit: 'fl oz',
+    ingredient_id: 7
+};
+
+const raguInstance: PantryItem = {
+    id: 11,
+    ingredient_id: 7,
+    product_id: 1,
+    room_id: 1,
+    containerSize: 24,
+    containerUnit: 'fl oz',
+    qty: 0.5,
+    lastStocked: '2026-07-01',
+    listed: true
+};
+
+function renderModal() {
+    const props = {
+        onClose: vi.fn(),
+        checkDBForIngredient: vi.fn().mockResolvedValue(0),
+        refreshPantry: vi.fn()
+    };
+    render(<ScanModal {...props} />);
+    return props;
+}
+
+beforeEach(() => {
+    scanState.detected = { value: '036200002506', format: 'ean_13' };
+    mockedRooms.getRooms.mockResolvedValue([{ id: 1, name: 'Pantry', parent_id: null }]);
+    mockedIngredients.getIngredients.mockResolvedValue([]);
+});
+
+afterEach(() => {
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+});
+
+describe('ScanModal mode switch', () => {
+    it('shows the scanner view while nothing has been detected', async () => {
+        scanState.detected = null;
+
+        renderModal();
+        // Flush the mount-time rooms/ingredients reference fetch.
+        await act(async () => {});
+
+        expect(screen.getByRole('button', { name: /Start Camera/i })).toBeInTheDocument();
+        expect(mockedProducts.getProductByBarcode).not.toHaveBeenCalled();
+    });
+
+    it('enters list mode for a known product, fetching instances with include_unlisted', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+
+        renderModal();
+
+        expect(await screen.findByText(ragu.name)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Add another/i })).toBeInTheDocument();
+        expect(mockedProducts.getProductByBarcode).toHaveBeenCalledWith('036200002506');
+        expect(mockedPantry.getPantryItems).toHaveBeenCalledWith({
+            product_id: 1,
+            include_unlisted: true
+        });
+    });
+
+    it('enters form mode for an unknown barcode', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+
+        renderModal();
+
+        expect(await screen.findByLabelText(/Product Name/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/Ingredient Name/i)).toBeInTheDocument();
+        expect(mockedPantry.getPantryItems).not.toHaveBeenCalled();
+    });
+});
+
+describe('ScanModal archive-at-zero', () => {
+    beforeEach(() => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+    });
+
+    it('confirms before archiving when the quantity is committed at 0', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 0, listed: false });
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '0' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0, listed: false })
+        );
+        expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/archive/i));
+    });
+
+    it('clamps a directly-typed negative quantity to 0 before committing', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 0, listed: false });
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '-5' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0, listed: false })
+        );
+        expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/archive/i));
+    });
+
+    it('does not archive when the confirm is declined', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(false);
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '0' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+
+        expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
+    });
+
+    it('commits a fractional non-zero quantity without a confirm', async () => {
+        const confirmSpy = vi.spyOn(window, 'confirm');
+        mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 0.25 });
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '0.25' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0.25 })
+        );
+        expect(confirmSpy).not.toHaveBeenCalled();
+    });
+});
+
+describe('ScanModal quantity stepper', () => {
+    beforeEach(() => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+    });
+
+    it('increments and decrements via the +/- buttons, clamping at 0', async () => {
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        const qtyInput = screen.getByLabelText('Quantity') as HTMLInputElement;
+        expect(qtyInput.value).toBe('0.5');
+
+        fireEvent.click(screen.getByRole('button', { name: /Increase quantity/i }));
+        expect(qtyInput.value).toBe('1.5');
+
+        fireEvent.click(screen.getByRole('button', { name: /Decrease quantity/i }));
+        expect(qtyInput.value).toBe('0.5');
+
+        fireEvent.click(screen.getByRole('button', { name: /Decrease quantity/i }));
+        expect(qtyInput.value).toBe('0');
+
+        // Already at 0 — another decrement must clamp rather than go negative.
+        fireEvent.click(screen.getByRole('button', { name: /Decrease quantity/i }));
+        expect(qtyInput.value).toBe('0');
+    });
+});
+
+describe('ScanModal archived instances', () => {
+    it('lists archived instances and restores them with listed:true', async () => {
+        const archived: PantryItem = { ...raguInstance, id: 12, qty: 0, listed: false };
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([archived]);
+        mockedPantry.updatePantry.mockResolvedValue({ ...archived, qty: 1, listed: true });
+
+        renderModal();
+
+        expect(await screen.findByText(/Previously removed/i)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Restore/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(12, { listed: true, qty: 1 })
+        );
+    });
+});
+
+describe('ScanModal unknown-product create flow', () => {
+    it('POSTs ingredient → product → pantry item in order, awaiting each id', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
+        mockedPantry.createPantryItem.mockResolvedValue({
+            ...raguInstance,
+            id: 21,
+            product_id: 9,
+            ingredient_id: 42,
+            qty: 1
+        });
+
+        const props = renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+
+        // The freshly created ingredient id feeds the product POST, and the
+        // awaited product id feeds the pantry-item POST (no create race).
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({
+                barcode: '036200002506',
+                format: 'ean_13',
+                name: 'Spaghetti Sauce',
+                ingredient_id: 42
+            })
+        );
+        expect(mockedPantry.createPantryItem).toHaveBeenCalledWith(
+            expect.objectContaining({ product_id: 9, ingredient_id: 42, qty: 1 })
+        );
+        expect(props.refreshPantry).toHaveBeenCalled();
+        expect(await screen.findByText(/added to the pantry/i)).toBeInTheDocument();
+    });
+
+    it('reuses an existing ingredient id without creating a duplicate', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 7 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 22 });
+
+        const props = renderModal();
+        props.checkDBForIngredient.mockResolvedValue(7);
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({ ingredient_id: 7 })
+        );
+    });
+});
+
+describe('ProductCreateForm validation', () => {
+    // Land the modal in unknown-barcode form mode, then drive the create form.
+    async function openCreateForm() {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+    }
+
+    function expectNoCreateCalls() {
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    }
+
+    it('rejects a blank product name without calling the API', async () => {
+        await openCreateForm();
+
+        // Whitespace passes the native `required` check but fails trim().
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: '   ' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(await screen.findByText('Product name is required.')).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+
+    it('rejects a cleared (zero) container size without calling the API', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        // A literal '0' is blocked by the input's native min="0.01" before the
+        // JS handler runs; a cleared input (Number('') === 0) reaches the
+        // <= 0 branch in handleSubmit, matching real-browser behavior.
+        fireEvent.change(screen.getByLabelText('Container Size'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Container size must be greater than 0.')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+
+    it('rejects a missing ingredient link without calling the API', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: '   ' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('An ingredient link is required (pick or create one).')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+
+    it('rejects a cleared (zero) quantity without calling the API', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        // Cleared input → Number('') === 0 → exercises the qty <= 0 branch
+        // (a literal '0' is blocked by the native min="0.01" constraint).
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Quantity must be greater than 0.')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+});
+
+describe('ScanModal add-another', () => {
+    beforeEach(() => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 13, qty: 1 });
+    });
+
+    it('creates a new instance prefilled from the product on submit with defaults', async () => {
+        const props = renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.click(screen.getByRole('button', { name: /Add another/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() =>
+            expect(mockedPantry.createPantryItem).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    ingredient_id: 7,
+                    product_id: 1,
+                    containerSize: 24,
+                    containerUnit: 'fl oz',
+                    brand: 'Ragu',
+                    qty: 1
+                })
+            )
+        );
+        expect(props.refreshPantry).toHaveBeenCalled();
+        // The add form closed again after the successful save.
+        expect(
+            await screen.findByRole('button', { name: /Add another/i })
+        ).toBeInTheDocument();
+    });
+
+    it('still closes the form and reports success when the post-create refetch fails', async () => {
+        mockedPantry.getPantryItems
+            .mockResolvedValueOnce([raguInstance]) // initial lookup
+            .mockRejectedValueOnce(new Error('refetch failed')); // post-create refresh
+
+        const props = renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.click(screen.getByRole('button', { name: /Add another/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        // The POST succeeded, so the failed display refetch must not surface as
+        // a failure (a retry would create a duplicate row).
+        expect(
+            await screen.findByRole('button', { name: /Add another/i })
+        ).toBeInTheDocument();
+        expect(props.refreshPantry).toHaveBeenCalled();
+        expect(screen.queryByText(/Failed to add pantry item/i)).not.toBeInTheDocument();
+    });
+});
+
+describe('ScanModal scan-another', () => {
+    it('clears the detection dedupe and restarts the camera', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.click(screen.getByRole('button', { name: /Scan another/i }));
+
+        expect(clearDetected).toHaveBeenCalledTimes(1);
+        // Once on mount (auto-start) + once from "Scan another".
+        expect(startCamera).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('ScanModal sad paths', () => {
+    it('logs and surfaces a non-blocking notice when the rooms/ingredients fetch rejects', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedRooms.getRooms.mockRejectedValue(new Error('rooms down'));
+        scanState.detected = null;
+
+        renderModal();
+        // Flush the mount-time rooms/ingredients reference fetch.
+        await act(async () => {});
+
+        expect(
+            await screen.findByText(/Failed to load rooms — pickers may be empty/i)
+        ).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load rooms:', 'rooms down');
+    });
+
+    it('shows the lookup error and offers Scan another when the barcode lookup fails', async () => {
+        mockedProducts.getProductByBarcode.mockRejectedValue(new Error('boom'));
+
+        renderModal();
+
+        expect(await screen.findByText('boom')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Scan another/i })).toBeInTheDocument();
+    });
+
+    it('surfaces the error when a quantity commit fails', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+        mockedPantry.updatePantry.mockRejectedValue(new Error('update failed'));
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '2' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+
+        expect(await screen.findByText('update failed')).toBeInTheDocument();
+    });
+
+    it('surfaces the fallback error when a restore fails', async () => {
+        const archived: PantryItem = { ...raguInstance, id: 12, qty: 0, listed: false };
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([archived]);
+        // Non-Error rejection exercises the fallback message branch.
+        mockedPantry.updatePantry.mockRejectedValue('restore blew up');
+
+        renderModal();
+        await screen.findByText(/Previously removed/i);
+
+        fireEvent.click(screen.getByRole('button', { name: /Restore/i }));
+
+        expect(await screen.findByText('Failed to restore item')).toBeInTheDocument();
+    });
+
+    it('recovers from a concurrent-create 409 by showing the existing product', async () => {
+        mockedProducts.getProductByBarcode
+            .mockResolvedValueOnce(null) // initial lookup: unknown → create form
+            .mockResolvedValueOnce(ragu); // re-lookup after the 409
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockRejectedValue(
+            new APIError('Barcode already exists.', 409)
+        );
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        // FIX behavior: instead of a resubmit-forever 409 dead-end on the create
+        // form, the modal re-resolves the barcode and drops into list mode.
+        expect(
+            await screen.findByRole('button', { name: /Add another/i })
+        ).toBeInTheDocument();
+        expect(screen.getByText(/just added elsewhere/i)).toBeInTheDocument();
+        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    });
+
+    it('lands in list mode with a retry hint when the product saves but the pantry entry fails', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
+        mockedPantry.createPantryItem.mockRejectedValue(new Error('pantry write failed'));
+        // Post-failure best-effort instance fetch for the just-created product.
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        // FIX 2 behavior: the modal transitions to list mode for the created
+        // product instead of stranding the user on the create form (409 dead-end).
+        expect(
+            await screen.findByRole('button', { name: /Add another/i })
+        ).toBeInTheDocument();
+        expect(screen.getByText(/pantry entry failed/i)).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+            'Failed to create pantry item for product',
+            9,
+            'pantry write failed'
+        );
+    });
+});

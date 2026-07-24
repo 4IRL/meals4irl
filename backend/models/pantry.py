@@ -1,7 +1,7 @@
 from datetime import date
 from typing import TYPE_CHECKING
 
-from pydantic import field_validator
+from pydantic import ValidationInfo, field_validator
 from sqlmodel import Column, Date, Field, Relationship, SQLModel
 
 if TYPE_CHECKING:
@@ -9,15 +9,22 @@ if TYPE_CHECKING:
 
 
 class PantryItemBase(SQLModel):
-    qty: int
-    containerSize: int = Field(gt=0)
+    # Fractional stock is allowed (e.g. half a jar) — grocery math computes
+    # need as `required − qty × containerSize`. qty=0 is valid (out of stock);
+    # negatives are rejected.
+    qty: float = Field(ge=0)
+    containerSize: float = Field(gt=0)
     containerUnit: str
     lastStocked: date
     brand: str | None = None
     store: str | None = None
     expiryDate: date | None = None
+    # Soft-delete flag: archived items keep `listed=False` instead of being DELETEd.
+    listed: bool = True
 
     ingredient_id: int = Field(foreign_key="ingredient.id")
+    product_id: int | None = Field(default=None, foreign_key="product.id")
+    room_id: int | None = Field(default=None, foreign_key="room.id")
 
 
 class PantryItem(PantryItemBase, table=True):
@@ -38,18 +45,21 @@ class PantryItemPublic(PantryItemBase):
 
 
 class PantryItemUpdate(SQLModel):
-    qty: int | None = None
-    containerSize: int | None = Field(default=None, gt=0)
+    qty: float | None = Field(default=None, ge=0)
+    containerSize: float | None = Field(default=None, gt=0)
     containerUnit: str | None = None
     lastStocked: date | None = None
     brand: str | None = None
     store: str | None = None
     expiryDate: date | None = None
+    listed: bool | None = None
     ingredient_id: int | None = None
+    product_id: int | None = None
+    room_id: int | None = None
 
-    @field_validator("lastStocked", mode="before")
+    @field_validator("qty", "containerSize", "containerUnit", "ingredient_id", "lastStocked", "listed", mode="before")
     @classmethod
-    def parse_last_stocked(cls, raw_value: object) -> object:
+    def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
         if raw_value is None:
-            raise ValueError("lastStocked cannot be null")
+            raise ValueError(f"{info.field_name} cannot be null")
         return raw_value

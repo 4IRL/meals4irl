@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+import { formatQty } from '../format';
+
+describe('formatQty', () => {
+    it('leaves whole numbers bare', () => {
+        expect(formatQty(3)).toBe('3');
+        expect(formatQty(0)).toBe('0');
+    });
+
+    it('keeps simple fractions as-is', () => {
+        expect(formatQty(0.5)).toBe('0.5');
+        expect(formatQty(1.75)).toBe('1.75');
+    });
+
+    it('rounds float artifacts to the 0.01 step', () => {
+        expect(formatQty(0.1 + 0.2)).toBe('0.3');
+        expect(formatQty(0.5000000004)).toBe('0.5');
+    });
+
+    it('trims trailing zeros', () => {
+        expect(formatQty(2.1)).toBe('2.1');
+        expect(formatQty(3.0)).toBe('3');
+    });
+
+    it('falls back to "0" for non-finite input', () => {
+        expect(formatQty(NaN)).toBe('0');
+        expect(formatQty(Infinity)).toBe('0');
+        expect(formatQty(-Infinity)).toBe('0');
+        expect(formatQty(undefined as unknown as number)).toBe('0');
+    });
+});

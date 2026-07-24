@@ -1,12 +1,33 @@
 const API_BASE_URL = 'http://localhost:8000';
 
+// Error thrown for non-2xx responses, carrying the HTTP status so callers can
+// branch on it (e.g. productsAPI.getProductByBarcode maps 404 → null).
+export class APIError extends Error {
+    status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = 'APIError';
+        this.status = status;
+    }
+}
+
+// FastAPI `detail` may be a string or structured data (422 validation errors
+// return an array of objects); stringify non-string detail so the APIError
+// message never degrades to "[object Object]".
+function errorMessage(detail: unknown, status: number): string {
+    if (typeof detail === 'string') return detail;
+    if (detail !== null && detail !== undefined) return JSON.stringify(detail);
+    return `HTTP error! status: ${status}`;
+}
+
+// 404s are an expected outcome for lookups (e.g. unknown-barcode scans), so
+// they rethrow without the console noise; everything else is logged.
+function isExpected404(error: unknown): boolean {
+    return error instanceof APIError && error.status === 404;
+}
+
 export class BaseAPI {
-    // endpoint: string;
-    // options: RequestInit;
-    // constructor(endpoint: string, options: RequestInit) {
-    //     this.endpoint = endpoint
-    //     this.options = options
-    // }
     async request<T>(
         endpoint: string,
         options: RequestInit = {}
@@ -15,11 +36,11 @@ export class BaseAPI {
         const url = `${API_BASE_URL}${endpoint}`;
 
         const config: RequestInit = {
+            ...options,
             headers: {
                 'Content-Type': 'application/json',
                 ...options.headers,
             },
-            ...options,
         };
 
         try {
@@ -27,12 +48,17 @@ export class BaseAPI {
 
             if (!response.ok) {
                 const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                throw new APIError(
+                    errorMessage(errorData.detail, response.status),
+                    response.status
+                );
             }
 
             return await response.json();
         } catch (error) {
-            console.error(`API request failed for ${endpoint}:`, error);
+            if (!isExpected404(error)) {
+                console.error(`API request failed for ${endpoint}:`, error);
+            }
             throw error;
         }
     }
@@ -44,21 +70,29 @@ export class BaseAPI {
 
         const url = `${API_BASE_URL}${endpoint}`;
 
-        // No default Content-Type: this reads text (e.g. the canonical view),
-        // so pass options through as-is rather than forcing a JSON header.
-        const config: RequestInit = { ...options };
+        const config: RequestInit = {
+            ...options,
+            headers: {
+                ...options.headers,
+            },
+        };
 
         try {
             const response = await fetch(url, config);
 
             if (!response.ok) {
                 const errorData = await response.json().catch(() => ({}));
-                throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                throw new APIError(
+                    errorMessage(errorData.detail, response.status),
+                    response.status
+                );
             }
 
             return await response.text();
         } catch (error) {
-            console.error(`API request failed for ${endpoint}:`, error);
+            if (!isExpected404(error)) {
+                console.error(`API request failed for ${endpoint}:`, error);
+            }
             throw error;
         }
     }

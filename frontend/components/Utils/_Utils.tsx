@@ -7,6 +7,7 @@ import { RecipeKind, User } from '../../types/MealPlanTypes.ts';
 import CreateRecipeKindModal from "./CreateRecipeKindModal.tsx";
 import ColorPicker from "../shared/ColorPicker.tsx";
 import CreateUserModal from "./CreateUserModal.tsx";
+import RoomManager from "./RoomManager.tsx";
 
 interface UtilsProps {
     fetchUsers: () => void;
@@ -143,6 +144,9 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
                         ))}
                     </div>
                 </div>
+
+                {/* Rooms (pantry storage locations) */}
+                <RoomManager />
             </div>
 
             {/* Create Recipe Kind Modal */}
