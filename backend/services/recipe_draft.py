@@ -8,6 +8,13 @@ tracked as a future plan (see `plans/backend/recipe-canonical-format-and-seeding
 "Out of scope"). The wire contract (request + response Pydantic models) is the
 load-bearing part of this stub; the regex/header split is just enough to make
 the canonical sourdough text round-trip cleanly through seeder → renderer → parser.
+
+Input bounds: the only intentional size guard on parsed content is the
+`_MAX_RAW_TEXT_LEN` (50k) cap on the whole request body, enforced at the
+request-model boundary. Individual instruction-segment lines are stored verbatim
+with no per-line length cap (the `_MAX_WARNING_LINE_LEN` cap applies only to
+reflected input in *warning* strings, not to persisted content). A per-line cap
+is deferred to the LLM-replacement plan, which will own real ingestion limits.
 """
 
 import re
@@ -20,6 +27,10 @@ _KNOWN_HEADERS: tuple[str, ...] = ("Notes", "Ingredients", "Instructions")
 # Pattern that identifies *any* header-shaped line (capitalized single word).
 # Lines that match this but are NOT in _KNOWN_HEADERS produce an "unknown header"
 # warning and the following lines (until the next header) are skipped.
+# The `+` quantifier requires >= 2 characters, so a single-letter capital line
+# ("A", "I") is intentionally NOT treated as a header — it falls through to the
+# active section as content. Real section headers are multi-character words; the
+# two-char minimum avoids misclassifying a stray capital as an unknown header.
 _HEADER_RE = re.compile(r"^[A-Z][a-zA-Z]+$")
 
 # Ingredient line: `<qty>[<unit>] <name>[, <qualifiers>]`.

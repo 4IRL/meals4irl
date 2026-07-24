@@ -33,7 +33,6 @@ const RecipePanelHeader = ({ hidePanel, changeMeal, toggleCanonical, showCanonic
                 >
                     <FileText size={20} />
                 </button>
-                {/* TODO:  */}
                 <button
                     onClick={changeMeal}
                     className="p-2 mr-2 rounded-full hover:bg-gray-700 flex items-center"

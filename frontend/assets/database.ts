@@ -841,7 +841,14 @@ const samplePizzaInstructions: RecipeInstruction[] = [
     },
 ];
 
-// Sample meals with last assigned dates and recipe details
+// Sample meals with last assigned dates and recipe details.
+// NOTE: stale mock, pending cleanup. `sampleMeals` (and the per-recipe
+// `sample*Ingredients` arrays it references — Oat/Steak/Smoothie/Pizza etc.)
+// point at `sampleIngredients` indices that no longer line up with the real
+// ingredients the backend fixture seeds. Nothing consumes `sampleMeals` at
+// runtime — the app fetches recipes from the API (`recipesAPI.getRecipes`) —
+// so the drift is harmless. Kept only as scaffolding; realign or delete when
+// the recipe mocks are next touched (mirrors the `samplePantryItems` note).
 export const sampleMeals: Recipe[] = [
     {
         id: 1,

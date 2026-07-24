@@ -19,7 +19,7 @@ from app import (
     instantiate_db_ingredients,
     instantiate_db_recipe_kinds,
     instantiate_db_recipes,
-    instantiate_db_sourdough_boule_links,
+    seed_recipe_from_fixture,
 )
 from models.ingredient import Ingredient
 from models.recipe import Recipe
@@ -36,7 +36,11 @@ def test_sourdough_boule_seed_renders_canonical(session: Session) -> None:
     instantiate_db_ingredients(session)
     recipe_kinds = instantiate_db_recipe_kinds(session)
     instantiate_db_recipes(session, recipe_kinds)
-    instantiate_db_sourdough_boule_links(session)
+    # Flush parents (Recipe + Ingredient rows) so their PKs are populated before
+    # the fixture seed attaches links/instructions — the same ordering the
+    # lifespan's `instantiate_db_recipe_links` relies on.
+    session.flush()
+    seed_recipe_from_fixture(session, SOURDOUGH_DATA)
     session.commit()
 
     # 2) Resolve the sourdough Recipe by title (seeder writes recipe_id derived
@@ -94,8 +98,9 @@ def test_sourdough_boule_seed_raises_when_ingredient_missing(session: Session) -
     recipe_kinds = instantiate_db_recipe_kinds(session)
     instantiate_db_recipes(session, recipe_kinds)
 
+    session.flush()
     with pytest.raises(RuntimeError, match="expected exactly one Ingredient row"):
-        instantiate_db_sourdough_boule_links(session)
+        seed_recipe_from_fixture(session, SOURDOUGH_DATA)
 
 
 def test_sourdough_boule_seed_raises_when_ingredient_ambiguous(session: Session) -> None:
@@ -112,5 +117,6 @@ def test_sourdough_boule_seed_raises_when_ingredient_ambiguous(session: Session)
     first_spec = SOURDOUGH_DATA["ingredients"][0]
     session.add(Ingredient(name=first_spec["name"], qualifiers=first_spec["qualifiers"]))
 
+    session.flush()
     with pytest.raises(RuntimeError, match="expected exactly one Ingredient row"):
-        instantiate_db_sourdough_boule_links(session)
+        seed_recipe_from_fixture(session, SOURDOUGH_DATA)

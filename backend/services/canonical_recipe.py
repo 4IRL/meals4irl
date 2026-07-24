@@ -63,6 +63,10 @@ def _render_notes_section(recipe: Recipe) -> str:
 def _render_ingredients_section(
     ingredient_rows: list[tuple[RecipeIngredientLink, Ingredient]],
 ) -> str:
+    # Intentional defensive re-sort: the route caller already issues an
+    # `ORDER BY order`, but the renderer is pure and documents no ordering
+    # precondition on its inputs, so it sorts to keep output deterministic
+    # regardless of how a caller (or test) fetched the rows.
     sorted_ingredients = sorted(ingredient_rows, key=lambda pair: pair[0].order)
     lines = [
         _format_ingredient_line(link.qty, link.unit, ingredient.name, ingredient.qualifiers)
@@ -77,6 +81,8 @@ def _render_instructions_section(
     ri_lookup: dict[int, tuple[RecipeIngredientLink, Ingredient]],
     recipe_id: int | None,
 ) -> str:
+    # Intentional defensive re-sort (see `_render_ingredients_section`): keep
+    # output deterministic even if a caller passes unordered instruction rows.
     sorted_instructions = sorted(instruction_rows, key=lambda instr: instr.order)
     lines = [
         _render_instruction_line(instruction, ri_lookup, recipe_id)

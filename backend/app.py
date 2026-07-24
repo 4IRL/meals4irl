@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from datetime import date
 import logging
+import time
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +12,7 @@ from database import create_db_and_tables, engine
 from models import (
     Ingredient, PantryItem, Product, RecipeIngredientLink, RecipeInstruction, RecipeKind, Recipe, Room, User, MealPlan,
 )
-from routers import ingredients, pantry, products, recipes, recipe_kinds, meal_plans, rooms, users
+from routers import health, ingredients, pantry, products, recipes, recipe_kinds, meal_plans, rooms, users
 from services.sample_recipes_fixture import SAMPLE_RECIPES, SAMPLE_RECIPE_INGREDIENTS
 from services.sourdough_fixture import SOURDOUGH_DATA
 
@@ -245,16 +246,6 @@ def instantiate_db_recipe_links(session: Session) -> None:
         seed_recipe_from_fixture(session, data)
 
 
-def instantiate_db_sourdough_boule_links(session: Session) -> None:
-    """Back-compat shim: seed only the sourdough boule's links + instructions.
-
-    Retained so `tests/test_sourdough_seed.py` can drive the sourdough seed in
-    isolation. The lifespan uses `instantiate_db_recipe_links` (all recipes) instead.
-    """
-    session.flush()
-    seed_recipe_from_fixture(session, SOURDOUGH_DATA)
-
-
 def instantiate_db_meal_plans(session: Session, users: dict[str, User], recipes: dict[str, Recipe]) -> None:
     session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user=users["Emily"], recipe=recipes["Steak and Potatoes"]))
     session.add(MealPlan(date=date(2025, 10, 12), mealOfDay="Breakfast", user=users["Rehan"], recipe=recipes["Steak and Potatoes"]))
@@ -309,6 +300,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+# Set at module load so /healthz reports process uptime even when callers
+# (e.g. TestClient without `with`) skip the lifespan context.
+app.state.started_at = time.monotonic()
 
 app.add_middleware(
     CORSMiddleware,
@@ -322,6 +316,7 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
+app.include_router(health.router)
 app.include_router(ingredients.router)
 app.include_router(pantry.router)
 app.include_router(products.router)
