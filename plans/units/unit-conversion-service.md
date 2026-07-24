@@ -140,8 +140,9 @@ Run the full test suites to confirm nothing is broken across the backend enum-wi
 - [ ] Run `npm run build` and confirm a clean production build (no dangling imports of the deleted `massUnitConversion`/`volumeUnitConversion`).
 - [ ] Investigate and fix any failures before marking the plan finished.
 
-## Out of scope (deferred, not silently dropped — see `plans/roadmap.md`'s "Phase 1 close-out")
+## Out of scope (future plans)
 
+- These items are deferred, not silently dropped — see `plans/roadmap.md`'s "Phase 1 close-out".
 - Deep `eachUnitsEnum` → `Ingredient` density/conversion-math wiring (e.g. "1 egg = 50g = 60mL") — deferred, tracked by this plan's new `test_ingredient_each_unit_conversion_is_deferred` test. (Using `eachUnitsEnum` values as valid `PantryItem`/`Product.containerUnit` entries is, however, in scope — see Step 3.)
 - `RecipeIngredientLink.unit` (a fourth unit-bearing string field, carrying values like `'x'`, `'cup'`, `'g'`) — explicitly out of this plan's scope (Ingredient/PantryItem/Product only, per the roadmap's Phase 2 description); untouched.
 - Dev-HTTPS, the frontend API base/proxy fix, and the mandatory dual-platform smoke-test upgrade — scheduled separately as Phase 2.5 per `plans/roadmap.md`, not folded into this plan.
