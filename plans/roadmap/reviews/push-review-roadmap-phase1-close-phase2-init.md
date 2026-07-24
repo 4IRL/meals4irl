@@ -61,3 +61,54 @@ No secrets/credentials introduced; every destructive DB step (live-data migratio
 - [x] **Address or acknowledge `UnitFamily`'s naming-convention deviation** — `plans/units/unit-conversion-service.md` Step 4 — Either rename it to match `backend/enums.py`'s existing lowercase-leading, `Enum`-suffixed sibling convention (`massUnitsEnum`, `volumeUnitsEnum`, `eachUnitsEnum`), e.g. `unitFamilyEnum`, or add a one-line note acknowledging the deliberate deviation so a future reader doesn't assume it's an oversight. (Moot if the prior "drop `UnitFamily` entirely" item is applied instead.) **Resolved as moot**: the prior "drop `UnitFamily` entirely" item was applied instead (commit 97fa5f8) — `_family()` now returns a plain string, so no `UnitFamily` enum class exists to rename or acknowledge.
 - [x] **Align the "Out of scope" heading wording with the sibling plan's convention** — `plans/units/unit-conversion-service.md` — Shorten the heading to match `plans/pantry/barcode-scanner-integration.md`'s `## Out of scope (future plans)` style, moving the "deferred, not silently dropped" rationale and roadmap cross-reference into the body bullets below it instead of the heading itself.
 - [x] **(Optional) Convert Steps 4/5's fenced code blocks to inline-code-plus-prose** — `plans/units/unit-conversion-service.md` Steps 4 and 5 — For consistency with every other to-do in this plan and in `plans/pantry/barcode-scanner-integration.md`, convert the `convert_quantity` signature and the FastAPI route decorator/signature from triple-backtick fenced blocks to inline code spans plus prose. Optional: the reviewer itself noted this improves readability for a non-trivial signature and doesn't break rendering, so leaving it as-is is a reasonable call too.
+
+## Review 2
+Generated: 2026-07-24 04:44
+Comparison: origin/main...HEAD
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No secrets/credentials introduced; the planned live-data migration script uses hardcoded literal-match `WHERE` clauses (no dynamic/user-supplied SQL interpolation), and every destructive or data-mutating DB step is explicitly gated behind a mandatory backup-and-verify-restore step first.
+
+#### 2. Correctness — PASS
+- **minor** — `convert_quantity`'s single "Cross-family conversion requires ingredient density" message covers three independent `None` cases (density, density_mass_unit, density_volume_unit); could be misleading if density is set but only one of massUnit/volumeUnit is populated.
+- **minor** — New `eachUnitsEnum.PACKAGE = "pkg"` breaks the lowercase-name-equals-value pattern used by its six sibling additions (`JAR="jar"`, `BOX="box"`, etc.).
+
+#### 3. Simplicity & Conciseness — FAIL
+- **major** — `plans/roadmap.md:49` still asserts "both fixable via static fixture analysis alone since no UI writes these fields yet" for `Ingredient.massUnit`/`volumeUnit` — the exact false claim Review 1 item 2 required correcting. The fix landed in `plans/units/unit-conversion-service.md` but was never propagated to this independently-restated copy in the roadmap.
+- **major** — `plans/roadmap.md:41` restates the same false claim a second time: "(unlike Ingredient's fields, which no UI writes outside the seed fixtures)".
+
+#### 4. Test Coverage — FAIL
+- **major** — Step 4's `test_units.py` to-do list has no case for `density=0` or `density<0`, even though Step 4 just added the `density <= 0` guard specifically to fix an unhandled `ZeroDivisionError`/silent-wrong-negative-result — the guard itself is untested.
+- **major** — Step 5's endpoint test list has no `test_get_ingredient_convert_non_positive_density_returns_400`-equivalent case, so the guard's wiring through the router's `except ValueError` → 400 path is untested at the HTTP layer.
+- **major** — Step 6's `containerUnitOptions` fix (excluding `'x'` from the three pantry/product containerUnit pickers) has no to-do asserting the rendered option list actually excludes `'x'` in any of `EditPantryItemModal.tsx`, `_CreatePantryItemModal.tsx`, or `ProductCreateForm.tsx` — the exact regression this step exists to prevent could ship silently.
+
+#### 5. Completeness & Cleanup — FAIL
+- **major** — Same finding as Simplicity's: `plans/roadmap.md:41` restates the false "no UI writes Ingredient fields" claim that Review 1 item 2 corrected elsewhere but not here (consolidated into one to-do below, not double-counted).
+
+#### 6. Consistency & Style — FAIL
+- **critical** — Same finding again: `plans/roadmap.md:49` asserts the disproven "static analysis alone suffices" claim, directly contradicting the corrected `plans/units/unit-conversion-service.md` (consolidated into the same to-do below).
+- **minor** — `unit-conversion-service.md`'s "Out of scope (future plans)" bullets lack the bold lead-in term style used by the sibling plan's equivalent section and by this document's own Research Findings section.
+- **minor** — New backend type alias `ContainerUnit = massUnitsEnum | volumeUnitsEnum | eachUnitsEnum` (Step 3) is PascalCase, deviating from `backend/enums.py`'s lowercase-leading, `Enum`-suffixed convention, with no acknowledgment of the deviation (same class of issue as the already-resolved `UnitFamily` naming question).
+
+#### 7. Integration Risk — FAIL
+- **major** — `backend/tests/test_ingredients_router.py:122` (`test_delete_ingredient_with_referenced_pantry_item_returns_409`) POSTs a `PantryItem` with `"containerUnit": "oz"` — a 4th call site with the same invalid-literal problem Step 3 already catalogued for `test_pantry_router.py` and `test_rooms_router.py`, but this file isn't in Step 3's list. Once `ContainerUnit` is enum-typed, this test's setup POST 422s instead of 201, breaking an unrelated test.
+
+#### 8. Error Handling & Silent Failures — PASS
+- **minor** — Generic missing-density message doesn't say which of the three inputs (density, density_mass_unit, density_volume_unit) was actually `None`.
+- **minor** — Same density<=0 test-coverage gap as Test Coverage's finding (not double-counted).
+- **minor** — Neither `convert_quantity` nor the router validates `qty >= 0`; a negative `qty` silently produces a negative converted quantity with no error.
+
+### To-Do: Required Changes
+
+- [ ] **Fix the false "no UI writes Ingredient fields" claim still present in `plans/roadmap.md`** — `plans/roadmap.md:41` and `plans/roadmap.md:49` — Both lines independently restate the claim that `Ingredient.massUnit`/`volumeUnit` have "no UI writes outside the seed fixtures" / are "fixable via static fixture analysis alone" — this was proven false and corrected in `plans/units/unit-conversion-service.md`'s Research Findings (line 12) and Step 2 during Review 1 item 2, but the roadmap's independent copies were out of scope for that item and were never updated. Rewrite both to match the corrected fact: `_CreatePantryItemModal.tsx` has a live UI write path for these fields too, so both field families require a live-data query before migrating, not just `containerUnit`. Prefer a one-line cross-reference to `unit-conversion-service.md`'s Research Findings over restating the technical detail a third time, so it can't drift out of sync again.
+- [ ] **Add density<=0 test cases to Step 4 and Step 5** — `plans/units/unit-conversion-service.md` Step 4 (`test_units.py` to-do) and Step 5 (router test to-do) — Add `convert_quantity(..., density=0, ...)` and `convert_quantity(..., density=-1, ...)` cases asserting `ValueError` to Step 4's test list, and a `test_get_ingredient_convert_non_positive_density_returns_400` case to Step 5's endpoint test list, so the density<=0 guard added in commit 6366422 is actually verified at both the unit and HTTP layers.
+- [ ] **Add a test asserting `'x'` is excluded from containerUnit picker options** — `plans/units/unit-conversion-service.md` Step 6 — Add a to-do for a test (per-component or shared) asserting `'x'` is not among the rendered containerUnit `<option>` values in `EditPantryItemModal.tsx`, `_CreatePantryItemModal.tsx`, and `ProductCreateForm.tsx`, so a future regression reverting one of these to import `units` instead of `containerUnitOptions` is caught.
+- [ ] **Add `test_ingredients_router.py:122` to Step 3's `'oz'` literal migration list** — `plans/units/unit-conversion-service.md` Step 3 — `test_delete_ingredient_with_referenced_pantry_item_returns_409` hardcodes `"containerUnit": "oz"` in its setup POST; add this file/line to the list of literals to update to `"ozm"`, alongside the `test_pantry_router.py` and `test_rooms_router.py` occurrences already listed.
+- [ ] **(Minor) Specify which field is missing in the cross-family density error message** — `plans/units/unit-conversion-service.md` Step 4 — Interpolate which of `density`/`density_mass_unit`/`density_volume_unit` was `None` into the `ValueError` message instead of the single generic "Cross-family conversion requires ingredient density" string, so the 400 detail tells the caller exactly which `Ingredient` field to populate.
+- [ ] **(Minor) Add bold lead-in terms to the "Out of scope" bullets** — `plans/units/unit-conversion-service.md` — Match the sibling plan's (and this document's own Research Findings') convention of a bold lead-in term per bullet, e.g. `- **Deep each-unit conversion math**: ...`.
+- [ ] **(Minor) Address or acknowledge the `ContainerUnit` type alias's naming-convention deviation** — `plans/units/unit-conversion-service.md` Step 3 — Either rename to match `backend/enums.py`'s lowercase-leading convention (e.g. `containerUnitEnum`) or add a one-line note that PascalCase is intentional since it's a type alias, not an `Enum` class — the same question already raised and resolved once for `UnitFamily`.
+- [ ] **(Minor) Rename `eachUnitsEnum.PACKAGE` to match its sibling members' pattern** — `plans/units/unit-conversion-service.md` Step 4 (or wherever `eachUnitsEnum` additions are specified) — `PACKAGE = "pkg"` breaks the name-lowercases-to-value pattern used by `JAR="jar"`, `BOX="box"`, `BAG="bag"`, `CAN="can"`, `BOTTLE="bottle"`, `CARTON="carton"`; rename to `PKG = "pkg"` (or `PACKAGE = "package"`) for consistency.
+- [ ] **(Minor, optional) Note or guard against negative `qty` in `convert_quantity`** — `plans/units/unit-conversion-service.md` Step 4 — Either explicitly note that negative `qty` is out of scope (proportional math is well-defined regardless), or add a `ValueError` guard for `qty < 0` alongside the existing density guard, for consistency.
