@@ -111,7 +111,7 @@ One web codebase, two primary surfaces. "Primary" assigns where a function is op
 ## Status
 Living document — update phase status as plans are created/finished. Status markers: ✅ SHIPPED (merged and complete) and ⟵ NEXT (the phase up next), used alongside plain prose for all other states (planned, not started, etc.).
 - Phase 1: ✅ SHIPPED — merged to `main` 2026-07-24 (`plans/pantry/barcode-scanner-integration.md`, `finished: true`). See "Phase 1 close-out" above — of its 7 unmet plan deltas, all are now scheduled: 4 into Phase 2 (backup habit, doc flip, unit-vocabulary constraint, fixture-data cleanup) and 3 into Phase 2.5 (dev-HTTPS, API base/proxy, dual-platform smoke). None dropped.
-- Phase 2: plan written (`plans/units/unit-conversion-service.md`), not started
+- Phase 2: ⟵ NEXT — plan written (`plans/units/unit-conversion-service.md`), not started
 - Phase 2.5: not planned yet (scope defined above; no plan file written)
 - Phases 3–6: not planned yet
 - Environment prep: `.claude/skill-config.md` (`plans_dir: plans/`) and `backend/.venv` now exist. `.claude/settings.json`'s sandbox block was not independently re-verified this pass.
