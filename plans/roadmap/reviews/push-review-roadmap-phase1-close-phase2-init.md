@@ -204,3 +204,42 @@ Well-handled overall: `convert_quantity`'s `qty<0`/`density<=0` guards are expli
 - [x] **(Minor) Fix punctuation inconsistency in the "Fixture-data disposition" bullet** — `plans/roadmap.md:44` — Add a closing period inside the bold span to match the other six bullets in the same list: "**Fixture-data disposition at go-live was never settled.** The seeded demo pantry/meal-plan rows are still live..."
 - [x] **(Minor) Apply or clarify the ⟵ NEXT status marker for Phase 2 in the Status list** — `plans/roadmap.md:111,114` — Either add the ⟵ NEXT marker to the Phase 2 Status bullet ("- Phase 2: ⟵ NEXT — plan written ...") to match Phase 1's bullet carrying ✅ SHIPPED, or soften the marker-convention sentence at line 111 to clarify the markers are a phase-heading convention rather than something the Status list itself always repeats.
 - [x] **(Minor, optional) Narrow or clarify the try/catch scope in `IngredientUnitConverter.tsx`'s Step 7 to-do** — `plans/units/unit-conversion-service.md:113` — Clarify that the try block wraps only the `convertIngredientUnit` call (not subsequent state updates), and/or that unexpected non-`APIError` exceptions should still propagate/log rather than being folded into the same user-facing error message.
+
+## Review 5
+Generated: 2026-08-22 (see conversation timestamp)
+Comparison: origin/main...HEAD
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No secrets, injection vectors, or unsafe destructive operations; the migration script design still uses hardcoded literal-match `WHERE` clauses and every destructive DB step is gated behind the mandatory backup-and-verify-restore step.
+
+#### 2. Correctness — PASS
+- **minor** — `plans/units/unit-conversion-service.md:100` (Step 6): `containerUnitOptions = [...massUnits.filter(u => u !== 'x'), ...volumeUnits, ...packagingUnits] as const` still doesn't derive a `'x'`-free literal union at the type level, even after Review 4's fix dropped the `string[]` annotations. `.filter()` with a plain boolean predicate (not a type predicate) returns the full source union type, `'x'` included — TypeScript can't infer the exclusion from a boolean-returning callback. This is the same class of issue Review 4 fixed elsewhere in this step, resurfacing via `.filter()` instead of the `string[]` annotation.
+Confirmed the previously-flagged Step 2/3 sequencing issue is resolved: Step 2 now creates and runs `test_migrate_unit_strings.py` before its real-`M4I.db` to-do, and Step 3 correctly extends that same file.
+
+#### 3. Simplicity & Conciseness — PASS
+- **minor** — `plans/units/unit-conversion-service.md:78-79` (Step 4): the function-behavior and test-case to-dos are each packed into a single mega-bullet covering many independently-completable pieces of work, making progress non-atomic and harder to scan.
+
+#### 4. Test Coverage — PASS
+- **minor** — `plans/units/unit-conversion-service.md:78-79,90`: the missing-density `ValueError`'s three-way `missing_field` selection (`density`, then `density_mass_unit`, then `density_volume_unit`) only has a planned test for the first branch (`density=None`) in both Step 4's `test_units.py` list and Step 5's endpoint test list — the other two branches' error-message content is never exercised by any to-do.
+Confirmed Review 4's fixes landed correctly: Step 2 creates/runs the migration test before touching the real DB, Step 3 extends it with the idempotency case and explicit Product-side test names.
+
+#### 5. Completeness & Cleanup — PASS
+No debug/TODO/stub artifacts, no stale or self-contradicting prose; all `[x]` checkboxes across all 4 prior review rounds correspond to substantive, verifiable edits.
+
+#### 6. Consistency & Style — PASS
+Fixture-data disposition bullet's punctuation now matches its siblings; Phase 2's Status-list bullet now carries ⟵ NEXT; naming and formatting conventions consistent throughout.
+
+#### 7. Integration Risk — PASS
+No cross-document inconsistencies; Step 6's `string[]`-widening fix correctly drops the annotation from `massUnits`/`volumeUnits` too, not just `packagingUnits`/`containerUnitOptions`; roadmap.md's Phase/Step cross-references all line up.
+
+#### 8. Error Handling & Silent Failures — PASS
+Clean throughout: guards raise before family branching and route narrowly to `HTTPException(400)`; the migration script is idempotent-by-construction; Step 7's try/catch scope is now fully and consistently specified per Review 4's fix.
+
+### To-Do: Required Changes
+
+- [ ] **Fix `.filter()`'s type-narrowing gap in `containerUnitOptions`** — `plans/units/unit-conversion-service.md:100` — Change `massUnits.filter(u => u !== 'x')` to a type-predicate filter (e.g. `massUnits.filter((u): u is Exclude<typeof massUnits[number], 'x'> => u !== 'x')`), or otherwise build the excluded set so its inferred type is actually `'x'`-free — a plain boolean-returning filter callback keeps `'x'` in the inferred element type even under `as const`, silently defeating the same compile-time type safety Review 4 already fixed elsewhere in this step.
+- [ ] **(Minor) Split Step 4's two mega-bullets into focused sub-items** — `plans/units/unit-conversion-service.md:78-79` — Break the `convert_quantity` function-behavior bullet and the `test_units.py` test-case bullet into several smaller to-do items (one per guard/branch, one per test case or small logical group) so each is independently trackable, moving lengthy rationale into prose under the step heading rather than inline in the checkbox text.
+- [ ] **(Minor) Add test cases for the other two missing-density-field branches** — `plans/units/unit-conversion-service.md:79,90` — Add two more `convert_quantity` cases to Step 4's `test_units.py` to-do (density set but `density_mass_unit=None`; density+`density_mass_unit` set but `density_volume_unit=None`) and the equivalent to Step 5's endpoint test list, or explicitly note the untested branches share identical logic shape with the tested one and are intentionally left uncovered.
