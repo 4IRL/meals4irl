@@ -283,3 +283,40 @@ Every described guard raises an actionable, context-bearing `ValueError` routed 
 - [x] **(Minor) Split Step 5's endpoint test-list mega-bullet** — `plans/units/unit-conversion-service.md` Step 5 (~line 108) — This bullet has grown to ~11 comma-separated test-case descriptions in one run-on sentence, inconsistent with Step 4's sibling to-do list a few lines above that was just split into one item per test case. Break it into one to-do per test case (or small logical group), same as Step 4.
 - [x] **(Minor) Align Step 4's new guard bullets to the plan's verb-first checkbox style** — `plans/units/unit-conversion-service.md` Step 4 (~lines 82-87) — The six newly split-out to-do bullets use "Label: description" phrasing ("Guard: raise...", "Passthrough: if...", "Same-family branch: compute...", "Cross-family missing-density guard: if...", "Cross-family non-positive-density guard: raise...", "Cross-family computation: compute...") that departs from the verb-first style used elsewhere in this file and in the sibling `plans/pantry/barcode-scanner-integration.md`. Rephrase to lead with a verb (e.g. "Raise `ValueError`... if `qty < 0`, before any family branching"), or keep the labels but make them uniformly descriptive.
 - [x] **(Optional/minor) Update stale line-number citations in the Review 5 checkboxes** — `plans/roadmap/reviews/push-review-roadmap-phase1-close-phase2-init.md` (Review 5's now-`[x]` to-do items) — The citations (`:100`, `:78-79`, `:79,90`) point to pre-fix line numbers in `plans/units/unit-conversion-service.md`; since the fix restructured and grew the surrounding content, they no longer point at the exact lines they describe. Either leave as-is (review docs conventionally freeze the citation to when the issue was found) or update to the new line ranges for easier future lookup. **Resolution: left as-is** — review docs conventionally freeze citations to when the issue was found; the user confirmed this on 2026-08-25.
+
+## Review 7
+Generated: 2026-08-25 15:41
+Comparison: origin/roadmap/phase1-close-phase2-init...HEAD
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+Diff is limited to Markdown planning/review documents; no application code, secrets, or dangerous operations present.
+
+#### 2. Correctness — PASS
+All Review 6 checkbox claims are backed by matching content edits in the plan (passthrough-with-unrecognized-unit test cases added, volume→mass example spelled out, Step 5 endpoint list split, Step 4 guard bullets reworded verb-first); guard ordering and conversion formulas remain internally consistent between the intro rationale and the split to-do bullets.
+
+#### 3. Simplicity & Conciseness — PASS
+- **minor** — Step 4's new intro paragraph bundles rationale for three distinct guards (qty<0 ordering, density<=0 ordering/ZeroDivisionError, missing-density-field message's first-field-only naming tradeoff) into one dense paragraph; each split-out bullet references it via "(see rationale above)" rather than duplicating it, so this is a readability nit, not a real complexity problem.
+
+#### 4. Test Coverage — FAIL
+- **major** — Step 6 repoints `EditPantryItemModal.tsx`, `_CreatePantryItemModal.tsx`, and `ProductCreateForm.tsx` from the combined `units` array to the new `containerUnitOptions` array specifically to stop offering the invalid `'x'` unit (which would 422 against the backend's `ContainerUnit` enum). No planned test in this diff verifies any of the three components actually render options from `containerUnitOptions` post-fix (that `'x'` is absent and a `packagingUnits` member like `'jar'` is present). The only test touched in this step (`Pantry.test.tsx`) just swaps an unrelated defensive-rendering test's fixture value from `'jar'` to a synthetic placeholder — it asserts nothing about the fix itself. A future regression (e.g. one of the three components' import silently reverting to `units`) would reproduce the original 422 user-facing bug with no planned test catching it.
+- **minor** — Step 5's endpoint test-case list covers `qty=-1` (negative, 400) but has no case exercising `qty=0` at the endpoint/wiring level — only Step 4's unit-level list covers the `qty == 0` boundary. Every other guard added in this diff got both a unit-level and an endpoint-level case; the qty==0 non-error boundary doesn't get the same symmetric endpoint-level confirmation that a 200 (not an erroneous 400) is returned.
+
+#### 5. Completeness & Cleanup — PASS
+All Review 6 to-do items checked off (`[x]`) are genuinely reflected by matching content changes in `unit-conversion-service.md`, and the one item left unresolved by design (stale line-number citations) carries an explicit "Resolution: left as-is" note with rationale and user confirmation — no incomplete work or unaddressed checkboxes found.
+
+#### 6. Consistency & Style — PASS
+New Review 7 section matches the exact heading/verdict-block structure of Reviews 1-6; the split-out checkbox bullets in `unit-conversion-service.md` (Steps 4 and 5) consistently use the file's established verb-first checkbox phrasing, matching the sibling plan `plans/pantry/barcode-scanner-integration.md`.
+
+#### 7. Integration Risk — PASS
+Diff is Markdown-only; the plan's described changes remain additive/non-breaking (new non-table SQLModel result class, additive GET endpoint, frontend type-narrowing change with named call sites), consistent with prior reviews' integration-risk findings.
+
+#### 8. Error Handling & Silent Failures — PASS
+The described error-handling design remains sound: `qty<0`, `density<=0`, and missing-density-field are explicit `ValueError` raises with field-naming context; the `from_unit==to_unit` passthrough validates recognition via `_family(from_unit)` before short-circuiting; every raise routes through the endpoint's existing `except ValueError` → `HTTPException(400, ...)` mapping with no swallowing or default-return fallback.
+
+### To-Do: Required Changes
+
+- [x] **Add a UI test asserting containerUnit pickers exclude `'x'` and include `packagingUnits` members** — `plans/units/unit-conversion-service.md` Step 6 — Add a planned test (or one shared/parametrized case) asserting that each of `EditPantryItemModal.tsx`, `_CreatePantryItemModal.tsx`, and `ProductCreateForm.tsx`'s containerUnit `<select>`s renders options sourced from `containerUnitOptions` — at minimum, that `'x'` is not among the rendered options and that a `packagingUnits` member (e.g. `'jar'`) is. This is the actual regression test for the bug Step 6 exists to fix; the current `Pantry.test.tsx` change only swaps an unrelated fixture value and doesn't cover it.
+- [x] **(Minor) Add an endpoint-level `qty=0` success test case** — `plans/units/unit-conversion-service.md` Step 5 — Add a case (e.g. `test_get_ingredient_convert_zero_qty_succeeds`) requesting a same-family conversion with `qty=0` and asserting a 200 response with `converted_qty == 0.0`, mirroring the unit-level `qty==0` boundary case already in Step 4's list, so the boundary is confirmed wired through the router (not just the unit function) as a non-error case.
