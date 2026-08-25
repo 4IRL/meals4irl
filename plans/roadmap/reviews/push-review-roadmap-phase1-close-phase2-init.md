@@ -243,3 +243,43 @@ Clean throughout: guards raise before family branching and route narrowly to `HT
 - [x] **Fix `.filter()`'s type-narrowing gap in `containerUnitOptions`** — `plans/units/unit-conversion-service.md:100` — Change `massUnits.filter(u => u !== 'x')` to a type-predicate filter (e.g. `massUnits.filter((u): u is Exclude<typeof massUnits[number], 'x'> => u !== 'x')`), or otherwise build the excluded set so its inferred type is actually `'x'`-free — a plain boolean-returning filter callback keeps `'x'` in the inferred element type even under `as const`, silently defeating the same compile-time type safety Review 4 already fixed elsewhere in this step.
 - [x] **(Minor) Split Step 4's two mega-bullets into focused sub-items** — `plans/units/unit-conversion-service.md:78-79` — Break the `convert_quantity` function-behavior bullet and the `test_units.py` test-case bullet into several smaller to-do items (one per guard/branch, one per test case or small logical group) so each is independently trackable, moving lengthy rationale into prose under the step heading rather than inline in the checkbox text.
 - [x] **(Minor) Add test cases for the other two missing-density-field branches** — `plans/units/unit-conversion-service.md:79,90` — Add two more `convert_quantity` cases to Step 4's `test_units.py` to-do (density set but `density_mass_unit=None`; density+`density_mass_unit` set but `density_volume_unit=None`) and the equivalent to Step 5's endpoint test list, or explicitly note the untested branches share identical logic shape with the tested one and are intentionally left uncovered.
+
+## Review 6
+Generated: 2026-08-25 05:35
+Comparison: origin/roadmap/phase1-close-phase2-init...HEAD
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No secrets/credentials/destructive operations; diff only touches two Markdown planning/review documents.
+
+#### 2. Correctness — PASS
+All three Review 5 checkboxes are genuinely addressed by matching content edits; the plan's conversion math and guard ordering remain internally consistent across the intro rationale, the split to-do bullets, and both test lists.
+
+#### 3. Simplicity & Conciseness — PASS
+- **minor** — Step 5's endpoint test-list to-do is now the most conspicuous unsplit mega-bullet remaining in the file, inconsistent with Step 4's sibling list that was just split for readability a few lines above it.
+
+#### 4. Test Coverage — FAIL
+- **major** — The passthrough guard's documented "unrecognized-but-equal `from_unit`/`to_unit` pair still raises" behavior has no matching test case at either the `test_units.py` or endpoint level, unlike every sibling guard split out in this diff (qty<0, both missing-density-field branches, density<=0 all got dedicated test-case to-dos).
+- **minor** — The cross-family test to-do claims coverage of both mass→volume and volume→mass but only spells out the mass→volume worked example.
+
+#### 5. Completeness & Cleanup — PASS
+- **minor** — Review 5's now-checked-off to-do items still cite pre-fix line numbers/ranges (`:100`, `:78-79`, `:79,90`) that no longer point at the exact lines after the referenced content was restructured and grew.
+
+#### 6. Consistency & Style — PASS
+- **minor** — Step 4's six newly split-out guard bullets use a "Label: description" phrasing ("Guard: raise...", "Passthrough: if...", etc.) that departs from the plan's established verb-first checkbox style used elsewhere in this file and in the sibling `plans/pantry/barcode-scanner-integration.md`.
+
+#### 7. Integration Risk — PASS
+No application code, schema, API, or config changes; the plan's call-site claims (units-array importers, the sole `massUnitConversion`/`volumeUnitConversion` consumer) were cross-checked against actual frontend source and are accurate and complete.
+
+#### 8. Error Handling & Silent Failures — PASS
+Every described guard raises an actionable, context-bearing `ValueError` routed through the endpoint's existing `except ValueError` → `HTTPException(400, ...)` handling; nothing is swallowed or defaulted silently.
+
+### To-Do: Required Changes
+
+- [x] **Add a test case for the from_unit==to_unit passthrough with an unrecognized unit** — `plans/units/unit-conversion-service.md` Step 4's `test_units.py` to-do list (~line 87-97) and Step 5's endpoint test to-do (~line 108) — Add `convert_quantity(1, "bogus", "bogus")` (or any `from_unit == to_unit` pair using an unrecognized value) as a to-do asserting `ValueError`, plus the equivalent endpoint-level case (e.g. `test_get_ingredient_convert_unrecognized_equal_units_returns_400`). The passthrough guard's own rationale text says an unrecognized-but-equal pair must still raise via `_family(from_unit)`, but no described test currently exercises it — a common implementation shortcut (checking equality before validating recognition) would silently return the input `qty` and a 200 instead of a 400.
+- [x] **Spell out the volume→mass cross-family test example explicitly** — `plans/units/unit-conversion-service.md` Step 4 (~line 89) — The cross-family test to-do says it covers "mass→volume and volume→mass" but only gives the mass→volume worked example (`convert_quantity(100, "g", "mL", density=1.0, density_mass_unit="g", density_volume_unit="mL")` → `100.0`). Add the explicit volume→mass example (e.g. `convert_quantity(100, "mL", "g", density=1.0, density_mass_unit="g", density_volume_unit="mL")` → `100.0`), matching the fully-spelled-out pattern already used for the other guard-case bullets on the adjacent lines.
+- [x] **(Minor) Split Step 5's endpoint test-list mega-bullet** — `plans/units/unit-conversion-service.md` Step 5 (~line 108) — This bullet has grown to ~11 comma-separated test-case descriptions in one run-on sentence, inconsistent with Step 4's sibling to-do list a few lines above that was just split into one item per test case. Break it into one to-do per test case (or small logical group), same as Step 4.
+- [x] **(Minor) Align Step 4's new guard bullets to the plan's verb-first checkbox style** — `plans/units/unit-conversion-service.md` Step 4 (~lines 82-87) — The six newly split-out to-do bullets use "Label: description" phrasing ("Guard: raise...", "Passthrough: if...", "Same-family branch: compute...", "Cross-family missing-density guard: if...", "Cross-family non-positive-density guard: raise...", "Cross-family computation: compute...") that departs from the verb-first style used elsewhere in this file and in the sibling `plans/pantry/barcode-scanner-integration.md`. Rephrase to lead with a verb (e.g. "Raise `ValueError`... if `qty < 0`, before any family branching"), or keep the labels but make them uniformly descriptive.
+- [x] **(Optional/minor) Update stale line-number citations in the Review 5 checkboxes** — `plans/roadmap/reviews/push-review-roadmap-phase1-close-phase2-init.md` (Review 5's now-`[x]` to-do items) — The citations (`:100`, `:78-79`, `:79,90`) point to pre-fix line numbers in `plans/units/unit-conversion-service.md`; since the fix restructured and grew the surrounding content, they no longer point at the exact lines they describe. Either leave as-is (review docs conventionally freeze the citation to when the issue was found) or update to the new line ranges for easier future lookup. **Resolution: left as-is** — review docs conventionally freeze citations to when the issue was found; the user confirmed this on 2026-08-25.
