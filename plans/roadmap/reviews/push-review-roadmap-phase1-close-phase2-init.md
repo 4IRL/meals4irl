@@ -365,3 +365,46 @@ Diff is Markdown-only; the plan's described backend changes are additive/non-bre
 - [x] **(Minor) Align the three missing-density-field endpoint test names** — `plans/units/unit-conversion-service.md` Step 5 — Rename so the three sibling branches read as a family, e.g. `test_get_ingredient_convert_missing_density_returns_400` alongside `..._missing_density_mass_unit_returns_400` and `..._missing_density_volume_unit_returns_400` (or extend the `cross_family_without_` prefix to all three).
 - [x] **(Minor) Move the type-predicate rationale into Step 6's intro** — `plans/units/unit-conversion-service.md` Step 6 (`containerUnitOptions` bullet) — Extract the `.filter()` type-predicate explanation into Step 6's intro paragraph and have the bullet reference it briefly, matching the rationale-extraction pattern the same diff established for Step 4's guards.
 - [x] **(Optional/minor) Note the deliberate granularity difference between steps** — `plans/units/unit-conversion-service.md` — Steps 4/5 now use fine per-case checkbox granularity while Steps 1-3 and 6-8 keep coarser bullets; either note in the plan that this is intentional for the steps under test-coverage scrutiny, or apply the same split to the other steps' test-list bullets over time.
+
+## Review 9
+Generated: 2026-08-26 01:10
+Comparison: origin/roadmap/phase1-close-phase2-init...HEAD
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+Diff is Markdown-only planning/review docs describing a unit-conversion design that uses enum-validated dict lookups, parameterized ORM access, encodeURIComponent-escaped query params, and ValueError→HTTPException(400) error mapping with no eval/SQL/file/shell access, secrets, or destructive operations.
+
+#### 2. Correctness — PASS
+All Review 6/7/8 checked-off items are genuinely backed by matching plan edits; conversion formulas and guard ordering are internally consistent and dimensionally correct; the Review 8 field-name mapping (`density`/`massUnit`/`volumeUnit`) matches the actual fields in `backend/models/ingredient.py`; the endpoint's 404 detail, route ordering, and except-ValueError→400 pattern were cross-checked against `backend/routers/ingredients.py`; the TypeScript type-predicate filter changes were verified against actual current file contents.
+
+#### 3. Simplicity & Conciseness — PASS
+- **minor** — Step 4's intro paragraph bundles rationale for three distinct guards into one dense paragraph; already raised in Review 7 and explicitly accepted as "not a real complexity problem." No action required.
+- **minor** — The density-field-name mapping is spelled out in both Step 4's intro and the guard bullet, and the "pure `str(exc)` pass-through" rationale is restated in Step 5; largely unavoidable for standalone-actionable checkboxes. No change needed.
+
+#### 4. Test Coverage — FAIL
+- **major** — Step 7's `ingredientsAPI.convertIngredientUnit(id, qty, fromUnit, toUnit)` builds its request URL by hand, but the only planned test touching it (`IngredientUnitConverter.test.tsx`) mocks the method entirely — it never exercises the real body, so it can't catch a wrong query-param name or missing `encodeURIComponent`. Sibling API classes (`pantryAPI.test.ts`, `productsAPI.test.ts`, `roomsAPI.test.ts`) all assert the constructed fetch URL directly, and no `ingredientsAPI.test.ts` exists or is planned. A dropped `encodeURIComponent` would break conversion for units with spaces/non-ASCII (`'fl oz'`, `'cm³'`) with no test catching it.
+- **minor** — Step 3 tests new `eachUnitsEnum` member acceptance only via POST; the separately re-declared `PantryItemUpdate`/`ProductUpdate` `containerUnit` fields could regress on PUT for a valid new member without any planned test failing.
+- **minor** — No planned test asserts `MASS_TO_GRAMS`/`VOLUME_TO_ML` stay in sync with `massUnitsEnum`/`volumeUnitsEnum` membership; a future enum member without a matching factor would surface as an unhandled `KeyError` (500), bypassing the `except ValueError` → 400 handling.
+
+#### 5. Completeness & Cleanup — PASS
+All Review 6/7/8 items marked `[x]` have matching, accurate content edits; no leftover debug text, stray TODO/FIXME/HACK markers, or dangling cross-references introduced.
+
+#### 6. Consistency & Style — PASS
+- **minor** — Step 5's four new success-case endpoint test names (`..._same_family_mass`, `..._same_family_volume`, `..._cross_family_via_density`, `..._same_unit_passthrough`) omit an outcome suffix, unlike every existing router test and their own sibling `test_get_ingredient_convert_zero_qty_succeeds`.
+- **minor** — Review 8's fix extracted only the type-predicate rationale into Step 6's intro; the `containerUnitOptions` bullet still carries substantial inline rationale (as-const widening, `'x'`-retention scope, three-component repoint), inconsistent with Step 4's full-extraction pattern that the "(see rationale above)" phrasing implies.
+
+#### 7. Integration Risk — PASS
+Diff is Markdown-only; no app code, schema, or config changed, and every codebase claim in the plan text (importers, sole consumers, IngredientPublic location, 404 detail string, import conventions, select[name] details) was verified accurate against actual source.
+
+#### 8. Error Handling & Silent Failures — PASS
+The planned design fixes Review 8's field-name mismatch with no new silent-failure patterns: all three 400 details now name real Ingredient fields; the endpoint's `except ValueError` is narrowly scoped with a pure `str(exc)` pass-through; the passthrough validates recognition before short-circuiting; the frontend catch narrows to `APIError` and re-throws others, now covered by a planned test.
+
+### To-Do: Required Changes
+
+- [x] **Add a planned direct URL-construction test for `convertIngredientUnit`** — `plans/units/unit-conversion-service.md` Step 7 — Add a to-do for a new `frontend/apiServiceClasses/__tests__/ingredientsAPI.test.ts` (mirroring `pantryAPI.test.ts`'s fetch-mock pattern) asserting `convertIngredientUnit(id, qty, fromUnit, toUnit)` calls fetch with the exact expected URL, including a case with a space-containing unit (e.g. `'fl oz'`) to confirm `encodeURIComponent` is actually applied. Also add the new test file to Step 8's frontend-test run list.
+- [ ] **(Minor) Extend new-containerUnit-member acceptance tests to PUT** — `plans/units/unit-conversion-service.md` Step 3 — Extend the planned new-member-acceptance tests so each new `eachUnitsEnum` member is also accepted via PUT (Update classes re-declare `containerUnit` rather than inherit), for both `PantryItem` and `Product`, matching the POST-side coverage.
+- [ ] **(Minor) Add enum/conversion-dict sync tests** — `plans/units/unit-conversion-service.md` Step 4 — Add a planned lightweight test to `test_units.py` asserting `set(MASS_TO_GRAMS) == set(massUnitsEnum)` and `set(VOLUME_TO_ML) == set(volumeUnitsEnum)`, so a future enum addition without a matching factor fails fast instead of surfacing as an unhandled `KeyError` 500.
+- [ ] **(Minor) Add outcome suffixes to the four bare success-case endpoint test names** — `plans/units/unit-conversion-service.md` Step 5 — Rename `test_get_ingredient_convert_same_family_mass`/`..._same_family_volume`/`..._cross_family_via_density`/`..._same_unit_passthrough` to end with an outcome word (e.g. `_succeeds`), matching `test_get_ingredient_convert_zero_qty_succeeds` and the router-test convention.
+- [ ] **(Minor) Finish or explicitly scope Step 6's rationale extraction** — `plans/units/unit-conversion-service.md` Step 6 — Either extract the remaining `containerUnitOptions` inline rationale (as-const widening, `'x'`-retention scope, component repoint) into Step 6's intro alongside the type-predicate rationale, or keep it inline and reword "(see rationale above)" so it doesn't imply full extraction.
