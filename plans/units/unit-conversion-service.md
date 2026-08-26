@@ -18,6 +18,8 @@ Wires the placeholder unit enums in `backend/enums.py` onto `Ingredient.massUnit
 
 ## Steps
 
+**Note on to-do granularity:** Steps 4 and 5 deliberately use finer granularity — one checkbox per guard, branch, or test case — than the coarser per-file/per-change bullets in Steps 1–3 and 6–8. Those two steps carry the conversion math and its endpoint — the logic under the heaviest test-coverage scrutiny in review — so each guard, branch, and planned test case gets its own checkbox to make coverage gaps individually visible.
+
 ### 1. Prerequisite: M4I.db backup habit, delete-and-reseed doc flip, seeded-data cleanup
 
 Phase 1 shipped without ever completing these close-out items, and this plan is the first to touch live-data validation, so they must land first. Mostly documentation plus one guided manual cleanup pass — no application code change, no automated test (the cleanup is a one-time human-in-the-loop DB operation, not a migration script, since distinguishing "still-fake seed row" from "real row the household has since edited" requires judgment a script can't safely make).
