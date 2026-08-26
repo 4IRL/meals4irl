@@ -95,7 +95,7 @@ Adds the actual SI-consistent conversion tables and algorithm — same-family vi
 - [ ] Add two separate unrecognized-unit cases — an invalid `from_unit` paired with a valid `to_unit` (e.g. `convert_quantity(1, "bogus", "g")`), and a valid `from_unit` paired with an invalid `to_unit` (e.g. `convert_quantity(1, "g", "bogus")`) — not one generic case, since `_family()` validates each side via a separate call and the `to_unit` check is only reached after `from_unit` passes, so a regression validating only one side wouldn't be caught by a single combined case.
 - [ ] Add the density<=0 guard cases: `convert_quantity(100, "g", "mL", density=0, density_mass_unit="g", density_volume_unit="mL")` and the same call with `density=-1`, both asserting `ValueError` (guard added in commit 6366422).
 - [ ] Add the qty<0 guard case: `convert_quantity(-1, "kg", "g")` (negative `qty`, same-family call) asserting `ValueError`, confirming the guard fires before family branching even with no density arguments supplied.
-- [ ] Add the qty==0 passthrough case: `convert_quantity(0, "kg", "g")` → `0.0`, confirming zero `qty` remains valid.
+- [ ] Add the qty==0 boundary case (same-family): `convert_quantity(0, "kg", "g")` → `0.0`, confirming zero `qty` remains valid.
 - [ ] Run `cd backend && .venv/bin/pytest tests/test_units.py -v` and confirm all new tests pass.
 
 ### 5. Backend: `GET /ingredient/{ingredient_id}/convert` endpoint
@@ -118,7 +118,7 @@ Exposes Step 4's conversion function over HTTP, following `backend/routers/ingre
 - [ ] Add `test_get_ingredient_convert_unrecognized_equal_units_returns_400` (request with `from_unit="bogus", to_unit="bogus"` — an unrecognized-but-equal pair — and assert `400`, verifying the passthrough guard's `_family(from_unit)` recognition check still fires before the equality short-circuit would otherwise return 200).
 - [ ] Add `test_get_ingredient_convert_non_positive_density_returns_400` (seed an ingredient with `density=0` or `density=-1` set alongside `massUnit`/`volumeUnit`, request a cross-family conversion, and assert the response is `400` — verifying the density<=0 guard from `unit_conversion.py` (Step 4, commit 6366422) is actually wired through this endpoint's `except ValueError` → 400 handling).
 - [ ] Add `test_get_ingredient_convert_negative_qty_returns_400` (request a conversion with `qty=-1` — same-family is sufficient, no density setup needed — and assert the response is `400`, verifying the `qty < 0` guard from `unit_conversion.py` (Step 4) is likewise wired through the `except ValueError` → 400 handling).
-- [ ] Add `test_get_ingredient_convert_zero_qty_succeeds` (request a same-family conversion with `qty=0` — no density setup needed — and assert the response is `200` with `converted_qty == 0.0`, mirroring Step 4's unit-level `qty==0` passthrough case to confirm the boundary is a success, not a `400`, when wired through this endpoint).
+- [ ] Add `test_get_ingredient_convert_zero_qty_succeeds` (request a same-family conversion with `qty=0` — no density setup needed — and assert the response is `200` with `converted_qty == 0.0`, mirroring Step 4's unit-level `qty==0` boundary case to confirm the boundary is a success, not a `400`, when wired through this endpoint).
 - [ ] Run `cd backend && .venv/bin/pytest` and confirm all tests pass.
 
 ### 6. Frontend: fix the unit vocabulary and type layer
