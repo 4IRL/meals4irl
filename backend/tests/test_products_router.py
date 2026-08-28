@@ -43,7 +43,7 @@ def test_post_product_minimal_uses_defaults(client):
     body = response.json()
     assert body["barcode"] is None
     assert body["containerSize"] == 1
-    assert body["containerUnit"] == "each"
+    assert body["containerUnit"] == "ea"
     assert body["ingredient_id"] == 1
 
 
@@ -283,3 +283,30 @@ def test_delete_product_referenced_by_pantry_item_returns_409(client):
     assert response.json() == {"detail": "Product is referenced by another resource."}
     # Product must still exist after the failed delete.
     assert client.get("/product/1").status_code == 200
+
+
+def test_post_product_invalid_container_unit_returns_422(client):
+    # "sack" is not a member of massUnitsEnum, volumeUnitsEnum, or eachUnitsEnum.
+    _seed_ingredient(client)
+    response = client.post("/product", json={**_full_product_payload(), "containerUnit": "sack"})
+    assert response.status_code == 422
+
+
+def test_put_product_invalid_container_unit_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"containerUnit": "sack"})
+    assert response.status_code == 422
+
+
+def test_post_product_accepts_each_packaging_unit(client):
+    # Every new eachUnitsEnum packaging member must be individually accepted on POST.
+    # No barcode in the payload — barcodes are UNIQUE and NULLs don't collide.
+    _seed_ingredient(client)
+    for packaging_unit in ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]:
+        response = client.post(
+            "/product",
+            json={"name": f"{packaging_unit} product", "containerUnit": packaging_unit, "ingredient_id": 1},
+        )
+        assert response.status_code == 200, f"containerUnit '{packaging_unit}' was rejected"
+        assert response.json()["containerUnit"] == packaging_unit

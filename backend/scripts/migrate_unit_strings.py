@@ -43,6 +43,15 @@ MIGRATION_STATEMENTS: list[tuple[str, str]] = [
         "ingredient.volumeUnit 'ea' -> NULL",
         "UPDATE ingredient SET volumeUnit = NULL WHERE volumeUnit = 'ea'",
     ),
+    # The seeded (now archived) strawberries pantry row was weight-measured, so its
+    # ambiguous 'oz' maps to massUnitsEnum.OUNCES ('ozm'), not 'fl oz'. The live
+    # DISTINCT queries (2026-08-27) found no other non-enum containerUnit value on
+    # pantryitem ('fl oz', 'tbsp' otherwise) and none at all on product ('fl oz'),
+    # so no product-table statement is needed.
+    (
+        "pantryitem.containerUnit 'oz' -> 'ozm'",
+        "UPDATE pantryitem SET containerUnit = 'ozm' WHERE containerUnit = 'oz'",
+    ),
 ]
 
 

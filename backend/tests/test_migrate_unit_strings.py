@@ -5,15 +5,25 @@ pytest's tmp_path, seeds it with the known-bad literal values the script
 targets, and runs the importable run_migration(engine) against that file.
 """
 from pathlib import Path
+from typing import get_args
 
 import pytest
 from sqlalchemy import text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlmodel import SQLModel, create_engine
 
-from enums import volumeUnitsEnum
+from enums import ContainerUnit, volumeUnitsEnum
 from models.ingredient import Ingredient  # noqa: F401 — registers the table with SQLModel.metadata
+from models.pantry import PantryItem  # noqa: F401 — registers the table with SQLModel.metadata
 from scripts.migrate_unit_strings import run_migration
+
+
+def _is_container_unit_value(value: str) -> bool:
+    """True if `value` is a member value of any enum in the ContainerUnit union."""
+    return any(
+        value in {member.value for member in enum_class}
+        for enum_class in get_args(ContainerUnit)
+    )
 
 
 @pytest.fixture(name="temp_engine")
@@ -30,6 +40,15 @@ def temp_engine_fixture(tmp_path: Path):
                 "('egg', 'g', 'ea'), "
                 "('cucumber', 'g', 'cup'), "
                 "('mixed greens', NULL, NULL)"
+            )
+        )
+        connection.execute(
+            text(
+                "INSERT INTO pantryitem "
+                "(qty, containerSize, containerUnit, lastStocked, listed, ingredient_id) VALUES "
+                "(2, 8, 'oz', '2024-06-01', 0, 1), "  # the known strawberries-row offender
+                "(0.5, 24, 'fl oz', '2024-06-01', 0, 5), "
+                "(4, 8, 'tbsp', '2024-06-01', 1, 5)"
             )
         )
     try:
@@ -52,6 +71,20 @@ def test_run_migration_normalizes_known_bad_volume_units(temp_engine: Engine):
         assert volumeUnitsEnum(value).value == value
 
 
+def test_run_migration_normalizes_known_bad_container_units(temp_engine: Engine):
+    rows_affected = run_migration(temp_engine)
+
+    assert rows_affected["pantryitem.containerUnit 'oz' -> 'ozm'"] == 1
+
+    with temp_engine.connect() as connection:
+        remaining = connection.execute(
+            text("SELECT DISTINCT containerUnit FROM pantryitem")
+        ).scalars().all()
+    assert remaining, "expected seeded pantryitem rows to survive the migration"
+    for value in remaining:
+        assert _is_container_unit_value(value), f"'{value}' is not in the ContainerUnit vocabulary"
+
+
 def test_run_migration_leaves_valid_and_null_rows_untouched(temp_engine: Engine):
     run_migration(temp_engine)
 
@@ -63,8 +96,43 @@ def test_run_migration_leaves_valid_and_null_rows_untouched(temp_engine: Engine)
             text("SELECT COUNT(*) FROM ingredient WHERE volumeUnit IS NULL")
         ).scalar_one()
         row_count = connection.execute(text("SELECT COUNT(*) FROM ingredient")).scalar_one()
+        untouched_container_units = connection.execute(
+            text("SELECT containerUnit FROM pantryitem WHERE id IN (2, 3) ORDER BY id")
+        ).scalars().all()
 
     assert cucumber_unit == "cup"
     # egg's 'ea' joined mixed greens' pre-existing NULL; no rows created or deleted.
     assert null_count == 2
     assert row_count == 6
+    # already-valid containerUnit values pass through unchanged.
+    assert untouched_container_units == ["fl oz", "tbsp"]
+
+
+def test_run_migration_second_run_is_idempotent_no_op(temp_engine: Engine):
+    # The script's docstring claims it is "safe to re-run after a partial
+    # failure... idempotent end to end" — verify: a second run against an
+    # already-migrated DB raises no error, touches zero rows, and leaves every
+    # row's values (and the row counts) exactly as the first run left them.
+    run_migration(temp_engine)
+
+    def _snapshot(connection: Connection) -> tuple[list, list]:
+        ingredients = connection.execute(
+            text("SELECT id, name, massUnit, volumeUnit FROM ingredient ORDER BY id")
+        ).all()
+        pantry_items = connection.execute(
+            text(
+                "SELECT id, qty, containerSize, containerUnit, lastStocked, listed, "
+                "ingredient_id FROM pantryitem ORDER BY id"
+            )
+        ).all()
+        return ingredients, pantry_items
+
+    with temp_engine.connect() as connection:
+        state_after_first_run = _snapshot(connection)
+
+    second_run_rows_affected = run_migration(temp_engine)
+
+    assert all(count == 0 for count in second_run_rows_affected.values())
+    with temp_engine.connect() as connection:
+        state_after_second_run = _snapshot(connection)
+    assert state_after_second_run == state_after_first_run

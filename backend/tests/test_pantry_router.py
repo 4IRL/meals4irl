@@ -6,7 +6,7 @@ def _full_pantry_payload():
     return {
         "qty": 2,
         "containerSize": 8,
-        "containerUnit": "oz",
+        "containerUnit": "ozm",
         "lastStocked": "2026-05-01",
         "ingredient_id": 1,
     }
@@ -30,7 +30,7 @@ def test_post_pantry_item_creates(client):
     assert body["id"] == 1
     assert body["qty"] == 2
     assert body["containerSize"] == 8
-    assert body["containerUnit"] == "oz"
+    assert body["containerUnit"] == "ozm"
     assert body["lastStocked"] == "2026-05-01"
     assert body["ingredient_id"] == 1
     assert body["brand"] is None
@@ -44,7 +44,7 @@ def test_post_pantry_item_missing_ingredient_id_returns_422(client):
         json={
             "qty": 2,
             "containerSize": 8,
-            "containerUnit": "oz",
+            "containerUnit": "ozm",
             "lastStocked": "2026-05-01",
         },
     )
@@ -79,7 +79,7 @@ def test_get_pantry_item_by_id_returns_full_shape(client):
         "id": 1,
         "qty": 2,
         "containerSize": 8,
-        "containerUnit": "oz",
+        "containerUnit": "ozm",
         "lastStocked": "2026-05-01",
         "ingredient_id": 1,
         "product_id": None,
@@ -113,7 +113,7 @@ def test_put_pantry_item_partial_preserves_unspecified_fields(client):
     body = response.json()
     assert body["qty"] == 1
     assert body["containerSize"] == 8
-    assert body["containerUnit"] == "oz"
+    assert body["containerUnit"] == "ozm"
     assert body["lastStocked"] == "2026-05-01"
     assert body["brand"] == "Driscoll's"
     assert body["store"] == "Costco"
@@ -409,3 +409,28 @@ def test_get_pantry_items_product_filter_with_unlisted(client):
         "/pantry_items/", params={"product_id": 1, "include_unlisted": True}
     )
     assert [item["id"] for item in full_response.json()] == [1, 2]
+
+
+def test_post_pantry_item_invalid_container_unit_returns_422(client):
+    # "sack" is not a member of massUnitsEnum, volumeUnitsEnum, or eachUnitsEnum.
+    _seed_ingredient(client)
+    response = client.post("/pantry_item", json={**_full_pantry_payload(), "containerUnit": "sack"})
+    assert response.status_code == 422
+
+
+def test_put_pantry_item_invalid_container_unit_returns_422(client):
+    _seed_ingredient(client)
+    client.post("/pantry_item", json=_full_pantry_payload())
+    response = client.put("/pantry_item/1", json={"containerUnit": "sack"})
+    assert response.status_code == 422
+
+
+def test_post_pantry_item_accepts_each_packaging_unit(client):
+    # Every new eachUnitsEnum packaging member must be individually accepted on POST.
+    _seed_ingredient(client)
+    for packaging_unit in ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]:
+        response = client.post(
+            "/pantry_item", json={**_full_pantry_payload(), "containerUnit": packaging_unit}
+        )
+        assert response.status_code == 200, f"containerUnit '{packaging_unit}' was rejected"
+        assert response.json()["containerUnit"] == packaging_unit

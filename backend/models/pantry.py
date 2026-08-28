@@ -4,6 +4,10 @@ from typing import TYPE_CHECKING
 from pydantic import ValidationInfo, field_validator
 from sqlmodel import Column, Date, Field, Relationship, SQLModel
 
+from enums import ContainerUnit, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum
+
+from ._column_types import values_stored_enum
+
 if TYPE_CHECKING:
     from .ingredient import Ingredient
 
@@ -14,7 +18,14 @@ class PantryItemBase(SQLModel):
     # negatives are rejected.
     qty: float = Field(ge=0)
     containerSize: float = Field(gt=0)
-    containerUnit: str
+    # Union-typed (mass | volume | each): Pydantic validates the closed vocabulary;
+    # the values-stored column keeps DB storage as member values ('ozm'/'jar').
+    containerUnit: ContainerUnit = Field(
+        sa_column=Column(
+            values_stored_enum(massUnitsEnum, volumeUnitsEnum, eachUnitsEnum),
+            nullable=False,
+        )
+    )
     lastStocked: date
     brand: str | None = None
     store: str | None = None
@@ -47,7 +58,7 @@ class PantryItemPublic(PantryItemBase):
 class PantryItemUpdate(SQLModel):
     qty: float | None = Field(default=None, ge=0)
     containerSize: float | None = Field(default=None, gt=0)
-    containerUnit: str | None = None
+    containerUnit: ContainerUnit | None = None
     lastStocked: date | None = None
     brand: str | None = None
     store: str | None = None

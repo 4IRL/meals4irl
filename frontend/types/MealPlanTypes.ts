@@ -127,7 +127,7 @@ export interface MealPlanCellSelection {
 // A specific purchasable item, usually identified by barcode, carrying its
 // package size (containerSize + containerUnit). Linked to an Ingredient so
 // grocery-list generation can translate pantry stock into ingredient terms.
-// Note: backend ProductCreate defaults containerSize=1 / containerUnit="each",
+// Note: backend ProductCreate defaults containerSize=1 / containerUnit="ea",
 // but the client contract keeps them required so the create form always sends
 // an explicit package size.
 // ingredient_id is required: every product must map to an ingredient for

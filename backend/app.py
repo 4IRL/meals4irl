@@ -99,7 +99,7 @@ def instantiate_db_pantry(session: Session, ingredients: dict[str, Ingredient], 
     # Room + Product PKs before referencing them.
     session.flush()
     ragu = products["ragu_spaghetti"]
-    session.add(PantryItem(containerSize=8, containerUnit="oz", qty=2, lastStocked=date(2024, 6, 1), expiryDate=date(2024, 6, 14), ingredient=ingredients["strawberries"]))
+    session.add(PantryItem(containerSize=8, containerUnit="ozm", qty=2, lastStocked=date(2024, 6, 1), expiryDate=date(2024, 6, 14), ingredient=ingredients["strawberries"]))
     # The worked-example demo row: half a jar of Ragu in the Pantry room, mirroring
     # the product's package size per design decision (a) (copy at creation time) and
     # its ingredient per design decision (b).

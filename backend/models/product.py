@@ -1,7 +1,11 @@
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationInfo, field_validator
-from sqlmodel import Field, Relationship, SQLModel
+from sqlmodel import Column, Field, Relationship, SQLModel
+
+from enums import ContainerUnit, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum
+
+from ._column_types import values_stored_enum
 
 if TYPE_CHECKING:
     from .ingredient import Ingredient
@@ -35,7 +39,17 @@ class ProductBase(SQLModel):
     brand: str | None = None
     description: str | None = None
     containerSize: float = Field(default=1, gt=0)
-    containerUnit: str = "each"
+    # Union-typed (mass | volume | each): Pydantic validates the closed vocabulary;
+    # the values-stored column keeps DB storage as member values ('ozm'/'jar').
+    # Default fixed from the never-valid "each" to eachUnitsEnum.EACH ("ea"),
+    # matching ProductCreateForm.tsx's own default.
+    containerUnit: ContainerUnit = Field(
+        default=eachUnitsEnum.EACH,
+        sa_column=Column(
+            values_stored_enum(massUnitsEnum, volumeUnitsEnum, eachUnitsEnum),
+            nullable=False,
+        ),
+    )
 
     ingredient_id: int = Field(foreign_key="ingredient.id")
 
@@ -64,7 +78,7 @@ class ProductUpdate(SQLModel):
     brand: str | None = None
     description: str | None = None
     containerSize: float | None = Field(default=None, gt=0)
-    containerUnit: str | None = None
+    containerUnit: ContainerUnit | None = None
     ingredient_id: int | None = None
 
     # ProductUpdate subclasses SQLModel directly (not ProductBase), so PUT
