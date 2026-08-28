@@ -1,13 +1,12 @@
-"""Placeholder unit/density enums for future ingredient & pantry validation.
+"""Unit/density enums for ingredient & pantry validation.
 
-Not wired into the runtime yet — `Ingredient.massUnit`, `Ingredient.volumeUnit`,
-`PantryItem.containerUnit`, etc. are still typed as plain `str | None`. These
-enums encode the allowed values we intend to enforce once unit normalization
-and density-based conversion (e.g. 1 egg = ~50 g) are implemented. The previous
-consumer (`models/auxiliary.py`) was removed during the backend consolidation.
-
-When wiring this up, the natural anchor points are the *Unit fields in
-`models/ingredient.py` and `models/pantry.py`, plus a conversion layer in the
+`Ingredient.massUnit` and `Ingredient.volumeUnit` are now enum-typed — wired in
+`models/ingredient.py` via a ``values_callable`` SQLAlchemy Enum column that
+stores member values, with legacy live rows normalized by
+``scripts/migrate_unit_strings.py``. `PantryItem.containerUnit` enum typing and
+density-based conversion math (e.g. 1 egg = ~50 g) remain deferred to upcoming
+steps of ``plans/units/unit-conversion-service.md``; the natural anchor points
+are the *Unit fields in `models/pantry.py` plus a conversion layer in the
 ingredients router for `qty` math.
 """
 from enum import Enum

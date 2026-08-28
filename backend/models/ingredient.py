@@ -1,12 +1,27 @@
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from sqlalchemy import Column, JSON
+from sqlalchemy import Enum as SAEnum
 from sqlmodel import Relationship, Field, SQLModel
+
+from enums import massUnitsEnum, volumeUnitsEnum
 
 from .recipe_ingredient import RecipeIngredientLink
 
 if TYPE_CHECKING:
     from .recipe import Recipe
+
+
+def _values_stored_enum(enum_class: type[Enum]) -> SAEnum:
+    """SQLAlchemy Enum column that stores member *values* ('g'), not names ('GRAMS').
+
+    SQLAlchemy's Enum defaults to persisting member names, which would mismatch both
+    the live M4I.db rows (migrated to hold enum values by scripts/migrate_unit_strings.py)
+    and the wire contract the frontend already speaks. `values_callable` flips storage
+    to the values themselves.
+    """
+    return SAEnum(enum_class, values_callable=lambda members: [member.value for member in members])
 
 
 class IngredientBase(SQLModel):
@@ -25,8 +40,8 @@ class IngredientBase(SQLModel):
     name: str
     qualifiers: list[str] | None = Field(default=None, sa_column=Column(JSON))
     density: float | None = None
-    massUnit: str | None = None
-    volumeUnit: str | None = None
+    massUnit: massUnitsEnum | None = Field(default=None, sa_column=Column(_values_stored_enum(massUnitsEnum)))
+    volumeUnit: volumeUnitsEnum | None = Field(default=None, sa_column=Column(_values_stored_enum(volumeUnitsEnum)))
 
 
 class Ingredient(IngredientBase, table=True):
@@ -49,5 +64,5 @@ class IngredientUpdate(SQLModel):
     name: str | None = None
     qualifiers: list[str] | None = None
     density: float | None = None
-    massUnit: str | None = None
-    volumeUnit: str | None = None
+    massUnit: massUnitsEnum | None = None
+    volumeUnit: volumeUnitsEnum | None = None

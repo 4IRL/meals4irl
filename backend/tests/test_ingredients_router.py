@@ -91,6 +91,18 @@ def test_put_ingredient_partial_preserves_other_fields(client):
     }
 
 
+def test_put_ingredient_invalid_mass_unit_returns_422(client):
+    client.post("/ingredient", json={"name": "butter"})
+    response = client.put("/ingredient/1", json={"massUnit": "INVALID"})
+    assert response.status_code == 422
+
+
+def test_put_ingredient_invalid_volume_unit_returns_422(client):
+    client.post("/ingredient", json={"name": "butter"})
+    response = client.put("/ingredient/1", json={"volumeUnit": "INVALID"})
+    assert response.status_code == 422
+
+
 def test_put_ingredient_missing_id_returns_404(client):
     response = client.put("/ingredient/999", json={"name": "x"})
     assert response.status_code == 404

@@ -33,7 +33,7 @@ Before pulling any schema-changing commit or running any data migration, back up
 The database may hold real household data (Phase 1 shipped 2026-07-24), so **delete-and-reseed is retired**. From this point forward, schema changes must be:
 
 - **additive-only** — new nullable columns and new tables, which `SQLModel.metadata.create_all` applies safely to an existing file — plus
-- **value-normalizing data migrations** where validation tightens (the unit-conversion plan's Step 2/3 migration work — `backend/scripts/migrate_unit_strings.py`, to be added by that plan's Step 2 — will be the first example).
+- **value-normalizing data migrations** where validation tightens (the unit-conversion plan's Step 2/3 migration work — `backend/scripts/migrate_unit_strings.py` — is the first example). After pulling a commit that tightens unit validation, run `cd backend && .venv/bin/python scripts/migrate_unit_strings.py` (after the Backups procedure above) **before** starting the backend — unmigrated legacy values in enum-typed columns fail on read.
 
 Always run the Backups procedure above before pulling a schema-changing commit or running a migration.
 

@@ -1,6 +1,8 @@
 import pytest
 
 from enums import densityUnitsEnum, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum
+from models.ingredient import Ingredient
+from services.sample_recipes_fixture import SAMPLE_RECIPE_INGREDIENTS
 
 
 @pytest.mark.skip(
@@ -52,6 +54,21 @@ def test_each_units_enum_values():
     assert eachUnitsEnum.EACH.value == "ea"
 
 
+def test_sample_recipe_ingredient_units_are_valid_enum_members():
+    # The autouse _skip_file_engine_bootstrap fixture in conftest.py monkeypatches
+    # app.create_db_and_tables/app.needs_seed for every client-based test, so a
+    # normal pytest run never seeds through the real app lifespan and would never
+    # catch a re-introduced literal mismatch (e.g. an ASCII "cm^3" creeping back
+    # in) in the fixture module. Check the raw literals against the enums directly.
+    for row in SAMPLE_RECIPE_INGREDIENTS:
+        mass_unit = row.get("massUnit")
+        if mass_unit is not None:
+            assert massUnitsEnum(mass_unit).value == mass_unit
+        volume_unit = row.get("volumeUnit")
+        if volume_unit is not None:
+            assert volumeUnitsEnum(volume_unit).value == volume_unit
+
+
 def test_density_units_enum_is_cartesian_product():
     members = list(densityUnitsEnum)
     assert len(members) == len(massUnitsEnum) * len(volumeUnitsEnum)
@@ -59,23 +76,20 @@ def test_density_units_enum_is_cartesian_product():
     assert any(m.value == "lbm/gal" for m in members)
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="Ingredient.massUnit is still str | None; "
-    "enum validation deferred per enums.py docstring.",
-)
 def test_post_ingredient_invalid_mass_unit_returns_422(client):
     response = client.post("/ingredient", json={"name": "x", "massUnit": "INVALID"})
     assert response.status_code == 422
 
 
-@pytest.mark.xfail(
-    strict=False,
-    reason="Ingredient.volumeUnit is still str | None; "
-    "enum validation deferred per enums.py docstring.",
-)
 def test_post_ingredient_invalid_volume_unit_returns_422(client):
     response = client.post("/ingredient", json={"name": "x", "volumeUnit": "INVALID"})
     assert response.status_code == 422
 
 
+def test_ingredient_each_unit_conversion_is_deferred():
+    # Placeholder marking deferred scope, not a bug: eachUnitsEnum-based
+    # density/conversion math on Ingredient (e.g. "1 egg = 50g = 60mL") is
+    # intentionally not yet implemented — distinct from eachUnitsEnum values
+    # being valid PantryItem/Product.containerUnit entries. No Ingredient
+    # field is typed against eachUnitsEnum yet.
+    assert "eachUnit" not in Ingredient.model_fields
