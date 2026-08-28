@@ -44,8 +44,8 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
     // 216 g / 1 cup * 1 kg / 1000 g * 2.2 lbm/ * 16 cup / 256 tbsp = 0.0135 kg / tbsp
     // 0.0135 kg / tbsp
     const convertUnit = (selectedQty: number): number => {
-        if (massUnits.includes(selectedUnit)) return Math.floor(selectedQty * standardDensity / m);
-        else if (volumeUnits.includes(selectedUnit)) return Math.floor(selectedQty * standardDensity * v);
+        if ((massUnits as readonly string[]).includes(selectedUnit)) return Math.floor(selectedQty * standardDensity / m);
+        else if ((volumeUnits as readonly string[]).includes(selectedUnit)) return Math.floor(selectedQty * standardDensity * v);
         else return 0;
     }
 

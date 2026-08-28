@@ -5,7 +5,7 @@ import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
-import { massUnits, volumeUnits, units } from '../../../assets/constants';
+import { massUnits, volumeUnits, containerUnitOptions } from '../../../assets/constants';
 import { Ingredient, IngredientCreate, PantryItemCreate } from '../../../types/MealPlanTypes';
 import { pantryAPI } from "../../../apiServiceClasses/pantryAPI";
 import { ingredientsAPI } from '../../../apiServiceClasses/ingredientsAPI';
@@ -290,7 +290,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                                     defaultValue={massUnits[0]}
                                     onChange={updateFormData}
                                 >
-                                    {units.map(unit => (
+                                    {containerUnitOptions.map(unit => (
                                         <option key={unit} value={unit}>{unit}</option>
                                     ))}
                                 </select>

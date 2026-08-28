@@ -1,8 +1,13 @@
-import { massUnits, volumeUnits } from '../assets/constants.ts';
+import { massUnits, volumeUnits, containerUnitOptions } from '../assets/constants.ts';
 
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];
 export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
+// Closed containerUnit vocabulary, derived from containerUnitOptions (mass +
+// volume + packaging units, minus the display-only 'x') — mirrors the backend's
+// ContainerUnit enum union, which rejects anything outside it with a 422.
+// Deliberately not composed from MassUnit | VolumeUnit: MassUnit still carries 'x'.
+type ContainerUnit = typeof containerUnitOptions[number];
 
 // Ingredient 
 // |-PantryItem
@@ -197,7 +202,7 @@ export interface RoomUpdate {
 export interface PantryItemBase {
   ingredient_id: number;
   containerSize: number; // quantity of ingredient per container
-  containerUnit: MassUnit | VolumeUnit;
+  containerUnit: ContainerUnit;
   qty: number; // number of containers; fractional allowed (e.g. 0.5 = half a jar)
   expiryDate?: string;
   lastStocked: string;
@@ -227,7 +232,9 @@ export interface PantryItemCreate extends PantryItemBase {
 export interface PantryItemUpdate {
   qty?: number;
   containerSize?: number;
-  containerUnit?: string;
+  // Same closed vocabulary as PantryItemBase — the backend enforces the
+  // identical ContainerUnit enum on update, so the types are no longer asymmetric.
+  containerUnit?: ContainerUnit;
   lastStocked?: string;
   brand?: string | null;
   store?: string | null;

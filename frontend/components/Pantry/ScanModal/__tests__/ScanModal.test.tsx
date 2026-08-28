@@ -1,4 +1,4 @@
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import ScanModal from '../_ScanModal';
@@ -326,6 +326,18 @@ describe('ProductCreateForm validation', () => {
         expect(mockedProducts.createProduct).not.toHaveBeenCalled();
         expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
     }
+
+    it('renders containerUnit options from containerUnitOptions (no display-only x, packaging units present)', async () => {
+        // Guards the containerUnitOptions 'x'-filtering against a regression
+        // that reverts the create form to the combined `units` array: the
+        // display-only 'x' pseudo-unit must not be offered, while the
+        // packagingUnits members (e.g. 'jar') must be.
+        await openCreateForm();
+
+        const unitSelect = within(screen.getByLabelText('Container Unit'));
+        expect(unitSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
+        expect(unitSelect.getByRole('option', { name: 'jar' })).toBeInTheDocument();
+    });
 
     it('rejects a blank product name without calling the API', async () => {
         await openCreateForm();

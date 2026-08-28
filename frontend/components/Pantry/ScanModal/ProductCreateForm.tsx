@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import dayjs from 'dayjs';
 
-import { units } from '../../../assets/constants';
+import { containerUnitOptions } from '../../../assets/constants';
 import { Ingredient, Room } from '../../../types/MealPlanTypes';
 import { inputClasses, labelClasses } from '../formStyles';
 
@@ -170,7 +170,7 @@ const ProductCreateForm = ({
                             value={containerUnit}
                             onChange={event => setContainerUnit(event.target.value)}
                         >
-                            {units.map(unit => (
+                            {containerUnitOptions.map(unit => (
                                 <option key={unit} value={unit}>
                                     {unit}
                                 </option>

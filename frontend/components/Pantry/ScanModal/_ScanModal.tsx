@@ -17,6 +17,7 @@ import {
     Ingredient,
     IngredientCreate,
     PantryItem,
+    PantryItemCreate,
     Product,
     Room
 } from '../../../types/MealPlanTypes';
@@ -224,7 +225,10 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                 ingredient_id: product.ingredient_id,
                 product_id: product.id,
                 containerSize: product.containerSize,
-                containerUnit: product.containerUnit,
+                // Cast: Product.containerUnit stays string on the wire type,
+                // but the backend enum-validates it, so stored values are in
+                // the ContainerUnit vocabulary.
+                containerUnit: product.containerUnit as PantryItemCreate['containerUnit'],
                 brand: product.brand ?? undefined,
                 qty: payload.qty,
                 room_id: payload.room_id,
@@ -305,7 +309,9 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                     ingredient_id: ingredientId,
                     product_id: createdProduct.id,
                     containerSize: createdProduct.containerSize,
-                    containerUnit: createdProduct.containerUnit,
+                    // Cast: see addInstance — Product.containerUnit is string
+                    // on the wire type but backend-validated to ContainerUnit.
+                    containerUnit: createdProduct.containerUnit as PantryItemCreate['containerUnit'],
                     brand: createdProduct.brand ?? undefined,
                     qty: payload.qty,
                     room_id: payload.room_id,
