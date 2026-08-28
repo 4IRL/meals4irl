@@ -116,6 +116,5 @@ Living document — update phase status as plans are created/finished. Status ma
 - Phase 1: ✅ SHIPPED — merged to `main` 2026-07-24 (`plans/pantry/barcode-scanner-integration.md`, `finished: true`). See "Phase 1 close-out" above — of its 7 unmet plan deltas, the 4 scheduled into Phase 2 (backup habit, doc flip, unit-vocabulary constraint, fixture-data cleanup) are ✅ done as of 2026-08-28; the 3 in Phase 2.5 (dev-HTTPS, API base/proxy, dual-platform smoke) remain. None dropped.
 - Phase 2: ✅ SHIPPED — `plans/units/unit-conversion-service.md` `finished: true` 2026-08-28, all 8 steps on `feature/unit-conversion-service` (not yet merged to `main`). One close-out item needs a follow-up plan: the `IngredientUnitConverter` `if (density)` gate (see "Phase 2 close-out" above).
 - Phase 2.5: ⟵ NEXT — no plan file yet; small standalone pass, see its section above.
-- Phase 2.5: not planned yet (scope defined above; no plan file written)
 - Phases 3–6: not planned yet
 - Environment prep: `.claude/skill-config.md` (`plans_dir: plans/`) and `backend/.venv` now exist. `.claude/settings.json`'s sandbox block was not independently re-verified this pass.
