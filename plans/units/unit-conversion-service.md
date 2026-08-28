@@ -157,10 +157,10 @@ Replaces the component's current fully client-side, unguarded conversion math (d
 Run the full test suites to confirm nothing is broken across the backend enum-wiring/vocabulary-migration/conversion work and the frontend type/component rewiring.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (including the un-xfail'd tests from Step 2, the new `containerUnit` vocabulary tests from Step 3, the new `test_units.py`, and the new endpoint tests from Step 5).
-- [ ] Run `npm run test` and confirm all frontend tests pass (including the updated `IngredientUnitConverter.test.tsx`, the new `ingredientsAPI.test.ts`, `Pantry.test.tsx`'s repointed nonstandard-value test, the new `CreatePantryItemModal.test.tsx`, and any test touching `frontend/assets/constants.ts`'s arrays).
-- [ ] Run `npm run build` and confirm a clean production build (no dangling imports of the deleted `massUnitConversion`/`volumeUnitConversion`).
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (including the un-xfail'd tests from Step 2, the new `containerUnit` vocabulary tests from Step 3, the new `test_units.py`, and the new endpoint tests from Step 5).
+- [x] Run `npm run test` and confirm all frontend tests pass (including the updated `IngredientUnitConverter.test.tsx`, the new `ingredientsAPI.test.ts`, `Pantry.test.tsx`'s repointed nonstandard-value test, the new `CreatePantryItemModal.test.tsx`, and any test touching `frontend/assets/constants.ts`'s arrays).
+- [x] Run `npm run build` and confirm a clean production build (no dangling imports of the deleted `massUnitConversion`/`volumeUnitConversion`).
+- [x] Investigate and fix any failures before marking the plan finished.
 
 ## Out of scope (future plans)
 
@@ -170,7 +170,7 @@ Run the full test suites to confirm nothing is broken across the backend enum-wi
 - **Phase 2.5 items**: Dev-HTTPS, the frontend API base/proxy fix, and the mandatory dual-platform smoke-test upgrade — scheduled separately per `plans/roadmap.md`, not folded into this plan.
 
 ## Status
-finished: false
+finished: true
 
 ### Progress
 
@@ -232,6 +232,11 @@ finished: false
   - ✅ Validation: targeted vitest 8/8, `npm run build` clean (pre-existing chunk-size warning only), full `npm run test` 20 files / 169 tests all passed, no unhandled-error reports; `npm run typecheck` delta kept at exactly zero (79 pre-existing errors before and after — the new test's `process` access typed via a local `NodeProcessLike` handle instead of adding `@types/node`)
   - ✅ Review pipeline (2 reviewers FINDINGS — all minor; 1 PASS) + fix subagent: (1) display-only `'x'` filtered out of `availableUnits` with the same type-predicate pattern as `containerUnitOptions` (it would otherwise guarantee a 400 round-trip; `UnitOption` unchanged since `recipeIngredient.unit` may still hold `'x'` for display); (2) `if (loading) return;` in-flight guard added at the top of `handleUnitChange` (single-request invariant enforced in the handler, not only via the disabled attribute). Re-validated after fixes: 8/8 targeted, build clean, tsc 79 baseline, full suite 169/169.
   - Deferred (recorded, no code change): the pre-existing `if (density)` gate on opening the dropdown now over-restricts — server-side same-family conversion (g→kg, cup→mL) needs no density, but density-less ingredients can never reach the endpoint. Out of Step 7's written scope; left for a follow-up decision.
+- [x] **Step 8: Verify All Tests Pass** — COMPLETE (2026-08-28)
+  - ✅ Full backend suite (`cd backend && .venv/bin/pytest`): 283 passed, 5 skipped, 0 failed, 0 xfailed — the 5 skips are the pre-existing intentionally-deferred DailyNote tests in `tests/test_deferred_features.py`, exactly as expected
+  - ✅ Full frontend suite (`npm run test`): 20 files / 169 tests, all passed
+  - ✅ Production build (`npm run build`): clean — only the pre-existing >500 kB chunk-size warning; repo-wide grep confirmed zero remaining references to the deleted `massUnitConversion`/`volumeUnitConversion`
+  - ✅ No failures to investigate; no code changes needed in this step
 
 ### Step 1 seeded-data cleanup record (2026-08-27)
 
