@@ -11,7 +11,6 @@ export const massUnits = ['kg', 'g', 'lbm', 'ozm', 'x'] as const;
 export const volumeUnits = ['gal', 'cup', 'fl oz', 'tbsp', 'tsp', 'cm³', 'mL', 'L', 'qt', 'pt'] as const;
 // Non-measurement packaging descriptors — mirrors backend eachUnitsEnum.
 export const packagingUnits = ['ea', 'jar', 'box', 'bag', 'can', 'bottle', 'carton', 'pkg'] as const;
-export const units: string[] = [...massUnits, ...volumeUnits, ...packagingUnits];
 // The containerUnit vocabulary: everything except the display-only 'x'.
 // The explicit type-predicate filter (not a plain boolean callback) keeps the
 // 'x'-exclusion part of the derived literal-union type — a plain callback's
@@ -21,28 +20,6 @@ export const containerUnitOptions = [
     ...volumeUnits,
     ...packagingUnits
 ] as const;
-
-// Dead legacy client-side conversion tables (not SI-consistent). Their sole
-// remaining importer, IngredientUnitConverter.tsx, is rewired to the backend
-// /convert endpoint in the unit-conversion-service plan's Step 7, which deletes
-// these Records in the same pass.
-export const massUnitConversion: Record<string, number> = {
-    'kg': 1,
-    'g': 1000,
-    'lbm': 2.2,
-    'ozm': 35.2,
-    'x': 0
-};
-export const volumeUnitConversion: Record<string, number> = {
-    'gal': 1,
-    'cup': 16,
-    'fl oz': 128,
-    'tbsp': 256,
-    'tsp': 768,
-    'cm^3': 200,
-    'mL': 200,
-    'ea': 0
-};
 
 // Meal type colors
 export const mealCategoryColors: Record<string, string> = {

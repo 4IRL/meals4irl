@@ -42,6 +42,17 @@ export interface IngredientCreate extends IngredientBase {
 
 }
 
+// Wire mirror of backend `IngredientConversionResult` (backend/models/ingredient.py),
+// returned by GET /ingredient/{id}/convert. Echoes the request (qty/from_unit/
+// to_unit) alongside the server-computed converted_qty.
+export interface IngredientConversionResult {
+  ingredient_id: number;
+  qty: number;
+  from_unit: string;
+  to_unit: string;
+  converted_qty: number;
+}
+
 // Recipe-ingredient junction row (wire shape from backend `RecipeIngredientLinkPublic`).
 // The full Ingredient is nested under `ingredient` so name/qualifiers/density/units travel
 // with the junction in a single GET. Per-link `qty`/`unit`/`modifiers` override the ingredient

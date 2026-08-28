@@ -1,4 +1,4 @@
-import { Ingredient, IngredientCreate } from "../types/MealPlanTypes";
+import { Ingredient, IngredientConversionResult, IngredientCreate } from "../types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class IngredientsAPI extends BaseAPI {    
@@ -22,6 +22,14 @@ class IngredientsAPI extends BaseAPI {
             method: 'PUT',
             body: JSON.stringify(ingredient),
         });
+    }
+
+    // Unit values can contain spaces ('fl oz') and non-ASCII characters ('cm³'),
+    // so both unit params are encodeURIComponent-encoded into the query string.
+    async convertIngredientUnit(id: number, qty: number, fromUnit: string, toUnit: string): Promise<IngredientConversionResult> {
+        return this.request<IngredientConversionResult>(
+            `/ingredient/${id}/convert?qty=${qty}&from_unit=${encodeURIComponent(fromUnit)}&to_unit=${encodeURIComponent(toUnit)}`
+        );
     }
 
     async deleteIngredient(ingredientId: number): Promise<Ingredient> {
