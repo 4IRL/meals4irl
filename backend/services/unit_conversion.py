@@ -5,9 +5,11 @@ milliliters for volume. Cross-family conversions are bridged through the
 ingredient's own ``density``, interpreted as mass-per-volume in the
 ingredient's *own* recorded ``massUnit``/``volumeUnit`` pair.
 
-Guard ordering is deliberate: the ``qty < 0`` guard runs first, before any
-family branching (a negative quantity is meaningless for either kind of
-conversion; strict ``<`` keeps ``qty == 0`` valid — it converts to ``0.0``).
+Guard ordering is deliberate: the ``math.isfinite(qty)`` guard runs first
+(NaN compares false against ``<``, so finiteness must be checked before
+negativity), then the ``qty < 0`` guard, before any family branching (a
+negative quantity is meaningless for either kind of conversion; strict ``<``
+keeps ``qty == 0`` valid — it converts to ``0.0``).
 The ``density <= 0`` guard runs only inside the cross-family branch, where the
 ``density_g_per_ml`` division makes it matter: ``density == 0`` would raise an
 unhandled ``ZeroDivisionError`` and ``density < 0`` would silently produce a
@@ -39,6 +41,20 @@ VOLUME_TO_ML: dict[volumeUnitsEnum, float] = {
     volumeUnitsEnum.TABLESPOON: 14.7868,
     volumeUnitsEnum.TEASPOON: 4.92892,
 }
+
+
+def _finite_result(result: float) -> float:
+    """Guard the final conversion arithmetic against float overflow.
+
+    An extreme (but individually-valid) qty/factor/density combination can
+    overflow the final multiplication or division to ``inf`` — e.g. a positive
+    subnormal density like 5e-324 g/mL survives the derived-density range guard
+    yet makes the closing division overflow. A non-finite result would break
+    JSON serialization at the endpoint, so it raises here instead.
+    """
+    if not math.isfinite(result):
+        raise ValueError("Conversion result is out of usable range")
+    return result
 
 
 def _family(unit: str) -> str:
@@ -82,8 +98,11 @@ def convert_quantity(
     arguments, sourced from the Ingredient's ``density``/``massUnit``/
     ``volumeUnit`` fields.
 
-    Raises ``ValueError`` for a negative ``qty``, an unrecognized unit, a
-    cross-family call missing any density argument, or a non-positive density.
+    Raises ``ValueError`` for a non-finite or negative ``qty``, an
+    unrecognized unit, a cross-family call missing any density argument, a
+    non-finite or non-positive density, an unrecognized
+    ``density_mass_unit``/``density_volume_unit``, or a conversion whose
+    result overflows the float range (see ``_finite_result``).
     """
     if not math.isfinite(qty):
         raise ValueError(f"qty must be a finite number, got {qty}")
@@ -99,8 +118,12 @@ def convert_quantity(
 
     if from_family == to_family:
         if from_family == "mass":
-            return qty * MASS_TO_GRAMS[massUnitsEnum(from_unit)] / MASS_TO_GRAMS[massUnitsEnum(to_unit)]
-        return qty * VOLUME_TO_ML[volumeUnitsEnum(from_unit)] / VOLUME_TO_ML[volumeUnitsEnum(to_unit)]
+            return _finite_result(
+                qty * MASS_TO_GRAMS[massUnitsEnum(from_unit)] / MASS_TO_GRAMS[massUnitsEnum(to_unit)]
+            )
+        return _finite_result(
+            qty * VOLUME_TO_ML[volumeUnitsEnum(from_unit)] / VOLUME_TO_ML[volumeUnitsEnum(to_unit)]
+        )
 
     # Cross-family: bridge through the ingredient's density (mass-per-volume
     # in the ingredient's own recorded massUnit/volumeUnit pair).
@@ -139,9 +162,11 @@ def convert_quantity(
     if not math.isfinite(density_g_per_ml) or density_g_per_ml <= 0.0:
         raise ValueError(f"Ingredient density is out of usable range, got {density}")
     if from_family == "mass":
-        return (qty * MASS_TO_GRAMS[massUnitsEnum(from_unit)] / density_g_per_ml) / VOLUME_TO_ML[
-            volumeUnitsEnum(to_unit)
-        ]
-    return (qty * VOLUME_TO_ML[volumeUnitsEnum(from_unit)] * density_g_per_ml) / MASS_TO_GRAMS[
-        massUnitsEnum(to_unit)
-    ]
+        return _finite_result(
+            (qty * MASS_TO_GRAMS[massUnitsEnum(from_unit)] / density_g_per_ml)
+            / VOLUME_TO_ML[volumeUnitsEnum(to_unit)]
+        )
+    return _finite_result(
+        (qty * VOLUME_TO_ML[volumeUnitsEnum(from_unit)] * density_g_per_ml)
+        / MASS_TO_GRAMS[massUnitsEnum(to_unit)]
+    )

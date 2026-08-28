@@ -3,8 +3,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from database import get_session
-from models.ingredient import Ingredient, IngredientCreate, IngredientPublic, IngredientUpdate
+from models.ingredient import (
+    Ingredient,
+    IngredientConversionResult,
+    IngredientCreate,
+    IngredientPublic,
+    IngredientUpdate,
+)
 from routers._utils import apply_update
+from services.unit_conversion import convert_quantity
 
 router = APIRouter(tags=["ingredients"])
 
@@ -33,6 +40,43 @@ def read_ingredient(*, session: Session = Depends(get_session), ingredient_id: i
     if not ingredient:
         raise HTTPException(status_code=404, detail="Ingredient not found.")
     return ingredient
+
+
+@router.get("/ingredient/{ingredient_id}/convert", response_model=IngredientConversionResult)
+def convert_ingredient_unit(
+    *,
+    session: Session = Depends(get_session),
+    ingredient_id: int,
+    qty: float,
+    from_unit: str,
+    to_unit: str,
+):
+    ingredient = session.get(Ingredient, ingredient_id)
+    if not ingredient:
+        raise HTTPException(status_code=404, detail="Ingredient not found.")
+    try:
+        converted_qty = convert_quantity(
+            qty,
+            from_unit,
+            to_unit,
+            density=ingredient.density,
+            density_mass_unit=ingredient.massUnit.value if ingredient.massUnit is not None else None,
+            density_volume_unit=ingredient.volumeUnit.value if ingredient.volumeUnit is not None else None,
+        )
+    except ValueError as exc:
+        # This is the router's first 400 response (existing 4xx handling here is
+        # only 404/409): a semantically-invalid conversion request, not a
+        # malformed one (which would 422). convert_quantity's ValueError
+        # messages already interpolate the caller-facing Ingredient field names
+        # (density/massUnit/volumeUnit), so str(exc) passes through unchanged.
+        raise HTTPException(status_code=400, detail=str(exc))
+    return IngredientConversionResult(
+        ingredient_id=ingredient_id,
+        qty=qty,
+        from_unit=from_unit,
+        to_unit=to_unit,
+        converted_qty=converted_qty,
+    )
 
 
 @router.put("/ingredient/{ingredient_id}", response_model=IngredientPublic)

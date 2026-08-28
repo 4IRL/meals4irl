@@ -1,3 +1,6 @@
+import pytest
+
+
 def test_get_ingredients_empty_returns_empty_list(client):
     response = client.get("/ingredients/")
     assert response.status_code == 200
@@ -139,3 +142,157 @@ def test_delete_ingredient_with_referenced_pantry_item_returns_409(client):
     response = client.delete("/ingredient/1")
     assert response.status_code == 409
     assert response.json() == {"detail": "Ingredient is referenced by another resource."}
+
+
+def test_get_ingredient_convert_same_family_mass(client):
+    client.post("/ingredient", json={"name": "flour"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 1, "from_unit": "kg", "to_unit": "g"}
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "ingredient_id": 1,
+        "qty": 1.0,
+        "from_unit": "kg",
+        "to_unit": "g",
+        "converted_qty": 1000.0,
+    }
+
+
+def test_get_ingredient_convert_same_family_volume(client):
+    client.post("/ingredient", json={"name": "milk"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 1, "from_unit": "gal", "to_unit": "cup"}
+    )
+    assert response.status_code == 200
+    # 3785.41 / 236.588 is ~16.000008, not exactly 16, per the module's factors.
+    assert response.json()["converted_qty"] == pytest.approx(16.0, rel=1e-4)
+
+
+def test_get_ingredient_convert_same_unit_passthrough(client):
+    client.post("/ingredient", json={"name": "flour"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 2.5, "from_unit": "g", "to_unit": "g"}
+    )
+    assert response.status_code == 200
+    assert response.json()["converted_qty"] == 2.5
+
+
+def test_get_ingredient_convert_cross_family_via_density(client):
+    client.post(
+        "/ingredient",
+        json={
+            "name": "butter",
+            "qualifiers": ["unsalted"],
+            "density": 14.125,
+            "massUnit": "g",
+            "volumeUnit": "tbsp",
+        },
+    )
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 2, "from_unit": "tbsp", "to_unit": "g"}
+    )
+    assert response.status_code == 200
+    # density is 14.125 g/tbsp, so 2 tbsp -> 2 * 14.125 g.
+    assert response.json()["converted_qty"] == pytest.approx(28.25)
+
+
+def test_get_ingredient_convert_missing_density_returns_400(client):
+    client.post(
+        "/ingredient",
+        json={"name": "butter", "massUnit": "g", "volumeUnit": "tbsp"},
+    )
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 100, "from_unit": "g", "to_unit": "mL"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Cross-family conversion requires ingredient density"}
+
+
+def test_get_ingredient_convert_missing_density_mass_unit_returns_400(client):
+    client.post(
+        "/ingredient",
+        json={"name": "butter", "density": 14.125, "volumeUnit": "tbsp"},
+    )
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 100, "from_unit": "g", "to_unit": "mL"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Cross-family conversion requires ingredient massUnit"}
+
+
+def test_get_ingredient_convert_missing_density_volume_unit_returns_400(client):
+    client.post(
+        "/ingredient",
+        json={"name": "butter", "density": 14.125, "massUnit": "g"},
+    )
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 100, "from_unit": "g", "to_unit": "mL"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Cross-family conversion requires ingredient volumeUnit"}
+
+
+def test_get_ingredient_convert_unrecognized_from_unit_returns_400(client):
+    client.post("/ingredient", json={"name": "flour"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 1, "from_unit": "bogus", "to_unit": "g"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "'bogus' is not a recognized mass or volume unit"}
+
+
+def test_get_ingredient_convert_unrecognized_to_unit_returns_400(client):
+    client.post("/ingredient", json={"name": "flour"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 1, "from_unit": "g", "to_unit": "bogus"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "'bogus' is not a recognized mass or volume unit"}
+
+
+def test_get_ingredient_convert_missing_ingredient_returns_404(client):
+    response = client.get(
+        "/ingredient/999/convert", params={"qty": 1, "from_unit": "kg", "to_unit": "g"}
+    )
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Ingredient not found."}
+
+
+def test_get_ingredient_convert_unrecognized_equal_units_returns_400(client):
+    client.post("/ingredient", json={"name": "flour"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 1, "from_unit": "bogus", "to_unit": "bogus"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "'bogus' is not a recognized mass or volume unit"}
+
+
+def test_get_ingredient_convert_non_positive_density_returns_400(client):
+    client.post(
+        "/ingredient",
+        json={"name": "butter", "density": 0, "massUnit": "g", "volumeUnit": "tbsp"},
+    )
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 100, "from_unit": "g", "to_unit": "mL"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Ingredient density must be positive, got 0.0"}
+
+
+def test_get_ingredient_convert_negative_qty_returns_400(client):
+    client.post("/ingredient", json={"name": "flour"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": -1, "from_unit": "kg", "to_unit": "g"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "qty must be non-negative, got -1.0"}
+
+
+def test_get_ingredient_convert_zero_qty_succeeds(client):
+    client.post("/ingredient", json={"name": "flour"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 0, "from_unit": "kg", "to_unit": "g"}
+    )
+    assert response.status_code == 200
+    assert response.json()["converted_qty"] == 0.0

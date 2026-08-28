@@ -126,6 +126,23 @@ def test_convert_quantity_cross_family_subnormal_density_raises():
         convert_quantity(100, "g", "mL", density=5e-324, density_mass_unit="g", density_volume_unit="gal")
 
 
+def test_convert_quantity_cross_family_surviving_subnormal_density_overflow_raises():
+    # 5e-324 with g/mL leaves density_g_per_ml itself subnormal-but-positive
+    # (it survives the derived-density range guard), so the final division
+    # overflows to inf — the result-finiteness guard must raise, not return
+    # inf and break JSON serialization downstream.
+    with pytest.raises(ValueError, match="Conversion result is out of usable range"):
+        convert_quantity(100, "g", "mL", density=5e-324, density_mass_unit="g", density_volume_unit="mL")
+
+
+def test_convert_quantity_same_family_result_overflow_raises():
+    # qty is finite and valid on its own, but multiplying by the kg->g factor
+    # overflows the float range — the result-finiteness guard covers the
+    # same-family arithmetic too.
+    with pytest.raises(ValueError, match="Conversion result is out of usable range"):
+        convert_quantity(1e308, "kg", "g")
+
+
 def test_convert_quantity_cross_family_unrecognized_density_mass_unit_raises():
     with pytest.raises(ValueError, match="is not a recognized mass unit"):
         convert_quantity(100, "g", "mL", density=1.0, density_mass_unit="bogus", density_volume_unit="mL")

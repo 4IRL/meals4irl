@@ -48,6 +48,15 @@ class IngredientPublic(IngredientBase):
     id: int
 
 
+class IngredientConversionResult(SQLModel):
+    """Response schema for `GET /ingredient/{ingredient_id}/convert` (plain, non-table)."""
+    ingredient_id: int
+    qty: float
+    from_unit: str
+    to_unit: str
+    converted_qty: float
+
+
 class IngredientUpdate(SQLModel):
     name: str | None = None
     qualifiers: list[str] | None = None
