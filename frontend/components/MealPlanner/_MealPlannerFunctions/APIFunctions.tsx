@@ -1,8 +1,8 @@
 import { Dispatch, SetStateAction } from "react";
-import { recipesAPI } from "../../../apiServiceClasses/recipesAPI.ts";
-import { mealPlanAPI } from "../../../apiServiceClasses/mealPlanAPI.ts";
-import { MealPlan, MealPlanCellSelection, Recipe, User } from "../../../types/MealPlanTypes.ts";
-import { PanelSetters, closeAllPanels } from "./UIFunctions.tsx";
+import { recipesAPI } from "@/api/recipesAPI";
+import { mealPlanAPI } from "@/api/mealPlanAPI";
+import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
+import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
 type BaseSetters = {
     setLoading?: Dispatch<SetStateAction<boolean>>;

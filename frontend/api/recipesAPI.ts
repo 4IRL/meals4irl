@@ -1,4 +1,4 @@
-import { Recipe, RecipeCreate } from "../types/MealPlanTypes";
+import { Recipe, RecipeCreate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class RecipesAPI extends BaseAPI {

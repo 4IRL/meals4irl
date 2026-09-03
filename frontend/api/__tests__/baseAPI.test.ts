@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { APIError, BaseAPI } from '../baseAPI';
+import { APIError, BaseAPI } from '@/api/baseAPI';
 
 // Builds a minimal fetch Response stub for testing error handling.
 function fetchResponse(status: number, body: object) {

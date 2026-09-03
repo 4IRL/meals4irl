@@ -1,15 +1,15 @@
-import { Recipe, RecipeKind, User } from '../../types/MealPlanTypes.ts';
-import { daysOfWeek } from '../../assets/constants.ts';
+import { Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
+import { daysOfWeek } from '@/assets/constants';
 
-import MealPlanGrid from './MealPlanGrid/_MealPlanGrid.tsx';
-import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel.tsx';
-import RecipePanel from "./RecipePanel/_RecipePanel.tsx";
-import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal.tsx";
-import { MealPlannerStates } from "./_MealPlannerStates.tsx";
-import { fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions.tsx";
-import { handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions.tsx";
-import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions.tsx";
-import { applyHooks } from "./_MealPlannerFunctions/useEffectFunctions.tsx";
+import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
+import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
+import RecipePanel from "./RecipePanel/_RecipePanel";
+import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal";
+import { MealPlannerStates } from "./_MealPlannerStates";
+import { fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
+import { handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
+import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
+import { applyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 
 type MealPlannerProps = {
     users: User[];

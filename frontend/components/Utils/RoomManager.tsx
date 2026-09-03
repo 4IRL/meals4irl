@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Check, Edit, Plus, X } from 'lucide-react';
 
-import { PantryItem, Room } from '../../types/MealPlanTypes.ts';
-import { roomsAPI } from '../../apiServiceClasses/roomsAPI.ts';
-import { pantryAPI } from '../../apiServiceClasses/pantryAPI.ts';
-import { buildRoomOptions } from '../../lib/rooms.ts';
+import { PantryItem, Room } from '@/types/MealPlanTypes';
+import { roomsAPI } from '@/api/roomsAPI';
+import { pantryAPI } from '@/api/pantryAPI';
+import { buildRoomOptions } from '@/lib/rooms';
 
 // Rooms section for the Utilities tab: create (with hierarchy picker), inline
 // rename, and delete-with-confirm. Ported from barcode-scanner's RoomManager

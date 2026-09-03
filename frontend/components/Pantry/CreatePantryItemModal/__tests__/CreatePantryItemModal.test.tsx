@@ -1,15 +1,15 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { vi, describe, it, expect, afterEach } from 'vitest';
 
-import CreatePantryItemModal from '../_CreatePantryItemModal';
+import CreatePantryItemModal from '@/components/Pantry/CreatePantryItemModal/_CreatePantryItemModal';
 
 // The modal talks to both APIs on submit; these tests only exercise rendering,
 // but the modules kick off real fetch-backed singletons at import time — mock
 // them out following Pantry.test.tsx's convention.
-vi.mock('../../../../apiServiceClasses/pantryAPI', () => ({
+vi.mock('@/api/pantryAPI', () => ({
     pantryAPI: { getPantryItems: vi.fn(), updatePantry: vi.fn(), createPantryItem: vi.fn() }
 }));
-vi.mock('../../../../apiServiceClasses/ingredientsAPI', () => ({
+vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() }
 }));
 

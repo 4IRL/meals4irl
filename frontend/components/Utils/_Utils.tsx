@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { Edit, Plus, X } from "lucide-react";
 
-// TODO: Figure out how to import these types correctly using aliases
-import { RecipeKind, User } from '../../types/MealPlanTypes.ts';
+import { RecipeKind, User } from '@/types/MealPlanTypes';
 
-import CreateRecipeKindModal from "./CreateRecipeKindModal.tsx";
-import ColorPicker from "../shared/ColorPicker.tsx";
-import CreateUserModal from "./CreateUserModal.tsx";
-import RoomManager from "./RoomManager.tsx";
+import CreateRecipeKindModal from "./CreateRecipeKindModal";
+import ColorPicker from "@/components/shared/ColorPicker";
+import CreateUserModal from "./CreateUserModal";
+import RoomManager from "./RoomManager";
 
 interface UtilsProps {
     fetchUsers: () => void;

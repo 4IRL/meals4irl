@@ -1,10 +1,10 @@
 import { useState } from 'react';
 
-import { Recipe } from '../../../types/MealPlanTypes.ts';
-import RecipePanelHeader from "./RecipePanelHeader.tsx";
-import IngredientsList from "./IngredientsList.tsx";
-import InstructionsList from "./InstructionsList.tsx";
-import CanonicalView from "./CanonicalView.tsx";
+import { Recipe } from '@/types/MealPlanTypes';
+import RecipePanelHeader from "./RecipePanelHeader";
+import IngredientsList from "./IngredientsList";
+import InstructionsList from "./InstructionsList";
+import CanonicalView from "./CanonicalView";
 
 interface RecipePanelProps {
     hidePanel: (useState: boolean) => void;

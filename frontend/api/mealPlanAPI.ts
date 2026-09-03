@@ -1,6 +1,6 @@
 import dayjs from "dayjs";
 
-import { MealPlan, MealPlanCreate } from "../types/MealPlanTypes";
+import { MealPlan, MealPlanCreate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class MealPlanAPI extends BaseAPI {

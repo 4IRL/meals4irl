@@ -1,7 +1,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { vi } from 'vitest';
-import { useScanLoop } from '../useScanLoop';
-import type { ScanDetector } from '../useScanLoop';
+import { useScanLoop } from '@/hooks/useScanLoop';
+import type { ScanDetector } from '@/hooks/useScanLoop';
 
 // A detect() result the mock detector returns for a given code.
 const hit = (rawValue: string, format = 'ean_13') => [{ rawValue, format }];

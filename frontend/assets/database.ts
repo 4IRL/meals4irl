@@ -1,4 +1,4 @@
-import { Ingredient, PantryItem, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User, RecipeKind } from '../types/MealPlanTypes.ts';
+import { Ingredient, PantryItem, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User, RecipeKind } from '@/types/MealPlanTypes';
 import { addDays } from 'date-fns';
 
 export const sampleUsers: User[] = [

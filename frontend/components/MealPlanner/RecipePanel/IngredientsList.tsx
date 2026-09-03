@@ -1,6 +1,6 @@
-import { Recipe } from '../../../types/MealPlanTypes.ts';
-import { RecipeIngredient } from '../../../types/MealPlanTypes.ts';
-import IngredientLI from './IngredientListItem.tsx';
+import { Recipe } from '@/types/MealPlanTypes';
+import { RecipeIngredient } from '@/types/MealPlanTypes';
+import IngredientLI from './IngredientListItem';
 
 interface IngredientsListProps {
     recipe: Recipe;

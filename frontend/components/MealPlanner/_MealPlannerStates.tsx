@@ -1,7 +1,6 @@
 import { useState } from "react";
 
-// TODO: Figure out how to import these types correctly using aliases
-import { MealPlan, MealPlanCellSelection, Recipe, User } from '../../types/MealPlanTypes.ts';
+import { MealPlan, MealPlanCellSelection, Recipe, User } from '@/types/MealPlanTypes';
 
 export const MealPlannerStates = () => {
      const [recipes, setRecipes] = useState<Recipe[]>([]);

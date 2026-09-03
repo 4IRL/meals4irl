@@ -1,4 +1,4 @@
-import { MealPlan, MealPlanCellSelection, Recipe } from '../../../types/MealPlanTypes.ts';
+import { MealPlan, MealPlanCellSelection, Recipe } from '@/types/MealPlanTypes';
 
 interface MealPlanCellProps {
     setShowMealSelectionPanel: (show: boolean) => void;

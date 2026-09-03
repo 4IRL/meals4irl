@@ -2,12 +2,12 @@ import { ChangeEvent, ChangeEventHandler, useState } from 'react';
 import { X } from 'lucide-react';
 import { TailSpin } from 'react-loader-spinner';
 
-import { RecipeKind, RecipeKindCreate } from '../../types/MealPlanTypes.ts';
+import { RecipeKind, RecipeKindCreate } from '@/types/MealPlanTypes';
 import { keyframes } from '@emotion/react';
-import { recipeKindsAPI } from '../../apiServiceClasses/recipeKindsAPI.ts';
-import ColorPicker from '../shared/ColorPicker.tsx';
+import { recipeKindsAPI } from '@/api/recipeKindsAPI';
+import ColorPicker from '@/components/shared/ColorPicker';
 import { ColorChangeHandler, ColorResult } from 'react-color';
-import { undefinedRecipeKindColor } from '../../assets/constants.ts';
+import { undefinedRecipeKindColor } from '@/assets/constants';
 
 type CreateRecipeKindModal = {
     setShowCreateRecipeKindModal: (show: boolean) => void;

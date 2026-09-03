@@ -1,4 +1,4 @@
-import { massUnits, volumeUnits, containerUnitOptions } from '../assets/constants.ts';
+import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
 
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];
@@ -255,6 +255,20 @@ export interface PantryItemUpdate {
   ingredient_id?: number;
   product_id?: number | null;
   room_id?: number | null;
+}
+
+// Frontend-only placeholder for the not-yet-built grocery list (see the
+// GroceryIngredients note at the top of this file). Backed solely by the mock
+// `sampleGrocery` rows in ../assets/database.ts, which drive the Groceries tab
+// in components/M4I.tsx; there is no backend grocery model yet, so this is not
+// a wire mirror. `urgency` is a closed union because M4I's getUrgencyColor
+// switches on exactly these three values.
+export interface GroceryItem {
+  id: number;
+  name: string;
+  quantity: string;
+  category: string;
+  urgency: 'low' | 'medium' | 'high';
 }
 
 export interface UserBase {

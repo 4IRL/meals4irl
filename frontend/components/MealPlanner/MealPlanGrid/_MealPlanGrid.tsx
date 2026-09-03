@@ -2,13 +2,12 @@ import { JSX, useEffect, useState } from "react";
 import { ChevronRight } from 'lucide-react';
 
 
-import MealPlanCell from './MealPlanCell.tsx';
-// TODO: Figure out how to import these types correctly using aliases instead of all these ../*
-import { HiddenColumnsState } from '../../../types/UITypes.ts';
-import { daysOfWeek, mealsOfDay } from '../../../assets/constants.ts';
-import { DayNotesCell, MealPlan, MealPlanCellSelection, Recipe } from "../../../types/MealPlanTypes.ts";
-import { mealPlanAPI } from "../../../apiServiceClasses/mealPlanAPI.ts";
-import MealPlanHeader from "./MealPlanHeaders.tsx";
+import MealPlanCell from './MealPlanCell';
+import { HiddenColumnsState } from '@/types/UITypes';
+import { daysOfWeek, mealsOfDay } from '@/assets/constants';
+import { DayNotesCell, MealPlan, MealPlanCellSelection, Recipe } from "@/types/MealPlanTypes";
+import { mealPlanAPI } from "@/api/mealPlanAPI";
+import MealPlanHeader from "./MealPlanHeaders";
 
 type MealPlanGridProps = {
     setShowMealSelectionPanel: (show: boolean) => void;

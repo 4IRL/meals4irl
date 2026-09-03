@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQty } from '../format';
+import { formatQty } from '@/lib/format';
 
 describe('formatQty', () => {
     it('leaves whole numbers bare', () => {

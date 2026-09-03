@@ -1,4 +1,4 @@
-import { Room } from '../types/MealPlanTypes';
+import { Room } from '@/types/MealPlanTypes';
 
 // Pure, cycle-guarded room-hierarchy helpers, ported from barcode-scanner's
 // useRooms.js (feature/barcode-persistence, lines 4-39). The backend stores

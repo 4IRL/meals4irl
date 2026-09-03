@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { ArchiveRestore, Check, Minus, Plus } from 'lucide-react';
 import dayjs from 'dayjs';
 
-import { PantryItem, Product, Room } from '../../../types/MealPlanTypes';
-import { formatQty } from '../../../lib/format';
+import { PantryItem, Product, Room } from '@/types/MealPlanTypes';
+import { formatQty } from '@/lib/format';
 
 // Known-product "list mode": listed instances with fractional quantity steppers
 // (0 → archive confirm handled by the parent), an archived-instances section

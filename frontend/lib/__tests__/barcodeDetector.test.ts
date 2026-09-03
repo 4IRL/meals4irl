@@ -36,7 +36,7 @@ const importFresh = async () => {
         ponyfillLoaded();
         return { BarcodeDetector: FakePonyfillDetector };
     });
-    const module = await import('../barcodeDetector');
+    const module = await import('@/lib/barcodeDetector');
     await module.barcodeDetectorReady;
     return module;
 };

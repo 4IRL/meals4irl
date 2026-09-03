@@ -1,16 +1,15 @@
 import { JSX, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 
-// TODO: Figure out how to import these types correctly using aliases
-import { Ingredient, IngredientCreate, RecipeKind, User } from '../types/MealPlanTypes.ts';
+import { Ingredient, IngredientCreate, RecipeKind, User } from '@/types/MealPlanTypes';
 
-import { sampleGrocery } from '../assets/database.ts';
-import NavBar from './NavBar.tsx';
-import MealPlanner from './MealPlanner/_MealPlanner.tsx';
-import Pantry from './Pantry/_Pantry.tsx';
-import Utils from './Utils/_Utils.tsx';
-import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI.ts';
-import { fetchRecipeKinds, fetchUsers } from './_M4IFunctions/APIFunctions.tsx';
+import { sampleGrocery } from '@/assets/database';
+import NavBar from './NavBar';
+import MealPlanner from './MealPlanner/_MealPlanner';
+import Pantry from './Pantry/_Pantry';
+import Utils from './Utils/_Utils';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { fetchRecipeKinds, fetchUsers } from './_M4IFunctions/APIFunctions';
 
 const Meals4IRL: React.FC = () => {
     const [activeTab, setActiveTab] = useState<string>('meals');

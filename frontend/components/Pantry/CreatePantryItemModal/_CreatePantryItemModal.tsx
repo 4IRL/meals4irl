@@ -5,10 +5,10 @@ import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
-import { massUnits, volumeUnits, containerUnitOptions } from '../../../assets/constants';
-import { Ingredient, IngredientCreate, PantryItemCreate } from '../../../types/MealPlanTypes';
-import { pantryAPI } from "../../../apiServiceClasses/pantryAPI";
-import { ingredientsAPI } from '../../../apiServiceClasses/ingredientsAPI';
+import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
+import { Ingredient, IngredientCreate, PantryItemCreate } from '@/types/MealPlanTypes';
+import { pantryAPI } from "@/api/pantryAPI";
+import { ingredientsAPI } from '@/api/ingredientsAPI';
 
 const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredient, refreshPantry }) => {
     const ingredientFormDataClean: IngredientCreate = {

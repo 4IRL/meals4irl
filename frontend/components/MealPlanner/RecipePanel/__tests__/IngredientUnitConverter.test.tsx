@@ -1,13 +1,13 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import IngredientUnitConverter from '../IngredientUnitConverter';
-import { APIError } from '../../../../apiServiceClasses/baseAPI';
-import { ingredientsAPI } from '../../../../apiServiceClasses/ingredientsAPI';
-import { massUnitsWithoutX, volumeUnits } from '../../../../assets/constants';
-import { IngredientConversionResult, RecipeIngredient } from '../../../../types/MealPlanTypes';
+import IngredientUnitConverter from '@/components/MealPlanner/RecipePanel/IngredientUnitConverter';
+import { APIError } from '@/api/baseAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { massUnitsWithoutX, volumeUnits } from '@/assets/constants';
+import { IngredientConversionResult, RecipeIngredient } from '@/types/MealPlanTypes';
 
-vi.mock('../../../../apiServiceClasses/ingredientsAPI', () => ({
+vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { convertIngredientUnit: vi.fn() }
 }));
 

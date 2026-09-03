@@ -1,15 +1,15 @@
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import Pantry from '../_Pantry';
-import { pantryAPI } from '../../../apiServiceClasses/pantryAPI';
-import { ingredientsAPI } from '../../../apiServiceClasses/ingredientsAPI';
-import { roomsAPI } from '../../../apiServiceClasses/roomsAPI';
-import { PantryItem } from '../../../types/MealPlanTypes';
+import Pantry from '@/components/Pantry/_Pantry';
+import { pantryAPI } from '@/api/pantryAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { roomsAPI } from '@/api/roomsAPI';
+import { PantryItem } from '@/types/MealPlanTypes';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
 // detector lib kicks off a ponyfill import at module load) — mock them out.
-vi.mock('../../../hooks/useCamera', () => ({
+vi.mock('@/hooks/useCamera', () => ({
     useCamera: () => ({
         cameraActive: false,
         supported: true,
@@ -20,17 +20,17 @@ vi.mock('../../../hooks/useCamera', () => ({
         stopCamera: vi.fn()
     })
 }));
-vi.mock('../../../hooks/useScanLoop', () => ({
+vi.mock('@/hooks/useScanLoop', () => ({
     useScanLoop: () => ({ detected: null, clearDetected: vi.fn() })
 }));
 
-vi.mock('../../../apiServiceClasses/pantryAPI', () => ({
+vi.mock('@/api/pantryAPI', () => ({
     pantryAPI: { getPantryItems: vi.fn(), updatePantry: vi.fn(), createPantryItem: vi.fn() }
 }));
-vi.mock('../../../apiServiceClasses/ingredientsAPI', () => ({
+vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() }
 }));
-vi.mock('../../../apiServiceClasses/roomsAPI', () => ({
+vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: { getRooms: vi.fn() }
 }));
 

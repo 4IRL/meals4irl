@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Ingredient, IngredientCreate } from '../types/MealPlanTypes';
-import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI';
+import { Ingredient, IngredientCreate } from '@/types/MealPlanTypes';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
 
 export const ingredientsAPIHook = () => {
     const [ingredients, setIngredients] = useState<Ingredient[]>([]);

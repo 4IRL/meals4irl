@@ -5,8 +5,8 @@ import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
-import { User, UserCreate } from '../../types/MealPlanTypes.ts';
-import { usersAPI } from '../../apiServiceClasses/usersAPI.ts';
+import { User, UserCreate } from '@/types/MealPlanTypes';
+import { usersAPI } from '@/api/usersAPI';
 import { keyframes } from '@emotion/react';
 
 type CreateUserModalProps = {

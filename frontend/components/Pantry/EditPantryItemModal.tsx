@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 
-import { containerUnitOptions } from '../../assets/constants';
-import { PantryItem, PantryItemUpdate, Room } from '../../types/MealPlanTypes';
-import { pantryAPI } from '../../apiServiceClasses/pantryAPI';
-import { buildRoomOptions } from '../../lib/rooms';
+import { containerUnitOptions } from '@/assets/constants';
+import { PantryItem, PantryItemUpdate, Room } from '@/types/MealPlanTypes';
+import { pantryAPI } from '@/api/pantryAPI';
+import { buildRoomOptions } from '@/lib/rooms';
 import { inputClasses, labelClasses } from './formStyles';
 
 // Edit modal for a pantry row: instance fields only (qty, container size/unit,

@@ -5,13 +5,13 @@ import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
-import { Recipe, RecipeCreate, RecipeKind } from '../../../types/MealPlanTypes.ts';
-import { recipesAPI } from '../../../apiServiceClasses/recipesAPI.ts';
+import { Recipe, RecipeCreate, RecipeKind } from '@/types/MealPlanTypes';
+import { recipesAPI } from '@/api/recipesAPI';
 import { keyframes } from '@emotion/react';
-import ColorPicker from '../../shared/ColorPicker.tsx';
+import ColorPicker from '@/components/shared/ColorPicker';
 import { ColorChangeHandler, ColorResult } from 'react-color';
-import { undefinedRecipeKindColor } from '../../../assets/constants.ts';
-import { mealPlanAPI } from '../../../apiServiceClasses/mealPlanAPI.ts';
+import { undefinedRecipeKindColor } from '@/assets/constants';
+import { mealPlanAPI } from '@/api/mealPlanAPI';
 
 type CreateRecipeModalProps = {
     setShowCreateRecipeModal: (show: boolean) => void;

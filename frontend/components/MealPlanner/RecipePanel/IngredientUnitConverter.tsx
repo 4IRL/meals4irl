@@ -1,9 +1,9 @@
 import { useState } from 'react';
 
-import { IngredientConversionResult, RecipeIngredient } from '../../../types/MealPlanTypes.ts';
-import { APIError } from '../../../apiServiceClasses/baseAPI.ts';
-import { ingredientsAPI } from '../../../apiServiceClasses/ingredientsAPI.ts';
-import { massUnits, massUnitsWithoutX, volumeUnits } from '../../../assets/constants.ts';
+import { IngredientConversionResult, RecipeIngredient } from '@/types/MealPlanTypes';
+import { APIError } from '@/api/baseAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { massUnits, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
 
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];

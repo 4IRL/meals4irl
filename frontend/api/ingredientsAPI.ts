@@ -1,4 +1,4 @@
-import { Ingredient, IngredientConversionResult, IngredientCreate } from "../types/MealPlanTypes";
+import { Ingredient, IngredientConversionResult, IngredientCreate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class IngredientsAPI extends BaseAPI {    

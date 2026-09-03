@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
 
-import PantrySearchBar from "./PantrySearchBar.tsx";
-import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal.tsx";
-import EditPantryItemModal from "./EditPantryItemModal.tsx";
-import ScanModal from "./ScanModal/_ScanModal.tsx";
-import { Ingredient, IngredientCreate, PantryItem, Room } from "../../types/MealPlanTypes.ts";
-import { pantryAPI } from "../../apiServiceClasses/pantryAPI.ts";
-import { ingredientsAPI } from "../../apiServiceClasses/ingredientsAPI.ts";
-import { roomsAPI } from "../../apiServiceClasses/roomsAPI.ts";
-import { formatQty } from "../../lib/format.ts";
-import { restorePantryItem } from "../../lib/pantry.ts";
-import { buildRoomOptions, getRoomPath } from "../../lib/rooms.ts";
+import PantrySearchBar from "./PantrySearchBar";
+import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal";
+import EditPantryItemModal from "./EditPantryItemModal";
+import ScanModal from "./ScanModal/_ScanModal";
+import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlanTypes";
+import { pantryAPI } from "@/api/pantryAPI";
+import { ingredientsAPI } from "@/api/ingredientsAPI";
+import { roomsAPI } from "@/api/roomsAPI";
+import { formatQty } from "@/lib/format";
+import { restorePantryItem } from "@/lib/pantry";
+import { buildRoomOptions, getRoomPath } from "@/lib/rooms";
 
 type PantryProps = {
     checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
