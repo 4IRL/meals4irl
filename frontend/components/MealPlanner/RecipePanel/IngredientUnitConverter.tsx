@@ -27,8 +27,10 @@ interface IngredientUnitConverterProps {
 }
 
 function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }: IngredientUnitConverterProps) {
-    // Never offer the display-only 'x' as a target (see unitFamilies above).
-    const allConvertibleUnits = [...massUnitsWithoutX, ...volumeUnits];
+    // Derived from unitFamilies so the flat target list and the per-family
+    // lookup cannot drift; the display-only 'x' is never offered as a target
+    // (see unitFamilies above).
+    const allConvertibleUnits: UnitOption[] = unitFamilies.flat();
     const [selectedQty, setSelectedQty] = useState<number>(qtyOverride ?? recipeIngredient.qty ?? 0);
     const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
         (unitOverride as UnitOption) ?? (recipeIngredient.unit as UnitOption) ?? allConvertibleUnits[0]

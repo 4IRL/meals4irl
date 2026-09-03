@@ -165,3 +165,39 @@ Reshaped types (camelCase `IngredientConversionResult`, closed-union `containerU
 - [x] **Add a mass-starting-point family-filter test for the converter dropdown** — `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx` — Add (or extend the 'offers both families' case with) a recipeIngredient using `unit: 'g'` and a density, asserting both a mass option (e.g. 'kg') and a volume option (e.g. 'mL') appear, covering the `massUnitsWithoutX.includes(selectedUnit)` branch of `sameFamilyUnits` in `IngredientUnitConverter.tsx`.
 - [x] **Extract a `familyFor(unit)` helper for the converter's family lookup** — `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx` — Replace the nested ternary + repeated `as readonly string[]` casts computing `sameFamilyUnits` with a small helper returning the family array (or undefined) for a given unit.
 - [x] **`eachUnitsEnum` comment-only invariant** — `backend/enums.py` — Recorded as accepted: splitting ahead of an actual Ingredient-side consumer would be speculative churn; the docstring names both remedies (Review 2 resolution stands). Add a narrow EACH-only type alias at the point 'each'-based conversion actually lands.
+
+## Review 4
+Generated: 2026-09-03 15:10
+Comparison: origin/feature/unit-conversion-service (98a3b87, pre-rebase)...HEAD — one new commit (Review 3 findings) on top of a branch rebased onto main
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+Diff is a pinning test for pre-existing SQLite URI percent-encoding, a pure-refactor helper extraction in the frontend converter, and new tests plus review-doc markdown; no injection, XSS, secrets, or destructive-operation issues.
+
+#### 2. Correctness — PASS
+`familyFor(unit)` preserves the exact mass-then-volume-then-none semantics of the nested ternary (massUnits/volumeUnits are disjoint, so find-order matches the original if/else-if order); the no-density mass test truly omits density (full ingredient-object replacement in `makeRecipeIngredient`); the Python test creates a real on-disk `odd?dir#100%` directory and was empirically confirmed to catch the unencoded-f-string regression.
+
+#### 3. Simplicity & Conciseness — PASS
+`familyFor`/`unitFamilies` is an appropriately small replacement for the nested-ternary/double-cast lookup.
+- (minor) `IngredientUnitConverter.tsx:31` — `allConvertibleUnits` is still hand-built as `[...massUnitsWithoutX, ...volumeUnits]`, a second independent expression of the grouping `unitFamilies` already encodes; the two must be kept in sync by hand.
+
+#### 4. Test Coverage — PASS
+Each new test pins the behavior it claims: the special-character path test fails with `SystemExit` (zero tables) if `quote()` is dropped; `familyFor` is exercised on both family branches plus the pre-existing 'x' test covering the no-family path.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, TODOs, stubs, or stale comments; the new comments were verified accurate against the code, and the Review 3 To-Do checkboxes match what the diff actually did.
+
+#### 6. Consistency & Style — PASS
+Follows the file's readonly-array typing pattern and 4-space indentation; test names match surrounding phrasing; no single-letter names, quoted type hints, or window globals.
+
+#### 7. Integration Risk — PASS
+Purely internal refactor plus additive tests; no exported surface changed (`DensityUnit` and the default export are intact, no other importer references the new internals); no schema or migration change; no CI config in the repo, so the special-character tmp_path poses no Windows-runner risk.
+
+#### 8. Error Handling & Silent Failures — PASS
+`familyFor(selectedUnit) ?? []` is a faithful refactor of the prior fallback (identical `undefined -> []` display-only state for 'x'/unrecognized units, not a new silent failure); the unchanged `handleUnitChange` catch still surfaces `APIError` and re-throws everything else.
+
+### To-Do: Required Changes
+
+- [x] **Derive `allConvertibleUnits` from `unitFamilies`** — `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx` — Replace the hand-built `[...massUnitsWithoutX, ...volumeUnits]` with `unitFamilies.flat()` so the flat target list and the per-family lookup share one source of truth and cannot drift; keep the "never offer 'x'" comment.
