@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
 
 import PantrySearchBar from "./PantrySearchBar";
@@ -75,7 +75,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     // notice here, so every caller path (row actions, modal refreshPantry
     // props, the archived toggle) behaves consistently — and any successful
     // fetch clears it.
-    const fetchPantry = async (initialLoad = false): Promise<boolean> => {
+    const fetchPantry = useCallback(async (initialLoad = false): Promise<boolean> => {
         const fetchSeq = ++fetchSeqRef.current;
         try {
             // No setLoading(true) here: refreshes must not trip the loading
@@ -112,13 +112,14 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         } finally {
             setLoading(false);
         }
-    };
+        // Only showArchived changes the request; every setter here is stable.
+    }, [showArchived]);
 
     // Initial load, and refetch whenever the archived toggle changes fetch params.
     useEffect(() => {
         fetchPantry(initialLoadRef.current);
         initialLoadRef.current = false;
-    }, [showArchived]);
+    }, [fetchPantry]);
 
     // X button: soft-delete (listed:false) with confirm — rows are never DELETEd.
     const archiveItem = async (item: PantryItem) => {

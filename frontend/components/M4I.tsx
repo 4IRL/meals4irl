@@ -1,4 +1,4 @@
-import { JSX, useEffect, useState } from 'react';
+import { JSX, useCallback, useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 
 import { Ingredient, IngredientCreate, RecipeKind, User } from '@/types/MealPlanTypes';
@@ -63,13 +63,14 @@ const Meals4IRL: React.FC = () => {
         </div>
     );
 
-    const boundFetchRecipeKinds = () => fetchRecipeKinds({ setRecipeKinds });
-    const boundFetchUsers = () => fetchUsers({ setUsers });
+    // Stable identities: these are handed to Utils, whose load effect depends on them.
+    const boundFetchRecipeKinds = useCallback(() => fetchRecipeKinds({ setRecipeKinds }), []);
+    const boundFetchUsers = useCallback(() => fetchUsers({ setUsers }), []);
 
     useEffect(() => {
         boundFetchUsers();
         boundFetchRecipeKinds();
-    }, []);
+    }, [boundFetchUsers, boundFetchRecipeKinds]);
 
     const renderActiveTab = (): JSX.Element => {
         switch (activeTab) {

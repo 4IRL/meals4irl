@@ -9,7 +9,7 @@ import { MealPlannerStates } from "./_MealPlannerStates";
 import { fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
 import { handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
 import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
-import { applyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
+import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 
 type MealPlannerProps = {
     users: User[];
@@ -31,7 +31,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
 
     const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
 
-    applyHooks({
+    useApplyHooks({
         setCellClickBool,
         showRecipePanel,
         showMealSelectionPanel,

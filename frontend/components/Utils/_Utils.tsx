@@ -65,7 +65,7 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
     useEffect(() => {
         fetchUsers();
         fetchRecipeKinds();
-    }, []);
+    }, [fetchUsers, fetchRecipeKinds]);
 
     return (
         <div id="utilsContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">

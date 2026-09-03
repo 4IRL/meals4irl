@@ -38,9 +38,7 @@ export interface Ingredient extends IngredientBase {
   id: number;
 }
 
-export interface IngredientCreate extends IngredientBase {
-
-}
+export type IngredientCreate = IngredientBase;
 
 // Wire mirror of backend `IngredientConversionResult` (backend/models/ingredient.py),
 // returned by GET /ingredient/{id}/convert. Echoes the request (qty/fromUnit/
@@ -91,9 +89,7 @@ export interface RecipeKind extends RecipeKindBase {
   id: number;
 }
 
-export interface RecipeKindCreate extends RecipeKindBase {
-
-}
+export type RecipeKindCreate = RecipeKindBase;
 
 interface RecipeBase {
   title: string;
@@ -111,9 +107,7 @@ export interface Recipe extends RecipeBase {
   id: number;
 }
 
-export interface RecipeCreate extends RecipeBase {
-
-}
+export type RecipeCreate = RecipeBase;
 
 interface MealPlanBase {
   date: Date;
@@ -131,9 +125,7 @@ export interface MealPlan extends MealPlanBase {
   user_id: number;
 }
 
-export interface MealPlanCreate extends MealPlanBase {
-
-}
+export type MealPlanCreate = MealPlanBase;
 
 export interface MealPlanCellSelection {
   date: Date;
@@ -164,9 +156,7 @@ export interface Product extends ProductBase {
   id: number;
 }
 
-export interface ProductCreate extends ProductBase {
-
-}
+export type ProductCreate = ProductBase;
 
 // Wire mirror of backend `ProductUpdate` (backend/models/product.py). PUT is
 // an exclude_unset partial update: omitted fields keep their stored value,
@@ -196,9 +186,7 @@ export interface Room extends RoomBase {
   id: number;
 }
 
-export interface RoomCreate extends RoomBase {
-
-}
+export type RoomCreate = RoomBase;
 
 // Wire mirror of backend `RoomUpdate` (backend/models/room.py). PUT is an
 // exclude_unset partial update: omitted fields keep their stored value, while
@@ -232,9 +220,7 @@ export interface PantryItem extends PantryItemBase {
   listed: boolean; // always present on the wire
 }
 
-export interface PantryItemCreate extends PantryItemBase {
-
-}
+export type PantryItemCreate = PantryItemBase;
 
 // Wire mirror of backend `PantryItemUpdate` (backend/models/pantry.py). PUT is
 // an exclude_unset partial update: omitted fields keep their stored value,
@@ -278,9 +264,7 @@ export interface User extends UserBase {
   id: number;
 }
 
-export interface UserCreate extends UserBase {
-
-}
+export type UserCreate = UserBase;
 
 export interface DayNotesCellBase {
     date: Date;
@@ -290,6 +274,4 @@ export interface DayNotesCell extends DayNotesCellBase {
   id: number;
 }
 
-export interface DayNotesCellCreate extends DayNotesCellBase {
-
-}
+export type DayNotesCellCreate = DayNotesCellBase;

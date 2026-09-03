@@ -61,7 +61,7 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
 
         try {
             // Check if submitted recipe exists in DB
-            let recipeKindID: number = await getRecipeKindID(recipeKindFormData);
+            const recipeKindID: number = await getRecipeKindID(recipeKindFormData);
 
             if (!recipeKindID) {
                 const newRecipeKind: RecipeKind = await recipeKindsAPI.createRecipeKind(recipeKindFormData);

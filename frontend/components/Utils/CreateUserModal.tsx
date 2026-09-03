@@ -47,7 +47,7 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
 
         try {
             // Check if submitted recipe exists in DB
-            let recipeID: number = await getUserID(userFormData);
+            const recipeID: number = await getUserID(userFormData);
             console.log(recipeID)
             
             if (!recipeID) {

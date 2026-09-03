@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction, useEffect } from "react";
+import { Dispatch, SetStateAction, useEffect, useMemo } from "react";
 import { MealPlan, Recipe } from "@/types/MealPlanTypes";
 
 import { fetchMealPlans, fetchRecipes } from "./APIFunctions";
@@ -19,7 +19,7 @@ type ApplyHooksProps = {
     setShowCreateRecipeModal: Dispatch<SetStateAction<boolean>>;
 };
 
-export const applyHooks = ({
+export const useApplyHooks = ({
     setCellClickBool,
     showRecipePanel,
     showMealSelectionPanel,
@@ -31,7 +31,10 @@ export const applyHooks = ({
     setShowRecipePanel,
     setShowCreateRecipeModal,
 }: ApplyHooksProps) => {
-    const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
+    const panelSetters = useMemo(
+        () => ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }),
+        [setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal],
+    );
 
     useEffect(() => {
         const handleEsc = (event: { key: string }): void => {
@@ -41,7 +44,7 @@ export const applyHooks = ({
         };
         window.addEventListener('keydown', handleEsc);
         return () => window.removeEventListener('keydown', handleEsc);
-    }, []);
+    }, [panelSetters]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -55,7 +58,7 @@ export const applyHooks = ({
         };
         window.addEventListener('click', handleClickOutside);
         return () => window.removeEventListener('click', handleClickOutside);
-    }, []);
+    }, [panelSetters]);
 
     useEffect(() => {
         fetchRecipes({ setRecipes });
@@ -64,5 +67,5 @@ export const applyHooks = ({
 
     useEffect(() => {
         setCellClickBool(!(showRecipePanel || showMealSelectionPanel || showCreateRecipeModal));
-    }, [showRecipePanel, showMealSelectionPanel, showCreateRecipeModal]);
+    }, [setCellClickBool, showRecipePanel, showMealSelectionPanel, showCreateRecipeModal]);
 };
