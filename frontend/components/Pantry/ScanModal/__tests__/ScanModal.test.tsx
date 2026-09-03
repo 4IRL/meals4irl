@@ -225,6 +225,22 @@ describe('ScanModal quantity stepper', () => {
         fireEvent.click(screen.getByRole('button', { name: /Decrease quantity/i }));
         expect(qtyInput.value).toBe('0');
     });
+
+    // Guards the mount-skip in InstanceRow's re-sync effect: skipping the redundant
+    // mount pass must not stop a genuine server-side change from reaching the input.
+    it('re-syncs the stepper when the server stores a different quantity than was typed', async () => {
+        mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 3 });
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        const qtyInput = screen.getByLabelText('Quantity') as HTMLInputElement;
+        fireEvent.change(qtyInput, { target: { value: '2' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+
+        await waitFor(() => expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 2 }));
+        await waitFor(() => expect(qtyInput.value).toBe('3'));
+    });
 });
 
 describe('ScanModal archived instances', () => {
