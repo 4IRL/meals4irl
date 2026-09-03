@@ -17,9 +17,9 @@ describe('ingredientsAPI.convertIngredientUnit URL construction', () => {
         fetchMock = vi.fn().mockResolvedValue(fetchResponse(200, {
             ingredient_id: 1,
             qty: 2,
-            from_unit: 'g',
-            to_unit: 'kg',
-            converted_qty: 0.002
+            fromUnit: 'g',
+            toUnit: 'kg',
+            convertedQty: 0.002
         }));
         vi.stubGlobal('fetch', fetchMock);
     });

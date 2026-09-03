@@ -93,7 +93,7 @@ def test_convert_quantity_same_unit_passthrough():
 
 
 def test_convert_quantity_unrecognized_equal_units_raises():
-    # _family(from_unit) validates recognition before the from_unit == to_unit
+    # _resolve(from_unit) validates recognition before the from_unit == to_unit
     # short-circuit returns.
     with pytest.raises(ValueError, match="not a recognized mass or volume unit"):
         convert_quantity(1, "bogus", "bogus")
@@ -116,7 +116,7 @@ def test_convert_quantity_cross_family_missing_density_volume_unit_raises():
 
 def test_convert_quantity_unrecognized_from_unit_raises():
     # Invalid from_unit paired with a valid to_unit — distinct from the
-    # to_unit case below, since _family() validates each side via a separate
+    # to_unit case below, since _resolve() validates each side via a separate
     # call and the to_unit check is only reached after from_unit passes.
     with pytest.raises(ValueError, match="'bogus' is not a recognized mass or volume unit"):
         convert_quantity(1, "bogus", "g")

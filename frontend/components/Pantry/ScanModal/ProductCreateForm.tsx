@@ -52,7 +52,10 @@ const ProductCreateForm = ({
     const [brand, setBrand] = useState<string>('');
     const [description, setDescription] = useState<string>('');
     const [containerSize, setContainerSize] = useState<string>('1');
-    const [containerUnit, setContainerUnit] = useState<string>('ea');
+    // Typed as the closed union (not string): the select below only offers
+    // containerUnitOptions, so the compiler enforces the vocabulary end-to-end
+    // — unlike EditPantryItemModal, no legacy out-of-list unit can enter here.
+    const [containerUnit, setContainerUnit] = useState<ProductCreate['containerUnit']>('ea');
     const [ingredientName, setIngredientName] = useState<string>('');
     const [ingredientQualifiers, setIngredientQualifiers] = useState<string>('');
     const [qty, setQty] = useState<string>('1');
@@ -88,9 +91,7 @@ const ProductCreateForm = ({
             brand: brand.trim(),
             description: description.trim(),
             containerSize: parsedContainerSize,
-            // Cast: the select only offers containerUnitOptions, so the string
-            // state is always a member of the closed ContainerUnit vocabulary.
-            containerUnit: containerUnit as ProductCreate['containerUnit'],
+            containerUnit,
             ingredientName: ingredientName.trim(),
             ingredientQualifiers: parseQualifiers(ingredientQualifiers),
             qty: parsedQty,
@@ -170,7 +171,9 @@ const ProductCreateForm = ({
                             id="product-container-unit"
                             className="w-28 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                             value={containerUnit}
-                            onChange={event => setContainerUnit(event.target.value)}
+                            // Cast at the DOM boundary: event.target.value is
+                            // string, but the select only offers containerUnitOptions.
+                            onChange={event => setContainerUnit(event.target.value as ProductCreate['containerUnit'])}
                         >
                             {containerUnitOptions.map(unit => (
                                 <option key={unit} value={unit}>

@@ -43,14 +43,15 @@ export interface IngredientCreate extends IngredientBase {
 }
 
 // Wire mirror of backend `IngredientConversionResult` (backend/models/ingredient.py),
-// returned by GET /ingredient/{id}/convert. Echoes the request (qty/from_unit/
-// to_unit) alongside the server-computed converted_qty.
+// returned by GET /ingredient/{id}/convert. Echoes the request (qty/fromUnit/
+// toUnit) alongside the server-computed convertedQty. Compound fields are
+// camelCase per the API convention; FK ids (ingredient_id) stay snake_case.
 export interface IngredientConversionResult {
   ingredient_id: number;
   qty: number;
-  from_unit: string;
-  to_unit: string;
-  converted_qty: number;
+  fromUnit: string;
+  toUnit: string;
+  convertedQty: number;
 }
 
 // Recipe-ingredient junction row (wire shape from backend `RecipeIngredientLinkPublic`).

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import IngredientUnitConverter from '../IngredientUnitConverter';
@@ -47,9 +47,9 @@ function conversionResult(overrides: Partial<IngredientConversionResult> = {}): 
     return {
         ingredient_id: 1,
         qty: 2,
-        from_unit: 'cup',
-        to_unit: 'mL',
-        converted_qty: 473.176,
+        fromUnit: 'cup',
+        toUnit: 'mL',
+        convertedQty: 473.176,
         ...overrides,
     };
 }
@@ -74,7 +74,7 @@ describe('IngredientUnitConverter — backend-driven conversion', () => {
 
     it('a successful response updates the displayed qty and unit', async () => {
         mockedIngredients.convertIngredientUnit.mockResolvedValue(
-            conversionResult({ converted_qty: 473.176, to_unit: 'mL' })
+            conversionResult({ convertedQty: 473.176, toUnit: 'mL' })
         );
         const user = userEvent.setup();
         render(<IngredientUnitConverter recipeIngredient={makeRecipeIngredient()} />);
@@ -128,13 +128,47 @@ describe('IngredientUnitConverter — backend-driven conversion', () => {
             expect(select).toBeDisabled();
         });
 
-        resolveConversion(conversionResult({ converted_qty: 473.176, to_unit: 'mL' }));
+        resolveConversion(conversionResult({ convertedQty: 473.176, toUnit: 'mL' }));
 
         // Resolving clears the loading state: the dropdown closes and the
         // converted display renders.
         await waitFor(() => {
             expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent('473.176 mL');
         });
+    });
+
+    it('ignores a second unit change fired while a conversion is in flight', async () => {
+        let resolveConversion!: (result: IngredientConversionResult) => void;
+        mockedIngredients.convertIngredientUnit.mockImplementation(
+            () => new Promise<IngredientConversionResult>((resolve) => {
+                resolveConversion = resolve;
+            })
+        );
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={makeRecipeIngredient()} />);
+
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        const select = await screen.findByLabelText('Unit for flour');
+        await user.selectOptions(select, 'mL');
+        await waitFor(() => {
+            expect(select).toBeDisabled();
+        });
+
+        // userEvent refuses to operate a disabled control, so dispatch the
+        // change event directly — modeling a raced/programmatic change that
+        // bypasses the disabled attribute. The handler's `if (loading) return;`
+        // guard must drop it: still exactly one API call.
+        fireEvent.change(select, { target: { value: 'g' } });
+        expect(mockedIngredients.convertIngredientUnit).toHaveBeenCalledTimes(1);
+
+        resolveConversion(conversionResult({ convertedQty: 473.176, toUnit: 'mL' }));
+
+        // The first conversion's result lands (not the ignored 'g' change),
+        // and no second request was issued after loading cleared.
+        await waitFor(() => {
+            expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent('473.176 mL');
+        });
+        expect(mockedIngredients.convertIngredientUnit).toHaveBeenCalledTimes(1);
     });
 
     it('a non-APIError rejection propagates out of the handler instead of the inline error state', async () => {
@@ -185,10 +219,66 @@ describe('IngredientUnitConverter — backend-driven conversion', () => {
     });
 });
 
+describe('IngredientUnitConverter — family-filtered target units', () => {
+    it('offers both families as targets when the ingredient has a density', async () => {
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={makeRecipeIngredient()} />);
+
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        await screen.findByLabelText('Unit for flour');
+
+        // 'cup' is volume-family; density enables cross-family mass targets too.
+        expect(screen.getByRole('option', { name: 'mL' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'g' })).toBeInTheDocument();
+    });
+
+    it('offers only same-family targets when the ingredient has no density', async () => {
+        mockedIngredients.convertIngredientUnit.mockResolvedValue(
+            conversionResult({ convertedQty: 473.176, toUnit: 'mL' })
+        );
+        // density/massUnit/volumeUnit omitted — the optional fields are absent
+        // for an ingredient that has never had a density recorded.
+        const noDensity = makeRecipeIngredient({
+            ingredient: {
+                id: 1,
+                name: 'flour',
+                qualifiers: ['all-purpose'],
+            },
+        });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={noDensity} />);
+
+        // Same-family conversion (cup -> mL) needs no density, so the dropdown
+        // still opens — but cross-family mass targets are not offered, so an
+        // impossible conversion can't even be selected.
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        const select = await screen.findByLabelText('Unit for flour');
+        expect(screen.getByRole('option', { name: 'mL' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'g' })).not.toBeInTheDocument();
+
+        // And the same-family conversion goes through end to end.
+        await user.selectOptions(select, 'mL');
+        await waitFor(() => {
+            expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent('473.176 mL');
+        });
+    });
+
+    it("keeps the count pseudo-unit 'x' display-only even with a density", async () => {
+        const counted = makeRecipeIngredient({ unit: 'x' });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={counted} />);
+
+        // 'x' belongs to neither family and the backend rejects it as a
+        // from_unit, so clicking must not open the dropdown at all.
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        expect(screen.queryByLabelText('Unit for flour')).not.toBeInTheDocument();
+    });
+});
+
 describe('IngredientUnitConverter — state isolation between instances', () => {
     it('changing one instance does not affect the other', async () => {
         mockedIngredients.convertIngredientUnit.mockResolvedValue(
-            conversionResult({ converted_qty: 473.176, to_unit: 'mL' })
+            conversionResult({ convertedQty: 473.176, toUnit: 'mL' })
         );
         const flour = makeRecipeIngredient();
         const water = makeRecipeIngredient({

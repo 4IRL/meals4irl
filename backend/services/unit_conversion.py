@@ -57,13 +57,15 @@ def _finite_result(result: float) -> float:
     return result
 
 
-def _family(unit: str) -> str:
-    """Return ``"mass"`` or ``"volume"`` for a recognized unit value.
+def _resolve(unit: str) -> tuple[str, massUnitsEnum | volumeUnitsEnum]:
+    """Return ``("mass" | "volume", parsed enum member)`` for a recognized unit value.
 
     Resolution goes through the enum constructors (by value), so any string
     matching a `massUnitsEnum`/`volumeUnitsEnum` member value is recognized.
-    A plain string return is sufficient — nothing outside this module needs
-    the family as a typed value.
+    The parsed member is returned alongside the family tag so callers index
+    ``MASS_TO_GRAMS``/``VOLUME_TO_ML`` directly instead of re-parsing the raw
+    string at each use site. A plain string family tag is sufficient — nothing
+    outside this module needs the family as a typed value.
     """
     try:
         mass_member = massUnitsEnum(unit)
@@ -71,14 +73,14 @@ def _family(unit: str) -> str:
         pass
     else:
         if mass_member in MASS_TO_GRAMS:
-            return "mass"
+            return "mass", mass_member
     try:
         volume_member = volumeUnitsEnum(unit)
     except ValueError:
         pass
     else:
         if volume_member in VOLUME_TO_ML:
-            return "volume"
+            return "volume", volume_member
     raise ValueError(f"'{unit}' is not a recognized mass or volume unit")
 
 
@@ -109,21 +111,17 @@ def convert_quantity(
     if qty < 0:
         raise ValueError(f"qty must be non-negative, got {qty}")
 
-    from_family = _family(from_unit)
+    from_family, from_member = _resolve(from_unit)
     if from_unit == to_unit:
         # from_unit was validated above, so an unrecognized-but-equal pair
         # raises rather than passing through.
         return qty
-    to_family = _family(to_unit)
+    to_family, to_member = _resolve(to_unit)
 
     if from_family == to_family:
         if from_family == "mass":
-            return _finite_result(
-                qty * MASS_TO_GRAMS[massUnitsEnum(from_unit)] / MASS_TO_GRAMS[massUnitsEnum(to_unit)]
-            )
-        return _finite_result(
-            qty * VOLUME_TO_ML[volumeUnitsEnum(from_unit)] / VOLUME_TO_ML[volumeUnitsEnum(to_unit)]
-        )
+            return _finite_result(qty * MASS_TO_GRAMS[from_member] / MASS_TO_GRAMS[to_member])
+        return _finite_result(qty * VOLUME_TO_ML[from_member] / VOLUME_TO_ML[to_member])
 
     # Cross-family: bridge through the ingredient's density (mass-per-volume
     # in the ingredient's own recorded massUnit/volumeUnit pair).
@@ -163,10 +161,8 @@ def convert_quantity(
         raise ValueError(f"Ingredient density is out of usable range, got {density}")
     if from_family == "mass":
         return _finite_result(
-            (qty * MASS_TO_GRAMS[massUnitsEnum(from_unit)] / density_g_per_ml)
-            / VOLUME_TO_ML[volumeUnitsEnum(to_unit)]
+            (qty * MASS_TO_GRAMS[from_member] / density_g_per_ml) / VOLUME_TO_ML[to_member]
         )
     return _finite_result(
-        (qty * VOLUME_TO_ML[volumeUnitsEnum(from_unit)] * density_g_per_ml)
-        / MASS_TO_GRAMS[massUnitsEnum(to_unit)]
+        (qty * VOLUME_TO_ML[from_member] * density_g_per_ml) / MASS_TO_GRAMS[to_member]
     )

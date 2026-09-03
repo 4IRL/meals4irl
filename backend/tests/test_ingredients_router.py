@@ -153,9 +153,9 @@ def test_get_ingredient_convert_same_family_mass(client):
     assert response.json() == {
         "ingredient_id": 1,
         "qty": 1.0,
-        "from_unit": "kg",
-        "to_unit": "g",
-        "converted_qty": 1000.0,
+        "fromUnit": "kg",
+        "toUnit": "g",
+        "convertedQty": 1000.0,
     }
 
 
@@ -166,7 +166,7 @@ def test_get_ingredient_convert_same_family_volume(client):
     )
     assert response.status_code == 200
     # 3785.41 / 236.588 is ~16.000008, not exactly 16, per the module's factors.
-    assert response.json()["converted_qty"] == pytest.approx(16.0, rel=1e-4)
+    assert response.json()["convertedQty"] == pytest.approx(16.0, rel=1e-4)
 
 
 def test_get_ingredient_convert_same_unit_passthrough(client):
@@ -175,7 +175,7 @@ def test_get_ingredient_convert_same_unit_passthrough(client):
         "/ingredient/1/convert", params={"qty": 2.5, "from_unit": "g", "to_unit": "g"}
     )
     assert response.status_code == 200
-    assert response.json()["converted_qty"] == 2.5
+    assert response.json()["convertedQty"] == 2.5
 
 
 def test_get_ingredient_convert_cross_family_via_density(client):
@@ -194,7 +194,7 @@ def test_get_ingredient_convert_cross_family_via_density(client):
     )
     assert response.status_code == 200
     # density is 14.125 g/tbsp, so 2 tbsp -> 2 * 14.125 g.
-    assert response.json()["converted_qty"] == pytest.approx(28.25)
+    assert response.json()["convertedQty"] == pytest.approx(28.25)
 
 
 def test_get_ingredient_convert_missing_density_returns_400(client):
@@ -295,4 +295,18 @@ def test_get_ingredient_convert_zero_qty_succeeds(client):
         "/ingredient/1/convert", params={"qty": 0, "from_unit": "kg", "to_unit": "g"}
     )
     assert response.status_code == 200
-    assert response.json()["converted_qty"] == 0.0
+    assert response.json()["convertedQty"] == 0.0
+
+
+def test_get_ingredient_convert_result_overflow_returns_400(client):
+    # Mirrors test_convert_quantity_same_family_result_overflow_raises at the
+    # HTTP layer: qty is finite and individually valid, but multiplying by the
+    # kg->g factor overflows the float range. The router must map the service's
+    # result-finiteness ValueError to a 400 with the pass-through detail, never
+    # a 500 or a non-finite JSON body.
+    client.post("/ingredient", json={"name": "flour"})
+    response = client.get(
+        "/ingredient/1/convert", params={"qty": 1e308, "from_unit": "kg", "to_unit": "g"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Conversion result is out of usable range"}

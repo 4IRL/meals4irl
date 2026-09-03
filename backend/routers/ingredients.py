@@ -73,9 +73,9 @@ def convert_ingredient_unit(
     return IngredientConversionResult(
         ingredient_id=ingredient_id,
         qty=qty,
-        from_unit=from_unit,
-        to_unit=to_unit,
-        converted_qty=converted_qty,
+        fromUnit=from_unit,
+        toUnit=to_unit,
+        convertedQty=converted_qty,
     )
 
 

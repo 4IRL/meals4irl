@@ -58,6 +58,13 @@ class eachUnitsEnum(str, Enum):
       (``JAR``/``BOX``/``BAG``/``CAN``/``BOTTLE``/``CARTON``/``PKG``): the container a
       pantry item or product comes in, when it isn't described by a mass/volume
       measure.
+
+    Conflating the two is safe only while this enum types container columns.
+    Do NOT wire this enum onto an Ingredient field when 'each'-based conversion
+    lands: that would make packaging descriptors (``'jar'``, ``'box'``, ...)
+    spuriously valid ingredient units. Split it first — a narrow counted-units
+    enum (``EACH`` only) plus a packaging enum — or type the Ingredient-side
+    field against an explicit ``EACH``-only subset (2026-09-03 push review).
     """
     EACH = "ea"
     JAR = "jar"

@@ -61,3 +61,62 @@ Enum-backed unit vocabularies validated at both Pydantic and DB-column boundarie
 - [x] **Document the fresh-vs-existing DB CHECK-constraint asymmetry** — `backend/models/_column_types.py` (docstring) — Note that freshly created DBs get a SQL-level CHECK constraint from the generic Enum type while the existing live `M4I.db` tables do not (create_all never alters existing tables), so enforcement there is ORM/API-layer only. *(Resolved 2026-09-03 with corrected facts: this item's premise was wrong — `create_constraint` defaults to False since SQLAlchemy 1.4, verified against the installed 2.0.51's DDL, so NO database gets a CHECK constraint, fresh or live. The docstring now documents uniform ORM/API-layer-only enforcement and the raw-SQL bypass instead of a nonexistent asymmetry.)*
 - [x] **Add a bound-parameters note to the migration SQL list** — `backend/scripts/migrate_unit_strings.py` — Add a short comment on `MIGRATION_STATEMENTS` stating values must remain in-file string literals, and that any future data-driven extension must use `text(...).bindparams(...)`.
 - [x] **Rename `(e)` to `(event)` in the converter's onChange** — `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx` — Align the rewritten handler's arrow parameter with the `event` naming used by sibling form components (project rule bans single-letter names).
+
+## Review 2
+Generated: 2026-09-03 00:40
+Comparison: origin/main...HEAD (new branch — remote branch does not exist yet)
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No critical/major issues: the convert endpoint validates all inputs before arithmetic, enum columns are enforced at Pydantic + SQLAlchemy layers, migration SQL is built entirely from in-file literals behind a backup-freshness gate, no secrets/XSS/deserialization issues.
+- (minor) `backend/scripts/migrate_unit_strings.py:39` — raw-literal SQL interpolation pattern is injection-prone if ever made data-driven; already documented inline as a hard constraint, no change needed now.
+- (minor) `backend/scripts/migrate_unit_strings.py:76` — `assert_recent_backup` is an mtime check only; an interrupted/corrupt `M4I.db.bak` with a fresh mtime would still pass.
+
+#### 2. Correctness — PASS
+Conversion math (MASS_TO_GRAMS/VOLUME_TO_ML, convert_quantity, density bridging), the migration script, and enum-typed model wiring are logically correct; no findings.
+
+#### 3. Simplicity & Conciseness — PASS
+Prior review already resolved the notable duplication; only redundant-computation and test-complexity nits remain.
+- (minor) `backend/services/unit_conversion.py:112` — `_family()` parses the unit into an enum member, discards it, and `convert_quantity` re-parses the same string 2–4 more times per call.
+- (minor) `IngredientUnitConverter.test.tsx:2072` — the non-APIError-propagation test hand-rolls process-level `unhandledRejection` listener machinery for one assertion; acceptable as a well-commented one-off.
+
+#### 4. Test Coverage — PASS
+Coverage is thorough across endpoint, service, migration, enum columns, and the rewired component; two edge gaps.
+- (minor) `IngredientUnitConverter.tsx:41` — the `if (loading) return;` in-flight guard has no test firing a second unit-change mid-flight and asserting the API mock was called exactly once.
+- (minor) `backend/routers/ingredients.py:375` — overflow/underflow ValueError paths are tested at service level but not through the HTTP endpoint's exception-to-400 mapping.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, commented-out blocks, TODO/FIXME markers, stubs, or inaccurate comments; all prior push-review items verified genuinely applied.
+
+#### 6. Consistency & Style — PASS
+Highly consistent with project conventions; one wire-casing deviation.
+- (minor) `backend/models/ingredient.py:51` — `IngredientConversionResult` uses snake_case wire fields (`from_unit`, `to_unit`, `converted_qty`) where the rest of the API uses camelCase for compound fields (FK ids are the only established snake_case exception). Backend and frontend agree with each other, but both diverge from the API surface.
+
+#### 7. Integration Risk — PASS
+Enum columns are correctly value-normalizing (SQLAlchemy Enum emits no CHECK on SQLite; `create_constraint` defaults False), migration is gated and documented, endpoint/type additions are purely additive.
+- (minor) `backend/models/product.py:44` — default `"each"`→`"ea"` and 422-on-arbitrary-unit-strings is wire-contract-breaking for any external client calling these endpoints directly (this repo's frontend was updated in the same diff).
+
+#### 8. Error Handling & Silent Failures — PASS
+Error handling is uniformly deliberate and well-documented; no silent failures, unjustified fallbacks, or unactionable messages.
+
+#### 9. Type Design — PASS
+Illegal unit values are rejected at construction (Pydantic 422) and DB bind layer (`values_stored_enum` validate_strings + collision guard).
+- (minor) `backend/enums.py:102` — `eachUnitsEnum` conflates counted-ingredient EACH with packaging descriptors (JAR/BOX/…); safe today, but wiring it onto a future Ingredient field would make packaging values spuriously valid there.
+- (minor) `backend/routers/ingredients.py:366` — `from_unit`/`to_unit` are plain `str` query params validated two layers down (deliberate, documented, tested — but inconsistent with where the rest of the diff validates closed vocabularies).
+- (minor) `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx:88` — `containerUnit` state is `useState<string>` with a point-of-use cast, unlike EditPantryItemModal's justified defensive cast; the select only offers `containerUnitOptions`, so the state can carry the union type directly.
+
+### To-Do: Required Changes
+
+- [x] **Add a content sanity check to the migration backup guard** — `backend/scripts/migrate_unit_strings.py` — In `assert_recent_backup`, after the mtime check, open `M4I.db.bak` and run a cheap `SELECT count(*) FROM sqlite_master` (fail on error or zero tables) so an interrupted/corrupt backup can't satisfy the precondition. *(Applied 2026-09-03: read-only sqlite3 open + sqlite_master count; 2 new tests (not-sqlite, zero-tables) and the fresh-backup test now creates a real one-table backup.)*
+- [x] **Return the parsed enum member from `_family()` and stop re-parsing** — `backend/services/unit_conversion.py` — Change `_family` (or a renamed `_resolve`) to return the family tag together with the parsed `massUnitsEnum | volumeUnitsEnum` member, and reuse that member in `convert_quantity` instead of reconstructing it from the raw string at each of the 4+ use sites. *(Applied 2026-09-03: renamed to `_resolve`, all 6 re-parse sites now use the returned members; test_units.py comments updated.)*
+- [x] **Add an in-flight double-fire guard test for the converter** — `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx` — While the first `convertIngredientUnit` promise is held pending, dispatch a second unit change (fireEvent.change directly, bypassing the disabled attribute) and assert the mock was called exactly once, pinning the `if (loading) return;` guard in `IngredientUnitConverter.tsx`. *(Applied 2026-09-03.)*
+- [x] **Add a router-level overflow 400 test for the convert endpoint** — `backend/tests/` (ingredient endpoint tests) — Create an ingredient with an extreme qty/density combination (mirroring `test_convert_quantity_same_family_result_overflow_raises`) and assert `GET /ingredient/{id}/convert` returns 400 with the expected detail, covering the router's ValueError→400 mapping for the overflow/underflow source. *(Applied 2026-09-03: `test_get_ingredient_convert_result_overflow_returns_400`, qty=1e308 kg→g.)*
+- [x] **Rename `IngredientConversionResult` wire fields to camelCase** — `backend/models/ingredient.py`, `frontend/types/MealPlanTypes.ts`, `frontend/apiServiceClasses/ingredientsAPI.ts`, `IngredientUnitConverter.tsx` + tests — Rename `from_unit`/`to_unit`/`converted_qty` to `fromUnit`/`toUnit`/`convertedQty` (keep `ingredient_id`/`qty`) to match the camelCase-for-compound-fields wire convention; update the TS interface, both API-layer call sites, and their tests. *(Applied 2026-09-03: model, router, router tests, TS interface, component, and both test files; `from_unit`/`to_unit` query params unchanged per accepted design.)*
+- [x] **Type `ProductCreateForm.containerUnit` state as the closed union** — `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx` — Change `useState<string>` to `useState<typeof containerUnitOptions[number]>` and drop the `as ProductCreate['containerUnit']` cast; the select only offers `containerUnitOptions`, so the compiler can enforce the vocabulary end-to-end. *(Applied 2026-09-03: state typed `ProductCreate['containerUnit']` (identical union); payload cast dropped; the one unavoidable string→union cast sits at the DOM onChange boundary.)*
+- [x] **Split `eachUnitsEnum` before wiring it onto Ingredient** — `backend/enums.py` — Future-guard item: when 'each'-based Ingredient conversion lands, split into a narrow counted-units enum (EACH only) and a packaging enum (JAR/BOX/BAG/CAN/BOTTLE/CARTON/PKG), or type the Ingredient-side field against an explicit subset, so packaging descriptors can't become valid ingredient units. *(Resolved 2026-09-03 as documentation: the conversion hasn't landed, so the split now would be churn with no consumer; the docstring instead carries a hard do-NOT-wire-onto-Ingredient warning naming both remedies for the future implementer.)*
+- [x] **Confirm external clients tolerate the tightened unit wire contract** — release note / `barcode-scanner` sibling project — The `"each"`→`"ea"` default change and 422-on-arbitrary-unit-strings break any direct API consumer; verify the barcode-scanner project (and any scripts/Postman collections) don't send legacy unit strings to these endpoints. *(Verified 2026-09-03: barcode-scanner is a standalone React+Supabase app — its `'each'`/`'oz'`/`'lb'` strings live in its own `container_size_unit` Supabase column (useCatalogue.js) and it never calls the meals4irl API; no Postman collections or API-consuming scripts exist in either repo. NOTE for the planned reconciliation: any future scanner→M4I sync must map `'each'`→`'ea'`, `'oz'`→`'ozm'`/`'fl oz'`, `'lb'`→`'lbm'`.)*
+- [x] **Keep migration SQL literal-only** — `backend/scripts/migrate_unit_strings.py` — No change needed: the in-file-literals-only constraint and the `bindparams` requirement for any data-driven extension are already documented inline; re-verify on any future extension.
+- [x] **Enum-typed `from_unit`/`to_unit` query params** — `backend/routers/ingredients.py` — Recorded as accepted design: plain `str` params with service-layer validation is deliberate, documented, and tested; revisit only if consumers need 422-vs-400 distinction.
+- [x] **`unhandledRejection` test machinery** — `IngredientUnitConverter.test.tsx` — Accepted as-is: well-commented one-off with a recorded plan deviation; no simplification required.

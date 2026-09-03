@@ -49,12 +49,18 @@ class IngredientPublic(IngredientBase):
 
 
 class IngredientConversionResult(SQLModel):
-    """Response schema for `GET /ingredient/{ingredient_id}/convert` (plain, non-table)."""
+    """Response schema for `GET /ingredient/{ingredient_id}/convert` (plain, non-table).
+
+    Wire fields are camelCase per the API's compound-field convention
+    (FK ids like ``ingredient_id`` are the established snake_case exception);
+    the endpoint's ``from_unit``/``to_unit`` *query params* remain snake_case
+    as a recorded accepted design.
+    """
     ingredient_id: int
     qty: float
-    from_unit: str
-    to_unit: str
-    converted_qty: float
+    fromUnit: str
+    toUnit: str
+    convertedQty: float
 
 
 class IngredientUpdate(SQLModel):

@@ -5,6 +5,8 @@ pytest's tmp_path, seeds it with the known-bad literal values the script
 targets, and runs the importable run_migration(engine) against that file.
 """
 import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import get_args
 
@@ -157,6 +159,23 @@ def test_run_migration_second_run_is_idempotent_no_op(temp_engine: Engine):
     assert state_after_second_run == state_after_first_run
 
 
+def _create_backup_db_with_table(backup_path: Path) -> None:
+    """Create a minimal real SQLite backup file holding one table."""
+    with closing(sqlite3.connect(backup_path)) as connection:
+        with connection:
+            connection.execute("CREATE TABLE ingredient (id INTEGER PRIMARY KEY)")
+
+
+def test_assert_recent_backup_exits_when_live_db_missing(tmp_path: Path):
+    # Direct callers must get the clean sys.exit, not getmtime's
+    # FileNotFoundError traceback, when the live DB itself is absent.
+    backup_path = tmp_path / "M4I.db.bak"
+    _create_backup_db_with_table(backup_path)
+
+    with pytest.raises(SystemExit, match=r"M4I\.db not found"):
+        assert_recent_backup(str(tmp_path / "M4I.db"), str(backup_path))
+
+
 def test_assert_recent_backup_exits_when_backup_missing(tmp_path: Path):
     db_path = tmp_path / "M4I.db"
     db_path.touch()
@@ -179,11 +198,38 @@ def test_assert_recent_backup_exits_when_backup_stale(tmp_path: Path):
         assert_recent_backup(str(db_path), str(backup_path))
 
 
+def test_assert_recent_backup_exits_when_backup_not_sqlite(tmp_path: Path):
+    db_path = tmp_path / "M4I.db"
+    backup_path = tmp_path / "M4I.db.bak"
+    db_path.touch()
+    # A truncated/corrupt copy: fresh mtime, but not a SQLite file at all.
+    backup_path.write_bytes(b"this is not a sqlite database, just 40 bytes of junk...")
+    fresh_time = db_path.stat().st_mtime + 60
+    os.utime(backup_path, (fresh_time, fresh_time))
+
+    with pytest.raises(SystemExit, match="not a readable SQLite database"):
+        assert_recent_backup(str(db_path), str(backup_path))
+
+
+def test_assert_recent_backup_exits_when_backup_has_no_tables(tmp_path: Path):
+    db_path = tmp_path / "M4I.db"
+    backup_path = tmp_path / "M4I.db.bak"
+    db_path.touch()
+    # A zero-byte file is a valid-but-empty SQLite database (0 tables) — the
+    # exact artifact an interrupted backup leaves behind.
+    backup_path.touch()
+    fresh_time = db_path.stat().st_mtime + 60
+    os.utime(backup_path, (fresh_time, fresh_time))
+
+    with pytest.raises(SystemExit, match="contains no tables"):
+        assert_recent_backup(str(db_path), str(backup_path))
+
+
 def test_assert_recent_backup_passes_with_fresh_backup(tmp_path: Path):
     db_path = tmp_path / "M4I.db"
     backup_path = tmp_path / "M4I.db.bak"
     db_path.touch()
-    backup_path.touch()
+    _create_backup_db_with_table(backup_path)
     fresh_time = db_path.stat().st_mtime + 60
     os.utime(backup_path, (fresh_time, fresh_time))
 

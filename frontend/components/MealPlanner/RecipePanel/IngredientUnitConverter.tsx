@@ -19,10 +19,10 @@ interface IngredientUnitConverterProps {
 function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }: IngredientUnitConverterProps) {
     // 'x' is a display-only pseudo-unit (count-style RecipeIngredientLink units);
     // the backend conversion vocabulary rejects it, so never offer it as a target.
-    const availableUnits = [...massUnitsWithoutX, ...volumeUnits];
+    const allConvertibleUnits = [...massUnitsWithoutX, ...volumeUnits];
     const [selectedQty, setSelectedQty] = useState<number>(qtyOverride ?? recipeIngredient.qty ?? 0);
     const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
-        (unitOverride as UnitOption) ?? (recipeIngredient.unit as UnitOption) ?? availableUnits[0]
+        (unitOverride as UnitOption) ?? (recipeIngredient.unit as UnitOption) ?? allConvertibleUnits[0]
     );
     const [showUnitDropdown, setShowUnitDropdown] = useState<boolean>(false);
     const [loading, setLoading] = useState<boolean>(false);
@@ -30,8 +30,23 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
 
     const density = recipeIngredient.ingredient.density;
 
+    // Offer only targets the backend can actually convert to: same-family
+    // conversions need no density, so the current unit's own family is always
+    // available; cross-family (mass<->volume) bridging requires the
+    // ingredient's density, so the other family joins only when one exists.
+    // 'x' (and any unrecognized unit) belongs to neither family and is never
+    // convertible — its converter stays display-only, even with a density.
+    const sameFamilyUnits: readonly UnitOption[] =
+        (massUnitsWithoutX as readonly string[]).includes(selectedUnit)
+            ? massUnitsWithoutX
+            : (volumeUnits as readonly string[]).includes(selectedUnit)
+                ? volumeUnits
+                : [];
+    const availableUnits: UnitOption[] =
+        density && sameFamilyUnits.length > 0 ? allConvertibleUnits : [...sameFamilyUnits];
+
     const handleUnitClick = (): void => {
-        if (density) {
+        if (availableUnits.length > 0) {
             setShowUnitDropdown(true);
         }
     };
@@ -66,7 +81,7 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
         } finally {
             setLoading(false);
         }
-        setSelectedQty(result.converted_qty);
+        setSelectedQty(result.convertedQty);
         setSelectedUnit(newUnit);
         setShowUnitDropdown(false);
     };
