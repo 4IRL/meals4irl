@@ -1,8 +1,6 @@
-import { MealPlan, MealPlanCellSelection, Recipe } from '@/types/MealPlanTypes';
+import { Recipe } from '@/types/MealPlanTypes';
 
 interface MealPlanCellProps {
-    setShowMealSelectionPanel: (show: boolean) => void;
-    setSelectedCell: (plan: MealPlan | MealPlanCellSelection) => void;
     handleCellClick: (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => void
     dateWeekStartsWith: Date;
     dayOffset: number;

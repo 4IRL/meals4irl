@@ -62,10 +62,6 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     return (
         <div id="mealPlanContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
             <MealPlanGrid
-                setShowMealSelectionPanel={setShowMealSelectionPanel}
-                setShowRecipePanel={setShowRecipePanel}
-                setSelectedCell={setSelectedCell}
-                setSelectedRecipe={setSelectedRecipe}
                 getRecipeFromId={boundGetRecipeFromId}
                 getMealPlan={boundGetMealPlan}
                 getRecipeKindColor={boundGetRecipeKindColor}

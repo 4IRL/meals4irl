@@ -12,8 +12,6 @@ type ApplyHooksProps = {
     // Setters for data fetching
     setRecipes: Dispatch<SetStateAction<Recipe[]>>;
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
-    setLoading?: Dispatch<SetStateAction<boolean>>;
-    setError?: Dispatch<SetStateAction<string | null>>;
     dateWeekStartsWith: Date;
     // Setters for closing panels
     setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;

@@ -4,14 +4,10 @@ import { useState } from "react";
 import MealPlanCell from './MealPlanCell';
 import { HiddenColumnsState } from '@/types/UITypes';
 import { daysOfWeek, mealsOfDay } from '@/assets/constants';
-import { MealPlan, MealPlanCellSelection, Recipe } from "@/types/MealPlanTypes";
+import { MealPlan, Recipe } from "@/types/MealPlanTypes";
 import MealPlanHeader from "./MealPlanHeaders";
 
 type MealPlanGridProps = {
-    setShowMealSelectionPanel: (show: boolean) => void;
-    setShowRecipePanel: (show: boolean) => void;
-    setSelectedCell: (plan: MealPlan | MealPlanCellSelection) => void;
-    setSelectedRecipe: (recipe: Recipe | null) => void;
     getRecipeFromId: (recipe_id: number) => Recipe | null;
     getMealPlan: (dayOfWeek: string, mealOfDay: string) => MealPlan | null;
     getRecipeKindColor: (recipe: Recipe) => string;
@@ -19,7 +15,7 @@ type MealPlanGridProps = {
     dateWeekStartsWith: Date,
 }
 
-function MealPlanGrid({ setShowMealSelectionPanel, setSelectedCell, getRecipeFromId, getMealPlan, getRecipeKindColor, handleCellClick, dateWeekStartsWith }: MealPlanGridProps) {
+function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handleCellClick, dateWeekStartsWith }: MealPlanGridProps) {
 
     // Start with all columns visible
     const [hiddenColumns, setHiddenColumns] = useState<HiddenColumnsState>({
@@ -80,8 +76,6 @@ function MealPlanGrid({ setShowMealSelectionPanel, setSelectedCell, getRecipeFro
                                     const recipe: Recipe | null = mealPlan ? getRecipeFromId(mealPlan.recipe_id) : null;
                                     return (
                                         <MealPlanCell
-                                            setShowMealSelectionPanel={setShowMealSelectionPanel}
-                                            setSelectedCell={setSelectedCell}
                                             handleCellClick={handleCellClick}
                                             dateWeekStartsWith={dateWeekStartsWith}
                                             dayOffset={dayIndex}
