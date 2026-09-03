@@ -1,13 +1,8 @@
-import { ChangeEvent, ChangeEventHandler, useState } from 'react';
+import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import { TailSpin } from 'react-loader-spinner';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import dayjs from 'dayjs';
 
 import { User, UserCreate } from '@/types/MealPlanTypes';
 import { usersAPI } from '@/api/usersAPI';
-import { keyframes } from '@emotion/react';
 
 type CreateUserModalProps = {
     setShowCreateUserModal: (show: boolean) => void;
@@ -18,7 +13,9 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
         name: ''
     }
     const [userFormData, setUserFormData] = useState<UserCreate>(userFormDataClean);
-    const [loading, setLoading] = useState<boolean>(false);
+    // Reader unbound: nothing renders it yet (the TailSpin import it was meant for
+    // was unused). Setter stays wired so the state is ready when a spinner lands.
+    const [, setLoading] = useState<boolean>(false);
 
     const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
         setUserFormData((prevFormData) => ({

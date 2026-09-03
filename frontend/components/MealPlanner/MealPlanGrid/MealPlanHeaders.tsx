@@ -1,5 +1,4 @@
 import { JSX } from 'react';
-import { MealPlan, Recipe } from '@/types/MealPlanTypes';
 import { HiddenColumnsState } from '@/types/UITypes';
 import { Calendar, Coffee, Moon, Sun, ChevronRight } from 'lucide-react';
 

@@ -1,4 +1,4 @@
-import { Recipe, RecipeKind } from '@/types/MealPlanTypes';
+import { Recipe } from '@/types/MealPlanTypes';
 import MealOptionListItem from './MealOptionListItem';
 
 interface MealOptionsListProps {

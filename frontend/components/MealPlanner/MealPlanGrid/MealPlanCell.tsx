@@ -11,7 +11,7 @@ interface MealPlanCellProps {
     recipeKindColor?: string;
 }
 
-const MealPlanCell = ({ setShowMealSelectionPanel, setSelectedCell, handleCellClick, dateWeekStartsWith, dayOffset, mealOfDay, recipe, recipeKindColor }: MealPlanCellProps) => {
+const MealPlanCell = ({ handleCellClick, dateWeekStartsWith, dayOffset, mealOfDay, recipe, recipeKindColor }: MealPlanCellProps) => {
 
     const weekStart: Date = new Date(dateWeekStartsWith);
     const cellDate: Date = weekStart

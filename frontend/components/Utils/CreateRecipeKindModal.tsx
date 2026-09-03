@@ -1,9 +1,7 @@
-import { ChangeEvent, ChangeEventHandler, useState } from 'react';
+import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import { TailSpin } from 'react-loader-spinner';
 
 import { RecipeKind, RecipeKindCreate } from '@/types/MealPlanTypes';
-import { keyframes } from '@emotion/react';
 import { recipeKindsAPI } from '@/api/recipeKindsAPI';
 import ColorPicker from '@/components/shared/ColorPicker';
 import { ColorChangeHandler, ColorResult } from 'react-color';
@@ -21,7 +19,9 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
     const [recipeKindFormData, setRecipeKindFormData] = useState<RecipeKindCreate>(recipeKindFormDataClean);
     const [color, setColor] = useState<string>(undefinedRecipeKindColor);
 
-    const [loading, setLoading] = useState<boolean>(false);
+    // Reader unbound: nothing renders it yet (the TailSpin import it was meant for
+    // was unused). Setter stays wired so the state is ready when a spinner lands.
+    const [, setLoading] = useState<boolean>(false);
 
     const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
         setRecipeKindFormData((prevFormData) => ({
@@ -30,7 +30,7 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
         }));
     }
 
-    const handleChangeComplete: ColorChangeHandler = (color: ColorResult, event: ChangeEvent<HTMLInputElement>) => {
+    const handleChangeComplete: ColorChangeHandler = (color: ColorResult) => {
         const newColor = color.hex;
         setColor(newColor);
         setRecipeKindFormData((prevFormData) => ({

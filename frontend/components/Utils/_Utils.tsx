@@ -20,10 +20,6 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
     const [showCreateUserModal, setShowCreateUserModal] = useState<boolean>(false);
     const [showCreateRecipeKindModal, setShowCreateRecipeKindModal] = useState<boolean>(false);
 
-    // Read or Update meals
-    const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
-    const [selectedRecipeKind, setSelectedRecipeKind] = useState<RecipeKind | null>(null);
-
     const closeAllPanels = (): void => {
         setShowCreateUserModal(false);
         setShowCreateRecipeKindModal(false);

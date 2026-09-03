@@ -1,16 +1,21 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { TailSpin } from 'react-loader-spinner';
 import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import dayjs from 'dayjs';
+import dayjs, { Dayjs } from 'dayjs';
 
 import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
 import { Ingredient, IngredientCreate, PantryItemCreate } from '@/types/MealPlanTypes';
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 
-const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredient, refreshPantry }) => {
+type CreatePantryItemModalProps = {
+    setShowCreateIngredientModal: (show: boolean) => void;
+    checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
+    refreshPantry: () => void;
+};
+
+const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredient, refreshPantry }: CreatePantryItemModalProps) => {
     const ingredientFormDataClean: IngredientCreate = {
         name: '',
         qualifiers: undefined,
@@ -31,14 +36,16 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
     const [ingredientFormData, setIngredientFormData] = useState<IngredientCreate>(ingredientFormDataClean);
     const [pantryFormData, setPantryFormData] = useState<PantryItemCreate>(pantryFormDataClean);
     const [showPantryForm, setShowPantryForm] = useState(false);
-    const [loading, setLoading] = useState<boolean>(false);
+    // Reader intentionally unbound: the TailSpin that displays it is still commented
+    // out below (see the "Sort out loading icon display" TODO). Setter stays wired.
+    const [, setLoading] = useState<boolean>(false);
     const [formError, setFormError] = useState<string | null>(null);
 
-    const handleCheckboxChange = (e): void => {
+    const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
         setShowPantryForm(e.target.checked);
     };
 
-    const updateFormData = (e): void => {
+    const updateFormData = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>): void => {
         setFormError(null);
         const { name, value } = e.target;
         if (Object.keys(ingredientFormData).includes(name)) {
@@ -55,7 +62,8 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
         }
     };
 
-    const updateLastStocked = (e): void => {
+    const updateLastStocked = (e: Dayjs | null): void => {
+        if (!e) return;
         setPantryFormData((prevFormData) => ({
             ...prevFormData,
             "lastStocked": e.format("YYYY-MM-DD"),

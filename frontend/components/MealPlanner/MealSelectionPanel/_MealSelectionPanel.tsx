@@ -20,8 +20,6 @@ interface MealSelectionPanelProps {
 
 const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCreateRecipeModal, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
     const [searchQuery, setSearchQuery] = useState<string>('');
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
 
     // Sorts recipes by lastAssigned date value in Meal Object. TODO: update `...sampleMeals` with database input
     const sortedRecipes = [...recipes].sort((a, b) => {

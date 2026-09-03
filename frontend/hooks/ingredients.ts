@@ -66,6 +66,7 @@ export const ingredientsAPIHook = () => {
         ingredients,
         loading,
         error,
+        success,
         createIngredient,
         reload: loadIngredients,
         resetState

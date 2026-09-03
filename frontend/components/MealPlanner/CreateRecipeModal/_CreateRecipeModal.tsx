@@ -1,17 +1,11 @@
-import { ChangeEvent, ChangeEventHandler, useState } from 'react';
+import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import { TailSpin } from 'react-loader-spinner';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
 import { Recipe, RecipeCreate, RecipeKind } from '@/types/MealPlanTypes';
 import { recipesAPI } from '@/api/recipesAPI';
-import { keyframes } from '@emotion/react';
 import ColorPicker from '@/components/shared/ColorPicker';
-import { ColorChangeHandler, ColorResult } from 'react-color';
 import { undefinedRecipeKindColor } from '@/assets/constants';
-import { mealPlanAPI } from '@/api/mealPlanAPI';
 
 type CreateRecipeModalProps = {
     setShowCreateRecipeModal: (show: boolean) => void;
@@ -30,7 +24,9 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
     }
     const [recipeFormData, setRecipeFormData] = useState<RecipeCreate>(recipeFormDataClean);
     const [color, setColor] = useState<string | undefined>(undefinedRecipeKindColor);
-    const [loading, setLoading] = useState<boolean>(false);
+    // Reader unbound: nothing renders it yet (the TailSpin import it was meant for
+    // was unused). Setter stays wired so the state is ready when a spinner lands.
+    const [, setLoading] = useState<boolean>(false);
 
     // Annoying that this doesn't work for some reason...
     // const updateFormDataStreamlined = (e: ChangeEvent) => {

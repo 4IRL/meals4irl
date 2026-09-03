@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { MealPlan, MealPlanCellSelection, Recipe, User } from '@/types/MealPlanTypes';
+import { MealPlan, MealPlanCellSelection, Recipe } from '@/types/MealPlanTypes';
 
 export const MealPlannerStates = () => {
      const [recipes, setRecipes] = useState<Recipe[]>([]);

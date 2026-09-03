@@ -1,6 +1,11 @@
 import { Utensils } from 'lucide-react';
 
-function MealSearchBar({ value, onChange }) {
+type MealSearchBarProps = {
+    value: string;
+    onChange: (value: string) => void;
+};
+
+function MealSearchBar({ value, onChange }: MealSearchBarProps) {
     return (
         <div className="relative mb-6">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">

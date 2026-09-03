@@ -1,12 +1,10 @@
-import { JSX, useEffect, useState } from "react";
-import { ChevronRight } from 'lucide-react';
+import { useState } from "react";
 
 
 import MealPlanCell from './MealPlanCell';
 import { HiddenColumnsState } from '@/types/UITypes';
 import { daysOfWeek, mealsOfDay } from '@/assets/constants';
-import { DayNotesCell, MealPlan, MealPlanCellSelection, Recipe } from "@/types/MealPlanTypes";
-import { mealPlanAPI } from "@/api/mealPlanAPI";
+import { MealPlan, MealPlanCellSelection, Recipe } from "@/types/MealPlanTypes";
 import MealPlanHeader from "./MealPlanHeaders";
 
 type MealPlanGridProps = {
@@ -30,12 +28,6 @@ function MealPlanGrid({ setShowMealSelectionPanel, setSelectedCell, getRecipeFro
         Lunch: false,
         Dinner: false
     });
-
-    const [showDayNoteModal, setShowDayNoteModel] = useState<boolean>(false)
-    const dayNotesCells: DayNotesCell[] = []
-
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
 
     const getColumnWidth = (column: string): string => {
         if (hiddenColumns[column]) return 'w-16';

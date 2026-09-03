@@ -26,7 +26,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         showRecipePanel, setShowRecipePanel,
         selectedRecipe, setSelectedRecipe,
         cellClickBool, setCellClickBool,
-        dateWeekStartsWith, setDateWeekStartsWith,
+        dateWeekStartsWith,
     } = MealPlannerStates();
 
     const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
