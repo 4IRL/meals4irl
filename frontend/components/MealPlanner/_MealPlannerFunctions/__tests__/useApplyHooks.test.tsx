@@ -1,0 +1,94 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook } from '@testing-library/react';
+
+import { useApplyHooks } from '@/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions';
+import { fetchMealPlans, fetchRecipes } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+
+// Mock the fetchers so the effects are observable without touching the network.
+vi.mock('@/components/MealPlanner/_MealPlannerFunctions/APIFunctions', () => ({
+    fetchRecipes: vi.fn(),
+    fetchMealPlans: vi.fn(),
+}));
+
+const WEEK_ONE = new Date('2026-09-07T00:00:00Z');
+const WEEK_TWO = new Date('2026-09-14T00:00:00Z');
+
+// Setters must keep stable identities across rerenders, or the memoised
+// panelSetters would change and re-fire the listener effects for the wrong reason.
+function makeProps(dateWeekStartsWith: Date) {
+    return {
+        setCellClickBool: setCellClickBool,
+        showRecipePanel: false,
+        showMealSelectionPanel: false,
+        showCreateRecipeModal: false,
+        setRecipes: setRecipes,
+        setMealPlans: setMealPlans,
+        dateWeekStartsWith,
+        setShowMealSelectionPanel: setShowMealSelectionPanel,
+        setShowRecipePanel: setShowRecipePanel,
+        setShowCreateRecipeModal: setShowCreateRecipeModal,
+    };
+}
+
+let setCellClickBool: ReturnType<typeof vi.fn>;
+let setRecipes: ReturnType<typeof vi.fn>;
+let setMealPlans: ReturnType<typeof vi.fn>;
+let setShowMealSelectionPanel: ReturnType<typeof vi.fn>;
+let setShowRecipePanel: ReturnType<typeof vi.fn>;
+let setShowCreateRecipeModal: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    setCellClickBool = vi.fn();
+    setRecipes = vi.fn();
+    setMealPlans = vi.fn();
+    setShowMealSelectionPanel = vi.fn();
+    setShowRecipePanel = vi.fn();
+    setShowCreateRecipeModal = vi.fn();
+});
+
+describe('useApplyHooks data loading', () => {
+    it('fetches meal plans for the initial week on mount', () => {
+        renderHook((props) => useApplyHooks(props), { initialProps: makeProps(WEEK_ONE) });
+
+        expect(fetchMealPlans).toHaveBeenCalledTimes(1);
+        expect(fetchMealPlans).toHaveBeenCalledWith(
+            expect.objectContaining({ dateWeekStartsWith: WEEK_ONE }),
+        );
+    });
+
+    // Regression: meal plans are date-bounded, but the fetch used to sit in a
+    // mount-only effect, so paging the week left the grid on the first week's plans.
+    it('refetches meal plans when the displayed week changes', () => {
+        const { rerender } = renderHook((props) => useApplyHooks(props), {
+            initialProps: makeProps(WEEK_ONE),
+        });
+
+        rerender(makeProps(WEEK_TWO));
+
+        expect(fetchMealPlans).toHaveBeenCalledTimes(2);
+        expect(fetchMealPlans).toHaveBeenLastCalledWith(
+            expect.objectContaining({ dateWeekStartsWith: WEEK_TWO }),
+        );
+    });
+
+    it('does not refetch recipes when the week changes, since they are not date-bounded', () => {
+        const { rerender } = renderHook((props) => useApplyHooks(props), {
+            initialProps: makeProps(WEEK_ONE),
+        });
+
+        rerender(makeProps(WEEK_TWO));
+
+        expect(fetchRecipes).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not refetch meal plans when a rerender leaves the week unchanged', () => {
+        const { rerender } = renderHook((props) => useApplyHooks(props), {
+            initialProps: makeProps(WEEK_ONE),
+        });
+
+        rerender(makeProps(WEEK_ONE));
+
+        expect(fetchMealPlans).toHaveBeenCalledTimes(1);
+    });
+});

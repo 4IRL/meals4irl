@@ -60,10 +60,17 @@ export const useApplyHooks = ({
         return () => window.removeEventListener('click', handleClickOutside);
     }, [panelSetters]);
 
+    // Recipes are not date-bounded, so this stays a one-shot load.
     useEffect(() => {
         fetchRecipes({ setRecipes });
+    }, [setRecipes]);
+
+    // Meal plans ARE date-bounded (getMealPlansDateBounded), so paging the week has
+    // to refetch them -- previously this ran only on mount and the grid kept showing
+    // the first week's plans.
+    useEffect(() => {
         fetchMealPlans({ setMealPlans, dateWeekStartsWith });
-    }, []);
+    }, [setMealPlans, dateWeekStartsWith]);
 
     useEffect(() => {
         setCellClickBool(!(showRecipePanel || showMealSelectionPanel || showCreateRecipeModal));
