@@ -20,6 +20,10 @@ function familyFor(unit: string): readonly UnitOption[] | undefined {
     return unitFamilies.find((family) => family.some((member) => member === unit));
 }
 
+// Derived from unitFamilies so the flat target list and the per-family lookup
+// cannot drift (see the unitFamilies comment for why 'x' is excluded).
+const allConvertibleUnits: readonly UnitOption[] = unitFamilies.flat();
+
 interface IngredientUnitConverterProps {
     recipeIngredient: RecipeIngredient;
     qtyOverride?: number;
@@ -27,10 +31,6 @@ interface IngredientUnitConverterProps {
 }
 
 function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }: IngredientUnitConverterProps) {
-    // Derived from unitFamilies so the flat target list and the per-family
-    // lookup cannot drift; the display-only 'x' is never offered as a target
-    // (see unitFamilies above).
-    const allConvertibleUnits: UnitOption[] = unitFamilies.flat();
     const [selectedQty, setSelectedQty] = useState<number>(qtyOverride ?? recipeIngredient.qty ?? 0);
     const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
         (unitOverride as UnitOption) ?? (recipeIngredient.unit as UnitOption) ?? allConvertibleUnits[0]
@@ -48,8 +48,8 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
     // A unit in no family (see unitFamilies above) stays display-only, even
     // with a density.
     const sameFamilyUnits: readonly UnitOption[] = familyFor(selectedUnit) ?? [];
-    const availableUnits: UnitOption[] =
-        density && sameFamilyUnits.length > 0 ? allConvertibleUnits : [...sameFamilyUnits];
+    const availableUnits: readonly UnitOption[] =
+        density && sameFamilyUnits.length > 0 ? allConvertibleUnits : sameFamilyUnits;
 
     const handleUnitClick = (): void => {
         if (availableUnits.length > 0) {

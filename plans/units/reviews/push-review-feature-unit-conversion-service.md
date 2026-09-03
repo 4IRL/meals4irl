@@ -201,3 +201,44 @@ Purely internal refactor plus additive tests; no exported surface changed (`Dens
 ### To-Do: Required Changes
 
 - [x] **Derive `allConvertibleUnits` from `unitFamilies`** — `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx` — Replace the hand-built `[...massUnitsWithoutX, ...volumeUnits]` with `unitFamilies.flat()` so the flat target list and the per-family lookup share one source of truth and cannot drift; keep the "never offer 'x'" comment.
+
+## Review 5
+Generated: 2026-09-03 15:40
+Comparison: origin/feature/unit-conversion-service (da9041c)...HEAD (bab542e) — one new commit (Review 4 finding)
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+Pure frontend refactor deriving `allConvertibleUnits` from `unitFamilies.flat()` plus a review-doc markdown update; no injection, XSS, secrets, or destructive-operation issues.
+
+#### 2. Correctness — PASS
+`unitFamilies.flat()` is order-equivalent to the prior `[...massUnitsWithoutX, ...volumeUnits]` spread and type-checks cleanly as `UnitOption[]` (confirmed via `tsc -b`); `ReadonlyArray.flat` is in `lib.es2019` and the shared tsconfig lib is ES2020, so no availability gap.
+
+#### 3. Simplicity & Conciseness — PASS
+Small, correct simplification; `massUnitsWithoutX` and `volumeUnits` remain used via `unitFamilies`, no unused imports or dead code.
+- (minor) `IngredientUnitConverter.tsx:33` — `allConvertibleUnits` depends on neither props nor state, so recomputing it inside the component body allocates a new array every render for no benefit. Hoist it next to the module-level `unitFamilies`/`familyFor` declarations.
+
+#### 4. Test Coverage — FAIL
+The default-unit fallback to the first convertible unit is never exercised by any test, a real gap given `unit` is optional on `RecipeIngredient` and this diff couples that fallback's value to `unitFamilies`' declaration order.
+- (major) `IngredientUnitConverter.tsx:36` — No test exercises the `?? allConvertibleUnits[0]` fallback (reached when both `unitOverride` and `recipeIngredient.unit` are absent). `RecipeIngredient.unit` is declared `unit?: string`, so the path is reachable in production. Every test in `IngredientUnitConverter.test.tsx` supplies a `unit` via `makeRecipeIngredient` and none passes `unitOverride`. A later reordering of `unitFamilies` or emptying of `massUnitsWithoutX` would silently change (or, worst case, render `'undefined'` as) the unit for an ingredient with no unit set.
+- (minor) `IngredientUnitConverter.test.tsx:223` — No test asserts the DOM order of dropdown options (mass units before volume units per `unitFamilies.flat()`); existing tests only check presence/absence of representative units. Cosmetic, since the `<select>` is controlled by `value={selectedUnit}`.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, TODOs, stubs, or stale comments; the new comment is accurate, and the Review 4 checkbox correctly reflects the code change.
+
+#### 6. Consistency & Style — PASS
+Matches existing camelCase naming, explicit type annotations, readonly-array conventions, 4-space indent, and inline comment style; no single-letter names, window globals, or import-order issues.
+- (minor) `IngredientUnitConverter.tsx:30` — The new comment on `allConvertibleUnits` repeats the "'x' is display-only" rationale already given in the `unitFamilies` comment at lines 13-15. Optionally trim it to the derivation rationale and cross-reference the existing explanation.
+
+#### 7. Integration Risk — PASS
+Internal-only refactor with no exported-API, importer, config, dependency, or migration impact; `Array.prototype.flat` is covered by the ES2020 lib/target and `tsc -b --force` shows zero errors for this file.
+
+#### 8. Error Handling & Silent Failures — PASS
+Same array, same order, so the pre-existing `?? allConvertibleUnits[0]` fallback picks the identical element and gains no new silent path; the untouched `handleUnitChange` still surfaces `APIError` messages via `setError` and re-throws unrecognized errors.
+
+### To-Do: Required Changes
+
+- [x] **Add a default-unit fallback test for the converter** — `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx` — Render `IngredientUnitConverter` with a `RecipeIngredient` whose `unit` is omitted (use the full-object replacement path of `makeRecipeIngredient` so no default `'cup'` is injected) and no `unitOverride`, then assert the initially displayed unit is the first entry of `massUnitsWithoutX` (e.g. `'kg'`). This pins the `?? allConvertibleUnits[0]` fallback in `IngredientUnitConverter.tsx` so a reordering or emptying of `unitFamilies` cannot silently change the unit shown for ingredients with no unit.
+- [x] **Hoist `allConvertibleUnits` to module scope** — `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx` — Move `const allConvertibleUnits: UnitOption[] = unitFamilies.flat();` out of the component body to sit next to the module-level `unitFamilies` and `familyFor` declarations, since it depends on neither props nor state; keep its comment, trimmed to the "derived from unitFamilies so the two cannot drift" rationale with a pointer to the `unitFamilies` comment for the 'x' explanation (removes the duplicated 'x' rationale flagged by Consistency).
+- [x] **Assert dropdown option order in the both-families test** — `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx` — In the 'offers both families as targets when the ingredient has a density' case, read the rendered options in DOM order (`within(select).getAllByRole('option').map((option) => option.textContent)`) and assert they equal `[...massUnitsWithoutX, ...volumeUnits]`, pinning the mass-then-volume ordering that `unitFamilies.flat()` now defines.

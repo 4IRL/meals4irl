@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import IngredientUnitConverter from '../IngredientUnitConverter';
 import { APIError } from '../../../../apiServiceClasses/baseAPI';
 import { ingredientsAPI } from '../../../../apiServiceClasses/ingredientsAPI';
+import { massUnitsWithoutX, volumeUnits } from '../../../../assets/constants';
 import { IngredientConversionResult, RecipeIngredient } from '../../../../types/MealPlanTypes';
 
 vi.mock('../../../../apiServiceClasses/ingredientsAPI', () => ({
@@ -225,11 +226,29 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         render(<IngredientUnitConverter recipeIngredient={makeRecipeIngredient()} />);
 
         await user.click(screen.getByTestId('ingredient-unit-1'));
-        await screen.findByLabelText('Unit for flour');
+        const select = await screen.findByLabelText('Unit for flour');
 
         // 'cup' is volume-family; density enables cross-family mass targets too.
         expect(screen.getByRole('option', { name: 'mL' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'g' })).toBeInTheDocument();
+
+        // The options render mass-then-volume in DOM order, pinning the
+        // ordering that unitFamilies.flat() defines for the full target list.
+        const renderedOptions = within(select).getAllByRole('option').map((option) => option.textContent);
+        expect(renderedOptions).toEqual([...massUnitsWithoutX, ...volumeUnits]);
+    });
+
+    it('falls back to the first convertible unit when the ingredient has no unit and no override', () => {
+        // RecipeIngredient.unit is optional, so an ingredient with no unit
+        // recorded is reachable in production. Overriding it to undefined
+        // strips the helper's default 'cup' so the fallback path is exercised.
+        const unitless = makeRecipeIngredient({ unit: undefined });
+        render(<IngredientUnitConverter recipeIngredient={unitless} />);
+
+        // The fallback is the first entry of the flattened unitFamilies, i.e.
+        // the first mass unit — never 'undefined' rendered as text.
+        expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(`2 ${massUnitsWithoutX[0]}`);
+        expect(screen.getByTestId('ingredient-unit-1')).not.toHaveTextContent('undefined');
     });
 
     it('offers both families as targets from a mass-family starting unit with a density', async () => {
