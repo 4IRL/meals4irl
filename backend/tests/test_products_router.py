@@ -310,3 +310,14 @@ def test_post_product_accepts_each_packaging_unit(client):
         )
         assert response.status_code == 200, f"containerUnit '{packaging_unit}' was rejected"
         assert response.json()["containerUnit"] == packaging_unit
+
+
+def test_put_product_accepts_each_packaging_unit(client):
+    # Every new eachUnitsEnum packaging member must be individually accepted on PUT,
+    # guarding the update-path typing of ProductUpdate.
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    for packaging_unit in ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]:
+        response = client.put("/product/1", json={"containerUnit": packaging_unit})
+        assert response.status_code == 200, f"containerUnit '{packaging_unit}' was rejected"
+        assert response.json()["containerUnit"] == packaging_unit

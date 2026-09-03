@@ -5,18 +5,23 @@ export const mealsOfDay: string[] = ['Breakfast', 'Lunch', 'Dinner'];
 // eachUnitsEnum). No `: string[]` annotations — the `as const` literal tuples
 // are what let MealPlanTypes.ts derive closed literal unions from them.
 // 'x' is a display-only pseudo-unit for RecipeIngredientLink.unit rendering; it
-// is not part of the backend vocabulary and is filtered out of
-// containerUnitOptions below.
+// is not part of the backend vocabulary and is excluded via massUnitsWithoutX
+// below.
 export const massUnits = ['kg', 'g', 'lbm', 'ozm', 'x'] as const;
 export const volumeUnits = ['gal', 'cup', 'fl oz', 'tbsp', 'tsp', 'cm³', 'mL', 'L', 'qt', 'pt'] as const;
 // Non-measurement packaging descriptors — mirrors backend eachUnitsEnum.
 export const packagingUnits = ['ea', 'jar', 'box', 'bag', 'can', 'bottle', 'carton', 'pkg'] as const;
-// The containerUnit vocabulary: everything except the display-only 'x'.
+// massUnits minus the display-only 'x': the measurement-only mass vocabulary,
+// shared by containerUnitOptions and IngredientUnitConverter's target list.
 // The explicit type-predicate filter (not a plain boolean callback) keeps the
 // 'x'-exclusion part of the derived literal-union type — a plain callback's
 // inferred predicate could silently regress under compiler changes.
+export const massUnitsWithoutX = massUnits.filter(
+    (unit): unit is Exclude<typeof massUnits[number], 'x'> => unit !== 'x'
+);
+// The containerUnit vocabulary: everything except the display-only 'x'.
 export const containerUnitOptions = [
-    ...massUnits.filter((unit): unit is Exclude<typeof massUnits[number], 'x'> => unit !== 'x'),
+    ...massUnitsWithoutX,
     ...volumeUnits,
     ...packagingUnits
 ] as const;

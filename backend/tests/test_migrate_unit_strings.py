@@ -4,6 +4,7 @@ Never touches the real M4I.db — each test builds its own SQLite file under
 pytest's tmp_path, seeds it with the known-bad literal values the script
 targets, and runs the importable run_migration(engine) against that file.
 """
+import os
 from pathlib import Path
 from typing import get_args
 
@@ -15,7 +16,8 @@ from sqlmodel import SQLModel, create_engine
 from enums import ContainerUnit, volumeUnitsEnum
 from models.ingredient import Ingredient  # noqa: F401 — registers the table with SQLModel.metadata
 from models.pantry import PantryItem  # noqa: F401 — registers the table with SQLModel.metadata
-from scripts.migrate_unit_strings import run_migration
+from models.product import Product  # noqa: F401 — registers the table with SQLModel.metadata
+from scripts.migrate_unit_strings import assert_recent_backup, run_migration
 
 
 def _is_container_unit_value(value: str) -> bool:
@@ -51,6 +53,13 @@ def temp_engine_fixture(tmp_path: Path):
                 "(4, 8, 'tbsp', '2024-06-01', 1, 5)"
             )
         )
+        connection.execute(
+            text(
+                "INSERT INTO product (name, containerSize, containerUnit, ingredient_id) VALUES "
+                "('legacy-default sauce', 1, 'each', 1), "  # the old never-valid ProductCreate default
+                "('bottled milk', 24, 'fl oz', 3)"
+            )
+        )
     try:
         yield engine
     finally:
@@ -75,12 +84,16 @@ def test_run_migration_normalizes_known_bad_container_units(temp_engine: Engine)
     rows_affected = run_migration(temp_engine)
 
     assert rows_affected["pantryitem.containerUnit 'oz' -> 'ozm'"] == 1
+    assert rows_affected["product.containerUnit 'each' -> 'ea'"] == 1
 
     with temp_engine.connect() as connection:
         remaining = connection.execute(
-            text("SELECT DISTINCT containerUnit FROM pantryitem")
+            text(
+                "SELECT DISTINCT containerUnit FROM pantryitem "
+                "UNION SELECT DISTINCT containerUnit FROM product"
+            )
         ).scalars().all()
-    assert remaining, "expected seeded pantryitem rows to survive the migration"
+    assert remaining, "expected seeded pantryitem/product rows to survive the migration"
     for value in remaining:
         assert _is_container_unit_value(value), f"'{value}' is not in the ContainerUnit vocabulary"
 
@@ -115,7 +128,7 @@ def test_run_migration_second_run_is_idempotent_no_op(temp_engine: Engine):
     # row's values (and the row counts) exactly as the first run left them.
     run_migration(temp_engine)
 
-    def _snapshot(connection: Connection) -> tuple[list, list]:
+    def _snapshot(connection: Connection) -> tuple[list, list, list]:
         ingredients = connection.execute(
             text("SELECT id, name, massUnit, volumeUnit FROM ingredient ORDER BY id")
         ).all()
@@ -125,7 +138,13 @@ def test_run_migration_second_run_is_idempotent_no_op(temp_engine: Engine):
                 "ingredient_id FROM pantryitem ORDER BY id"
             )
         ).all()
-        return ingredients, pantry_items
+        products = connection.execute(
+            text(
+                "SELECT id, name, containerSize, containerUnit, ingredient_id "
+                "FROM product ORDER BY id"
+            )
+        ).all()
+        return ingredients, pantry_items, products
 
     with temp_engine.connect() as connection:
         state_after_first_run = _snapshot(connection)
@@ -136,3 +155,36 @@ def test_run_migration_second_run_is_idempotent_no_op(temp_engine: Engine):
     with temp_engine.connect() as connection:
         state_after_second_run = _snapshot(connection)
     assert state_after_second_run == state_after_first_run
+
+
+def test_assert_recent_backup_exits_when_backup_missing(tmp_path: Path):
+    db_path = tmp_path / "M4I.db"
+    db_path.touch()
+
+    with pytest.raises(SystemExit, match="not found"):
+        assert_recent_backup(str(db_path), str(tmp_path / "M4I.db.bak"))
+
+
+def test_assert_recent_backup_exits_when_backup_stale(tmp_path: Path):
+    db_path = tmp_path / "M4I.db"
+    backup_path = tmp_path / "M4I.db.bak"
+    backup_path.touch()
+    db_path.touch()
+    # Force the backup strictly older than the DB regardless of filesystem
+    # timestamp granularity.
+    stale_time = db_path.stat().st_mtime - 60
+    os.utime(backup_path, (stale_time, stale_time))
+
+    with pytest.raises(SystemExit, match="older than"):
+        assert_recent_backup(str(db_path), str(backup_path))
+
+
+def test_assert_recent_backup_passes_with_fresh_backup(tmp_path: Path):
+    db_path = tmp_path / "M4I.db"
+    backup_path = tmp_path / "M4I.db.bak"
+    db_path.touch()
+    backup_path.touch()
+    fresh_time = db_path.stat().st_mtime + 60
+    os.utime(backup_path, (fresh_time, fresh_time))
+
+    assert_recent_backup(str(db_path), str(backup_path))

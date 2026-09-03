@@ -155,7 +155,7 @@ interface ProductBase {
   brand?: string | null;
   description?: string | null;
   containerSize: number; // package size, e.g. 24 (with containerUnit "fl oz")
-  containerUnit: string;
+  containerUnit: ContainerUnit; // matches the backend's ContainerUnit enum union
   ingredient_id: number;
 }
 
@@ -179,7 +179,7 @@ export interface ProductUpdate {
   brand?: string | null;
   description?: string | null;
   containerSize?: number;
-  containerUnit?: string;
+  containerUnit?: ContainerUnit;
   ingredient_id?: number;
 }
 

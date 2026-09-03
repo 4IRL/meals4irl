@@ -26,6 +26,15 @@ def values_stored_enum(*enum_classes: type[Enum]) -> SAEnum:
     SAEnum result processor at read time, surfacing as a 500. This is why
     scripts/migrate_unit_strings.py must run before the backend starts against
     a pre-migration DB.
+
+    DB-level enforcement: none, on any database. sqlalchemy.Enum emits no SQL
+    CHECK constraint by default (``create_constraint`` has defaulted to False
+    since SQLAlchemy 1.4), so freshly created ``create_all`` tables, the
+    in-memory test DB, and the live ``M4I.db`` alike store these columns as
+    plain VARCHAR. Vocabulary enforcement is ORM/API-layer only — Pydantic
+    validation plus the bind/result processing described above — and direct
+    SQL writes (CLI tools, hand edits) bypass it entirely, surfacing only as
+    the read-time LookupError.
     """
     if not enum_classes:
         raise ValueError("values_stored_enum requires at least one enum class")

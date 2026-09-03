@@ -2,7 +2,7 @@ import { useState } from 'react';
 import dayjs from 'dayjs';
 
 import { containerUnitOptions } from '../../../assets/constants';
-import { Ingredient, Room } from '../../../types/MealPlanTypes';
+import { Ingredient, ProductCreate, Room } from '../../../types/MealPlanTypes';
 import { inputClasses, labelClasses } from '../formStyles';
 
 // Unknown-barcode "create form": product fields + a required ingredient link
@@ -15,7 +15,7 @@ export interface ProductCreatePayload {
     brand: string;
     description: string;
     containerSize: number;
-    containerUnit: string;
+    containerUnit: ProductCreate['containerUnit'];
     ingredientName: string;
     ingredientQualifiers?: string[];
     qty: number;
@@ -88,7 +88,9 @@ const ProductCreateForm = ({
             brand: brand.trim(),
             description: description.trim(),
             containerSize: parsedContainerSize,
-            containerUnit,
+            // Cast: the select only offers containerUnitOptions, so the string
+            // state is always a member of the closed ContainerUnit vocabulary.
+            containerUnit: containerUnit as ProductCreate['containerUnit'],
             ingredientName: ingredientName.trim(),
             ingredientQualifiers: parseQualifiers(ingredientQualifiers),
             qty: parsedQty,

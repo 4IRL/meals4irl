@@ -1,7 +1,18 @@
-import pytest
+from typing import get_args
 
-from enums import densityUnitsEnum, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum
+import pytest
+from sqlmodel import Session, select
+
+from app import (
+    instantiate_db_ingredients,
+    instantiate_db_pantry,
+    instantiate_db_products,
+    instantiate_db_rooms,
+    instantiate_db_sample_recipe_ingredients,
+)
+from enums import ContainerUnit, densityUnitsEnum, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum
 from models.ingredient import Ingredient
+from models.pantry import PantryItem
 from services.sample_recipes_fixture import SAMPLE_RECIPE_INGREDIENTS
 
 
@@ -67,6 +78,30 @@ def test_sample_recipe_ingredient_units_are_valid_enum_members():
         volume_unit = row.get("volumeUnit")
         if volume_unit is not None:
             assert volumeUnitsEnum(volume_unit).value == volume_unit
+
+
+def test_pantry_seed_container_units_are_valid_enum_members(session: Session):
+    # Mirror of test_sample_recipe_ingredient_units_are_valid_enum_members for the
+    # pantry seed: the autouse _skip_file_engine_bootstrap fixture means no test
+    # ever executes instantiate_db_pantry through the real app lifespan (the
+    # sourdough/sample-recipe seed tests skip the pantry seeder by design), so a
+    # re-introduced invalid containerUnit literal (e.g. "oz" for "ozm") would only
+    # surface on a freshly seeded live DB (validate_strings=True raises LookupError
+    # at bind time). Run the real seed chain here so the commit exercises that bind
+    # validation, then read the rows back through the enum-typed column — the
+    # multi-enum values_stored_enum returns plain value strings, not members.
+    ingredients = instantiate_db_ingredients(session)
+    instantiate_db_sample_recipe_ingredients(session)
+    rooms = instantiate_db_rooms(session)
+    products = instantiate_db_products(session)
+    instantiate_db_pantry(session, ingredients, products, rooms)
+    session.commit()
+
+    pantry_items = session.exec(select(PantryItem)).all()
+    assert len(pantry_items) == 3
+    valid_values = {member.value for enum_class in get_args(ContainerUnit) for member in enum_class}
+    for item in pantry_items:
+        assert item.containerUnit in valid_values
 
 
 def test_density_units_enum_is_cartesian_product():

@@ -1,10 +1,10 @@
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, get_args
 
 from pydantic import ValidationInfo, field_validator
 from sqlmodel import Column, Date, Field, Relationship, SQLModel
 
-from enums import ContainerUnit, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum
+from enums import ContainerUnit
 
 from ._column_types import values_stored_enum
 
@@ -22,7 +22,7 @@ class PantryItemBase(SQLModel):
     # the values-stored column keeps DB storage as member values ('ozm'/'jar').
     containerUnit: ContainerUnit = Field(
         sa_column=Column(
-            values_stored_enum(massUnitsEnum, volumeUnitsEnum, eachUnitsEnum),
+            values_stored_enum(*get_args(ContainerUnit)),
             nullable=False,
         )
     )

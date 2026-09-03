@@ -1,9 +1,9 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, get_args
 
 from pydantic import ValidationInfo, field_validator
 from sqlmodel import Column, Field, Relationship, SQLModel
 
-from enums import ContainerUnit, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum
+from enums import ContainerUnit, eachUnitsEnum
 
 from ._column_types import values_stored_enum
 
@@ -46,7 +46,7 @@ class ProductBase(SQLModel):
     containerUnit: ContainerUnit = Field(
         default=eachUnitsEnum.EACH,
         sa_column=Column(
-            values_stored_enum(massUnitsEnum, volumeUnitsEnum, eachUnitsEnum),
+            values_stored_enum(*get_args(ContainerUnit)),
             nullable=False,
         ),
     )

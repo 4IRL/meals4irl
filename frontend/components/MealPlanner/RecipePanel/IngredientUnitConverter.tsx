@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { IngredientConversionResult, RecipeIngredient } from '../../../types/MealPlanTypes.ts';
 import { APIError } from '../../../apiServiceClasses/baseAPI.ts';
 import { ingredientsAPI } from '../../../apiServiceClasses/ingredientsAPI.ts';
-import { massUnits, volumeUnits } from '../../../assets/constants.ts';
+import { massUnits, massUnitsWithoutX, volumeUnits } from '../../../assets/constants.ts';
 
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];
@@ -19,10 +19,7 @@ interface IngredientUnitConverterProps {
 function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }: IngredientUnitConverterProps) {
     // 'x' is a display-only pseudo-unit (count-style RecipeIngredientLink units);
     // the backend conversion vocabulary rejects it, so never offer it as a target.
-    const availableUnits = [
-        ...massUnits.filter((unit): unit is Exclude<MassUnit, 'x'> => unit !== 'x'),
-        ...volumeUnits
-    ];
+    const availableUnits = [...massUnitsWithoutX, ...volumeUnits];
     const [selectedQty, setSelectedQty] = useState<number>(qtyOverride ?? recipeIngredient.qty ?? 0);
     const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
         (unitOverride as UnitOption) ?? (recipeIngredient.unit as UnitOption) ?? availableUnits[0]
@@ -84,7 +81,7 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
                         value={selectedUnit}
                         aria-label={`Unit for ${recipeIngredient.ingredient.name}`}
                         disabled={loading}
-                        onChange={(e) => handleUnitChange(e.target.value as UnitOption)}
+                        onChange={(event) => handleUnitChange(event.target.value as UnitOption)}
                         onBlur={() => setShowUnitDropdown(false)}
                         autoFocus
                     >
