@@ -1,5 +1,6 @@
 import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
+import CircularProgress from '@mui/material/CircularProgress';
 import dayjs from 'dayjs';
 
 import { Recipe, RecipeCreate, RecipeKind } from '@/types/MealPlanTypes';
@@ -24,9 +25,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
     }
     const [recipeFormData, setRecipeFormData] = useState<RecipeCreate>(recipeFormDataClean);
     const [color, setColor] = useState<string | undefined>(undefinedRecipeKindColor);
-    // Reader unbound: nothing renders it yet (the TailSpin import it was meant for
-    // was unused). Setter stays wired so the state is ready when a spinner lands.
-    const [, setLoading] = useState<boolean>(false);
+    const [loading, setLoading] = useState<boolean>(false);
 
     // Annoying that this doesn't work for some reason...
     // const updateFormDataStreamlined = (e: ChangeEvent) => {
@@ -101,12 +100,15 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
                 await recipesAPI.createRecipe(recipeFormData);
             }
             
-            setLoading(false);
             setShowCreateRecipeModal(false);
 
             await fetchRecipes();
         } catch (error) {
             console.error('Error handling recipe item:', error);
+        } finally {
+            // Clears the spinner on the error path too: the old setLoading(false)
+            // sat inside the try, so a failed request left the button spinning.
+            setLoading(false);
         }
     };
     
@@ -121,6 +123,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="text-xl font-bold">Add New Recipe</h3>
                     <button
+                        type="button"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >
@@ -180,11 +183,14 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
                 <div className="flex justify-end">
                     <button
                         type="submit"
-                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors"
+                        disabled={loading}
+                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
+                        {loading && <CircularProgress size={16} color="inherit" />}
                         Add Recipe
                     </button>
                     <button
+                        type="button"
                         className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors"
                         onClick={handleCancel}
                     >

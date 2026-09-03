@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import CircularProgress from '@mui/material/CircularProgress';
 import dayjs, { Dayjs } from 'dayjs';
 
 import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
@@ -36,9 +37,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
     const [ingredientFormData, setIngredientFormData] = useState<IngredientCreate>(ingredientFormDataClean);
     const [pantryFormData, setPantryFormData] = useState<PantryItemCreate>(pantryFormDataClean);
     const [showPantryForm, setShowPantryForm] = useState(false);
-    // Reader intentionally unbound: the TailSpin that displays it is still commented
-    // out below (see the "Sort out loading icon display" TODO). Setter stays wired.
-    const [, setLoading] = useState<boolean>(false);
+    const [loading, setLoading] = useState<boolean>(false);
     const [formError, setFormError] = useState<string | null>(null);
 
     const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
@@ -113,12 +112,16 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
 
                 await pantryAPI.createPantryItem(updatedPantryFormData);
                 refreshPantry();
-                setLoading(false);
             }
 
             setShowCreateIngredientModal(false);
         } catch (error) {
             console.error('Error handling ingredient/pantry item:', error);
+        } finally {
+            // Clears the spinner on the error path and on the
+            // showPantryForm === false path; the old setLoading(false) sat
+            // inside the `if (showPantryForm)` branch inside the try.
+            setLoading(false);
         }
     };
 
@@ -138,6 +141,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
 
                     </h3>
                     <button
+                        type="button"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >
@@ -351,6 +355,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                 {/* Footer Buttons */}
                 <div className="flex justify-end">
                     <button
+                        type="button"
                         onClick={handleCancel}
                         className="bg-gray-600 text-white px-4 py-2 mr-2 rounded-lg  hover:bg-gray-500 transition-colors"
                     >
@@ -358,22 +363,12 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                     </button>
                     <button
                         type="submit"
-                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors"
+                        disabled={loading}
+                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
+                        {loading && <CircularProgress size={16} color="inherit" />}
                         Add Ingredient
                     </button>
-
-                    {/* TODO: Sort out loading icon display */}
-                    {/* <div>
-                        <TailSpin
-                            visible={loading}
-                            color="#4fa94d"
-                            ariaLabel="tail-spin-loading"
-                            radius="1"
-                            wrapperStyle={{}}
-                            wrapperClass="loading-spinner-container"
-                        />
-                    </div> */}
                 </div>
             </form>
         </div >

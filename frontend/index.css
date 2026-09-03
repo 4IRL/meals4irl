@@ -69,12 +69,6 @@ button:focus-visible {
   color: #1a1a1a;
 }
 
-/* TODO: Sort out loading icon display */
-.loading-spinner-container {
-  height: 50%;
-  width: 50%;
-}
-
 @media (prefers-color-scheme: light) {
   :root {
     color: #213547;
