@@ -3,6 +3,9 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Column, JSON
 from sqlmodel import Relationship, Field, SQLModel
 
+from enums import massUnitsEnum, volumeUnitsEnum
+
+from ._column_types import values_stored_enum
 from .recipe_ingredient import RecipeIngredientLink
 
 if TYPE_CHECKING:
@@ -25,8 +28,8 @@ class IngredientBase(SQLModel):
     name: str
     qualifiers: list[str] | None = Field(default=None, sa_column=Column(JSON))
     density: float | None = None
-    massUnit: str | None = None
-    volumeUnit: str | None = None
+    massUnit: massUnitsEnum | None = Field(default=None, sa_column=Column(values_stored_enum(massUnitsEnum)))
+    volumeUnit: volumeUnitsEnum | None = Field(default=None, sa_column=Column(values_stored_enum(volumeUnitsEnum)))
 
 
 class Ingredient(IngredientBase, table=True):
@@ -45,9 +48,24 @@ class IngredientPublic(IngredientBase):
     id: int
 
 
+class IngredientConversionResult(SQLModel):
+    """Response schema for `GET /ingredient/{ingredient_id}/convert` (plain, non-table).
+
+    Wire fields are camelCase per the API's compound-field convention
+    (FK ids like ``ingredient_id`` are the established snake_case exception);
+    the endpoint's ``from_unit``/``to_unit`` *query params* remain snake_case
+    as a recorded accepted design.
+    """
+    ingredient_id: int
+    qty: float
+    fromUnit: str
+    toUnit: str
+    convertedQty: float
+
+
 class IngredientUpdate(SQLModel):
     name: str | None = None
     qualifiers: list[str] | None = None
     density: float | None = None
-    massUnit: str | None = None
-    volumeUnit: str | None = None
+    massUnit: massUnitsEnum | None = None
+    volumeUnit: volumeUnitsEnum | None = None

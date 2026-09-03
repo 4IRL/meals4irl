@@ -6,7 +6,7 @@ def _pantry_payload_in_room(room_id):
     return {
         "qty": 1,
         "containerSize": 8,
-        "containerUnit": "oz",
+        "containerUnit": "ozm",
         "lastStocked": "2026-07-01",
         "ingredient_id": 1,
         "room_id": room_id,

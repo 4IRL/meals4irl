@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { productsAPI } from '../productsAPI';
 import { APIError } from '../baseAPI';
+import { ProductCreate } from '../../types/MealPlanTypes';
 
 // Builds a minimal fetch Response stub. `detail` feeds the FastAPI-style error
 // body that BaseAPI unwraps into APIError.
@@ -13,7 +14,7 @@ function fetchResponse(status: number, body: object) {
 }
 
 // Create payload: `ragu` without the server-assigned id.
-const raguCreate = {
+const raguCreate: ProductCreate = {
     barcode: '036200002506',
     format: 'ean_13',
     name: 'Old World Style Traditional Spaghetti Sauce',

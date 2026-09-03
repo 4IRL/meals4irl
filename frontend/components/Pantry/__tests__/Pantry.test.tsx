@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import Pantry from '../_Pantry';
@@ -420,10 +420,16 @@ describe('Edit modal validation and failure paths', () => {
     });
 
     it('shows a selected nonstandard containerUnit option not in the standard units list', async () => {
-        // Seed an item with a unit outside the standard massUnits/volumeUnits
-        // list (e.g. a legacy or scanned-in value) — the modal must keep it
-        // visible and selected rather than silently falling back to another unit.
-        const nonstandardUnitItem: PantryItem = { ...sauceItem, containerUnit: 'jar' };
+        // Seed an item with a unit outside the containerUnitOptions vocabulary
+        // (e.g. a legacy or scanned-in value) — the modal must keep it visible
+        // and selected rather than silently falling back to another unit.
+        // 'unlisted-unit' is a deliberately-synthetic placeholder guaranteed to
+        // stay outside the real vocabulary ('jar' graduated into packagingUnits),
+        // hence the cast past the closed ContainerUnit union.
+        const nonstandardUnitItem: PantryItem = {
+            ...sauceItem,
+            containerUnit: 'unlisted-unit' as PantryItem['containerUnit']
+        };
         mockedPantry.getPantryItems.mockResolvedValue([nonstandardUnitItem]);
         mockedPantry.updatePantry.mockResolvedValue(nonstandardUnitItem);
         await renderPantry();
@@ -431,8 +437,10 @@ describe('Edit modal validation and failure paths', () => {
         fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
         expect(await screen.findByText('Edit sauce')).toBeInTheDocument();
 
-        const jarOption = screen.getByRole<HTMLOptionElement>('option', { name: 'jar' });
-        expect(jarOption.selected).toBe(true);
+        const nonstandardOption = screen.getByRole<HTMLOptionElement>('option', {
+            name: 'unlisted-unit'
+        });
+        expect(nonstandardOption.selected).toBe(true);
 
         fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 
@@ -440,7 +448,7 @@ describe('Edit modal validation and failure paths', () => {
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
                 qty: 0.5,
                 containerSize: 24,
-                containerUnit: 'jar',
+                containerUnit: 'unlisted-unit',
                 room_id: 2,
                 brand: 'Ragu',
                 store: null,
@@ -450,6 +458,18 @@ describe('Edit modal validation and failure paths', () => {
         );
         // Modal closes on success.
         await waitFor(() => expect(screen.queryByText('Edit sauce')).not.toBeInTheDocument());
+    });
+
+    it('renders containerUnit options from containerUnitOptions (no display-only x, packaging units present)', async () => {
+        // Guards the containerUnitOptions 'x'-filtering against a regression
+        // that reverts the edit modal to the combined `units` array: the
+        // display-only 'x' pseudo-unit must not be offered, while the
+        // packagingUnits members (e.g. 'jar') must be.
+        await openEditModal();
+
+        const unitSelect = within(screen.getByLabelText('Container Unit'));
+        expect(unitSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
+        expect(unitSelect.getByRole('option', { name: 'jar' })).toBeInTheDocument();
     });
 
     it('sends room_id: null when the Room select is changed to "No room"', async () => {

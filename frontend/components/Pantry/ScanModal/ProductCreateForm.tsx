@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import dayjs from 'dayjs';
 
-import { units } from '../../../assets/constants';
-import { Ingredient, Room } from '../../../types/MealPlanTypes';
+import { containerUnitOptions } from '../../../assets/constants';
+import { Ingredient, ProductCreate, Room } from '../../../types/MealPlanTypes';
 import { inputClasses, labelClasses } from '../formStyles';
 
 // Unknown-barcode "create form": product fields + a required ingredient link
@@ -15,7 +15,7 @@ export interface ProductCreatePayload {
     brand: string;
     description: string;
     containerSize: number;
-    containerUnit: string;
+    containerUnit: ProductCreate['containerUnit'];
     ingredientName: string;
     ingredientQualifiers?: string[];
     qty: number;
@@ -52,7 +52,10 @@ const ProductCreateForm = ({
     const [brand, setBrand] = useState<string>('');
     const [description, setDescription] = useState<string>('');
     const [containerSize, setContainerSize] = useState<string>('1');
-    const [containerUnit, setContainerUnit] = useState<string>('ea');
+    // Typed as the closed union (not string): the select below only offers
+    // containerUnitOptions, so the compiler enforces the vocabulary end-to-end
+    // — unlike EditPantryItemModal, no legacy out-of-list unit can enter here.
+    const [containerUnit, setContainerUnit] = useState<ProductCreate['containerUnit']>('ea');
     const [ingredientName, setIngredientName] = useState<string>('');
     const [ingredientQualifiers, setIngredientQualifiers] = useState<string>('');
     const [qty, setQty] = useState<string>('1');
@@ -168,9 +171,11 @@ const ProductCreateForm = ({
                             id="product-container-unit"
                             className="w-28 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                             value={containerUnit}
-                            onChange={event => setContainerUnit(event.target.value)}
+                            // Cast at the DOM boundary: event.target.value is
+                            // string, but the select only offers containerUnitOptions.
+                            onChange={event => setContainerUnit(event.target.value as ProductCreate['containerUnit'])}
                         >
-                            {units.map(unit => (
+                            {containerUnitOptions.map(unit => (
                                 <option key={unit} value={unit}>
                                     {unit}
                                 </option>
