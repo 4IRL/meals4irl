@@ -234,3 +234,23 @@ def test_assert_recent_backup_passes_with_fresh_backup(tmp_path: Path):
     os.utime(backup_path, (fresh_time, fresh_time))
 
     assert_recent_backup(str(db_path), str(backup_path))
+
+
+def test_assert_recent_backup_passes_with_uri_special_characters_in_path(tmp_path: Path):
+    # The backup is opened via a `file:` URI, where '?', '#', and '%' carry
+    # query/fragment/escape meaning. A path holding all three must still be
+    # opened as a plain path — pinning the quote() encoding in
+    # assert_recent_backup against a regression to an unencoded f-string,
+    # which would truncate the path at '?', drop `mode=ro`, and create a
+    # fresh empty database at the truncated path instead of reading the
+    # backup (tripping the zero-table check).
+    special_directory = tmp_path / "odd?dir#100%"
+    special_directory.mkdir()
+    db_path = special_directory / "M4I.db"
+    backup_path = special_directory / "M4I.db.bak"
+    db_path.touch()
+    _create_backup_db_with_table(backup_path)
+    fresh_time = db_path.stat().st_mtime + 60
+    os.utime(backup_path, (fresh_time, fresh_time))
+
+    assert_recent_backup(str(db_path), str(backup_path))

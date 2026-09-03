@@ -10,6 +10,16 @@ type VolumeUnit = typeof volumeUnits[number];
 type UnitOption = MassUnit | VolumeUnit;
 export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 
+// The two convertible families the backend can bridge between. 'x' is a
+// display-only pseudo-unit (count-style RecipeIngredientLink units) that the
+// backend conversion vocabulary rejects, so it belongs to neither.
+const unitFamilies: readonly (readonly UnitOption[])[] = [massUnitsWithoutX, volumeUnits];
+
+// Returns the family containing `unit`, or undefined when it is in none.
+function familyFor(unit: string): readonly UnitOption[] | undefined {
+    return unitFamilies.find((family) => family.some((member) => member === unit));
+}
+
 interface IngredientUnitConverterProps {
     recipeIngredient: RecipeIngredient;
     qtyOverride?: number;
@@ -17,8 +27,7 @@ interface IngredientUnitConverterProps {
 }
 
 function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }: IngredientUnitConverterProps) {
-    // 'x' is a display-only pseudo-unit (count-style RecipeIngredientLink units);
-    // the backend conversion vocabulary rejects it, so never offer it as a target.
+    // Never offer the display-only 'x' as a target (see unitFamilies above).
     const allConvertibleUnits = [...massUnitsWithoutX, ...volumeUnits];
     const [selectedQty, setSelectedQty] = useState<number>(qtyOverride ?? recipeIngredient.qty ?? 0);
     const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
@@ -34,14 +43,9 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
     // conversions need no density, so the current unit's own family is always
     // available; cross-family (mass<->volume) bridging requires the
     // ingredient's density, so the other family joins only when one exists.
-    // 'x' (and any unrecognized unit) belongs to neither family and is never
-    // convertible — its converter stays display-only, even with a density.
-    const sameFamilyUnits: readonly UnitOption[] =
-        (massUnitsWithoutX as readonly string[]).includes(selectedUnit)
-            ? massUnitsWithoutX
-            : (volumeUnits as readonly string[]).includes(selectedUnit)
-                ? volumeUnits
-                : [];
+    // A unit in no family (see unitFamilies above) stays display-only, even
+    // with a density.
+    const sameFamilyUnits: readonly UnitOption[] = familyFor(selectedUnit) ?? [];
     const availableUnits: UnitOption[] =
         density && sameFamilyUnits.length > 0 ? allConvertibleUnits : [...sameFamilyUnits];
 

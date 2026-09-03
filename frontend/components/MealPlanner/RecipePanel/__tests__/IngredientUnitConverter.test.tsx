@@ -232,6 +232,45 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         expect(screen.getByRole('option', { name: 'g' })).toBeInTheDocument();
     });
 
+    it('offers both families as targets from a mass-family starting unit with a density', async () => {
+        const weighed = makeRecipeIngredient({ unit: 'g' });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={weighed} />);
+
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        await screen.findByLabelText('Unit for flour');
+
+        // With a density, any recognized family unlocks both families, so this
+        // only checks that 'g' is recognized at all; the no-density companion
+        // below is what pins 'g' to the mass family specifically.
+        expect(screen.getByRole('option', { name: 'kg' })).toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'mL' })).toBeInTheDocument();
+        // The display-only 'x' is never offered, even from the mass family.
+        expect(screen.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
+    });
+
+    it('offers only mass-family targets from a mass-family starting unit without a density', async () => {
+        // density/massUnit/volumeUnit omitted so cross-family targets are
+        // withheld — the only path where the mass branch of the family lookup
+        // is observable as distinct from the volume branch.
+        const weighedNoDensity = makeRecipeIngredient({
+            unit: 'g',
+            ingredient: {
+                id: 1,
+                name: 'flour',
+                qualifiers: ['all-purpose'],
+            },
+        });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={weighedNoDensity} />);
+
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        await screen.findByLabelText('Unit for flour');
+
+        expect(screen.getByRole('option', { name: 'kg' })).toBeInTheDocument();
+        expect(screen.queryByRole('option', { name: 'mL' })).not.toBeInTheDocument();
+    });
+
     it('offers only same-family targets when the ingredient has no density', async () => {
         mockedIngredients.convertIngredientUnit.mockResolvedValue(
             conversionResult({ convertedQty: 473.176, toUnit: 'mL' })

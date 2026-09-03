@@ -120,3 +120,48 @@ Illegal unit values are rejected at construction (Pydantic 422) and DB bind laye
 - [x] **Keep migration SQL literal-only** — `backend/scripts/migrate_unit_strings.py` — No change needed: the in-file-literals-only constraint and the `bindparams` requirement for any data-driven extension are already documented inline; re-verify on any future extension.
 - [x] **Enum-typed `from_unit`/`to_unit` query params** — `backend/routers/ingredients.py` — Recorded as accepted design: plain `str` params with service-layer validation is deliberate, documented, and tested; revisit only if consumers need 422-vs-400 distinction.
 - [x] **`unhandledRejection` test machinery** — `IngredientUnitConverter.test.tsx` — Accepted as-is: well-commented one-off with a recorded plan deviation; no simplification required.
+
+## Review 3
+Generated: 2026-09-03 14:02
+Comparison: origin/feature/unit-conversion-service...HEAD
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No XSS, injection, secrets, unsafe deserialization, or destructive-op findings; the migration script's backup precondition is strengthened (SQLite-readability + table-count check closes the mtime-only gap) and all SQL remains in-file string literals.
+
+#### 2. Correctness — PASS
+No defects: the `_family`→`_resolve` refactor preserves identical enum-member usage at all six call sites, the backup guard's new checks are correctly ordered with proper SQLite URI encoding, and the frontend family-filtering/in-flight-guard logic handles density-absent and unrecognized-unit cases correctly.
+
+#### 3. Simplicity & Conciseness — PASS
+Focused remediation pass; no over-engineering, dead code, or unnecessary indirection.
+- (minor) `IngredientUnitConverter.tsx:39` — `sameFamilyUnits` is a nested ternary with two `as readonly string[]` casts; correct and commented, but a small `familyFor(unit)`-style helper would scan better.
+
+#### 4. Test Coverage — PASS
+Coverage is thorough for this round (camelCase rename, backup content-sanity checks, `_resolve` refactor, family-filtered dropdown, router overflow mapping); two low-risk defensive paths lack direct tests.
+- (minor) `backend/scripts/migrate_unit_strings.py:110` — the `quote()` percent-encoding of the backup path (guarding `?`/`#`/`%` URI misparsing) has no test using a path containing those characters, so a regression dropping the encoding would slip through.
+- (minor) `IngredientUnitConverter.tsx:39` — family filtering is only tested starting from a volume unit ('cup'); the mass-starting-point branch (e.g. 'g' with density → both families offered) is unexercised.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, commented-out blocks, TODO/FIXME markers, stubs, or inaccurate/stale comments; all docstring and comment updates accurately describe the code they annotate.
+
+#### 6. Consistency & Style — PASS
+Consistent with project conventions: no single-letter names, no quoted type hints, no window globals; naming and import ordering match surrounding code.
+
+#### 7. Integration Risk — PASS
+No integration risk: the camelCase rename and ContainerUnit/eachUnitsEnum changes touch only endpoints/fields introduced earlier on this same unpushed branch; `_family`→`_resolve` is a private refactor; the migration change hardens an existing precondition with no schema change; and the barcode-scanner claim was independently verified (its src/ tree is fully Supabase-backed with zero references to the meals4irl API).
+
+#### 8. Error Handling & Silent Failures — PASS
+No silent failures, unjustified fallbacks, or unactionable errors: `assert_recent_backup` catches `sqlite3.Error` narrowly and aborts with path/error-inclusive messages; the router maps `ValueError` to an actionable 400; the converter narrows on `APIError` and re-throws everything else.
+
+#### 9. Type Design — PASS
+Reshaped types (camelCase `IngredientConversionResult`, closed-union `containerUnit` state) are sound and consistently applied end-to-end.
+- (minor) `backend/enums.py:62` — the EACH/packaging conflation invariant remains comment-enforced only; currently inert (no Ingredient field uses the enum), remedy already documented for the future implementer.
+
+### To-Do: Required Changes
+
+- [x] **Add a special-character backup-path test for `assert_recent_backup`** — `backend/tests/test_migrate_unit_strings.py` — Create a real one-table backup under a tmp_path directory whose name contains `?`, `#`, or `%` and assert `assert_recent_backup` still passes, pinning the `quote(os.path.abspath(backup_path))` URI encoding in `backend/scripts/migrate_unit_strings.py` against a regression to an unencoded f-string.
+- [x] **Add a mass-starting-point family-filter test for the converter dropdown** — `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx` — Add (or extend the 'offers both families' case with) a recipeIngredient using `unit: 'g'` and a density, asserting both a mass option (e.g. 'kg') and a volume option (e.g. 'mL') appear, covering the `massUnitsWithoutX.includes(selectedUnit)` branch of `sameFamilyUnits` in `IngredientUnitConverter.tsx`.
+- [x] **Extract a `familyFor(unit)` helper for the converter's family lookup** — `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx` — Replace the nested ternary + repeated `as readonly string[]` casts computing `sameFamilyUnits` with a small helper returning the family array (or undefined) for a given unit.
+- [x] **`eachUnitsEnum` comment-only invariant** — `backend/enums.py` — Recorded as accepted: splitting ahead of an actual Ingredient-side consumer would be speculative churn; the docstring names both remedies (Review 2 resolution stands). Add a narrow EACH-only type alias at the point 'each'-based conversion actually lands.
