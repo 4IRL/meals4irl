@@ -170,3 +170,35 @@ The optional-`setLoading` trade-off is sound and tested.
 
 - **Surface create failures inside the modals** — all four create modals' `catch` blocks only `console.error`. Pre-existing behaviour on `main`, not introduced here; a form-level error state per modal is a UX change worth its own branch.
 - **`useAsyncSubmit` hook for the four `finally` blocks** — declined in Review 1 (submit bodies differ too much); reviewer agreed it's optional.
+
+## Review 4
+Generated: 2026-09-04 01:37
+Comparison: origin/main...HEAD (11 commits)
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+All seven Review 3 items confirmed closed. All nine reviewers PASS; five minors recorded below, none blocking.
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+#### 2. Correctness — PASS
+Every caller of `fetchMealPlans` / `handleMealSelect` supplies the now-required `setError`.
+#### 3. Simplicity & Conciseness — PASS
+#### 4. Test Coverage — PASS (3 minor)
+- [minor] `APIFunctions.tsx:26` — `fetchRecipes` gained the same start-of-attempt `setLoading?.(true)` / `setError?.(null)` reset as `fetchMealPlans` but has no direct unit test. Inert today: no production caller passes it either setter.
+- [minor] `M4I.tsx:70`, `Utils/_Utils.tsx:65` — the exhaustive-deps cleanup made these mount effects depend on `useCallback`-memoised fetchers; neither file has a test guarding the memoisation.
+- [minor] `test-utils/modalQueries.ts:7` — `getCloseButton()` finds the header X by `textContent === ''`, coupled to each modal having exactly one icon-only button.
+#### 5. Completeness & Cleanup — PASS
+#### 6. Consistency & Style — PASS
+#### 7. Integration Risk — PASS
+#### 8. Error Handling & Silent Failures — PASS
+#### 9. Type Design — PASS (2 minor)
+- [minor] `APIFunctions.tsx:13` — `Omit<BaseSetters, 'setError'> & {...}` is an indirect way to express a type that now shares only one field with `BaseSetters`.
+- [minor] `_MealPlanGrid.tsx:16` — two-flag status is fine now that precedence is test-locked; revisit as a discriminated union only if more states appear. No action required.
+
+### To-Do: Required Changes
+
+- [ ] **Unit-test `fetchRecipes` status reporting** — `frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/APIFunctions.test.tsx` — Mirror the `fetchMealPlans` block: `setLoading` called `[true], [false]` around success and failure, `setError` reset to `null` at the start of each attempt.
+- [ ] **Guard the memoised fetchers in `M4I` and `Utils`** — `frontend/components/__tests__/M4I.test.tsx`, `frontend/components/Utils/__tests__/Utils.test.tsx` — Assert `fetchUsers` / `fetchRecipeKinds` each fire exactly once across a couple of rerenders, same shape as `useApplyHooks.test.tsx`'s unchanged-rerender case.
+- [ ] **Give the modal close buttons an accessible name** — the four create modals' header `<X>` buttons, `frontend/test-utils/modalQueries.ts` — Add `aria-label="Close"` and switch `getCloseButton()` to `screen.getByRole('button', { name: 'Close' })`.
+- [ ] **Flatten `FetchMealPlansSetters` to a standalone type** *(optional)* — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx:13` — Drop the `Omit<BaseSetters, ...>` derivation and declare the four fields directly; leave `FetchRecipesSetters` on `BaseSetters`.
