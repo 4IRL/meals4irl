@@ -68,7 +68,6 @@ const ColorPicker = ({ onChangeComplete, color, pickerOn }: ColorPickerProps) =>
                 <div style={styles.popover}>
                     <div style={styles.cover} onClick={handleClose} />
                     <CirclePicker
-                        // colors={myCustomColors}
                         color={color}
                         onChange={() => setShowColorPicker(false)}
                         onChangeComplete={onChangeComplete}

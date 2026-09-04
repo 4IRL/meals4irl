@@ -13,8 +13,8 @@ vi.mock('@/components/MealPlanner/_MealPlannerFunctions/APIFunctions', () => ({
 const WEEK_ONE = new Date('2026-09-07T00:00:00Z');
 const WEEK_TWO = new Date('2026-09-14T00:00:00Z');
 
-// Setters must keep stable identities across rerenders, or the memoised
-// panelSetters would change and re-fire the listener effects for the wrong reason.
+// Setters must keep stable identities across rerenders, or the listener effects
+// would tear down and re-subscribe on every render for the wrong reason.
 function makeProps(dateWeekStartsWith: Date) {
     return {
         setCellClickBool: setCellClickBool,
@@ -23,6 +23,8 @@ function makeProps(dateWeekStartsWith: Date) {
         showCreateRecipeModal: false,
         setRecipes: setRecipes,
         setMealPlans: setMealPlans,
+        setMealPlansLoading: setMealPlansLoading,
+        setMealPlansError: setMealPlansError,
         dateWeekStartsWith,
         setShowMealSelectionPanel: setShowMealSelectionPanel,
         setShowRecipePanel: setShowRecipePanel,
@@ -33,6 +35,8 @@ function makeProps(dateWeekStartsWith: Date) {
 let setCellClickBool: ReturnType<typeof vi.fn>;
 let setRecipes: ReturnType<typeof vi.fn>;
 let setMealPlans: ReturnType<typeof vi.fn>;
+let setMealPlansLoading: ReturnType<typeof vi.fn>;
+let setMealPlansError: ReturnType<typeof vi.fn>;
 let setShowMealSelectionPanel: ReturnType<typeof vi.fn>;
 let setShowRecipePanel: ReturnType<typeof vi.fn>;
 let setShowCreateRecipeModal: ReturnType<typeof vi.fn>;
@@ -42,6 +46,8 @@ beforeEach(() => {
     setCellClickBool = vi.fn();
     setRecipes = vi.fn();
     setMealPlans = vi.fn();
+    setMealPlansLoading = vi.fn();
+    setMealPlansError = vi.fn();
     setShowMealSelectionPanel = vi.fn();
     setShowRecipePanel = vi.fn();
     setShowCreateRecipeModal = vi.fn();
@@ -90,5 +96,19 @@ describe('useApplyHooks data loading', () => {
         rerender(makeProps(WEEK_ONE));
 
         expect(fetchMealPlans).toHaveBeenCalledTimes(1);
+    });
+
+    // Regression: without these setters fetchMealPlans reports failures only to
+    // console.error, so a failed week-change refetch would silently leave the
+    // previous week's plans rendered under the new week's dates.
+    it('gives fetchMealPlans the setters it needs to report loading and failure', () => {
+        renderHook((props) => useApplyHooks(props), { initialProps: makeProps(WEEK_ONE) });
+
+        expect(fetchMealPlans).toHaveBeenCalledWith(
+            expect.objectContaining({
+                setLoading: setMealPlansLoading,
+                setError: setMealPlansError,
+            }),
+        );
     });
 });

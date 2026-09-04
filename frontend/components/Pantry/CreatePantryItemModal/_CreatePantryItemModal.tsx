@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { X } from 'lucide-react';
 import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import CircularProgress from '@mui/material/CircularProgress';
 import dayjs, { Dayjs } from 'dayjs';
 
 import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
 import { Ingredient, IngredientCreate, PantryItemCreate } from '@/types/MealPlanTypes';
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import SubmitButton from '@/components/shared/SubmitButton';
 
 type CreatePantryItemModalProps = {
     setShowCreateIngredientModal: (show: boolean) => void;
@@ -118,9 +118,8 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
         } catch (error) {
             console.error('Error handling ingredient/pantry item:', error);
         } finally {
-            // Clears the spinner on the error path and on the
-            // showPantryForm === false path; the old setLoading(false) sat
-            // inside the `if (showPantryForm)` branch inside the try.
+            // In finally, not inside the `if (showPantryForm)` branch of the try:
+            // neither a failure nor an ingredient-only create may leave it spinning.
             setLoading(false);
         }
     };
@@ -361,14 +360,9 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                     >
                         Cancel
                     </button>
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                        {loading && <CircularProgress size={16} color="inherit" />}
+                    <SubmitButton loading={loading} className="mr-2">
                         Add Ingredient
-                    </button>
+                    </SubmitButton>
                 </div>
             </form>
         </div >

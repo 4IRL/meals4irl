@@ -6,6 +6,13 @@ export const MealPlannerStates = () => {
      const [recipes, setRecipes] = useState<Recipe[]>([]);
      const [mealPlans, setMealPlans] = useState<MealPlan[]>([]);
 
+    // Meal plans are date-bounded, so the grid refetches them on every week
+    // change. A failure there must be visible: the previous week's plans are
+    // still in state, and rendering them under the newly-selected week's
+    // header would present them as that week's meals.
+    const [mealPlansLoading, setMealPlansLoading] = useState<boolean>(true);
+    const [mealPlansError, setMealPlansError] = useState<string | null>(null);
+
     // Assigning or Creating meals
      const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
      const [showCreateRecipeModal, setShowCreateRecipeModal] = useState<boolean>(false);
@@ -36,6 +43,10 @@ export const MealPlannerStates = () => {
         setRecipes,
         mealPlans,
         setMealPlans,
+        mealPlansLoading,
+        setMealPlansLoading,
+        mealPlansError,
+        setMealPlansError,
         showMealSelectionPanel,
         setShowMealSelectionPanel,
         showCreateRecipeModal,

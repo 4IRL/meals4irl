@@ -6,7 +6,7 @@ import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
 import RecipePanel from "./RecipePanel/_RecipePanel";
 import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal";
 import { MealPlannerStates } from "./_MealPlannerStates";
-import { fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
+import { fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
 import { handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
 import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
 import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
@@ -20,6 +20,8 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     const {
         recipes, setRecipes,
         mealPlans, setMealPlans,
+        mealPlansLoading, setMealPlansLoading,
+        mealPlansError, setMealPlansError,
         showMealSelectionPanel, setShowMealSelectionPanel,
         showCreateRecipeModal, setShowCreateRecipeModal,
         selectedCell, setSelectedCell,
@@ -38,9 +40,18 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         showCreateRecipeModal,
         setRecipes,
         setMealPlans,
+        setMealPlansLoading,
+        setMealPlansError,
         dateWeekStartsWith,
         ...panelSetters,
     });
+
+    const mealPlanFetchSetters = {
+        setMealPlans,
+        setLoading: setMealPlansLoading,
+        setError: setMealPlansError,
+        dateWeekStartsWith,
+    };
 
     const boundGetRecipeFromId = (recipe_id: number) => getRecipeFromId(recipes, recipe_id);
     const boundGetMealPlan = (dayOfWeek: string, mealOfDay: string) => getMealPlan(mealPlans, dayOfWeek, mealOfDay);
@@ -49,12 +60,13 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
     const boundHandleChangeMeal = () => handleChangeMeal({ setShowMealSelectionPanel, setShowRecipePanel });
     const boundFetchRecipes = () => fetchRecipes({ setRecipes });
+    const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchSetters);
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
     const boundSelectMeal = (recipe_id: number, user_id?: number) =>
         handleMealSelect(
-            { selectedCell, users, setMealPlans, dateWeekStartsWith, ...panelSetters },
+            { selectedCell, users, ...mealPlanFetchSetters, ...panelSetters },
             recipe_id,
             user_id
         );
@@ -67,6 +79,9 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
                 getRecipeKindColor={boundGetRecipeKindColor}
                 handleCellClick={boundHandleCellClick}
                 dateWeekStartsWith={dateWeekStartsWith}
+                mealPlansLoading={mealPlansLoading}
+                mealPlansError={mealPlansError}
+                retryFetchMealPlans={boundRetryFetchMealPlans}
             />
 
             {showMealSelectionPanel && (

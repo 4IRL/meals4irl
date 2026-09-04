@@ -1,8 +1,8 @@
 import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import CircularProgress from '@mui/material/CircularProgress';
 
 import { User, UserCreate } from '@/types/MealPlanTypes';
+import SubmitButton from '@/components/shared/SubmitButton';
 import { usersAPI } from '@/api/usersAPI';
 
 type CreateUserModalProps = {
@@ -60,8 +60,7 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
         } catch (error) {
             console.error('Error handling recipe item:', error);
         } finally {
-            // Clears the spinner on the error path too: the old setLoading(false)
-            // sat inside the try, so a failed request left the button spinning.
+            // In finally, not the try: a failed request must not leave the button spinning.
             setLoading(false);
         }
     };
@@ -107,14 +106,9 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
                     >
                         Cancel
                     </button>
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                        {loading && <CircularProgress size={16} color="inherit" />}
+                    <SubmitButton loading={loading}>
                         Add User
-                    </button>
+                    </SubmitButton>
                 </div>
             </form>
         </div>

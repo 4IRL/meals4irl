@@ -1,9 +1,9 @@
 import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import CircularProgress from '@mui/material/CircularProgress';
 import dayjs from 'dayjs';
 
 import { Recipe, RecipeCreate, RecipeKind } from '@/types/MealPlanTypes';
+import SubmitButton from '@/components/shared/SubmitButton';
 import { recipesAPI } from '@/api/recipesAPI';
 import ColorPicker from '@/components/shared/ColorPicker';
 import { undefinedRecipeKindColor } from '@/assets/constants';
@@ -106,8 +106,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
         } catch (error) {
             console.error('Error handling recipe item:', error);
         } finally {
-            // Clears the spinner on the error path too: the old setLoading(false)
-            // sat inside the try, so a failed request left the button spinning.
+            // In finally, not the try: a failed request must not leave the button spinning.
             setLoading(false);
         }
     };
@@ -181,14 +180,9 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
 
                 {/* Footer Buttons */}
                 <div className="flex justify-end">
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                        {loading && <CircularProgress size={16} color="inherit" />}
+                    <SubmitButton loading={loading} className="mr-2">
                         Add Recipe
-                    </button>
+                    </SubmitButton>
                     <button
                         type="button"
                         className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors"

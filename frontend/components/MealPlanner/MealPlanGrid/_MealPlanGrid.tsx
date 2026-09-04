@@ -13,9 +13,12 @@ type MealPlanGridProps = {
     getRecipeKindColor: (recipe: Recipe) => string;
     handleCellClick: (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => void
     dateWeekStartsWith: Date,
+    mealPlansLoading: boolean,
+    mealPlansError: string | null,
+    retryFetchMealPlans: () => void,
 }
 
-function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handleCellClick, dateWeekStartsWith }: MealPlanGridProps) {
+function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handleCellClick, dateWeekStartsWith, mealPlansLoading, mealPlansError, retryFetchMealPlans }: MealPlanGridProps) {
 
     // Start with all columns visible
     const [hiddenColumns, setHiddenColumns] = useState<HiddenColumnsState>({
@@ -30,9 +33,6 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
         return 'flex-1';
     };
 
-    // Re-initialize mealPlan on week change as up-down click scroll, left of Days column
-    // TODO: Implement week changes
-    // useEffect(() => fetchMealPlan(), [dateWeekStartsWith])
 
     return (
         <div className="h-full flex flex-col overflow-hidden">
@@ -50,8 +50,23 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
             </div>
 
             <div className="flex-grow flex flex-col overflow-y-auto" style={{ gap: '0.5rem' }}>
-                {/* Build each row */}
-                {daysOfWeek.map((dayOfWeek, dayIndex) => (
+                {/* mealPlans still holds the last week that loaded, so on a failed
+                    refetch the cells would show those meals under the newly-selected
+                    week's dates. Show the failure instead of the wrong week. */}
+                {mealPlansError ? (
+                    <div className="flex flex-col items-center justify-center h-full text-center">
+                        <p role="alert" className="text-red-500 mb-2">
+                            {`Couldn't load this week's meal plans: ${mealPlansError}`}
+                        </p>
+                        <button className="underline" onClick={retryFetchMealPlans}>
+                            Retry
+                        </button>
+                    </div>
+                ) : mealPlansLoading ? (
+                    <p className="text-gray-400">Loading meal plans...</p>
+                ) : (
+                    /* Build each row */
+                    daysOfWeek.map((dayOfWeek, dayIndex) => (
                     <div key={`day-${dayIndex}`} className="flex space-x-2 flex-1 min-h-0">
                         {/* Day cell */}
                         <div className={`${getColumnWidth('Days')} transition-all duration-300 ease-in-out`}>
@@ -89,7 +104,8 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                             </div>
                         ))}
                     </div>
-                ))}
+                    ))
+                )}
             </div>
         </div>
     )
