@@ -172,6 +172,8 @@ Run the full test suites to confirm nothing is broken across the backend enum-wi
 ## Status
 finished: true
 
+Merged to `main` 2026-09-03 as PR #11 after six push-review rounds (`reviews/push-review-feature-unit-conversion-service.md`). The Step 7 density-gate deferral below was resolved during those rounds — see the addendum under Step 7.
+
 ### Progress
 
 - [x] **Step 1: Prerequisite — M4I.db backup habit, delete-and-reseed doc flip, seeded-data cleanup** — COMPLETE (2026-08-27)
@@ -232,6 +234,7 @@ finished: true
   - ✅ Validation: targeted vitest 8/8, `npm run build` clean (pre-existing chunk-size warning only), full `npm run test` 20 files / 169 tests all passed, no unhandled-error reports; `npm run typecheck` delta kept at exactly zero (79 pre-existing errors before and after — the new test's `process` access typed via a local `NodeProcessLike` handle instead of adding `@types/node`)
   - ✅ Review pipeline (2 reviewers FINDINGS — all minor; 1 PASS) + fix subagent: (1) display-only `'x'` filtered out of `availableUnits` with the same type-predicate pattern as `containerUnitOptions` (it would otherwise guarantee a 400 round-trip; `UnitOption` unchanged since `recipeIngredient.unit` may still hold `'x'` for display); (2) `if (loading) return;` in-flight guard added at the top of `handleUnitChange` (single-request invariant enforced in the handler, not only via the disabled attribute). Re-validated after fixes: 8/8 targeted, build clean, tsc 79 baseline, full suite 169/169.
   - Deferred (recorded, no code change): the pre-existing `if (density)` gate on opening the dropdown now over-restricts — server-side same-family conversion (g→kg, cup→mL) needs no density, but density-less ingredients can never reach the endpoint. Out of Step 7's written scope; left for a follow-up decision.
+    - ✅ Resolved post-plan in the branch's push-review Review 2 (2026-09-03, commit `bacfb7b`), refined through Reviews 3–5: the dropdown now derives its targets per unit family (`unitFamilies`/`familyFor`) — same-family always offered, the other family only with a density, `x` display-only — with component tests for both no-density starting points, the both-families case, the no-unit fallback, and option order. No separate follow-up plan was needed; `plans/roadmap.md`'s Phase 2 close-out records the same.
 - [x] **Step 8: Verify All Tests Pass** — COMPLETE (2026-08-28)
   - ✅ Full backend suite (`cd backend && .venv/bin/pytest`): 283 passed, 5 skipped, 0 failed, 0 xfailed — the 5 skips are the pre-existing intentionally-deferred DailyNote tests in `tests/test_deferred_features.py`, exactly as expected
   - ✅ Full frontend suite (`npm run test`): 20 files / 169 tests, all passed

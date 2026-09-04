@@ -1,10 +1,57 @@
-# React + TypeScript + Vite
+# Meals4IRL
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A household food-management web app: recipes with structured, ingredient-linked instructions; a weekly meal planner; and a barcode-scanned pantry with kitchen rooms. The grocery-list engine that ties them together (collate the week's ingredients, subtract pantry stock, round up to store products) is the next major phase.
+
+`plans/roadmap.md` is the living map from the current codebase to that end-state — phase status, sequencing, and what is staged next. Individual plan files and their push-review records live under `plans/`.
+
+## Stack and layout
+
+| Path | What it is |
+|---|---|
+| `backend/` | FastAPI + SQLModel service over a local SQLite file (`backend/M4I.db`). Routers in `backend/routers/`, models in `backend/models/`, conversion math in `backend/services/`, one-off data migrations in `backend/scripts/`, pytest suite in `backend/tests/`. See `backend/README.md`. |
+| `frontend/` | Vite + React 19 + TypeScript. MUI and Tailwind for UI, Vitest + Testing Library for tests. API clients live in `frontend/api/` (`baseAPI.ts` holds the base URL and `APIError`). |
+| `shared/` | TypeScript project references (`tsconfig.app.json`, `tsconfig.node.json`). The `@/` import alias maps to `frontend/` and is declared in both `shared/tsconfig.app.json` and `vite.config.ts` — keep the two in sync. |
+| `plans/` | Roadmap, per-feature plan files, and `reviews/` push-review records. |
+| `requirements/` | Backend Python dependencies. |
+| `docker/` | Placeholder Dockerfile copied from a sibling Flask project; not yet usable (roadmap Phase 4). |
+
+## Running locally
+
+Backend (serves on `http://localhost:8000`):
+
+```sh
+cd backend
+python -m venv .venv && .venv/bin/pip install -r ../requirements/requirements.txt   # first time only
+.venv/bin/uvicorn app:app --reload
+```
+
+On startup the app runs `SQLModel.metadata.create_all` and seeds a fresh database if the file is empty. The only environment variable is the developer-only `SQL_ECHO` — see `backend/env.example`.
+
+Frontend (serves on `http://localhost:5173`):
+
+```sh
+npm install          # first time only
+npm run dev
+```
+
+The frontend calls the backend directly at the hardcoded `http://localhost:8000` (`frontend/api/baseAPI.ts`); the Vite `/api` proxy in `vite.config.ts` is not used. Because of that, and because the dev server is plain HTTP, the app is **not yet reachable from a phone on the household network** and the camera scan flow only works on the dev box itself. Fixing this is roadmap Phase 2.5.
+
+## Quality gates
+
+All four are clean on `main` as of 2026-09-04 and should stay at zero:
+
+```sh
+npm run typecheck                 # tsc -b
+npm run lint                      # eslint .
+npm run test                      # vitest run
+cd backend && .venv/bin/pytest    # backend suite (in-memory SQLite; never touches M4I.db)
+```
+
+`npm run build` produces the production bundle; its only expected output noise is the pre-existing >500 kB chunk-size warning.
 
 ## Backend (SQLite)
 
-The backend stores data in a local SQLite file `backend/M4I.db`. The app uses `SQLModel.metadata.create_all` (no Alembic), so schema changes are applied only to **fresh** databases — existing `.db` files keep their old shape (phantom columns, stale link-table names, looser NULL constraints).
+The backend stores data in a local SQLite file `backend/M4I.db`. The app uses `SQLModel.metadata.create_all` (no Alembic), so schema changes are applied only to **fresh** databases — existing `.db` files keep their old shape (phantom columns, stale link-table names, looser NULL constraints). The file is git-ignored (`*.db*`) and holds real household data — never delete it.
 
 ### Backups
 
@@ -46,56 +93,3 @@ The two examples below predate Phase 1's ship (2026-07-24) and real household da
 - *(Historical)* The `backend/consolidation` PR is one such schema-changing commit — it renames the link tables (`recipe_ingredient` → `recipeingredientlink`, `recipe_instruction` → `recipeinstructionlink`), tightens several FK columns to NOT NULL, and drops several phantom columns. A pre-existing `M4I.db` will not be migrated; at the time, the instruction was to delete it before running.
 
 - *(Historical)* The `backend/recipe-database-formatting-and-seeding` branch is another such schema-changing commit. Most notably, `Ingredient.qualifiers` changed from a plain-TEXT scalar string to a **JSON-encoded `list[str]`** column (DD-18); it also restructures the recipe-ingredient junction to a surrogate `id` primary key (unique on `(recipe_id, ingredient_id, order)`). Because `create_all` never alters an existing column, old rows keep plain-string `qualifiers` values that are not valid JSON and fail to deserialize on read. At the time, the instruction was that a pre-existing `M4I.db` **must be deleted and recreated** — a plain `create_all` run was not enough.
-
-## Vite plugins
-
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default tseslint.config({
-  extends: [
-    // Remove ...tseslint.configs.recommended and replace with this
-    ...tseslint.configs.recommendedTypeChecked,
-    // Alternatively, use this for stricter rules
-    ...tseslint.configs.strictTypeChecked,
-    // Optionally, add this for stylistic rules
-    ...tseslint.configs.stylisticTypeChecked,
-  ],
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default tseslint.config({
-  plugins: {
-    // Add the react-x and react-dom plugins
-    'react-x': reactX,
-    'react-dom': reactDom,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended typescript rules
-    ...reactX.configs['recommended-typescript'].rules,
-    ...reactDom.configs.recommended.rules,
-  },
-})
-```
