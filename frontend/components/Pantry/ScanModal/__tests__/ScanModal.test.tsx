@@ -226,8 +226,12 @@ describe('ScanModal quantity stepper', () => {
         expect(qtyInput.value).toBe('0');
     });
 
-    // Guards the mount-skip in InstanceRow's re-sync effect: skipping the redundant
-    // mount pass must not stop a genuine server-side change from reaching the input.
+    // Covers the other side of InstanceRow's mount-skip guard: skipping the
+    // redundant mount pass must not stop a genuine server-side change from
+    // reaching the input. The race the guard fixes (mount effect landing after
+    // the user has typed) can't be reproduced under act(), which flushes effects
+    // before any event can interleave; its detector was this suite's own 1-in-15
+    // flake rate before the fix.
     it('re-syncs the stepper when the server stores a different quantity than was typed', async () => {
         mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 3 });
 

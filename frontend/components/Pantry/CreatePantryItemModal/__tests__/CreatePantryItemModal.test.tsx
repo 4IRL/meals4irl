@@ -45,8 +45,9 @@ function renderModal() {
 
 // The ingredient name is `required`, so the form will not submit while it is empty.
 async function fillRequiredFields() {
-    const nameInput = document.querySelector('input[name="name"]') as HTMLInputElement;
-    await userEvent.type(nameInput, 'Cod fillet');
+    const nameInput = document.querySelector<HTMLInputElement>('input[name="name"]');
+    expect(nameInput).not.toBeNull();
+    await userEvent.type(nameInput as HTMLInputElement, 'Cod fillet');
 }
 
 // The Density Unit pair has no ids and unassociated label htmlFor values, so
@@ -120,6 +121,25 @@ describe('CreatePantryItemModal submit spinner', () => {
         await waitFor(() => expect(submitButton).not.toBeDisabled());
         expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
         expect(setShowCreateIngredientModal).not.toHaveBeenCalled();
+    });
+
+    it('disables the button and shows the spinner while the request is in flight', async () => {
+        let rejectCheck: (reason: Error) => void = () => undefined;
+        checkDBForIngredient.mockReturnValue(new Promise((_resolve, reject) => { rejectCheck = reject; }));
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+        renderModal();
+        await fillRequiredFields();
+        const submitButton = screen.getByRole('button', { name: 'Add Ingredient' });
+        await userEvent.click(submitButton);
+
+        expect(submitButton).toBeDisabled();
+        expect(screen.getByRole('progressbar')).toBeInTheDocument();
+
+        rejectCheck(new Error('Network request failed'));
+
+        await waitFor(() => expect(submitButton).not.toBeDisabled());
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
 });
 

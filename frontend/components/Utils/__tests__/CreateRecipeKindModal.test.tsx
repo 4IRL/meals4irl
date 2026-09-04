@@ -52,6 +52,24 @@ describe('CreateRecipeKindModal submit spinner', () => {
         expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
         expect(setShowCreateRecipeKindModal).not.toHaveBeenCalled();
     });
+
+    it('disables the button and shows the spinner while the request is in flight', async () => {
+        let rejectGetRecipeKinds: (reason: Error) => void = () => undefined;
+        getRecipeKinds.mockReturnValue(new Promise((_resolve, reject) => { rejectGetRecipeKinds = reject; }));
+
+        renderModal();
+        await fillRequiredFields();
+        const submitButton = screen.getByRole('button', { name: 'Add Recipe Kind' });
+        await userEvent.click(submitButton);
+
+        expect(submitButton).toBeDisabled();
+        expect(screen.getByRole('progressbar')).toBeInTheDocument();
+
+        rejectGetRecipeKinds(new Error('Network request failed'));
+
+        await waitFor(() => expect(submitButton).not.toBeDisabled());
+        expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    });
 });
 
 describe('CreateRecipeKindModal dismiss controls', () => {

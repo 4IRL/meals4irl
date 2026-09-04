@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import MealPlanner from '@/components/MealPlanner/_MealPlanner';
-import { MealPlan } from '@/types/MealPlanTypes';
+import { MealPlan, User } from '@/types/MealPlanTypes';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 
@@ -27,7 +27,7 @@ const getMealPlansDateBounded = vi.mocked(mealPlanAPI.getMealPlansDateBounded);
 const createMealPlan = vi.mocked(mealPlanAPI.createMealPlan);
 const getRecipes = vi.mocked(recipesAPI.getRecipes);
 
-const USERS = [{ id: 1, name: 'Sam' }];
+const USERS: User[] = [{ id: 1, name: 'Sam' }];
 const CREATED_MEAL_PLAN: MealPlan = {
     id: 1,
     date: new Date('2026-09-06T00:00:00Z'),

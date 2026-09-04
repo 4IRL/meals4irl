@@ -112,3 +112,61 @@ No `any`, unsafe casts, or `@ts-ignore` introduced.
 - [x] **Re-indent the wrapped row-rendering block** — `frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx:69` — Indent the `daysOfWeek.map((dayOfWeek, dayIndex) => ( ... ))` block one level deeper to match its new nesting inside the ternary's third branch.
 - [x] **Move the `SubmitButton` import** — `frontend/components/Pantry/CreatePantryItemModal/_CreatePantryItemModal.tsx:12` — Place it immediately after the `@/types/MealPlanTypes` import, matching the other three modals.
 - [x] **Add a `_MealPlanner` integration test for the error path** *(optional)* — `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx` — Render `_MealPlanner.tsx` with `fetchMealPlans` mocked to reject and assert the `role="alert"` + Retry UI appears, confirming the `mealPlanFetchSetters` wiring end to end.
+
+## Review 3
+Generated: 2026-09-04 01:28
+Comparison: origin/main...HEAD (10 commits)
+Verdict: **BLOCKED**
+
+All five Review 2 items confirmed closed. Correctness, which failed Review 2, now passes and verified `MealPlanner.test.tsx` would genuinely fail if `setLoading` were reintroduced on the select path. One major from Test Coverage, against a test from an earlier commit on this branch (`e4b03de`).
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+Error rendering in `_MealPlanGrid.tsx` is safe JSX text interpolation of an already-user-facing backend `detail` message.
+
+#### 2. Correctness — PASS
+Select-path `setLoading` fix verified correct and complete against `handleMealSelect`, `fetchMealPlans`, the grid render, and the new integration test. Week-change refetch, InstanceRow ref-guard, and all four modals' `finally` blocks are sound.
+
+#### 3. Simplicity & Conciseness — PASS (2 minor)
+- [minor] `_MealPlanner.tsx:49` — `mealPlanFetchSetters` and `boundSelectMeal`'s inline object repeat three of four fields by hand; derive one from the other so they can't drift.
+- [minor] `CreateRecipeKindModal.tsx:75` — the `finally { setLoading(false) }` + one-line comment is still in four modals. Reviewer marked it optional given the try-bodies differ. Declined: already decided against a hook in Review 1.
+
+#### 4. Test Coverage — FAIL
+- **[major]** `ScanModal.test.tsx:231` — the test "re-syncs the stepper when the server stores a different quantity than was typed" is commented as guarding InstanceRow's mount-skip fix, but it only exercises `item.qty` genuinely changing (0.5 → 3), which the pre-fix code handled identically. The race the guard fixes — the mount effect landing after the user has typed — is not covered, and the reviewer concedes it can't be reproduced deterministically under `act()`. Resolution taken: reword the comment to say exactly what the test verifies and why the race itself isn't directly tested. The commit that added the test (`e4b03de`) already made this distinction in its message; the comment just didn't.
+- [minor] `CreateRecipeModal.test.tsx:49` (and the recipe-kind / pantry suites) — only `CreateUserModal.test.tsx` asserts the button is disabled and the spinner visible *during* the request; the others only assert recovery, which would pass even if `loading` never went true.
+- [minor] `MealPlanGrid.test.tsx:38` — no test locks that the error view wins over the loading placeholder when both flags are set.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, stale comments, or misplaced files.
+
+#### 6. Consistency & Style — PASS (1 minor)
+Both Review 2 style items confirmed fixed. `MealPlanner.test.tsx` matches sibling conventions.
+- [minor] `MealPlanner.test.tsx:30` — `USERS` fixture lacks a type annotation, unlike `CREATED_MEAL_PLAN: MealPlan` beside it.
+
+#### 7. Integration Risk — PASS
+Reviewer ran `tsc -b` and `vite build` directly: 0 errors, build succeeded. All callers of the reshaped props updated; alias resolves identically across tsc, Vite, Vitest.
+
+#### 8. Error Handling & Silent Failures — PASS (1 minor)
+Post-create refetch failure reaches `setMealPlansError` regardless of `handleMealSelect`'s outer catch; retry now shows loading and a fresh failure still lands in `setError`.
+- [minor] `_CreateRecipeModal.tsx:106` — each modal's `catch` reports only to `console.error`; a rejected create is invisible in the modal. Pre-existing behaviour, not introduced by this branch; deferred (see below).
+
+#### 9. Type Design — PASS (2 minor)
+The optional-`setLoading` trade-off is sound and tested.
+- [minor] `APIFunctions.tsx:7` — `FetchMealPlansSetters` still permits omitting `setError` entirely; require it (keep `setLoading` optional) so the compiler enforces the invariant Review 1 hit.
+- [minor] `CreatePantryItemModal.test.tsx:48` — `document.querySelector(...) as HTMLInputElement` casts a possibly-null element with no assertion, unlike `getUnitSelect` in the same file.
+
+### To-Do: Required Changes
+
+- [x] **Reword the InstanceRow re-sync test comment** — `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx:229` — State that it covers the *other side* of the mount-skip guard (a genuine server change still propagates), and that the race itself can't be reproduced under `act()`; its detector was the suite's own flake rate.
+- [x] **Require `setError` on `FetchMealPlansSetters`** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx:13` — `Omit<BaseSetters, 'setError'> & { setError: Dispatch<...>; ... }`; drop the now-unneeded `?.` on the two `setError` calls in `fetchMealPlans`. Leave `FetchRecipesSetters` alone.
+- [x] **Derive the loading variant from a shared setter base** — `frontend/components/MealPlanner/_MealPlanner.tsx:49` — `mealPlanFetchSetters = { setMealPlans, setError, dateWeekStartsWith }` and `mealPlanFetchWithLoading = { ...mealPlanFetchSetters, setLoading }`; Retry uses the latter, `boundSelectMeal` spreads the former.
+- [x] **Add in-flight spinner assertions to the other three modal suites** — `CreateRecipeModal.test.tsx`, `CreateRecipeKindModal.test.tsx`, `CreatePantryItemModal.test.tsx` — hold the first API call open, assert disabled + `progressbar`, reject, assert recovery — same shape as `CreateUserModal.test.tsx`.
+- [x] **Lock error-over-loading precedence** — `frontend/components/MealPlanner/MealPlanGrid/__tests__/MealPlanGrid.test.tsx` — render with both set; assert the alert renders and the loading text does not.
+- [x] **Type the `USERS` fixture** — `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx:30` — `const USERS: User[]`.
+- [x] **Assert before casting the pantry name input** — `frontend/components/Pantry/CreatePantryItemModal/__tests__/CreatePantryItemModal.test.tsx:48` — `querySelector<HTMLInputElement>` + `expect(...).not.toBeNull()` before use.
+
+### Deferred
+
+- **Surface create failures inside the modals** — all four create modals' `catch` blocks only `console.error`. Pre-existing behaviour on `main`, not introduced here; a form-level error state per modal is a UX change worth its own branch.
+- **`useAsyncSubmit` hook for the four `finally` blocks** — declined in Review 1 (submit bodies differ too much); reviewer agreed it's optional.

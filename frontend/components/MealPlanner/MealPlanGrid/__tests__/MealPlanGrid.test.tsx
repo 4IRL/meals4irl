@@ -68,4 +68,13 @@ describe('MealPlanGrid meal-plan fetch status', () => {
         expect(screen.getByText('Loading meal plans...')).toBeInTheDocument();
         expect(screen.queryAllByTestId('meal-plan-cell')).toHaveLength(0);
     });
+
+    // Locks the branch order: if both flags are ever set at once, the error view
+    // (with its Retry) must win over the loading placeholder.
+    it('shows the error view rather than the loading message when both are set', () => {
+        renderGrid({ mealPlansError: 'Network request failed', mealPlansLoading: true });
+
+        expect(screen.getByRole('alert')).toBeInTheDocument();
+        expect(screen.queryByText('Loading meal plans...')).not.toBeInTheDocument();
+    });
 });

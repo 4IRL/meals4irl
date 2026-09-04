@@ -46,12 +46,10 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         ...panelSetters,
     });
 
-    const mealPlanFetchSetters = {
-        setMealPlans,
-        setLoading: setMealPlansLoading,
-        setError: setMealPlansError,
-        dateWeekStartsWith,
-    };
+    // Every meal-plan fetch reports failure; only the paths that replace the cells
+    // (initial load, week change, Retry) also drive the loading placeholder.
+    const mealPlanFetchSetters = { setMealPlans, setError: setMealPlansError, dateWeekStartsWith };
+    const mealPlanFetchWithLoading = { ...mealPlanFetchSetters, setLoading: setMealPlansLoading };
 
     const boundGetRecipeFromId = (recipe_id: number) => getRecipeFromId(recipes, recipe_id);
     const boundGetMealPlan = (dayOfWeek: string, mealOfDay: string) => getMealPlan(mealPlans, dayOfWeek, mealOfDay);
@@ -60,7 +58,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
     const boundHandleChangeMeal = () => handleChangeMeal({ setShowMealSelectionPanel, setShowRecipePanel });
     const boundFetchRecipes = () => fetchRecipes({ setRecipes });
-    const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchSetters);
+    const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchWithLoading);
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
@@ -69,7 +67,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     // surfaces through setError, since the cells really are stale at that point.
     const boundSelectMeal = (recipe_id: number, user_id?: number) =>
         handleMealSelect(
-            { selectedCell, users, setMealPlans, setError: setMealPlansError, dateWeekStartsWith, ...panelSetters },
+            { selectedCell, users, ...mealPlanFetchSetters, ...panelSetters },
             recipe_id,
             user_id
         );

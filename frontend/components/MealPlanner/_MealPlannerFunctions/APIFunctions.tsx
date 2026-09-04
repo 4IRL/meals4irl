@@ -10,8 +10,12 @@ type BaseSetters = {
 };
 
 type FetchRecipesSetters = BaseSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
-type FetchMealPlansSetters = BaseSetters & {
+type FetchMealPlansSetters = Omit<BaseSetters, 'setError'> & {
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
+    // Required, unlike BaseSetters: the grid renders meal-plan failures, so every
+    // caller must report them. setLoading stays optional because the meal-select
+    // refetch deliberately leaves the cells in place.
+    setError: Dispatch<SetStateAction<string | null>>;
     dateWeekStartsWith: Date;
 };
 type HandleMealSelectArgs = FetchMealPlansSetters & PanelSetters & {
@@ -42,12 +46,12 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
     // previously-loaded week, so without this the grid would keep rendering that
     // week's cells under the new week's dates for as long as the request is in flight.
     setLoading?.(true);
-    setError?.(null);
+    setError(null);
     try {
         const mealPlans = await mealPlanAPI.getMealPlansDateBounded(dateWeekStartsWith);
         setMealPlans(mealPlans);
     } catch (err) {
-        setError?.(err instanceof Error ? err.message : 'Failed to load meal plan');
+        setError(err instanceof Error ? err.message : 'Failed to load meal plan');
         console.error('Load meal plan error:', err);
         return null;
     } finally {
