@@ -6,9 +6,9 @@ import dayjs, { Dayjs } from 'dayjs';
 
 import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
 import { Ingredient, IngredientCreate, PantryItemCreate } from '@/types/MealPlanTypes';
+import SubmitButton from '@/components/shared/SubmitButton';
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from '@/api/ingredientsAPI';
-import SubmitButton from '@/components/shared/SubmitButton';
 
 type CreatePantryItemModalProps = {
     setShowCreateIngredientModal: (show: boolean) => void;

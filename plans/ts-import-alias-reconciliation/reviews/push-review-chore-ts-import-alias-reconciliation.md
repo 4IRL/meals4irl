@@ -61,3 +61,54 @@ All type changes are mechanical: import-alias rewrites, empty-interface → type
 ### Deferred (raised during implementation, not currently reachable)
 
 - **No request-sequencing guard on `fetchMealPlans`** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — Unlike `_Pantry.tsx`'s `fetchSeqRef`, nothing discards an out-of-order response, so a slow earlier fetch could resolve last and apply the wrong week's plans. Not reachable today: `dateWeekStartsWith` has no UI to change it yet (`// TODO: setDateWeekStartsWith from toggle left-right week selector` in `_MealPlannerStates.tsx`), and the initial-load path now renders "Loading meal plans..." rather than clickable cells, closing the mount-fetch-vs-`handleMealSelect` interleaving. **Add the guard when the week selector lands** — rapid week paging makes it reachable.
+
+## Review 2
+Generated: 2026-09-04 01:05
+Comparison: origin/main...HEAD (9 commits)
+Verdict: **BLOCKED**
+
+All seven Review 1 items were confirmed closed by their respective reviewers. One new major surfaced from the Review 1 fix itself.
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+The new `err.message` rendering in `_MealPlanGrid.tsx` is plain JSX text interpolation (React-escaped) of an already-user-facing `APIError` message, matching `CanonicalView.tsx`. No XSS, no internals leaked beyond what the backend already returns as `detail`.
+
+#### 2. Correctness — FAIL
+- **[major]** `_MealPlanner.tsx:69` — `boundSelectMeal` now spreads `mealPlanFetchSetters` (including `setLoading: setMealPlansLoading`) into `handleMealSelect`, whose post-create `fetchMealPlans` call unconditionally sets loading. `_MealPlanGrid.tsx` swaps all 21 cells for the loading placeholder whenever `mealPlansLoading` is true, and `MealSelectionPanel` covers only the right quarter of the screen (`fixed inset-y-0 right-0 w-1/4`), so **every meal assignment now visibly blanks the grid** until the refetch settles. Before this diff the select path passed only `{ setMealPlans, dateWeekStartsWith }` and the grid stayed put. Untested: no test exercises `handleMealSelect`'s effect on the grid state.
+- [minor] `APIFunctions.tsx:39` — `fetchMealPlans` clears the error only on success, never at the start of an attempt. Clicking Retry sets loading but leaves the stale error message on screen (the error branch wins the ternary), with Retry still clickable — no visual cue a retry is in flight, and nothing stops a double-fire.
+
+#### 3. Simplicity & Conciseness — PASS
+`SubmitButton.tsx` (24 lines, no speculative props) removes real duplication; `panelSetters` memo fully removed; `mealPlanFetchSetters` and `getCloseButton` each dedupe a group used at 2+ sites.
+
+#### 4. Test Coverage — PASS (1 minor)
+Every Review 1 gap is closed with tests that would genuinely fail if the fixes were reverted (spinner `finally`, Cancel/X `type="button"`, date-clear guard, meal-plan error/loading path).
+- [minor] `_MealPlanner.tsx:33` — the loading/error plumbing is verified piecewise but nothing renders `_MealPlanner.tsx` end to end. A wrong key in the spread would be a type error, not a silent pass, so the residual risk is small.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, commented-out code, or new TODOs. All stale comments from Review 1 cleaned up. The committed `push-review-*.md` matches how other `plans/**/reviews/` files are tracked. Deleted tsconfigs leave no dangling references.
+
+#### 6. Consistency & Style — PASS (2 minor)
+Alias reconciliation complete; `shared/tsconfig.app.json` paths and `vite.config.ts` alias agree exactly.
+- [minor] `_MealPlanGrid.tsx:69` — the `daysOfWeek.map(...)` block was wrapped in the ternary but not re-indented one level.
+- [minor] `_CreatePantryItemModal.tsx:12` — `SubmitButton` import placed last; the other three modals place it right after `@/types/MealPlanTypes`.
+
+#### 7. Integration Risk — PASS
+No backend/DB changes. `MealPlanGrid`'s and `useApplyHooks`'s new required props have exactly one caller each, both updated. `@/*` verified identical across `tsc -b`, `vite build`, and Vitest (reviewer ran both directly: 0 errors, build succeeded). `frontend/test-utils/` is inside tsconfig `include`. `package.json`/lock agree on all React bumps.
+
+#### 8. Error Handling & Silent Failures — PASS (1 minor)
+The Review 1 silent failure is genuinely closed: loading on every call, error cleared on success, `role="alert"` message names what failed plus the reason, Retry works.
+- [minor] `_MealPlanGrid.tsx:56` — same retry-in-flight cosmetic gap as Correctness's minor: error outranks loading in the ternary, so a retry shows the old error until it settles.
+
+#### 9. Type Design — PASS (2 minor)
+No `any`, unsafe casts, or `@ts-ignore` introduced.
+- [minor] `_MealPlanGrid.tsx:56` — `mealPlansLoading: boolean` + `mealPlansError: string | null` can coexist (loading with a stale error); the grid resolves it deterministically but the combination is untested.
+- [minor] `APIFunctions.tsx:13` — `FetchMealPlansSetters` inherits optional `setLoading?`/`setError?` from `BaseSetters`, so the compiler doesn't enforce that meal-plan callers supply them. (Note: the fix for the Correctness major deliberately omits `setLoading` on the select path, so this should stay optional; declined.)
+
+### To-Do: Required Changes
+
+- [x] **Stop meal selection from blanking the grid** — `frontend/components/MealPlanner/_MealPlanner.tsx` — In `boundSelectMeal`, pass `setError: setMealPlansError` but **not** `setLoading` to `handleMealSelect`, so the post-create refetch keeps the cells visible while still surfacing a failed refetch through the error+Retry view. Keep `mealPlanFetchSetters` (with `setLoading`) for the week-change effect and Retry, where replacing the cells is the point. Add a test asserting that after a meal is selected, `setMealPlansLoading` is never called with `true`.
+- [x] **Show the loading state during a retry** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — In `fetchMealPlans`, call `setError?.(null)` alongside the existing `setLoading?.(true)` at the top, so a retry-in-flight renders "Loading meal plans..." instead of the stale error and Retry can't be double-fired. Extend `APIFunctions.test.tsx` to assert `setError` is called with `null` before the request resolves.
+- [x] **Re-indent the wrapped row-rendering block** — `frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx:69` — Indent the `daysOfWeek.map((dayOfWeek, dayIndex) => ( ... ))` block one level deeper to match its new nesting inside the ternary's third branch.
+- [x] **Move the `SubmitButton` import** — `frontend/components/Pantry/CreatePantryItemModal/_CreatePantryItemModal.tsx:12` — Place it immediately after the `@/types/MealPlanTypes` import, matching the other three modals.
+- [x] **Add a `_MealPlanner` integration test for the error path** *(optional)* — `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx` — Render `_MealPlanner.tsx` with `fetchMealPlans` mocked to reject and assert the `role="alert"` + Retry UI appears, confirming the `mealPlanFetchSetters` wiring end to end.

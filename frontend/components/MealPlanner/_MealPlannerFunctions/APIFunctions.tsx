@@ -20,13 +20,14 @@ type HandleMealSelectArgs = FetchMealPlansSetters & PanelSetters & {
 };
 
 export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRecipesSetters) => {
+    // Status reflects this attempt only. Clearing the previous error up front,
+    // rather than on success, means a retry shows the loading state instead of
+    // the stale message it is retrying from.
     setLoading?.(true);
+    setError?.(null);
     try {
         const recipes = await recipesAPI.getRecipes();
         setRecipes(recipes);
-        // setError reflects the outcome of the latest call only, or a recovered
-        // fetch would leave the previous attempt's error on screen forever.
-        setError?.(null);
     } catch (err) {
         setError?.(err instanceof Error ? err.message : 'Failed to load recipes');
         console.error('Load recipes error:', err);
@@ -41,10 +42,10 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
     // previously-loaded week, so without this the grid would keep rendering that
     // week's cells under the new week's dates for as long as the request is in flight.
     setLoading?.(true);
+    setError?.(null);
     try {
         const mealPlans = await mealPlanAPI.getMealPlansDateBounded(dateWeekStartsWith);
         setMealPlans(mealPlans);
-        setError?.(null);
     } catch (err) {
         setError?.(err instanceof Error ? err.message : 'Failed to load meal plan');
         console.error('Load meal plan error:', err);

@@ -67,43 +67,43 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                 ) : (
                     /* Build each row */
                     daysOfWeek.map((dayOfWeek, dayIndex) => (
-                    <div key={`day-${dayIndex}`} className="flex space-x-2 flex-1 min-h-0">
-                        {/* Day cell */}
-                        <div className={`${getColumnWidth('Days')} transition-all duration-300 ease-in-out`}>
-                            {!hiddenColumns.Days && (
-                                <div
-                                    className="h-full cursor-pointer bg-gray-800 rounded-lg flex items-center justify-center border border-gray-700"
-                                // onClick={}
-                                >
-                                    <p className="font-medium">{dayOfWeek}</p>
-                                </div>
-                            )}
-                        </div>
-
-                        {/* Meal cells */}
-                        {mealsOfDay.map((mealOfDay, mealOfDayIndex) => (
-                            <div
-                                key={`day-${dayIndex}-meal-${mealOfDayIndex}`}
-                                className={`${getColumnWidth(mealOfDay)} transition-all duration-300 ease-in-out`}
-                            >
-                                {!hiddenColumns[mealOfDay] && (() => {
-                                    const mealPlan: MealPlan | null = getMealPlan(dayOfWeek, mealOfDay);
-                                    const recipe: Recipe | null = mealPlan ? getRecipeFromId(mealPlan.recipe_id) : null;
-                                    return (
-                                        <MealPlanCell
-                                            handleCellClick={handleCellClick}
-                                            dateWeekStartsWith={dateWeekStartsWith}
-                                            dayOffset={dayIndex}
-                                            mealOfDay={mealOfDay}
-                                            recipe={recipe}
-                                            recipeKindColor={recipe ? getRecipeKindColor(recipe) : ''}
-                                        />
-                                    );
-
-                                })()}
+                        <div key={`day-${dayIndex}`} className="flex space-x-2 flex-1 min-h-0">
+                            {/* Day cell */}
+                            <div className={`${getColumnWidth('Days')} transition-all duration-300 ease-in-out`}>
+                                {!hiddenColumns.Days && (
+                                    <div
+                                        className="h-full cursor-pointer bg-gray-800 rounded-lg flex items-center justify-center border border-gray-700"
+                                    // onClick={}
+                                    >
+                                        <p className="font-medium">{dayOfWeek}</p>
+                                    </div>
+                                )}
                             </div>
-                        ))}
-                    </div>
+
+                            {/* Meal cells */}
+                            {mealsOfDay.map((mealOfDay, mealOfDayIndex) => (
+                                <div
+                                    key={`day-${dayIndex}-meal-${mealOfDayIndex}`}
+                                    className={`${getColumnWidth(mealOfDay)} transition-all duration-300 ease-in-out`}
+                                >
+                                    {!hiddenColumns[mealOfDay] && (() => {
+                                        const mealPlan: MealPlan | null = getMealPlan(dayOfWeek, mealOfDay);
+                                        const recipe: Recipe | null = mealPlan ? getRecipeFromId(mealPlan.recipe_id) : null;
+                                        return (
+                                            <MealPlanCell
+                                                handleCellClick={handleCellClick}
+                                                dateWeekStartsWith={dateWeekStartsWith}
+                                                dayOffset={dayIndex}
+                                                mealOfDay={mealOfDay}
+                                                recipe={recipe}
+                                                recipeKindColor={recipe ? getRecipeKindColor(recipe) : ''}
+                                            />
+                                        );
+
+                                    })()}
+                                </div>
+                            ))}
+                        </div>
                     ))
                 )}
             </div>

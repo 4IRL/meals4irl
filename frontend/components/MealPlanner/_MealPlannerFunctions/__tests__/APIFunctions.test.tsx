@@ -58,16 +58,24 @@ describe('fetchMealPlans status reporting', () => {
         expect(setError).toHaveBeenCalledWith('Failed to load meal plan');
     });
 
-    // Regression: setError is sticky unless a success clears it, which would leave
-    // the grid showing an error for a week that has since loaded fine.
-    it('clears a previous error once a later fetch succeeds', async () => {
+    // Regression: the error used to clear only on success, so a retry kept the
+    // stale message on screen (and Retry clickable) for its whole in-flight window.
+    it('clears the previous error as soon as a new attempt starts', async () => {
         getMealPlansDateBounded.mockRejectedValueOnce(new Error('Network request failed'));
         await callFetch();
         expect(setError).toHaveBeenLastCalledWith('Network request failed');
 
-        getMealPlansDateBounded.mockResolvedValueOnce([]);
-        await callFetch();
+        let resolveRetry: (plans: never[]) => void = () => undefined;
+        getMealPlansDateBounded.mockReturnValueOnce(new Promise((resolve) => { resolveRetry = resolve; }));
+        const retry = callFetch();
 
         expect(setError).toHaveBeenLastCalledWith(null);
+        expect(setLoading).toHaveBeenLastCalledWith(true);
+
+        resolveRetry([]);
+        await retry;
+
+        expect(setError).toHaveBeenLastCalledWith(null);
+        expect(setLoading).toHaveBeenLastCalledWith(false);
     });
 });

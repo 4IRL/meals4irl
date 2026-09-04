@@ -64,9 +64,12 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
+    // No setLoading on this path: the post-create refetch must not swap the cells
+    // for the loading placeholder on every meal pick. A failed refetch still
+    // surfaces through setError, since the cells really are stale at that point.
     const boundSelectMeal = (recipe_id: number, user_id?: number) =>
         handleMealSelect(
-            { selectedCell, users, ...mealPlanFetchSetters, ...panelSetters },
+            { selectedCell, users, setMealPlans, setError: setMealPlansError, dateWeekStartsWith, ...panelSetters },
             recipe_id,
             user_id
         );
