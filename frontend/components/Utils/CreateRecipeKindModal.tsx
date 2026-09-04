@@ -88,6 +88,7 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
                     <h3 className="text-xl font-bold">Add New Recipe</h3>
                     <button
                         type="button"
+                        aria-label="Close"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >

@@ -1,26 +1,37 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { fetchMealPlans } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+import { fetchMealPlans, fetchRecipes } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
+import { recipesAPI } from '@/api/recipesAPI';
 
 vi.mock('@/api/mealPlanAPI', () => ({
     mealPlanAPI: { getMealPlansDateBounded: vi.fn() },
 }));
+vi.mock('@/api/recipesAPI', () => ({
+    recipesAPI: { getRecipes: vi.fn() },
+}));
 
 const WEEK_START = new Date('2026-09-06T00:00:00Z');
 const getMealPlansDateBounded = vi.mocked(mealPlanAPI.getMealPlansDateBounded);
+const getRecipes = vi.mocked(recipesAPI.getRecipes);
 
 let setMealPlans: ReturnType<typeof vi.fn>;
+let setRecipes: ReturnType<typeof vi.fn>;
 let setLoading: ReturnType<typeof vi.fn>;
 let setError: ReturnType<typeof vi.fn>;
 
-function callFetch() {
+function callFetchMealPlans() {
     return fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith: WEEK_START });
+}
+
+function callFetchRecipes() {
+    return fetchRecipes({ setRecipes, setLoading, setError });
 }
 
 beforeEach(() => {
     vi.clearAllMocks();
     setMealPlans = vi.fn();
+    setRecipes = vi.fn();
     setLoading = vi.fn();
     setError = vi.fn();
     // The failure paths log deliberately; keep the suite output readable.
@@ -35,7 +46,7 @@ describe('fetchMealPlans status reporting', () => {
     it('reports loading for the duration of the request', async () => {
         getMealPlansDateBounded.mockResolvedValue([]);
 
-        await callFetch();
+        await callFetchMealPlans();
 
         expect(setLoading.mock.calls).toEqual([[true], [false]]);
     });
@@ -43,17 +54,17 @@ describe('fetchMealPlans status reporting', () => {
     it('surfaces the failure message and stops loading when the request rejects', async () => {
         getMealPlansDateBounded.mockRejectedValue(new Error('Network request failed'));
 
-        await callFetch();
+        await callFetchMealPlans();
 
         expect(setError).toHaveBeenCalledWith('Network request failed');
         expect(setMealPlans).not.toHaveBeenCalled();
-        expect(setLoading).toHaveBeenLastCalledWith(false);
+        expect(setLoading.mock.calls).toEqual([[true], [false]]);
     });
 
     it('falls back to a generic message when the rejection is not an Error', async () => {
         getMealPlansDateBounded.mockRejectedValue('socket hang up');
 
-        await callFetch();
+        await callFetchMealPlans();
 
         expect(setError).toHaveBeenCalledWith('Failed to load meal plan');
     });
@@ -62,12 +73,12 @@ describe('fetchMealPlans status reporting', () => {
     // stale message on screen (and Retry clickable) for its whole in-flight window.
     it('clears the previous error as soon as a new attempt starts', async () => {
         getMealPlansDateBounded.mockRejectedValueOnce(new Error('Network request failed'));
-        await callFetch();
+        await callFetchMealPlans();
         expect(setError).toHaveBeenLastCalledWith('Network request failed');
 
         let resolveRetry: (plans: never[]) => void = () => undefined;
         getMealPlansDateBounded.mockReturnValueOnce(new Promise((resolve) => { resolveRetry = resolve; }));
-        const retry = callFetch();
+        const retry = callFetchMealPlans();
 
         expect(setError).toHaveBeenLastCalledWith(null);
         expect(setLoading).toHaveBeenLastCalledWith(true);
@@ -77,5 +88,62 @@ describe('fetchMealPlans status reporting', () => {
 
         expect(setError).toHaveBeenLastCalledWith(null);
         expect(setLoading).toHaveBeenLastCalledWith(false);
+    });
+});
+
+// fetchRecipes reports status the same way; no production caller passes it
+// status setters yet, so this is what keeps the two fetchers from drifting apart.
+describe('fetchRecipes status reporting', () => {
+    it('reports loading for the duration of the request', async () => {
+        getRecipes.mockResolvedValue([]);
+
+        await callFetchRecipes();
+
+        expect(setLoading.mock.calls).toEqual([[true], [false]]);
+        expect(setRecipes).toHaveBeenCalledWith([]);
+    });
+
+    it('surfaces the failure message and stops loading when the request rejects', async () => {
+        getRecipes.mockRejectedValue(new Error('Network request failed'));
+
+        await callFetchRecipes();
+
+        expect(setError).toHaveBeenCalledWith('Network request failed');
+        expect(setRecipes).not.toHaveBeenCalled();
+        expect(setLoading.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it('falls back to a generic message when the rejection is not an Error', async () => {
+        getRecipes.mockRejectedValue('socket hang up');
+
+        await callFetchRecipes();
+
+        expect(setError).toHaveBeenCalledWith('Failed to load recipes');
+    });
+
+    it('clears the previous error as soon as a new attempt starts', async () => {
+        getRecipes.mockRejectedValueOnce(new Error('Network request failed'));
+        await callFetchRecipes();
+        expect(setError).toHaveBeenLastCalledWith('Network request failed');
+
+        let resolveRetry: (recipes: never[]) => void = () => undefined;
+        getRecipes.mockReturnValueOnce(new Promise((resolve) => { resolveRetry = resolve; }));
+        const retry = callFetchRecipes();
+
+        expect(setError).toHaveBeenLastCalledWith(null);
+        expect(setLoading).toHaveBeenLastCalledWith(true);
+
+        resolveRetry([]);
+        await retry;
+
+        expect(setError).toHaveBeenLastCalledWith(null);
+        expect(setLoading).toHaveBeenLastCalledWith(false);
+    });
+
+    it('tolerates callers that pass no status setters', async () => {
+        getRecipes.mockRejectedValue(new Error('Network request failed'));
+
+        await expect(fetchRecipes({ setRecipes })).resolves.toBeNull();
+        expect(setRecipes).not.toHaveBeenCalled();
     });
 });

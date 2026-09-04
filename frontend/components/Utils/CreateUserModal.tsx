@@ -76,6 +76,7 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
                     <h3 className="text-xl font-bold">Add New User</h3>
                     <button
                         type="button"
+                        aria-label="Close"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >

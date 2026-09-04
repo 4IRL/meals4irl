@@ -141,6 +141,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                     </h3>
                     <button
                         type="button"
+                        aria-label="Close"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >

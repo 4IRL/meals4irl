@@ -10,11 +10,13 @@ type BaseSetters = {
 };
 
 type FetchRecipesSetters = BaseSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
-type FetchMealPlansSetters = Omit<BaseSetters, 'setError'> & {
+// Declared standalone rather than derived from BaseSetters: setError is required
+// here because the grid renders meal-plan failures, so every caller must report
+// them. setLoading stays optional because the meal-select refetch deliberately
+// leaves the cells in place.
+type FetchMealPlansSetters = {
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
-    // Required, unlike BaseSetters: the grid renders meal-plan failures, so every
-    // caller must report them. setLoading stays optional because the meal-select
-    // refetch deliberately leaves the cells in place.
+    setLoading?: Dispatch<SetStateAction<boolean>>;
     setError: Dispatch<SetStateAction<string | null>>;
     dateWeekStartsWith: Date;
 };
