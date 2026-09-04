@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Ingredient, IngredientCreate } from '../types/MealPlanTypes';
-import { ingredientsAPI } from '../apiServiceClasses/ingredientsAPI';
+import { Ingredient, IngredientCreate } from '@/types/MealPlanTypes';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
 
-export const ingredientsAPIHook = () => {
+export const useIngredientsAPI = () => {
     const [ingredients, setIngredients] = useState<Ingredient[]>([]);
     const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
@@ -66,6 +66,7 @@ export const ingredientsAPIHook = () => {
         ingredients,
         loading,
         error,
+        success,
         createIngredient,
         reload: loadIngredients,
         resetState

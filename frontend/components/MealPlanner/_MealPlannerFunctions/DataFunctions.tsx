@@ -1,5 +1,5 @@
-import { daysOfWeek, undefinedRecipeKindColor } from "../../../assets/constants";
-import { MealPlan, Recipe, RecipeKind } from "../../../types/MealPlanTypes";
+import { daysOfWeek, undefinedRecipeKindColor } from "@/assets/constants";
+import { MealPlan, Recipe, RecipeKind } from "@/types/MealPlanTypes";
 
 export const getRecipeFromId = (recipes: Recipe[], recipe_id: number): Recipe | null => {
     if (recipe_id === 0) return null;

@@ -1,8 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import CanonicalView from '../CanonicalView';
-import { recipesAPI } from '../../../../apiServiceClasses/recipesAPI';
+import CanonicalView from '@/components/MealPlanner/RecipePanel/CanonicalView';
+import { recipesAPI } from '@/api/recipesAPI';
 
 describe('CanonicalView', () => {
     beforeEach(() => {

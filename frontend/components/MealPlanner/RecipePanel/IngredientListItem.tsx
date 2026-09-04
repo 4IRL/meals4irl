@@ -1,6 +1,6 @@
-import { RecipeIngredient } from '../../../types/MealPlanTypes.ts';
-import { massUnits, volumeUnits } from '../../../assets/constants.ts';
-import IngredientUnitConverter from './IngredientUnitConverter.tsx';
+import { RecipeIngredient } from '@/types/MealPlanTypes';
+import { massUnits, volumeUnits } from '@/assets/constants';
+import IngredientUnitConverter from './IngredientUnitConverter';
 
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];

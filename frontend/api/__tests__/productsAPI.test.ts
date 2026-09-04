@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { productsAPI } from '../productsAPI';
-import { APIError } from '../baseAPI';
-import { ProductCreate } from '../../types/MealPlanTypes';
+import { productsAPI } from '@/api/productsAPI';
+import { APIError } from '@/api/baseAPI';
+import { ProductCreate } from '@/types/MealPlanTypes';
 
 // Builds a minimal fetch Response stub. `detail` feeds the FastAPI-style error
 // body that BaseAPI unwraps into APIError.

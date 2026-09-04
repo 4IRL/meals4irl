@@ -1,11 +1,11 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import RoomManager from '../RoomManager';
-import { roomsAPI } from '../../../apiServiceClasses/roomsAPI';
-import { pantryAPI } from '../../../apiServiceClasses/pantryAPI';
+import RoomManager from '@/components/Utils/RoomManager';
+import { roomsAPI } from '@/api/roomsAPI';
+import { pantryAPI } from '@/api/pantryAPI';
 
-vi.mock('../../../apiServiceClasses/roomsAPI', () => ({
+vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: {
         getRooms: vi.fn(),
         createRoom: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock('../../../apiServiceClasses/roomsAPI', () => ({
         deleteRoom: vi.fn()
     }
 }));
-vi.mock('../../../apiServiceClasses/pantryAPI', () => ({
+vi.mock('@/api/pantryAPI', () => ({
     pantryAPI: { getPantryItems: vi.fn() }
 }));
 

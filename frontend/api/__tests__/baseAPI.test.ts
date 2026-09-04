@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { APIError, BaseAPI } from '../baseAPI';
+import { APIError, BaseAPI } from '@/api/baseAPI';
 
 // Builds a minimal fetch Response stub for testing error handling.
 function fetchResponse(status: number, body: object) {
@@ -8,6 +8,14 @@ function fetchResponse(status: number, body: object) {
         status,
         json: async () => body,
     } as Response;
+}
+
+// `request<T>` resolves to `unknown` when T is unspecified, so a caught rejection
+// needs narrowing before `status`/`message` can be read. Doubles as the
+// instanceof assertion each test would otherwise make inline.
+function expectAPIError(caught: unknown): APIError {
+    expect(caught).toBeInstanceOf(APIError);
+    return caught as APIError;
 }
 
 describe('BaseAPI error handling', () => {
@@ -32,9 +40,9 @@ describe('BaseAPI error handling', () => {
             const detail = 'Product not found.';
             fetchMock.mockResolvedValue(fetchResponse(404, { detail }));
 
-            const error = await baseAPI.request('/product/1').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.request('/product/1').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(404);
             expect(error.message).toBe(detail);
         });
@@ -46,9 +54,9 @@ describe('BaseAPI error handling', () => {
             ];
             fetchMock.mockResolvedValue(fetchResponse(422, { detail }));
 
-            const error = await baseAPI.request('/product').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.request('/product').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(422);
             expect(error.message).toBe(JSON.stringify(detail));
             expect(error.message).not.toContain('[object Object]');
@@ -57,9 +65,9 @@ describe('BaseAPI error handling', () => {
         it('handles null detail with status-based fallback', async () => {
             fetchMock.mockResolvedValue(fetchResponse(500, { detail: null }));
 
-            const error = await baseAPI.request('/product/1').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.request('/product/1').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(500);
             expect(error.message).toBe('HTTP error! status: 500');
         });
@@ -67,9 +75,9 @@ describe('BaseAPI error handling', () => {
         it('handles undefined detail with status-based fallback', async () => {
             fetchMock.mockResolvedValue(fetchResponse(500, { detail: undefined }));
 
-            const error = await baseAPI.request('/product/1').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.request('/product/1').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(500);
             expect(error.message).toBe('HTTP error! status: 500');
         });
@@ -77,9 +85,9 @@ describe('BaseAPI error handling', () => {
         it('handles missing detail property with status-based fallback', async () => {
             fetchMock.mockResolvedValue(fetchResponse(500, {}));
 
-            const error = await baseAPI.request('/product/1').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.request('/product/1').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(500);
             expect(error.message).toBe('HTTP error! status: 500');
         });
@@ -94,9 +102,9 @@ describe('BaseAPI error handling', () => {
             };
             fetchMock.mockResolvedValue(fetchResponse(409, { detail }));
 
-            const error = await baseAPI.request('/product').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.request('/product').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(409);
             expect(error.message).toBe(JSON.stringify(detail));
             expect(error.message).not.toContain('[object Object]');
@@ -106,9 +114,9 @@ describe('BaseAPI error handling', () => {
             const detail = 42;
             fetchMock.mockResolvedValue(fetchResponse(400, { detail }));
 
-            const error = await baseAPI.request('/product').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.request('/product').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(400);
             expect(error.message).toBe(JSON.stringify(detail));
         });
@@ -117,9 +125,9 @@ describe('BaseAPI error handling', () => {
             const detail = false;
             fetchMock.mockResolvedValue(fetchResponse(400, { detail }));
 
-            const error = await baseAPI.request('/product').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.request('/product').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(400);
             expect(error.message).toBe(JSON.stringify(detail));
         });
@@ -158,9 +166,9 @@ describe('BaseAPI error handling', () => {
                 fetchResponse(422, { detail })
             );
 
-            const error = await baseAPI.requestText('/import').catch((caughtError) => caughtError);
-
-            expect(error).toBeInstanceOf(APIError);
+            const error = expectAPIError(
+                await baseAPI.requestText('/import').catch((caughtError: unknown) => caughtError),
+            );
             expect(error.status).toBe(422);
             expect(error.message).toBe(JSON.stringify(detail));
         });

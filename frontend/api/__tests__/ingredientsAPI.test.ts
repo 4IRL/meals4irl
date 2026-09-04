@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ingredientsAPI } from '../ingredientsAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
 
 // Minimal fetch Response stub (same pattern as pantryAPI.test.ts).
 function fetchResponse(status: number, body: object) {

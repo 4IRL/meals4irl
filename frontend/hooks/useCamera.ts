@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { BarcodeDetector } from 'barcode-detector/ponyfill';
 
-import { SCAN_FORMATS, barcodeDetectorReady } from '../lib/barcodeDetector';
+import { SCAN_FORMATS, barcodeDetectorReady } from '@/lib/barcodeDetector';
 
 /**
  * Owns the rear-camera stream lifecycle and the BarcodeDetector instance.

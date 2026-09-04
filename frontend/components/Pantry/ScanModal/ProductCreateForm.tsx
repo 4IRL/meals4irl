@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import dayjs from 'dayjs';
 
-import { containerUnitOptions } from '../../../assets/constants';
-import { Ingredient, ProductCreate, Room } from '../../../types/MealPlanTypes';
-import { inputClasses, labelClasses } from '../formStyles';
+import { containerUnitOptions } from '@/assets/constants';
+import { Ingredient, ProductCreate, Room } from '@/types/MealPlanTypes';
+import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
 
 // Unknown-barcode "create form": product fields + a required ingredient link
 // (pick an existing Ingredient by (name, qualifiers) or inline-create one) +

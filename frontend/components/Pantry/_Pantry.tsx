@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
 
-import PantrySearchBar from "./PantrySearchBar.tsx";
-import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal.tsx";
-import EditPantryItemModal from "./EditPantryItemModal.tsx";
-import ScanModal from "./ScanModal/_ScanModal.tsx";
-import { Ingredient, IngredientCreate, PantryItem, Room } from "../../types/MealPlanTypes.ts";
-import { pantryAPI } from "../../apiServiceClasses/pantryAPI.ts";
-import { ingredientsAPI } from "../../apiServiceClasses/ingredientsAPI.ts";
-import { roomsAPI } from "../../apiServiceClasses/roomsAPI.ts";
-import { formatQty } from "../../lib/format.ts";
-import { restorePantryItem } from "../../lib/pantry.ts";
-import { buildRoomOptions, getRoomPath } from "../../lib/rooms.ts";
+import PantrySearchBar from "./PantrySearchBar";
+import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal";
+import EditPantryItemModal from "./EditPantryItemModal";
+import ScanModal from "./ScanModal/_ScanModal";
+import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlanTypes";
+import { pantryAPI } from "@/api/pantryAPI";
+import { ingredientsAPI } from "@/api/ingredientsAPI";
+import { roomsAPI } from "@/api/roomsAPI";
+import { formatQty } from "@/lib/format";
+import { restorePantryItem } from "@/lib/pantry";
+import { buildRoomOptions, getRoomPath } from "@/lib/rooms";
 
 type PantryProps = {
     checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
@@ -75,7 +75,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     // notice here, so every caller path (row actions, modal refreshPantry
     // props, the archived toggle) behaves consistently — and any successful
     // fetch clears it.
-    const fetchPantry = async (initialLoad = false): Promise<boolean> => {
+    const fetchPantry = useCallback(async (initialLoad = false): Promise<boolean> => {
         const fetchSeq = ++fetchSeqRef.current;
         try {
             // No setLoading(true) here: refreshes must not trip the loading
@@ -112,13 +112,14 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         } finally {
             setLoading(false);
         }
-    };
+        // Only showArchived changes the request; every setter here is stable.
+    }, [showArchived]);
 
     // Initial load, and refetch whenever the archived toggle changes fetch params.
     useEffect(() => {
         fetchPantry(initialLoadRef.current);
         initialLoadRef.current = false;
-    }, [showArchived]);
+    }, [fetchPantry]);
 
     // X button: soft-delete (listed:false) with confirm — rows are never DELETEd.
     const archiveItem = async (item: PantryItem) => {

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { vi, describe, it, expect } from 'vitest';
 
-import ScannerView from '../ScannerView';
+import ScannerView from '@/components/Pantry/ScanModal/ScannerView';
 
 // ScannerView is a pure presentational component (no hooks of its own), so it
 // is rendered directly with prop combinations rather than through ScanModal —

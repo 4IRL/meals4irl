@@ -1,17 +1,12 @@
-import { ChangeEvent, ChangeEventHandler, useState } from 'react';
+import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import { TailSpin } from 'react-loader-spinner';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
 
-import { Recipe, RecipeCreate, RecipeKind } from '../../../types/MealPlanTypes.ts';
-import { recipesAPI } from '../../../apiServiceClasses/recipesAPI.ts';
-import { keyframes } from '@emotion/react';
-import ColorPicker from '../../shared/ColorPicker.tsx';
-import { ColorChangeHandler, ColorResult } from 'react-color';
-import { undefinedRecipeKindColor } from '../../../assets/constants.ts';
-import { mealPlanAPI } from '../../../apiServiceClasses/mealPlanAPI.ts';
+import { Recipe, RecipeCreate, RecipeKind } from '@/types/MealPlanTypes';
+import SubmitButton from '@/components/shared/SubmitButton';
+import { recipesAPI } from '@/api/recipesAPI';
+import ColorPicker from '@/components/shared/ColorPicker';
+import { undefinedRecipeKindColor } from '@/assets/constants';
 
 type CreateRecipeModalProps = {
     setShowCreateRecipeModal: (show: boolean) => void;
@@ -99,18 +94,20 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
 
         try {
             // Check if submitted recipe exists in DB
-            let recipeID: number = await getRecipeID(recipeFormData);
+            const recipeID: number = await getRecipeID(recipeFormData);
 
             if (!recipeID) {
                 await recipesAPI.createRecipe(recipeFormData);
             }
             
-            setLoading(false);
             setShowCreateRecipeModal(false);
 
             await fetchRecipes();
         } catch (error) {
             console.error('Error handling recipe item:', error);
+        } finally {
+            // In finally, not the try: a failed request must not leave the button spinning.
+            setLoading(false);
         }
     };
     
@@ -125,6 +122,8 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="text-xl font-bold">Add New Recipe</h3>
                     <button
+                        type="button"
+                        aria-label="Close"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >
@@ -182,13 +181,11 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
 
                 {/* Footer Buttons */}
                 <div className="flex justify-end">
-                    <button
-                        type="submit"
-                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors"
-                    >
+                    <SubmitButton loading={loading} className="mr-2">
                         Add Recipe
-                    </button>
+                    </SubmitButton>
                     <button
+                        type="button"
                         className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors"
                         onClick={handleCancel}
                     >

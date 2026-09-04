@@ -1,7 +1,7 @@
 import { Dispatch, SetStateAction } from "react";
-import { recipeKindsAPI } from "../../apiServiceClasses/recipeKindsAPI";
-import { usersAPI } from "../../apiServiceClasses/usersAPI";
-import { RecipeKind, User } from "../../types/MealPlanTypes";
+import { recipeKindsAPI } from "@/api/recipeKindsAPI";
+import { usersAPI } from "@/api/usersAPI";
+import { RecipeKind, User } from "@/types/MealPlanTypes";
 
 type BaseSetters = {
     setLoading?: Dispatch<SetStateAction<boolean>>;

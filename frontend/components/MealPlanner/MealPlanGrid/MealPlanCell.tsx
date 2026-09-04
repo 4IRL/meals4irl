@@ -1,8 +1,6 @@
-import { MealPlan, MealPlanCellSelection, Recipe } from '../../../types/MealPlanTypes.ts';
+import { Recipe } from '@/types/MealPlanTypes';
 
 interface MealPlanCellProps {
-    setShowMealSelectionPanel: (show: boolean) => void;
-    setSelectedCell: (plan: MealPlan | MealPlanCellSelection) => void;
     handleCellClick: (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => void
     dateWeekStartsWith: Date;
     dayOffset: number;
@@ -11,7 +9,7 @@ interface MealPlanCellProps {
     recipeKindColor?: string;
 }
 
-const MealPlanCell = ({ setShowMealSelectionPanel, setSelectedCell, handleCellClick, dateWeekStartsWith, dayOffset, mealOfDay, recipe, recipeKindColor }: MealPlanCellProps) => {
+const MealPlanCell = ({ handleCellClick, dateWeekStartsWith, dayOffset, mealOfDay, recipe, recipeKindColor }: MealPlanCellProps) => {
 
     const weekStart: Date = new Date(dateWeekStartsWith);
     const cellDate: Date = weekStart

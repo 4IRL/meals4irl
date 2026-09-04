@@ -1,13 +1,9 @@
-import { ChangeEvent, ChangeEventHandler, useState } from 'react';
+import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import { TailSpin } from 'react-loader-spinner';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import dayjs from 'dayjs';
 
-import { User, UserCreate } from '../../types/MealPlanTypes.ts';
-import { usersAPI } from '../../apiServiceClasses/usersAPI.ts';
-import { keyframes } from '@emotion/react';
+import { User, UserCreate } from '@/types/MealPlanTypes';
+import SubmitButton from '@/components/shared/SubmitButton';
+import { usersAPI } from '@/api/usersAPI';
 
 type CreateUserModalProps = {
     setShowCreateUserModal: (show: boolean) => void;
@@ -51,7 +47,7 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
 
         try {
             // Check if submitted recipe exists in DB
-            let recipeID: number = await getUserID(userFormData);
+            const recipeID: number = await getUserID(userFormData);
             console.log(recipeID)
             
             if (!recipeID) {
@@ -60,10 +56,12 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
                 console.log(newUser)
             }
 
-            setLoading(false);
             setShowCreateUserModal(false);
         } catch (error) {
             console.error('Error handling recipe item:', error);
+        } finally {
+            // In finally, not the try: a failed request must not leave the button spinning.
+            setLoading(false);
         }
     };
     return (
@@ -77,6 +75,8 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="text-xl font-bold">Add New User</h3>
                     <button
+                        type="button"
+                        aria-label="Close"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >
@@ -101,17 +101,15 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
                 {/* Footer Buttons */}
                 <div className="flex justify-end">
                     <button
+                        type="button"
                         className="bg-gray-600 text-white px-4 py-2 rounded-lg mr-2 hover:bg-gray-500 transition-colors"
                         onClick={handleCancel}
                     >
                         Cancel
                     </button>
-                    <button
-                        type="submit"
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors"
-                    >
+                    <SubmitButton loading={loading}>
                         Add User
-                    </button>
+                    </SubmitButton>
                 </div>
             </form>
         </div>

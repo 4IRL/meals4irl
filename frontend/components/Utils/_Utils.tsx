@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { Edit, Plus, X } from "lucide-react";
 
-// TODO: Figure out how to import these types correctly using aliases
-import { RecipeKind, User } from '../../types/MealPlanTypes.ts';
+import { RecipeKind, User } from '@/types/MealPlanTypes';
 
-import CreateRecipeKindModal from "./CreateRecipeKindModal.tsx";
-import ColorPicker from "../shared/ColorPicker.tsx";
-import CreateUserModal from "./CreateUserModal.tsx";
-import RoomManager from "./RoomManager.tsx";
+import CreateRecipeKindModal from "./CreateRecipeKindModal";
+import ColorPicker from "@/components/shared/ColorPicker";
+import CreateUserModal from "./CreateUserModal";
+import RoomManager from "./RoomManager";
 
 interface UtilsProps {
     fetchUsers: () => void;
@@ -20,10 +19,6 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
     // Creation modals
     const [showCreateUserModal, setShowCreateUserModal] = useState<boolean>(false);
     const [showCreateRecipeKindModal, setShowCreateRecipeKindModal] = useState<boolean>(false);
-
-    // Read or Update meals
-    const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
-    const [selectedRecipeKind, setSelectedRecipeKind] = useState<RecipeKind | null>(null);
 
     const closeAllPanels = (): void => {
         setShowCreateUserModal(false);
@@ -70,7 +65,7 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
     useEffect(() => {
         fetchUsers();
         fetchRecipeKinds();
-    }, []);
+    }, [fetchUsers, fetchRecipeKinds]);
 
     return (
         <div id="utilsContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">

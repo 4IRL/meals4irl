@@ -1,6 +1,6 @@
 import { ChangeEvent, useState } from "react";
 import reactCSS from 'reactcss'
-import { CirclePicker, ColorChangeHandler, ColorResult, SketchPicker } from 'react-color'
+import { CirclePicker, ColorResult } from 'react-color'
 // https://casesandberg.github.io/react-color/#usage-install
 
 
@@ -14,7 +14,6 @@ const ColorPicker = ({ onChangeComplete, color, pickerOn }: ColorPickerProps) =>
     const [showColorPicker, setShowColorPicker] = useState<boolean>(false);
     // const [selectedColor, setSelectedColor] = useState<string | undefined>(color);
 
-    const myCustomColors = ['#FF0000', '#00FF00', '#0000FF', '#FFFF00', '#FF00FF'];
 
     const handleClick = () => {
         if (pickerOn) {
@@ -69,7 +68,6 @@ const ColorPicker = ({ onChangeComplete, color, pickerOn }: ColorPickerProps) =>
                 <div style={styles.popover}>
                     <div style={styles.cover} onClick={handleClose} />
                     <CirclePicker
-                        // colors={myCustomColors}
                         color={color}
                         onChange={() => setShowColorPicker(false)}
                         onChangeComplete={onChangeComplete}

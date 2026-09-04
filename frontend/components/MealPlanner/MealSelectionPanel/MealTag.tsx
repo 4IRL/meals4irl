@@ -1,5 +1,9 @@
 
-function MealTag({ tagText }) {
+type MealTagProps = {
+    tagText: string;
+};
+
+function MealTag({ tagText }: MealTagProps) {
     return (
             <span className="tagBadge tagBadgeHoverable flex-row-reverse items-center justify-end">
                 <div className="mealTagBtnDelete flex-row items-center pointerable tabbable">

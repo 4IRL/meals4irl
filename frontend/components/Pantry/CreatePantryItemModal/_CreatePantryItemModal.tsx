@@ -1,16 +1,22 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { TailSpin } from 'react-loader-spinner';
 import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
-import dayjs from 'dayjs';
+import dayjs, { Dayjs } from 'dayjs';
 
-import { massUnits, volumeUnits, containerUnitOptions } from '../../../assets/constants';
-import { Ingredient, IngredientCreate, PantryItemCreate } from '../../../types/MealPlanTypes';
-import { pantryAPI } from "../../../apiServiceClasses/pantryAPI";
-import { ingredientsAPI } from '../../../apiServiceClasses/ingredientsAPI';
+import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
+import { Ingredient, IngredientCreate, PantryItemCreate } from '@/types/MealPlanTypes';
+import SubmitButton from '@/components/shared/SubmitButton';
+import { pantryAPI } from "@/api/pantryAPI";
+import { ingredientsAPI } from '@/api/ingredientsAPI';
 
-const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredient, refreshPantry }) => {
+type CreatePantryItemModalProps = {
+    setShowCreateIngredientModal: (show: boolean) => void;
+    checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
+    refreshPantry: () => void;
+};
+
+const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredient, refreshPantry }: CreatePantryItemModalProps) => {
     const ingredientFormDataClean: IngredientCreate = {
         name: '',
         qualifiers: undefined,
@@ -34,11 +40,11 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
     const [loading, setLoading] = useState<boolean>(false);
     const [formError, setFormError] = useState<string | null>(null);
 
-    const handleCheckboxChange = (e): void => {
+    const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
         setShowPantryForm(e.target.checked);
     };
 
-    const updateFormData = (e): void => {
+    const updateFormData = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>): void => {
         setFormError(null);
         const { name, value } = e.target;
         if (Object.keys(ingredientFormData).includes(name)) {
@@ -55,7 +61,8 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
         }
     };
 
-    const updateLastStocked = (e): void => {
+    const updateLastStocked = (e: Dayjs | null): void => {
+        if (!e) return;
         setPantryFormData((prevFormData) => ({
             ...prevFormData,
             "lastStocked": e.format("YYYY-MM-DD"),
@@ -105,12 +112,15 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
 
                 await pantryAPI.createPantryItem(updatedPantryFormData);
                 refreshPantry();
-                setLoading(false);
             }
 
             setShowCreateIngredientModal(false);
         } catch (error) {
             console.error('Error handling ingredient/pantry item:', error);
+        } finally {
+            // In finally, not inside the `if (showPantryForm)` branch of the try:
+            // neither a failure nor an ingredient-only create may leave it spinning.
+            setLoading(false);
         }
     };
 
@@ -130,6 +140,8 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
 
                     </h3>
                     <button
+                        type="button"
+                        aria-label="Close"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >
@@ -343,29 +355,15 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
                 {/* Footer Buttons */}
                 <div className="flex justify-end">
                     <button
+                        type="button"
                         onClick={handleCancel}
                         className="bg-gray-600 text-white px-4 py-2 mr-2 rounded-lg  hover:bg-gray-500 transition-colors"
                     >
                         Cancel
                     </button>
-                    <button
-                        type="submit"
-                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors"
-                    >
+                    <SubmitButton loading={loading} className="mr-2">
                         Add Ingredient
-                    </button>
-
-                    {/* TODO: Sort out loading icon display */}
-                    {/* <div>
-                        <TailSpin
-                            visible={loading}
-                            color="#4fa94d"
-                            ariaLabel="tail-spin-loading"
-                            radius="1"
-                            wrapperStyle={{}}
-                            wrapperClass="loading-spinner-container"
-                        />
-                    </div> */}
+                    </SubmitButton>
                 </div>
             </form>
         </div >

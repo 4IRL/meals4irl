@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildRoomOptions, getRoomPath } from '../rooms';
-import { Room } from '../../types/MealPlanTypes';
+import { buildRoomOptions, getRoomPath } from '@/lib/rooms';
+import { Room } from '@/types/MealPlanTypes';
 
 // Kitchen (1)
 // ├── Freezer (2)

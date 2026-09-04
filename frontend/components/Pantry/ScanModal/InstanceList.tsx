@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArchiveRestore, Check, Minus, Plus } from 'lucide-react';
 import dayjs from 'dayjs';
 
-import { PantryItem, Product, Room } from '../../../types/MealPlanTypes';
-import { formatQty } from '../../../lib/format';
+import { PantryItem, Product, Room } from '@/types/MealPlanTypes';
+import { formatQty } from '@/lib/format';
 
 // Known-product "list mode": listed instances with fractional quantity steppers
 // (0 → archive confirm handled by the parent), an archived-instances section
@@ -43,8 +43,16 @@ type InstanceRowProps = {
 const InstanceRow = ({ item, product, rooms, saving, onCommitQty }: InstanceRowProps) => {
     const [qtyText, setQtyText] = useState<string>(formatQty(item.qty));
 
-    // Re-sync the stepper after the parent commits an update.
+    // Re-sync the stepper after the parent commits an update — but only for a qty
+    // that actually changed. React runs this effect on mount too, where it is pure
+    // redundancy (useState already seeded qtyText from item.qty); if that mount pass
+    // lands after the user has typed, it silently reverts the edit and unmounts the
+    // dirty-gated Save button with it. Tracking the last synced qty in a ref skips
+    // the mount run without suppressing a genuine server-side update.
+    const syncedQty = useRef(item.qty);
     useEffect(() => {
+        if (syncedQty.current === item.qty) return;
+        syncedQty.current = item.qty;
         setQtyText(formatQty(item.qty));
     }, [item.qty]);
 

@@ -1,5 +1,5 @@
-import { Recipe, RecipeKind } from '../../../types/MealPlanTypes.ts';
-import MealOptionListItem from './MealOptionListItem.tsx';
+import { Recipe } from '@/types/MealPlanTypes';
+import MealOptionListItem from './MealOptionListItem';
 
 interface MealOptionsListProps {
     selectMeal: (recipe_id: number, user_id?: number) => void;

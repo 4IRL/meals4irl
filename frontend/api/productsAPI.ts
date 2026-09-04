@@ -1,4 +1,4 @@
-import { Product, ProductCreate, ProductUpdate } from "../types/MealPlanTypes";
+import { Product, ProductCreate, ProductUpdate } from "@/types/MealPlanTypes";
 import { APIError, BaseAPI } from "./baseAPI";
 
 class ProductsAPI extends BaseAPI {

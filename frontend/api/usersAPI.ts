@@ -1,4 +1,4 @@
-import { User, UserCreate } from "../types/MealPlanTypes";
+import { User, UserCreate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class UsersAPI extends BaseAPI {

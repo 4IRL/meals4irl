@@ -1,13 +1,12 @@
-import { ChangeEvent, ChangeEventHandler, useState } from 'react';
+import { ChangeEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import { TailSpin } from 'react-loader-spinner';
 
-import { RecipeKind, RecipeKindCreate } from '../../types/MealPlanTypes.ts';
-import { keyframes } from '@emotion/react';
-import { recipeKindsAPI } from '../../apiServiceClasses/recipeKindsAPI.ts';
-import ColorPicker from '../shared/ColorPicker.tsx';
+import { RecipeKind, RecipeKindCreate } from '@/types/MealPlanTypes';
+import SubmitButton from '@/components/shared/SubmitButton';
+import { recipeKindsAPI } from '@/api/recipeKindsAPI';
+import ColorPicker from '@/components/shared/ColorPicker';
 import { ColorChangeHandler, ColorResult } from 'react-color';
-import { undefinedRecipeKindColor } from '../../assets/constants.ts';
+import { undefinedRecipeKindColor } from '@/assets/constants';
 
 type CreateRecipeKindModal = {
     setShowCreateRecipeKindModal: (show: boolean) => void;
@@ -20,7 +19,6 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
     }
     const [recipeKindFormData, setRecipeKindFormData] = useState<RecipeKindCreate>(recipeKindFormDataClean);
     const [color, setColor] = useState<string>(undefinedRecipeKindColor);
-
     const [loading, setLoading] = useState<boolean>(false);
 
     const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -30,7 +28,7 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
         }));
     }
 
-    const handleChangeComplete: ColorChangeHandler = (color: ColorResult, event: ChangeEvent<HTMLInputElement>) => {
+    const handleChangeComplete: ColorChangeHandler = (color: ColorResult) => {
         const newColor = color.hex;
         setColor(newColor);
         setRecipeKindFormData((prevFormData) => ({
@@ -63,17 +61,19 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
 
         try {
             // Check if submitted recipe exists in DB
-            let recipeKindID: number = await getRecipeKindID(recipeKindFormData);
+            const recipeKindID: number = await getRecipeKindID(recipeKindFormData);
 
             if (!recipeKindID) {
                 const newRecipeKind: RecipeKind = await recipeKindsAPI.createRecipeKind(recipeKindFormData);
                 console.log(newRecipeKind)
             }
 
-            setLoading(false);
             setShowCreateRecipeKindModal(false);
         } catch (error) {
             console.error('Error handling recipe kind:', error);
+        } finally {
+            // In finally, not the try: a failed request must not leave the button spinning.
+            setLoading(false);
         }
     };
     return (
@@ -87,6 +87,8 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
                 <div className="flex justify-between items-center mb-6">
                     <h3 className="text-xl font-bold">Add New Recipe</h3>
                     <button
+                        type="button"
+                        aria-label="Close"
                         className="p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >
@@ -124,13 +126,11 @@ const CreateRecipeKindModal = ({ setShowCreateRecipeKindModal }: CreateRecipeKin
 
                 {/* Footer Buttons */}
                 <div className="flex justify-end">
-                    <button
-                        type="submit"
-                        className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors"
-                    >
+                    <SubmitButton loading={loading} className="mr-2">
                         Add Recipe Kind
-                    </button>
+                    </SubmitButton>
                     <button
+                        type="button"
                         className="bg-gray-600 text-white px-4 py-2 rounded-lg  hover:bg-gray-500 transition-colors"
                         onClick={handleCancel}
                     >
