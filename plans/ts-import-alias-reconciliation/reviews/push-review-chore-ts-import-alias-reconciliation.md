@@ -230,3 +230,35 @@ Every production change in the diff (aria-labels, type flatten, `fetchRecipes` s
 ### To-Do: Required Changes
 
 - [x] **Surface recipe-fetch failures to the user** *(optional follow-up)* — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlanner.tsx:60`, `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx:66` — Make `setError` required on `FetchRecipesSetters` (mirroring `FetchMealPlansSetters`), thread a recipes error setter through both live call sites, and render it the way meal-plan fetch failures are rendered. Update the "tolerates callers that pass no status setters" test accordingly.
+
+## Review 6
+Generated: 2026-09-04 08:47
+Comparison: origin/chore/ts-import-alias-reconciliation...HEAD (1 commit)
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+The Review 5 follow-up (surface recipe-fetch failures) is confirmed closed. All nine reviewers PASS (Type Design launched because `BaseSetters` was reshaped); one new minor recorded below, not blocking.
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+Error text is rendered via JSX interpolation (React-escaped); no secrets or destructive operations.
+#### 2. Correctness — PASS
+`setError` is now required on `FetchRecipesSetters`; both live callers (on-mount load in `useEffectFunctions.tsx`, `boundFetchRecipes` in `_MealPlanner.tsx` used by Retry and the post-create refetch) supply `setRecipesError`.
+#### 3. Simplicity & Conciseness — PASS
+Mirrors the existing meal-plan error pattern; no new abstractions or dead code.
+#### 4. Test Coverage — PASS (1 minor)
+- [minor] `_MealPlanner.tsx:81` — no test covers both `mealPlansError` and `recipesError` being set at once (backend fully down). A regression where two simultaneous alert/Retry blocks break layout, or where a shared `role="alert"` query starts matching more than one element, would go uncaught.
+#### 5. Completeness & Cleanup — PASS
+Comments are accurate and explain why, not what; no debug code, stubs, or TODOs.
+#### 6. Consistency & Style — PASS
+Naming, indentation, import order, and the error-banner/retry-button pattern match the surrounding code.
+#### 7. Integration Risk — PASS
+The reshaped types are module-private; every production and test call site of `fetchRecipes`, `fetchMealPlans`, and `handleMealSelect` already passes `setError`.
+#### 8. Error Handling & Silent Failures — PASS
+Closes the Review 5 minor: recipe load failures now render an actionable "Couldn't load recipes: <message>" alert with a working Retry; `console.error` retained for developer context.
+#### 9. Type Design — PASS
+`setError` requirement is compiler-enforced at every construction site (`tsc -b` clean); no illegal-state or encapsulation issues.
+
+### To-Do: Required Changes
+
+- [ ] **Add a dual-failure test for the planner** *(optional follow-up)* — `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx` — Add a case that rejects both `getMealPlansDateBounded` and `getRecipes` on initial load, assert both `role="alert"` messages render with their distinctly-named Retry buttons ("Retry" and "Retry loading recipes"), and that clicking each clears only its own error.
