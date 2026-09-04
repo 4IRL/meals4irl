@@ -92,3 +92,27 @@ describe('MealPlanner meal-plan fetch wiring', () => {
         expect(screen.getAllByText('Add Meal')).toHaveLength(21);
     });
 });
+
+describe('MealPlanner recipe fetch wiring', () => {
+    // Regression: a failed recipe load used to report only to console.error,
+    // leaving the grid cells and the selection list empty with no explanation.
+    it('shows a recipe error above the grid with a working Retry when the recipe load fails', async () => {
+        getMealPlansDateBounded.mockResolvedValue([]);
+        getRecipes
+            .mockRejectedValueOnce(new Error('Network request failed'))
+            .mockResolvedValueOnce([]);
+
+        renderPlanner();
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent("Couldn't load recipes: Network request failed");
+        // The meal plans loaded fine, so the grid stays on screen under the banner.
+        expect(await screen.findAllByText('Add Meal')).toHaveLength(21);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Retry loading recipes' }));
+
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        expect(getRecipes).toHaveBeenCalledTimes(2);
+        expect(screen.getAllByText('Add Meal')).toHaveLength(21);
+    });
+});

@@ -19,6 +19,7 @@ type MealPlannerProps = {
 const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     const {
         recipes, setRecipes,
+        recipesError, setRecipesError,
         mealPlans, setMealPlans,
         mealPlansLoading, setMealPlansLoading,
         mealPlansError, setMealPlansError,
@@ -39,6 +40,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         showMealSelectionPanel,
         showCreateRecipeModal,
         setRecipes,
+        setRecipesError,
         setMealPlans,
         setMealPlansLoading,
         setMealPlansError,
@@ -57,7 +59,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     const boundHandleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) =>
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
     const boundHandleChangeMeal = () => handleChangeMeal({ setShowMealSelectionPanel, setShowRecipePanel });
-    const boundFetchRecipes = () => fetchRecipes({ setRecipes });
+    const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
     const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchWithLoading);
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
@@ -74,6 +76,20 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
 
     return (
         <div id="mealPlanContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
+            {/* Rendered above the grid rather than inside it: the meal plans may have
+                loaded fine, and the recipe list also feeds the selection panel. */}
+            {recipesError && (
+                <div className="flex items-center justify-center gap-4 mb-4 text-center">
+                    <p role="alert" className="text-red-500">
+                        {`Couldn't load recipes: ${recipesError}`}
+                    </p>
+                    {/* aria-label distinguishes this from the grid's own meal-plan Retry
+                        button: both can be on screen at once when the backend is down. */}
+                    <button type="button" className="underline" onClick={boundFetchRecipes} aria-label="Retry loading recipes">
+                        Retry
+                    </button>
+                </div>
+            )}
             <MealPlanGrid
                 getRecipeFromId={boundGetRecipeFromId}
                 getMealPlan={boundGetMealPlan}

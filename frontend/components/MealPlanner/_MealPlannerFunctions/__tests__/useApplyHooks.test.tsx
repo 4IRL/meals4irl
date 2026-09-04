@@ -22,6 +22,7 @@ function makeProps(dateWeekStartsWith: Date) {
         showMealSelectionPanel: false,
         showCreateRecipeModal: false,
         setRecipes: setRecipes,
+        setRecipesError: setRecipesError,
         setMealPlans: setMealPlans,
         setMealPlansLoading: setMealPlansLoading,
         setMealPlansError: setMealPlansError,
@@ -34,6 +35,7 @@ function makeProps(dateWeekStartsWith: Date) {
 
 let setCellClickBool: ReturnType<typeof vi.fn>;
 let setRecipes: ReturnType<typeof vi.fn>;
+let setRecipesError: ReturnType<typeof vi.fn>;
 let setMealPlans: ReturnType<typeof vi.fn>;
 let setMealPlansLoading: ReturnType<typeof vi.fn>;
 let setMealPlansError: ReturnType<typeof vi.fn>;
@@ -45,6 +47,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     setCellClickBool = vi.fn();
     setRecipes = vi.fn();
+    setRecipesError = vi.fn();
     setMealPlans = vi.fn();
     setMealPlansLoading = vi.fn();
     setMealPlansError = vi.fn();
@@ -109,6 +112,16 @@ describe('useApplyHooks data loading', () => {
                 setLoading: setMealPlansLoading,
                 setError: setMealPlansError,
             }),
+        );
+    });
+
+    // Regression: the on-mount recipe load used to pass only setRecipes, so a
+    // failed load left empty cells and an empty selection list with no message.
+    it('gives fetchRecipes the setter it needs to report failure', () => {
+        renderHook((props) => useApplyHooks(props), { initialProps: makeProps(WEEK_ONE) });
+
+        expect(fetchRecipes).toHaveBeenCalledWith(
+            expect.objectContaining({ setError: setRecipesError }),
         );
     });
 });

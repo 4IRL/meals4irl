@@ -4,20 +4,18 @@ import { mealPlanAPI } from "@/api/mealPlanAPI";
 import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
 import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
+// setError is required: the planner renders both recipe and meal-plan failures,
+// so every caller must report them. setLoading stays optional because some
+// refetches (the post-create recipe reload, the meal-select refetch) deliberately
+// leave the current content in place rather than swapping in a placeholder.
 type BaseSetters = {
     setLoading?: Dispatch<SetStateAction<boolean>>;
-    setError?: Dispatch<SetStateAction<string | null>>;
+    setError: Dispatch<SetStateAction<string | null>>;
 };
 
 type FetchRecipesSetters = BaseSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
-// Declared standalone rather than derived from BaseSetters: setError is required
-// here because the grid renders meal-plan failures, so every caller must report
-// them. setLoading stays optional because the meal-select refetch deliberately
-// leaves the cells in place.
-type FetchMealPlansSetters = {
+type FetchMealPlansSetters = BaseSetters & {
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
-    setLoading?: Dispatch<SetStateAction<boolean>>;
-    setError: Dispatch<SetStateAction<string | null>>;
     dateWeekStartsWith: Date;
 };
 type HandleMealSelectArgs = FetchMealPlansSetters & PanelSetters & {
@@ -30,12 +28,12 @@ export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRe
     // rather than on success, means a retry shows the loading state instead of
     // the stale message it is retrying from.
     setLoading?.(true);
-    setError?.(null);
+    setError(null);
     try {
         const recipes = await recipesAPI.getRecipes();
         setRecipes(recipes);
     } catch (err) {
-        setError?.(err instanceof Error ? err.message : 'Failed to load recipes');
+        setError(err instanceof Error ? err.message : 'Failed to load recipes');
         console.error('Load recipes error:', err);
         return null;
     } finally {

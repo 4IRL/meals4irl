@@ -58,7 +58,7 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                         <p role="alert" className="text-red-500 mb-2">
                             {`Couldn't load this week's meal plans: ${mealPlansError}`}
                         </p>
-                        <button className="underline" onClick={retryFetchMealPlans}>
+                        <button type="button" className="underline" onClick={retryFetchMealPlans}>
                             Retry
                         </button>
                     </div>

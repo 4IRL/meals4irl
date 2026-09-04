@@ -4,6 +4,9 @@ import { MealPlan, MealPlanCellSelection, Recipe } from '@/types/MealPlanTypes';
 
 export const MealPlannerStates = () => {
      const [recipes, setRecipes] = useState<Recipe[]>([]);
+    // Recipes back both the grid cells and the selection panel, so a failed load
+    // would otherwise show as empty cells and an empty list with no explanation.
+    const [recipesError, setRecipesError] = useState<string | null>(null);
      const [mealPlans, setMealPlans] = useState<MealPlan[]>([]);
 
     // Meal plans are date-bounded, so the grid refetches them on every week
@@ -41,6 +44,8 @@ export const MealPlannerStates = () => {
       return {
         recipes,
         setRecipes,
+        recipesError,
+        setRecipesError,
         mealPlans,
         setMealPlans,
         mealPlansLoading,

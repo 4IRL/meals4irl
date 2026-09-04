@@ -91,8 +91,8 @@ describe('fetchMealPlans status reporting', () => {
     });
 });
 
-// fetchRecipes reports status the same way; no production caller passes it
-// status setters yet, so this is what keeps the two fetchers from drifting apart.
+// fetchRecipes reports status the same way as fetchMealPlans; this block keeps
+// the two fetchers from drifting apart.
 describe('fetchRecipes status reporting', () => {
     it('reports loading for the duration of the request', async () => {
         getRecipes.mockResolvedValue([]);
@@ -140,10 +140,13 @@ describe('fetchRecipes status reporting', () => {
         expect(setLoading).toHaveBeenLastCalledWith(false);
     });
 
-    it('tolerates callers that pass no status setters', async () => {
+    // The post-create reload intentionally passes no setLoading so the list is
+    // not blanked while it refreshes; failure must still be reported.
+    it('still reports failure when the caller passes no setLoading', async () => {
         getRecipes.mockRejectedValue(new Error('Network request failed'));
 
-        await expect(fetchRecipes({ setRecipes })).resolves.toBeNull();
+        await expect(fetchRecipes({ setRecipes, setError })).resolves.toBeNull();
+        expect(setError).toHaveBeenCalledWith('Network request failed');
         expect(setRecipes).not.toHaveBeenCalled();
     });
 });

@@ -11,6 +11,7 @@ type ApplyHooksProps = {
     showCreateRecipeModal: boolean;
     // Setters for data fetching
     setRecipes: Dispatch<SetStateAction<Recipe[]>>;
+    setRecipesError: Dispatch<SetStateAction<string | null>>;
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
     setMealPlansLoading: Dispatch<SetStateAction<boolean>>;
     setMealPlansError: Dispatch<SetStateAction<string | null>>;
@@ -27,6 +28,7 @@ export const useApplyHooks = ({
     showMealSelectionPanel,
     showCreateRecipeModal,
     setRecipes,
+    setRecipesError,
     setMealPlans,
     setMealPlansLoading,
     setMealPlansError,
@@ -63,8 +65,8 @@ export const useApplyHooks = ({
 
     // Recipes are not date-bounded, so this stays a one-shot load.
     useEffect(() => {
-        fetchRecipes({ setRecipes });
-    }, [setRecipes]);
+        fetchRecipes({ setRecipes, setError: setRecipesError });
+    }, [setRecipes, setRecipesError]);
 
     // Meal plans ARE date-bounded (getMealPlansDateBounded), so paging the week has
     // to refetch them -- previously this ran only on mount and the grid kept showing

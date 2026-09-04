@@ -202,3 +202,31 @@ Every caller of `fetchMealPlans` / `handleMealSelect` supplies the now-required 
 - [x] **Guard the memoised fetchers in `M4I` and `Utils`** — `frontend/components/__tests__/M4I.test.tsx`, `frontend/components/Utils/__tests__/Utils.test.tsx` — Assert `fetchUsers` / `fetchRecipeKinds` each fire exactly once across a couple of rerenders, same shape as `useApplyHooks.test.tsx`'s unchanged-rerender case.
 - [x] **Give the modal close buttons an accessible name** — the four create modals' header `<X>` buttons, `frontend/test-utils/modalQueries.ts` — Add `aria-label="Close"` and switch `getCloseButton()` to `screen.getByRole('button', { name: 'Close' })`.
 - [x] **Flatten `FetchMealPlansSetters` to a standalone type** *(optional)* — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx:13` — Drop the `Omit<BaseSetters, ...>` derivation and declare the four fields directly; leave `FetchRecipesSetters` on `BaseSetters`.
+
+## Review 5
+Generated: 2026-09-04 07:57
+Comparison: origin/chore/ts-import-alias-reconciliation...HEAD (1 commit)
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+All four Review 4 items confirmed closed. All eight reviewers PASS (Type Design not launched: the only type change is a shape-identical flattening); one pre-existing minor recorded below, not blocking.
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+#### 2. Correctness — PASS
+Logic, types, and mocks in the new tests all match the real implementations.
+#### 3. Simplicity & Conciseness — PASS
+The role-based `getCloseButton()` is simpler than the prior `textContent === ''` scan.
+#### 4. Test Coverage — PASS
+Every production change in the diff (aria-labels, type flatten, `fetchRecipes` status parity) has a test that fails if reverted.
+#### 5. Completeness & Cleanup — PASS
+#### 6. Consistency & Style — PASS
+`EditPantryItemModal` / `ScanModal` close-label differences are documented in `modalQueries.ts` rather than left implicit.
+#### 7. Integration Risk — PASS
+`FetchMealPlansSetters` flattening is structurally identical; every `getCloseButton()` consumer resolves to exactly one "Close" button.
+#### 8. Error Handling & Silent Failures — PASS (1 minor)
+- [minor] `APIFunctions.test.tsx:143` — the new "tolerates callers that pass no status setters" test pins down that `fetchRecipes` degrades to console-only failure reporting when `setError` is omitted. Both live callers (`_MealPlanner.tsx:60` post-create refetch, `useEffectFunctions.tsx:66` on-mount load) omit it, so a failed recipe load leaves the list empty/stale with no UI signal. Pre-existing and accepted in an earlier round; this diff only formalises it.
+
+### To-Do: Required Changes
+
+- [x] **Surface recipe-fetch failures to the user** *(optional follow-up)* — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx`, `frontend/components/MealPlanner/_MealPlanner.tsx:60`, `frontend/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions.tsx:66` — Make `setError` required on `FetchRecipesSetters` (mirroring `FetchMealPlansSetters`), thread a recipes error setter through both live call sites, and render it the way meal-plan fetch failures are rendered. Update the "tolerates callers that pass no status setters" test accordingly.
