@@ -16,7 +16,7 @@ The lifespan hook runs `SQLModel.metadata.create_all` and seeds an empty databas
 
 ## Data migrations
 
-Schema changes are additive-only. When validation tightens on existing columns, a one-off value-normalizing script under `scripts/` brings live rows into line — `scripts/migrate_unit_strings.py` is the first (unit-vocabulary normalization for the enum-typed unit columns). Each script refuses to run without a fresh `M4I.db.bak` produced by the backup procedure in the top-level README, is idempotent, and prints rows affected. Run it after pulling a commit that tightens validation and **before** starting the backend.
+Schema changes are additive-only. When validation tightens on existing columns, a one-off value-normalizing script under `scripts/` brings live rows into line — `scripts/migrate_unit_strings.py` is the first (unit-vocabulary normalization for the enum-typed unit columns). Each script refuses to run without a fresh `M4I.db.bak` produced by the backup procedure in the top-level README, is idempotent, and prints rows affected. Run it after pulling a commit that tightens validation and **before** starting the backend. If a script errors partway, `M4I.db.bak` is the rollback copy — since the migration is idempotent, fix the underlying data issue and re-run rather than restoring from the backup unless the database looks corrupted.
 
 ## Tests
 
