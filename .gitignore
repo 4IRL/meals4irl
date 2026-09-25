@@ -27,6 +27,7 @@ backend/.venv/
 *.db*
 *.env
 vibe/*
+graphify-out/*
 
 # Claude Code Files
 .claude
