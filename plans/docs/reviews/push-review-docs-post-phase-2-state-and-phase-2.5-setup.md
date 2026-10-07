@@ -41,3 +41,41 @@ Docs are unusually well instrumented for failure modes (the new plan checklists 
 - [x] **Update the Phase 2.5 status text to reflect that the plan now exists** — `plans/roadmap.md:65` and `plans/roadmap.md:131` — Both lines currently say the mobile-reachability plan hasn't been written yet ("write via `/plan-creator` as ...", "no plan file yet"), but this same diff commits the fully-written and reviewed `plans/mobile/mobile-reachability.md` (verdict: "Proceed after minor fixes"). Update both lines to state the plan is written and reviewed, and ready to execute (e.g. on `feature/mobile`).
 - [x] **Add an "Out of scope (future plans)" section for consistency** — `plans/mobile/mobile-reachability.md` (before `## Status`) — Every other multi-step plan in `plans/` (`plans/units/unit-conversion-service.md`, `plans/pantry/barcode-scanner-integration.md`, `plans/backend/recipe-canonical-format-and-seeding.md`, `plans/complete/tdd-bootstrap-and-coverage.md`) carries this section as a peer of `## Steps`. Add one listing what's explicitly deferred (mkcert/trusted-CA cert, PWA manifest/service worker, reverse proxy/compose, VPN, kiosk mode) — this diff's scope boundary is currently folded into the Summary and into `plans/roadmap.md`'s "Out of scope (stays in Phase 4)" bullet instead.
 - [x] **Add a migration-script failure recovery note** — `backend/README.md:19` — The "Data migrations" paragraph documents that each script refuses to run without a fresh `M4I.db.bak`, is idempotent, and prints rows affected, but doesn't say what to do if the script fails partway. Add a sentence noting the recovery path, e.g. "If the script errors partway, the backup at `M4I.db.bak` is the rollback copy; since the migration is idempotent, fix the underlying data issue and re-run rather than restoring unless the DB looks corrupted."
+
+## Review 2
+Generated: 2026-09-05 18:38
+Comparison: origin/main...HEAD
+Verdict: **BLOCKED**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+Docs-only diff; no secrets, injection vectors, or unsafeguarded destructive operations. The two observations (the opt-in `npm run dev:lan` LAN exposure and the gitignored-path `rm -rf plans/mobile/tmp/` cleanup step) are both already scoped/warned/reverted or safely path-limited — no action required.
+
+#### 2. Correctness — PASS
+Every checkable factual claim across all six changed files was independently re-verified against the actual codebase (line numbers, test counts, the 19-occurrence URL-literal breakdown, PR/commit references) and matched exactly; the docs are internally consistent and the Review 1 to-do fixes were all correctly applied.
+
+#### 3. Simplicity & Conciseness — FAIL
+The Review 1 fix that deduplicated the WSL2/Hyper-V troubleshooting block missed a second instance of the same problem: `plans/mobile/mobile-reachability.md`'s Research Findings "Branch" bullet still restates Step 0's git-staging/commit-collapse procedure near-verbatim. A second, minor duplication (a line-number index of doc edits that just previews Steps 2/4/6) also remains.
+
+#### 4. Test Coverage — PASS
+No application code in this diff; every falsifiable test-count and occurrence-count claim was independently re-run and matched, and the plan stages concrete TDD cycles and operator checklists rather than vague verification language.
+
+#### 5. Completeness & Cleanup — PASS
+The Review 1 required fixes are all verifiably applied. Two minor leftovers found: a Research Findings bullet still phrases an already-fixed roadmap discrepancy in the present tense, and two Design Decisions section headings in the review file still say "awaiting user input" despite every decision under them already being resolved.
+
+#### 6. Consistency & Style — PASS
+Plan skeleton, status-marker usage, and formatting all follow repo convention. Only cosmetic, non-blocking deviations noted (Step 0 numbering, Status-section tables in place of the usual bullet-checkbox format, phase number embedded in the plan title) — no action required, consistent with how Review 1 treated similar cosmetic nits.
+
+#### 7. Integration Risk — PASS
+No conflicts with other in-flight plans; roadmap.md's status text matches the actual `## Status` blocks in both `unit-conversion-service.md` and `mobile-reachability.md`, and all PR/commit references verify against git history.
+
+#### 8. Error Handling & Silent Failures — PASS
+Documented procedures remain unusually well instrumented for failure modes and recovery (the Review 1 migration-recovery note, proxy-error symptoms, WSL2/Hyper-V fallback with revert commands); no fallback masks a real problem.
+
+### To-Do: Required Changes
+
+- [x] **Trim the duplicated git-branching procedure in Research Findings** — `plans/mobile/mobile-reachability.md` (Research Findings "Branch" bullet, ~line 13, vs. Step 0's "Branch" to-do, ~lines 22-29) — Both currently explain in full: that each `git add` names only its own path (not `git add .`), that `/git-commit`'s default staging could still collapse the two commits, that `git log --oneline -2` is the check, that a collapse is an accepted outcome, and the git-push skill's `plans/<segment-after-slash>/reviews/` filing rule plus the docs-branch-then-`feature/mobile` sequencing. Trim the Research Findings bullet down to facts Step 0 doesn't already state (e.g. just the current branch's uncommitted/untracked state at research time) and have it reference Step 0 for the staging procedure instead of re-deriving it — the same fix already applied to the WSL2/Hyper-V block in Review 1.
+- [x] **Drop or shorten the "Docs to touch" line-number inventory** — `plans/mobile/mobile-reachability.md` (Research Findings "Docs to touch" bullet, ~line 20) — This bullet lists the exact line numbers of every README/roadmap edit, duplicating the line-anchored to-do items already given in full in Steps 2, 4, and 6. Either drop the bullet or shorten it to a one-line pointer ("see Steps 2/4/6 for exact locations") since the Steps already carry the authoritative references.
+- [x] **Reword the stale-framing Research Findings bullet to past tense** — `plans/mobile/mobile-reachability.md` (Research Findings bullet 1, ~line 7) — The bullet says "The roadmap's 'ten URL expectations across two test files' undercounts..." as if the roadmap still has the wrong count, but this same diff already corrected `plans/roadmap.md:67` to the verified count (commit 4b61170). Reword to past tense, e.g. "The roadmap previously undercounted this as 'ten URL expectations across two test files'; it was corrected during push-review to the verified count: 19 times across four files (...)".
+- [ ] **Fix the stale "awaiting user input" Design Decisions headings** — `plans/mobile/reviews/mobile-reachability-review.md` (Pass 2 heading ~line 348, Pass 3 heading ~line 547) — Both headings still read "### Design Decisions (awaiting user input)" even though every decision listed under each (DD-17 through DD-30) already carries a "**Chosen:**" resolution line. Update both to match the Pass 1 heading convention (~line 87, "### Design Decisions (resolved 2026-09-04 — all 16 applied to the plan)"), e.g. "### Design Decisions (resolved 2026-09-05 — all applied to the plan)".
