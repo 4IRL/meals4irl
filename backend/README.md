@@ -1,6 +1,22 @@
 # meals4irl backend
 
-FastAPI + SQLModel service backing the meals4irl frontend.
+FastAPI + SQLModel service backing the meals4irl frontend. Data lives in the SQLite file `M4I.db` next to this README (git-ignored; holds real household data — never delete it; see the top-level `README.md` for the backup and additive-only schema conventions).
+
+## Running
+
+```bash
+.venv/bin/uvicorn app:app --reload    # http://localhost:8000
+```
+
+The lifespan hook runs `SQLModel.metadata.create_all` and seeds an empty database. `GET /healthz` reports process uptime and database reachability.
+
+## Environment
+
+`SQL_ECHO` is the only variable the backend reads (`database.py`) — a developer-only switch that echoes every SQL statement. Truthy values are `1`, `true`, `yes`, `on`; anything else is off. Nothing loads a `.env` file today; export it in the shell. `env.example` documents it.
+
+## Data migrations
+
+Schema changes are additive-only. When validation tightens on existing columns, a one-off value-normalizing script under `scripts/` brings live rows into line — `scripts/migrate_unit_strings.py` is the first (unit-vocabulary normalization for the enum-typed unit columns). Each script refuses to run without a fresh `M4I.db.bak` produced by the backup procedure in the top-level README, is idempotent, and prints rows affected. Run it after pulling a commit that tightens validation and **before** starting the backend. If a script errors partway, `M4I.db.bak` is the rollback copy — since the migration is idempotent, fix the underlying data issue and re-run rather than restoring from the backup unless the database looks corrupted.
 
 ## Tests
 
@@ -14,4 +30,4 @@ All tests live under `backend/tests/`. Run from the `backend/` directory:
 
 Tests use an in-memory SQLite engine per test via `conftest.py`. They do not touch `M4I.db`.
 
-Skipped/xfailed tests anchor contracts for deferred features — see `tests/test_deferred_features.py` for the inventory.
+Skipped tests anchor contracts for deferred features — see `tests/test_deferred_features.py` for the inventory (the five DailyNote skips are intentional).
