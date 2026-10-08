@@ -79,3 +79,49 @@ Documented procedures remain unusually well instrumented for failure modes and r
 - [x] **Drop or shorten the "Docs to touch" line-number inventory** — `plans/mobile/mobile-reachability.md` (Research Findings "Docs to touch" bullet, ~line 20) — This bullet lists the exact line numbers of every README/roadmap edit, duplicating the line-anchored to-do items already given in full in Steps 2, 4, and 6. Either drop the bullet or shorten it to a one-line pointer ("see Steps 2/4/6 for exact locations") since the Steps already carry the authoritative references.
 - [x] **Reword the stale-framing Research Findings bullet to past tense** — `plans/mobile/mobile-reachability.md` (Research Findings bullet 1, ~line 7) — The bullet says "The roadmap's 'ten URL expectations across two test files' undercounts..." as if the roadmap still has the wrong count, but this same diff already corrected `plans/roadmap.md:67` to the verified count (commit 4b61170). Reword to past tense, e.g. "The roadmap previously undercounted this as 'ten URL expectations across two test files'; it was corrected during push-review to the verified count: 19 times across four files (...)".
 - [x] **Fix the stale "awaiting user input" Design Decisions headings** — `plans/mobile/reviews/mobile-reachability-review.md` (Pass 2 heading ~line 348, Pass 3 heading ~line 547) — Both headings still read "### Design Decisions (awaiting user input)" even though every decision listed under each (DD-17 through DD-30) already carries a "**Chosen:**" resolution line. Update both to match the Pass 1 heading convention (~line 87, "### Design Decisions (resolved 2026-09-04 — all 16 applied to the plan)"), e.g. "### Design Decisions (resolved 2026-09-05 — all applied to the plan)".
+
+## Review 3
+Generated: 2026-10-07 22:10
+Comparison: origin/main 61aa432..7ca4f4f
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No secrets, private IPs or personal data. M4I.db "never delete" stated; Cloudflare tunnel gated on auth (Phase 6). Minor: `dev:lan` exposes the unauthenticated API on the LAN (already documented with a callout); the `rm -rf plans/mobile/tmp/` cleanup is scoped to a gitignored dir. No action needed.
+
+#### 2. Correctness — PASS
+All cited paths, npm scripts, SQL_ECHO parsing, proxy/CORS config and test baselines verified (backend 311 passed/5 skipped; frontend 29 files/222 tests).
+- minor: `plans/roadmap.md` Phase 2 cites commits `a32fe0a`…`e05a552`, which no longer resolve (rewritten before merge).
+
+#### 3. Simplicity & Conciseness — PASS
+- minor: `plans/mobile/mobile-reachability.md` Step 0 "Branch" to-do mixes the original staging procedure with later caveats.
+- minor: Research Findings repeat mechanics Steps 1-4 restate.
+- minor: review records restate PASS summaries at length (acceptable as audit record).
+
+#### 4. Test Coverage — PASS
+Docs only; the mobile plan specifies Red/Green tests and operator checks for each behavior.
+
+#### 5. Completeness & Cleanup — PASS
+- minor: `plans/mobile/reviews/mobile-reachability-review.md` Pass 1/2 verdicts read "Requires changes" though Pass 3 supersedes them.
+
+#### 6. Consistency & Style — PASS
+- minor: `plans/roadmap.md:55` Phase 2.5 says mkcert/cert-trust, while the plan uses plugin-basic-ssl self-signed.
+- minor: `plans/mobile/mobile-reachability.md:81` never explicitly creates `feature/mobile`.
+- minor: roadmap calls the plan "small" (~five steps) though it has Steps 0-7.
+
+#### 7. Integration Risk — PASS
+- minor: `plans/mobile/mobile-reachability.md` Step 5 row 7 writes to the live `backend/M4I.db` from a phone without a backup precondition.
+
+#### 8. Error Handling & Silent Failures — PASS
+- minor: `plans/mobile/mobile-reachability.md:371` iOS self-signed-cert camera refusal has no named fallback.
+
+### To-Do: Required Changes
+
+- [ ] **Replace the stale Phase 2 commit range** — `plans/roadmap.md` (Phase 2 section) — `a32fe0a`…`e05a552` no longer resolve; cite the PR #11 merge commit `5adea4b` instead or drop the range.
+- [ ] **Align the Phase 2.5 dev-HTTPS wording with the plan** — `plans/roadmap.md:55` and definition-of-done item (5) — Say plugin-basic-ssl self-signed with an interstitial bypass (no trust profile), matching `plans/mobile/mobile-reachability.md`; also drop "small"/"about five steps" for the plan's size.
+- [ ] **Rewrite Step 0's Branch to-do as current state** — `plans/mobile/mobile-reachability.md` Step 0 — State that the commits exist on the docs branch and that the remaining actions are push, merge, then `git checkout -b feature/mobile` from the merged main (explicit to-do); drop the obsolete two-commit staging commands and collapse caveats.
+- [ ] **Trim Research Findings to facts that drive a step** — `plans/mobile/mobile-reachability.md` Research Findings — Point to Steps 1-4 for Hyper-V fallback order, proxy error text and npm cache mechanics instead of restating them.
+- [ ] **Add a backup precondition before the phone write matrix** — `plans/mobile/mobile-reachability.md` Step 5 — Take the README "Backups" online backup to `backend/M4I.db.bak` before row 7 writes a Product/PantryItem into the live DB.
+- [ ] **Name the iOS cert fallback** — `plans/mobile/mobile-reachability.md:371` Step 5 — Name the Phase 4 mkcert path as the fallback if iOS Safari refuses the camera over the self-signed cert.
+- [ ] **Mark superseded review verdicts** — `plans/mobile/reviews/mobile-reachability-review.md` — Add a one-line note that the Pass 1/2 verdicts are superseded by Pass 3.
