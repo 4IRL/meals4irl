@@ -1,13 +1,13 @@
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import ScanModal from '../_ScanModal';
-import { APIError } from '../../../../apiServiceClasses/baseAPI';
-import { productsAPI } from '../../../../apiServiceClasses/productsAPI';
-import { pantryAPI } from '../../../../apiServiceClasses/pantryAPI';
-import { roomsAPI } from '../../../../apiServiceClasses/roomsAPI';
-import { ingredientsAPI } from '../../../../apiServiceClasses/ingredientsAPI';
-import { PantryItem, Product } from '../../../../types/MealPlanTypes';
+import ScanModal from '@/components/Pantry/ScanModal/_ScanModal';
+import { APIError } from '@/api/baseAPI';
+import { productsAPI } from '@/api/productsAPI';
+import { pantryAPI } from '@/api/pantryAPI';
+import { roomsAPI } from '@/api/roomsAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { PantryItem, Product } from '@/types/MealPlanTypes';
 
 // The camera/scan-loop hooks are device-bound; tests drive the modal's modes by
 // controlling what useScanLoop reports as detected (modeled on barcode-scanner's
@@ -16,7 +16,7 @@ const scanState: { detected: { value: string; format: string } | null } = { dete
 const clearDetected = vi.fn();
 const startCamera = vi.fn();
 
-vi.mock('../../../../hooks/useCamera', () => ({
+vi.mock('@/hooks/useCamera', () => ({
     useCamera: () => ({
         cameraActive: false,
         supported: true,
@@ -28,20 +28,20 @@ vi.mock('../../../../hooks/useCamera', () => ({
     })
 }));
 
-vi.mock('../../../../hooks/useScanLoop', () => ({
+vi.mock('@/hooks/useScanLoop', () => ({
     useScanLoop: () => ({ detected: scanState.detected, clearDetected })
 }));
 
-vi.mock('../../../../apiServiceClasses/productsAPI', () => ({
+vi.mock('@/api/productsAPI', () => ({
     productsAPI: { getProductByBarcode: vi.fn(), createProduct: vi.fn() }
 }));
-vi.mock('../../../../apiServiceClasses/pantryAPI', () => ({
+vi.mock('@/api/pantryAPI', () => ({
     pantryAPI: { getPantryItems: vi.fn(), updatePantry: vi.fn(), createPantryItem: vi.fn() }
 }));
-vi.mock('../../../../apiServiceClasses/roomsAPI', () => ({
+vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: { getRooms: vi.fn() }
 }));
-vi.mock('../../../../apiServiceClasses/ingredientsAPI', () => ({
+vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() }
 }));
 
@@ -225,6 +225,26 @@ describe('ScanModal quantity stepper', () => {
         fireEvent.click(screen.getByRole('button', { name: /Decrease quantity/i }));
         expect(qtyInput.value).toBe('0');
     });
+
+    // Covers the other side of InstanceRow's mount-skip guard: skipping the
+    // redundant mount pass must not stop a genuine server-side change from
+    // reaching the input. The race the guard fixes (mount effect landing after
+    // the user has typed) can't be reproduced under act(), which flushes effects
+    // before any event can interleave; its detector was this suite's own 1-in-15
+    // flake rate before the fix.
+    it('re-syncs the stepper when the server stores a different quantity than was typed', async () => {
+        mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 3 });
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        const qtyInput = screen.getByLabelText('Quantity') as HTMLInputElement;
+        fireEvent.change(qtyInput, { target: { value: '2' } });
+        fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+
+        await waitFor(() => expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 2 }));
+        await waitFor(() => expect(qtyInput.value).toBe('3'));
+    });
 });
 
 describe('ScanModal archived instances', () => {
@@ -326,6 +346,18 @@ describe('ProductCreateForm validation', () => {
         expect(mockedProducts.createProduct).not.toHaveBeenCalled();
         expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
     }
+
+    it('renders containerUnit options from containerUnitOptions (no display-only x, packaging units present)', async () => {
+        // Guards the containerUnitOptions 'x'-filtering against a regression
+        // that reverts the create form to the combined `units` array: the
+        // display-only 'x' pseudo-unit must not be offered, while the
+        // packagingUnits members (e.g. 'jar') must be.
+        await openCreateForm();
+
+        const unitSelect = within(screen.getByLabelText('Container Unit'));
+        expect(unitSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
+        expect(unitSelect.getByRole('option', { name: 'jar' })).toBeInTheDocument();
+    });
 
     it('rejects a blank product name without calling the API', async () => {
         await openCreateForm();

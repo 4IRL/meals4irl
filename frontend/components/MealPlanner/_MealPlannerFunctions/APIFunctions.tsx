@@ -1,12 +1,16 @@
 import { Dispatch, SetStateAction } from "react";
-import { recipesAPI } from "../../../apiServiceClasses/recipesAPI.ts";
-import { mealPlanAPI } from "../../../apiServiceClasses/mealPlanAPI.ts";
-import { MealPlan, MealPlanCellSelection, Recipe, User } from "../../../types/MealPlanTypes.ts";
-import { PanelSetters, closeAllPanels } from "./UIFunctions.tsx";
+import { recipesAPI } from "@/api/recipesAPI";
+import { mealPlanAPI } from "@/api/mealPlanAPI";
+import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
+import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
+// setError is required: the planner renders both recipe and meal-plan failures,
+// so every caller must report them. setLoading stays optional because some
+// refetches (the post-create recipe reload, the meal-select refetch) deliberately
+// leave the current content in place rather than swapping in a placeholder.
 type BaseSetters = {
     setLoading?: Dispatch<SetStateAction<boolean>>;
-    setError?: Dispatch<SetStateAction<string | null>>;
+    setError: Dispatch<SetStateAction<string | null>>;
 };
 
 type FetchRecipesSetters = BaseSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
@@ -20,11 +24,16 @@ type HandleMealSelectArgs = FetchMealPlansSetters & PanelSetters & {
 };
 
 export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRecipesSetters) => {
+    // Status reflects this attempt only. Clearing the previous error up front,
+    // rather than on success, means a retry shows the loading state instead of
+    // the stale message it is retrying from.
+    setLoading?.(true);
+    setError(null);
     try {
         const recipes = await recipesAPI.getRecipes();
         setRecipes(recipes);
     } catch (err) {
-        setError?.(err instanceof Error ? err.message : 'Failed to load recipes');
+        setError(err instanceof Error ? err.message : 'Failed to load recipes');
         console.error('Load recipes error:', err);
         return null;
     } finally {
@@ -33,11 +42,16 @@ export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRe
 };
 
 export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateWeekStartsWith }: FetchMealPlansSetters) => {
+    // Every fetch flips loading, not just the first: mealPlans still holds the
+    // previously-loaded week, so without this the grid would keep rendering that
+    // week's cells under the new week's dates for as long as the request is in flight.
+    setLoading?.(true);
+    setError(null);
     try {
         const mealPlans = await mealPlanAPI.getMealPlansDateBounded(dateWeekStartsWith);
         setMealPlans(mealPlans);
     } catch (err) {
-        setError?.(err instanceof Error ? err.message : 'Failed to load meal plan');
+        setError(err instanceof Error ? err.message : 'Failed to load meal plan');
         console.error('Load meal plan error:', err);
         return null;
     } finally {

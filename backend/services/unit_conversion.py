@@ -1,0 +1,168 @@
+"""SI-consistent unit conversion math for `Ingredient` quantities.
+
+Same-family conversions go through a shared base unit — grams for mass,
+milliliters for volume. Cross-family conversions are bridged through the
+ingredient's own ``density``, interpreted as mass-per-volume in the
+ingredient's *own* recorded ``massUnit``/``volumeUnit`` pair.
+
+Guard ordering is deliberate: the ``math.isfinite(qty)`` guard runs first
+(NaN compares false against ``<``, so finiteness must be checked before
+negativity), then the ``qty < 0`` guard, before any family branching (a
+negative quantity is meaningless for either kind of conversion; strict ``<``
+keeps ``qty == 0`` valid — it converts to ``0.0``).
+The ``density <= 0`` guard runs only inside the cross-family branch, where the
+``density_g_per_ml`` division makes it matter: ``density == 0`` would raise an
+unhandled ``ZeroDivisionError`` and ``density < 0`` would silently produce a
+negative, physically-meaningless result.
+"""
+
+import math
+
+from enums import massUnitsEnum, volumeUnitsEnum
+
+MASS_TO_GRAMS: dict[massUnitsEnum, float] = {
+    massUnitsEnum.GRAMS: 1.0,
+    massUnitsEnum.KILOGRAMS: 1000.0,
+    massUnitsEnum.POUNDS: 453.592,
+    massUnitsEnum.OUNCES: 28.3495,
+}
+
+# volumeUnitsEnum.OUNCES is "fl oz" — a different enum class from
+# massUnitsEnum.OUNCES ("ozm"), despite the shared member name.
+VOLUME_TO_ML: dict[volumeUnitsEnum, float] = {
+    volumeUnitsEnum.MILLILITERS: 1.0,
+    volumeUnitsEnum.LITERS: 1000.0,
+    volumeUnitsEnum.CUBIC_CENTIMETERS: 1.0,
+    volumeUnitsEnum.GALLON: 3785.41,
+    volumeUnitsEnum.QUART: 946.353,
+    volumeUnitsEnum.PINT: 473.176,
+    volumeUnitsEnum.CUP: 236.588,
+    volumeUnitsEnum.OUNCES: 29.5735,
+    volumeUnitsEnum.TABLESPOON: 14.7868,
+    volumeUnitsEnum.TEASPOON: 4.92892,
+}
+
+
+def _finite_result(result: float) -> float:
+    """Guard the final conversion arithmetic against float overflow.
+
+    An extreme (but individually-valid) qty/factor/density combination can
+    overflow the final multiplication or division to ``inf`` — e.g. a positive
+    subnormal density like 5e-324 g/mL survives the derived-density range guard
+    yet makes the closing division overflow. A non-finite result would break
+    JSON serialization at the endpoint, so it raises here instead.
+    """
+    if not math.isfinite(result):
+        raise ValueError("Conversion result is out of usable range")
+    return result
+
+
+def _resolve(unit: str) -> tuple[str, massUnitsEnum | volumeUnitsEnum]:
+    """Return ``("mass" | "volume", parsed enum member)`` for a recognized unit value.
+
+    Resolution goes through the enum constructors (by value), so any string
+    matching a `massUnitsEnum`/`volumeUnitsEnum` member value is recognized.
+    The parsed member is returned alongside the family tag so callers index
+    ``MASS_TO_GRAMS``/``VOLUME_TO_ML`` directly instead of re-parsing the raw
+    string at each use site. A plain string family tag is sufficient — nothing
+    outside this module needs the family as a typed value.
+    """
+    try:
+        mass_member = massUnitsEnum(unit)
+    except ValueError:
+        pass
+    else:
+        if mass_member in MASS_TO_GRAMS:
+            return "mass", mass_member
+    try:
+        volume_member = volumeUnitsEnum(unit)
+    except ValueError:
+        pass
+    else:
+        if volume_member in VOLUME_TO_ML:
+            return "volume", volume_member
+    raise ValueError(f"'{unit}' is not a recognized mass or volume unit")
+
+
+def convert_quantity(
+    qty: float,
+    from_unit: str,
+    to_unit: str,
+    *,
+    density: float | None = None,
+    density_mass_unit: str | None = None,
+    density_volume_unit: str | None = None,
+) -> float:
+    """Convert ``qty`` from ``from_unit`` to ``to_unit``.
+
+    Same-family conversions need no density arguments. Cross-family
+    (mass<->volume) conversions require all three ``density*`` keyword
+    arguments, sourced from the Ingredient's ``density``/``massUnit``/
+    ``volumeUnit`` fields.
+
+    Raises ``ValueError`` for a non-finite or negative ``qty``, an
+    unrecognized unit, a cross-family call missing any density argument, a
+    non-finite or non-positive density, an unrecognized
+    ``density_mass_unit``/``density_volume_unit``, or a conversion whose
+    result overflows the float range (see ``_finite_result``).
+    """
+    if not math.isfinite(qty):
+        raise ValueError(f"qty must be a finite number, got {qty}")
+    if qty < 0:
+        raise ValueError(f"qty must be non-negative, got {qty}")
+
+    from_family, from_member = _resolve(from_unit)
+    if from_unit == to_unit:
+        # from_unit was validated above, so an unrecognized-but-equal pair
+        # raises rather than passing through.
+        return qty
+    to_family, to_member = _resolve(to_unit)
+
+    if from_family == to_family:
+        if from_family == "mass":
+            return _finite_result(qty * MASS_TO_GRAMS[from_member] / MASS_TO_GRAMS[to_member])
+        return _finite_result(qty * VOLUME_TO_ML[from_member] / VOLUME_TO_ML[to_member])
+
+    # Cross-family: bridge through the ingredient's density (mass-per-volume
+    # in the ingredient's own recorded massUnit/volumeUnit pair).
+    for parameter_value, ingredient_field in (
+        (density, "density"),
+        (density_mass_unit, "massUnit"),
+        (density_volume_unit, "volumeUnit"),
+    ):
+        if parameter_value is None:
+            # Deliberately caller-facing Ingredient field names (not this
+            # function's parameter names), so the endpoint's 400 detail is a
+            # pure str(exc) pass-through with no message translation.
+            raise ValueError(f"Cross-family conversion requires ingredient {ingredient_field}")
+
+    if not math.isfinite(density):
+        raise ValueError(f"Ingredient density must be a finite number, got {density}")
+    if density <= 0:
+        raise ValueError(f"Ingredient density must be positive, got {density}")
+
+    try:
+        density_mass_member = massUnitsEnum(density_mass_unit)
+    except ValueError:
+        raise ValueError(f"'{density_mass_unit}' is not a recognized mass unit") from None
+    try:
+        density_volume_member = volumeUnitsEnum(density_volume_unit)
+    except ValueError:
+        raise ValueError(f"'{density_volume_unit}' is not a recognized volume unit") from None
+
+    density_g_per_ml = (
+        density
+        * MASS_TO_GRAMS[density_mass_member]
+        / VOLUME_TO_ML[density_volume_member]
+    )
+    # Catches float underflow/overflow of the derived g/mL density (e.g. a
+    # subnormal density underflowing to 0.0, or an enormous one overflowing).
+    if not math.isfinite(density_g_per_ml) or density_g_per_ml <= 0.0:
+        raise ValueError(f"Ingredient density is out of usable range, got {density}")
+    if from_family == "mass":
+        return _finite_result(
+            (qty * MASS_TO_GRAMS[from_member] / density_g_per_ml) / VOLUME_TO_ML[to_member]
+        )
+    return _finite_result(
+        (qty * VOLUME_TO_ML[from_member] * density_g_per_ml) / MASS_TO_GRAMS[to_member]
+    )

@@ -1,30 +1,30 @@
 export const daysOfWeek: string[] = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const mealsOfDay: string[] = ['Breakfast', 'Lunch', 'Dinner'];
 // export const mealKinds: string[] = ['Dairy', 'Meat', 'Vegetable', 'Other'];
-// export const massUnits: Tuple[] = [('kg', 1), ('g', 1000),('lbm', 2.2), ('ozm', 35.2), ('x', 0)] as const;
-export const massUnits: string[] = ['kg', 'g', 'lbm', 'ozm', 'x'] as const;
-export const massConversion: number[] = [1, 1000, 2.2, 35.2, 0] as const;
-export const volumeUnits: string[] = ['gal', 'cup', 'fl oz', 'tbsp', 'tsp', 'cm^3', 'mL', 'ea'] as const;
-export const units: string[] = [...massUnits, ...volumeUnits] as const;
-export const volumeConversion: number[] = [1, 16, 128, 256, 768, 200, 200, 0] as const;
-
-export const massUnitConversion: Record<string, number> = {
-    'kg': 1,
-    'g': 1000,
-    'lbm': 2.2,
-    'ozm': 35.2,
-    'x': 0
-};
-export const volumeUnitConversion: Record<string, number> = {
-    'gal': 1,
-    'cup': 16,
-    'fl oz': 128,
-    'tbsp': 256,
-    'tsp': 768,
-    'cm^3': 200,
-    'mL': 200,
-    'ea': 0
-};
+// Unit vocabularies mirror backend/enums.py (massUnitsEnum / volumeUnitsEnum /
+// eachUnitsEnum). No `: string[]` annotations — the `as const` literal tuples
+// are what let MealPlanTypes.ts derive closed literal unions from them.
+// 'x' is a display-only pseudo-unit for RecipeIngredientLink.unit rendering; it
+// is not part of the backend vocabulary and is excluded via massUnitsWithoutX
+// below.
+export const massUnits = ['kg', 'g', 'lbm', 'ozm', 'x'] as const;
+export const volumeUnits = ['gal', 'cup', 'fl oz', 'tbsp', 'tsp', 'cm³', 'mL', 'L', 'qt', 'pt'] as const;
+// Non-measurement packaging descriptors — mirrors backend eachUnitsEnum.
+export const packagingUnits = ['ea', 'jar', 'box', 'bag', 'can', 'bottle', 'carton', 'pkg'] as const;
+// massUnits minus the display-only 'x': the measurement-only mass vocabulary,
+// shared by containerUnitOptions and IngredientUnitConverter's target list.
+// The explicit type-predicate filter (not a plain boolean callback) keeps the
+// 'x'-exclusion part of the derived literal-union type — a plain callback's
+// inferred predicate could silently regress under compiler changes.
+export const massUnitsWithoutX = massUnits.filter(
+    (unit): unit is Exclude<typeof massUnits[number], 'x'> => unit !== 'x'
+);
+// The containerUnit vocabulary: everything except the display-only 'x'.
+export const containerUnitOptions = [
+    ...massUnitsWithoutX,
+    ...volumeUnits,
+    ...packagingUnits
+] as const;
 
 // Meal type colors
 export const mealCategoryColors: Record<string, string> = {

@@ -1,6 +1,6 @@
 import { Dispatch, SetStateAction, useEffect, useRef } from "react";
-import { MealPlan, MealPlanCellSelection, Recipe } from "../../../types/MealPlanTypes";
-import { recipesAPI } from "../../../apiServiceClasses/recipesAPI";
+import { MealPlan, MealPlanCellSelection, Recipe } from "@/types/MealPlanTypes";
+import { recipesAPI } from "@/api/recipesAPI";
 
 export type PanelSetters = {
     setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;

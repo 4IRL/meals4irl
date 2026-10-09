@@ -1,11 +1,11 @@
 import { renderHook, act } from '@testing-library/react';
 import { vi } from 'vitest';
 
-import { useCamera } from '../useCamera';
+import { useCamera } from '@/hooks/useCamera';
 
 // The hook only needs the detector-ready gate resolved and a format list; the
 // real module probes window.BarcodeDetector and lazily imports the ponyfill.
-vi.mock('../../lib/barcodeDetector', () => ({
+vi.mock('@/lib/barcodeDetector', () => ({
     SCAN_FORMATS: ['ean_13', 'upc_a'],
     barcodeDetectorReady: Promise.resolve()
 }));

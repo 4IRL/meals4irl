@@ -1,4 +1,4 @@
-import { Room, RoomCreate, RoomUpdate } from "../types/MealPlanTypes";
+import { Room, RoomCreate, RoomUpdate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class RoomsAPI extends BaseAPI {

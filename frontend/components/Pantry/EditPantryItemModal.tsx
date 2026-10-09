@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 
-import { units } from '../../assets/constants';
-import { PantryItem, Room } from '../../types/MealPlanTypes';
-import { pantryAPI } from '../../apiServiceClasses/pantryAPI';
-import { buildRoomOptions } from '../../lib/rooms';
+import { containerUnitOptions } from '@/assets/constants';
+import { PantryItem, PantryItemUpdate, Room } from '@/types/MealPlanTypes';
+import { pantryAPI } from '@/api/pantryAPI';
+import { buildRoomOptions } from '@/lib/rooms';
 import { inputClasses, labelClasses } from './formStyles';
 
 // Edit modal for a pantry row: instance fields only (qty, container size/unit,
@@ -71,7 +71,11 @@ const EditPantryItemModal = ({
             await pantryAPI.updatePantry(item.id, {
                 qty: parsedQty,
                 containerSize: parsedContainerSize,
-                containerUnit,
+                // Cast: the select normally only offers containerUnitOptions,
+                // but a stored out-of-vocabulary unit is deliberately kept
+                // selectable (defensive-rendering path below), so the state
+                // stays string and the backend remains the validator of record.
+                containerUnit: containerUnit as PantryItemUpdate['containerUnit'],
                 room_id: roomId === '' ? null : Number(roomId),
                 // Explicit null clears the optional text/date fields server-side
                 // (PUT is exclude_unset partial update — omitting would keep them).
@@ -151,10 +155,10 @@ const EditPantryItemModal = ({
                             onChange={event => setContainerUnit(event.target.value)}
                         >
                             {/* Keep a stored unit outside the standard list selectable */}
-                            {!units.includes(containerUnit) && (
+                            {!(containerUnitOptions as readonly string[]).includes(containerUnit) && (
                                 <option value={containerUnit}>{containerUnit}</option>
                             )}
-                            {units.map(unit => (
+                            {containerUnitOptions.map(unit => (
                                 <option key={unit} value={unit}>
                                     {unit}
                                 </option>

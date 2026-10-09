@@ -1,4 +1,4 @@
-import { ScannedBarcode } from '../../../hooks/useScanLoop';
+import { ScannedBarcode } from '@/hooks/useScanLoop';
 
 // Small chip showing the captured code + detector format. Ported from
 // barcode-scanner's BarcodeResult.jsx, restyled to the Tailwind dark theme.

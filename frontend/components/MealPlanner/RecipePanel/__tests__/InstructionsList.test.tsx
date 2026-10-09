@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
-import InstructionsList from '../InstructionsList';
-import { Recipe } from '../../../../types/MealPlanTypes';
+import InstructionsList from '@/components/MealPlanner/RecipePanel/InstructionsList';
+import { Recipe } from '@/types/MealPlanTypes';
 
 describe('InstructionsList', () => {
     it('renders one <li> per instruction (not per ingredient)', () => {

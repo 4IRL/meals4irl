@@ -1,8 +1,13 @@
-import { massUnits, volumeUnits } from '../assets/constants.ts';
+import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
 
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];
 export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
+// Closed containerUnit vocabulary, derived from containerUnitOptions (mass +
+// volume + packaging units, minus the display-only 'x') — mirrors the backend's
+// ContainerUnit enum union, which rejects anything outside it with a 422.
+// Deliberately not composed from MassUnit | VolumeUnit: MassUnit still carries 'x'.
+type ContainerUnit = typeof containerUnitOptions[number];
 
 // Ingredient 
 // |-PantryItem
@@ -33,8 +38,18 @@ export interface Ingredient extends IngredientBase {
   id: number;
 }
 
-export interface IngredientCreate extends IngredientBase {
+export type IngredientCreate = IngredientBase;
 
+// Wire mirror of backend `IngredientConversionResult` (backend/models/ingredient.py),
+// returned by GET /ingredient/{id}/convert. Echoes the request (qty/fromUnit/
+// toUnit) alongside the server-computed convertedQty. Compound fields are
+// camelCase per the API convention; FK ids (ingredient_id) stay snake_case.
+export interface IngredientConversionResult {
+  ingredient_id: number;
+  qty: number;
+  fromUnit: string;
+  toUnit: string;
+  convertedQty: number;
 }
 
 // Recipe-ingredient junction row (wire shape from backend `RecipeIngredientLinkPublic`).
@@ -74,9 +89,7 @@ export interface RecipeKind extends RecipeKindBase {
   id: number;
 }
 
-export interface RecipeKindCreate extends RecipeKindBase {
-
-}
+export type RecipeKindCreate = RecipeKindBase;
 
 interface RecipeBase {
   title: string;
@@ -94,9 +107,7 @@ export interface Recipe extends RecipeBase {
   id: number;
 }
 
-export interface RecipeCreate extends RecipeBase {
-
-}
+export type RecipeCreate = RecipeBase;
 
 interface MealPlanBase {
   date: Date;
@@ -114,9 +125,7 @@ export interface MealPlan extends MealPlanBase {
   user_id: number;
 }
 
-export interface MealPlanCreate extends MealPlanBase {
-
-}
+export type MealPlanCreate = MealPlanBase;
 
 export interface MealPlanCellSelection {
   date: Date;
@@ -127,7 +136,7 @@ export interface MealPlanCellSelection {
 // A specific purchasable item, usually identified by barcode, carrying its
 // package size (containerSize + containerUnit). Linked to an Ingredient so
 // grocery-list generation can translate pantry stock into ingredient terms.
-// Note: backend ProductCreate defaults containerSize=1 / containerUnit="each",
+// Note: backend ProductCreate defaults containerSize=1 / containerUnit="ea",
 // but the client contract keeps them required so the create form always sends
 // an explicit package size.
 // ingredient_id is required: every product must map to an ingredient for
@@ -139,7 +148,7 @@ interface ProductBase {
   brand?: string | null;
   description?: string | null;
   containerSize: number; // package size, e.g. 24 (with containerUnit "fl oz")
-  containerUnit: string;
+  containerUnit: ContainerUnit; // matches the backend's ContainerUnit enum union
   ingredient_id: number;
 }
 
@@ -147,9 +156,7 @@ export interface Product extends ProductBase {
   id: number;
 }
 
-export interface ProductCreate extends ProductBase {
-
-}
+export type ProductCreate = ProductBase;
 
 // Wire mirror of backend `ProductUpdate` (backend/models/product.py). PUT is
 // an exclude_unset partial update: omitted fields keep their stored value,
@@ -163,7 +170,7 @@ export interface ProductUpdate {
   brand?: string | null;
   description?: string | null;
   containerSize?: number;
-  containerUnit?: string;
+  containerUnit?: ContainerUnit;
   ingredient_id?: number;
 }
 
@@ -179,9 +186,7 @@ export interface Room extends RoomBase {
   id: number;
 }
 
-export interface RoomCreate extends RoomBase {
-
-}
+export type RoomCreate = RoomBase;
 
 // Wire mirror of backend `RoomUpdate` (backend/models/room.py). PUT is an
 // exclude_unset partial update: omitted fields keep their stored value, while
@@ -197,7 +202,7 @@ export interface RoomUpdate {
 export interface PantryItemBase {
   ingredient_id: number;
   containerSize: number; // quantity of ingredient per container
-  containerUnit: MassUnit | VolumeUnit;
+  containerUnit: ContainerUnit;
   qty: number; // number of containers; fractional allowed (e.g. 0.5 = half a jar)
   expiryDate?: string;
   lastStocked: string;
@@ -215,9 +220,7 @@ export interface PantryItem extends PantryItemBase {
   listed: boolean; // always present on the wire
 }
 
-export interface PantryItemCreate extends PantryItemBase {
-
-}
+export type PantryItemCreate = PantryItemBase;
 
 // Wire mirror of backend `PantryItemUpdate` (backend/models/pantry.py). PUT is
 // an exclude_unset partial update: omitted fields keep their stored value,
@@ -227,7 +230,9 @@ export interface PantryItemCreate extends PantryItemBase {
 export interface PantryItemUpdate {
   qty?: number;
   containerSize?: number;
-  containerUnit?: string;
+  // Same closed vocabulary as PantryItemBase — the backend enforces the
+  // identical ContainerUnit enum on update, so the types are no longer asymmetric.
+  containerUnit?: ContainerUnit;
   lastStocked?: string;
   brand?: string | null;
   store?: string | null;
@@ -238,6 +243,20 @@ export interface PantryItemUpdate {
   room_id?: number | null;
 }
 
+// Frontend-only placeholder for the not-yet-built grocery list (see the
+// GroceryIngredients note at the top of this file). Backed solely by the mock
+// `sampleGrocery` rows in ../assets/database.ts, which drive the Groceries tab
+// in components/M4I.tsx; there is no backend grocery model yet, so this is not
+// a wire mirror. `urgency` is a closed union because M4I's getUrgencyColor
+// switches on exactly these three values.
+export interface GroceryItem {
+  id: number;
+  name: string;
+  quantity: string;
+  category: string;
+  urgency: 'low' | 'medium' | 'high';
+}
+
 export interface UserBase {
   name: string;
 }
@@ -245,9 +264,7 @@ export interface User extends UserBase {
   id: number;
 }
 
-export interface UserCreate extends UserBase {
-
-}
+export type UserCreate = UserBase;
 
 export interface DayNotesCellBase {
     date: Date;
@@ -257,6 +274,4 @@ export interface DayNotesCell extends DayNotesCellBase {
   id: number;
 }
 
-export interface DayNotesCellCreate extends DayNotesCellBase {
-
-}
+export type DayNotesCellCreate = DayNotesCellBase;

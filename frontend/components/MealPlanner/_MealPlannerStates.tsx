@@ -1,11 +1,20 @@
 import { useState } from "react";
 
-// TODO: Figure out how to import these types correctly using aliases
-import { MealPlan, MealPlanCellSelection, Recipe, User } from '../../types/MealPlanTypes.ts';
+import { MealPlan, MealPlanCellSelection, Recipe } from '@/types/MealPlanTypes';
 
 export const MealPlannerStates = () => {
      const [recipes, setRecipes] = useState<Recipe[]>([]);
+    // Recipes back both the grid cells and the selection panel, so a failed load
+    // would otherwise show as empty cells and an empty list with no explanation.
+    const [recipesError, setRecipesError] = useState<string | null>(null);
      const [mealPlans, setMealPlans] = useState<MealPlan[]>([]);
+
+    // Meal plans are date-bounded, so the grid refetches them on every week
+    // change. A failure there must be visible: the previous week's plans are
+    // still in state, and rendering them under the newly-selected week's
+    // header would present them as that week's meals.
+    const [mealPlansLoading, setMealPlansLoading] = useState<boolean>(true);
+    const [mealPlansError, setMealPlansError] = useState<string | null>(null);
 
     // Assigning or Creating meals
      const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
@@ -35,8 +44,14 @@ export const MealPlannerStates = () => {
       return {
         recipes,
         setRecipes,
+        recipesError,
+        setRecipesError,
         mealPlans,
         setMealPlans,
+        mealPlansLoading,
+        setMealPlansLoading,
+        mealPlansError,
+        setMealPlansError,
         showMealSelectionPanel,
         setShowMealSelectionPanel,
         showCreateRecipeModal,

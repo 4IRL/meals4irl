@@ -1,5 +1,5 @@
-import { RecipeIngredient, RecipeInstruction, InstructionSegment } from '../../../types/MealPlanTypes.ts';
-import IngredientUnitConverter from './IngredientUnitConverter.tsx';
+import { RecipeIngredient, RecipeInstruction, InstructionSegment } from '@/types/MealPlanTypes';
+import IngredientUnitConverter from './IngredientUnitConverter';
 
 interface InstructionsLIProps {
     instruction: RecipeInstruction;

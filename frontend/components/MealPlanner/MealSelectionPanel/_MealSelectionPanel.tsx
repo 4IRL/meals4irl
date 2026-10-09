@@ -1,12 +1,12 @@
 import { useState } from "react";
 
-import { Recipe } from '../../../types/MealPlanTypes.ts';
-import MealSelectionPanelHeader from "./MealSelectionPanelHeader.tsx";
-import MealSearchBar from './MealSearchBar.tsx';
-import MealOptionsList from './MealOptionsList.tsx';
-import AddMealButton from './AddMealButton.tsx';
-import SplitMealButton from './SplitMealButton.tsx';
-import { useOutsideClick } from "../_MealPlannerFunctions/UIFunctions.tsx";
+import { Recipe } from '@/types/MealPlanTypes';
+import MealSelectionPanelHeader from "./MealSelectionPanelHeader";
+import MealSearchBar from './MealSearchBar';
+import MealOptionsList from './MealOptionsList';
+import AddMealButton from './AddMealButton';
+import SplitMealButton from './SplitMealButton';
+import { useOutsideClick } from "@/components/MealPlanner/_MealPlannerFunctions/UIFunctions";
 
 interface MealSelectionPanelProps {
     setShowMealSelectionPanel: (useState: boolean) => void;
@@ -20,8 +20,6 @@ interface MealSelectionPanelProps {
 
 const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCreateRecipeModal, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
     const [searchQuery, setSearchQuery] = useState<string>('');
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
 
     // Sorts recipes by lastAssigned date value in Meal Object. TODO: update `...sampleMeals` with database input
     const sortedRecipes = [...recipes].sort((a, b) => {

@@ -1,64 +1,95 @@
-# React + TypeScript + Vite
+# Meals4IRL
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A household food-management web app: recipes with structured, ingredient-linked instructions; a weekly meal planner; and a barcode-scanned pantry with kitchen rooms. The grocery-list engine that ties them together (collate the week's ingredients, subtract pantry stock, round up to store products) is the next major phase.
+
+`plans/roadmap.md` is the living map from the current codebase to that end-state — phase status, sequencing, and what is staged next. Individual plan files and their push-review records live under `plans/`.
+
+## Stack and layout
+
+| Path | What it is |
+|---|---|
+| `backend/` | FastAPI + SQLModel service over a local SQLite file (`backend/M4I.db`). Routers in `backend/routers/`, models in `backend/models/`, conversion math in `backend/services/`, one-off data migrations in `backend/scripts/`, pytest suite in `backend/tests/`. See `backend/README.md`. |
+| `frontend/` | Vite + React 19 + TypeScript. MUI and Tailwind for UI, Vitest + Testing Library for tests. API clients live in `frontend/api/` (`baseAPI.ts` holds the base URL and `APIError`). |
+| `shared/` | TypeScript project references (`tsconfig.app.json`, `tsconfig.node.json`). The `@/` import alias maps to `frontend/` and is declared in both `shared/tsconfig.app.json` and `vite.config.ts` — keep the two in sync. |
+| `plans/` | Roadmap, per-feature plan files, and `reviews/` push-review records. |
+| `requirements/` | Backend Python dependencies. |
+| `docker/` | Placeholder Dockerfile copied from a sibling Flask project; not yet usable (roadmap Phase 4). |
+
+## Running locally
+
+Backend (serves on `http://localhost:8000`):
+
+```sh
+cd backend
+python -m venv .venv && .venv/bin/pip install -r ../requirements/requirements.txt   # first time only
+.venv/bin/uvicorn app:app --reload
+```
+
+On startup the app runs `SQLModel.metadata.create_all` and seeds a fresh database if the file is empty. The only environment variable is the developer-only `SQL_ECHO` — see `backend/env.example`.
+
+Frontend (serves on `http://localhost:5173`):
+
+```sh
+npm install          # first time only
+npm run dev
+```
+
+The frontend calls the backend directly at the hardcoded `http://localhost:8000` (`frontend/api/baseAPI.ts`); the Vite `/api` proxy in `vite.config.ts` is not used. Because of that, and because the dev server is plain HTTP, the app is **not yet reachable from a phone on the household network** and the camera scan flow only works on the dev box itself. Fixing this is roadmap Phase 2.5.
+
+## Quality gates
+
+All four are clean on `main` as of 2026-09-04 and should stay at zero:
+
+```sh
+npm run typecheck                 # tsc -b
+npm run lint                      # eslint .
+npm run test                      # vitest run
+cd backend && .venv/bin/pytest    # backend suite (in-memory SQLite; never touches M4I.db)
+```
+
+`npm run build` produces the production bundle; its only expected output noise is the pre-existing >500 kB chunk-size warning.
 
 ## Backend (SQLite)
 
-The backend stores data in a local SQLite file `backend/M4I.db`. The app uses `SQLModel.metadata.create_all` (no Alembic), so schema changes are applied only to **fresh** databases — existing `.db` files keep their old shape (phantom columns, stale link-table names, looser NULL constraints).
+The backend stores data in a local SQLite file `backend/M4I.db`. The app uses `SQLModel.metadata.create_all` (no Alembic), so schema changes are applied only to **fresh** databases — existing `.db` files keep their old shape (phantom columns, stale link-table names, looser NULL constraints). The file is git-ignored (`*.db*`) and holds real household data — never delete it.
 
-**After pulling schema-changing commits, delete `backend/M4I.db` before the next run.** The FastAPI lifespan will recreate the schema and reseed the starter data automatically.
+### Backups
 
-The `backend/consolidation` PR is one such schema-changing commit — it renames the link tables (`recipe_ingredient` → `recipeingredientlink`, `recipe_instruction` → `recipeinstructionlink`), tightens several FK columns to NOT NULL, and drops several phantom columns. A pre-existing `M4I.db` will not be migrated; delete it before running.
+Before pulling any schema-changing commit or running any data migration, back up the live database first:
 
-The `backend/recipe-database-formatting-and-seeding` branch is another such schema-changing commit. Most notably, `Ingredient.qualifiers` changed from a plain-TEXT scalar string to a **JSON-encoded `list[str]`** column (DD-18); it also restructures the recipe-ingredient junction to a surrogate `id` primary key (unique on `(recipe_id, ingredient_id, order)`). Because `create_all` never alters an existing column, old rows keep plain-string `qualifiers` values that are not valid JSON and fail to deserialize on read. A pre-existing `M4I.db` **must be deleted and recreated** — a plain `create_all` run is not enough.
+1. Stop the backend — or, if it must stay running, use SQLite's online backup instead of a plain copy:
 
-Currently, two official plugins are available:
+   ```sh
+   sqlite3 backend/M4I.db ".backup backend/M4I.db.bak"
+   ```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+   A plain `cp` of a live SQLite file can catch a mid-transaction state or miss the WAL sidecar files (`M4I.db-wal`/`M4I.db-shm`); `.backup` produces a consistent snapshot even while the app is running.
 
-## Expanding the ESLint configuration
+2. Open the `.bak` file once to confirm it restores before trusting it:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+   ```sh
+   sqlite3 backend/M4I.db.bak ".tables"
+   ```
 
-```js
-export default tseslint.config({
-  extends: [
-    // Remove ...tseslint.configs.recommended and replace with this
-    ...tseslint.configs.recommendedTypeChecked,
-    // Alternatively, use this for stricter rules
-    ...tseslint.configs.strictTypeChecked,
-    // Optionally, add this for stylistic rules
-    ...tseslint.configs.stylisticTypeChecked,
-  ],
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
-```
+   It should list the expected tables (`ingredient`, `pantryitem`, `product`, `recipe`, …). An empty or erroring result means the backup is not usable.
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+> **No `sqlite3` CLI installed?** The same online backup works through Python's built-in `sqlite3` module, e.g. via the backend venv: `backend/.venv/bin/python -c "import sqlite3; src = sqlite3.connect('backend/M4I.db'); dst = sqlite3.connect('backend/M4I.db.bak'); src.backup(dst); dst.close(); src.close()"` — then verify with a `SELECT name FROM sqlite_master WHERE type='table'` query against the `.bak` file instead of `.tables`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Schema changes: additive-only (delete-and-reseed is retired)
 
-export default tseslint.config({
-  plugins: {
-    // Add the react-x and react-dom plugins
-    'react-x': reactX,
-    'react-dom': reactDom,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended typescript rules
-    ...reactX.configs['recommended-typescript'].rules,
-    ...reactDom.configs.recommended.rules,
-  },
-})
-```
+The database may hold real household data (Phase 1 shipped 2026-07-24), so **delete-and-reseed is retired**. From this point forward, schema changes must be:
+
+- **additive-only** — new nullable columns and new tables, which `SQLModel.metadata.create_all` applies safely to an existing file — plus
+- **value-normalizing data migrations** where validation tightens (the unit-conversion plan's Step 2/3 migration work — `backend/scripts/migrate_unit_strings.py` — is the first example). After pulling a commit that tightens unit validation, run `cd backend && .venv/bin/python scripts/migrate_unit_strings.py` (after the Backups procedure above) **before** starting the backend — unmigrated legacy values in enum-typed columns fail on read.
+
+Always run the Backups procedure above before pulling a schema-changing commit or running a migration.
+
+> **Note:** if you maintain a personal `~/.claude/CLAUDE.md` with Meals4IRL-specific instructions that still say to delete `backend/M4I.db`, update that file to match — it is outside this repo and cannot be changed from here.
+
+#### Historical examples (pre-Phase 1; delete-and-reseed era)
+
+The two examples below predate Phase 1's ship (2026-07-24) and real household data — delete-and-reseed was the standard procedure at the time. They are kept as historical context only; the procedure they describe no longer applies.
+
+- *(Historical)* The `backend/consolidation` PR is one such schema-changing commit — it renames the link tables (`recipe_ingredient` → `recipeingredientlink`, `recipe_instruction` → `recipeinstructionlink`), tightens several FK columns to NOT NULL, and drops several phantom columns. A pre-existing `M4I.db` will not be migrated; at the time, the instruction was to delete it before running.
+
+- *(Historical)* The `backend/recipe-database-formatting-and-seeding` branch is another such schema-changing commit. Most notably, `Ingredient.qualifiers` changed from a plain-TEXT scalar string to a **JSON-encoded `list[str]`** column (DD-18); it also restructures the recipe-ingredient junction to a surrogate `id` primary key (unique on `(recipe_id, ingredient_id, order)`). Because `create_all` never alters an existing column, old rows keep plain-string `qualifiers` values that are not valid JSON and fail to deserialize on read. At the time, the instruction was that a pre-existing `M4I.db` **must be deleted and recreated** — a plain `create_all` run was not enough.

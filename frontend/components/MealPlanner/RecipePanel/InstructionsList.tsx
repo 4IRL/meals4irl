@@ -1,5 +1,5 @@
-import { Recipe, RecipeInstruction } from '../../../types/MealPlanTypes.ts';
-import InstructionsLI from './InstructionsListItem.tsx';
+import { Recipe, RecipeInstruction } from '@/types/MealPlanTypes';
+import InstructionsLI from './InstructionsListItem';
 
 interface InstructionsListProps {
     recipe: Recipe;

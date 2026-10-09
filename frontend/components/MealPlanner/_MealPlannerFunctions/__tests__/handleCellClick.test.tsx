@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { handleCellClick } from '../UIFunctions.tsx';
-import { recipesAPI } from '../../../../apiServiceClasses/recipesAPI.ts';
-import { Recipe } from '../../../../types/MealPlanTypes.ts';
+import { handleCellClick } from '@/components/MealPlanner/_MealPlannerFunctions/UIFunctions';
+import { recipesAPI } from '@/api/recipesAPI';
+import { Recipe } from '@/types/MealPlanTypes';
 
 // Mock the API module so getRecipe hydration is controllable per-test.
-vi.mock('../../../../apiServiceClasses/recipesAPI.ts', () => ({
+vi.mock('@/api/recipesAPI', () => ({
     recipesAPI: { getRecipe: vi.fn() },
 }));
 

@@ -5,21 +5,21 @@ import ScannerView from './ScannerView';
 import BarcodeResult from './BarcodeResult';
 import InstanceList, { AddInstancePayload } from './InstanceList';
 import ProductCreateForm, { ProductCreatePayload } from './ProductCreateForm';
-import { useCamera } from '../../../hooks/useCamera';
-import { useScanLoop } from '../../../hooks/useScanLoop';
-import { APIError } from '../../../apiServiceClasses/baseAPI';
-import { productsAPI } from '../../../apiServiceClasses/productsAPI';
-import { pantryAPI } from '../../../apiServiceClasses/pantryAPI';
-import { roomsAPI } from '../../../apiServiceClasses/roomsAPI';
-import { ingredientsAPI } from '../../../apiServiceClasses/ingredientsAPI';
-import { restorePantryItem } from '../../../lib/pantry';
+import { useCamera } from '@/hooks/useCamera';
+import { useScanLoop } from '@/hooks/useScanLoop';
+import { APIError } from '@/api/baseAPI';
+import { productsAPI } from '@/api/productsAPI';
+import { pantryAPI } from '@/api/pantryAPI';
+import { roomsAPI } from '@/api/roomsAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { restorePantryItem } from '@/lib/pantry';
 import {
     Ingredient,
     IngredientCreate,
     PantryItem,
     Product,
     Room
-} from '../../../types/MealPlanTypes';
+} from '@/types/MealPlanTypes';
 
 // Full-screen scanner modal for the Pantry tab. Flow ported from
 // barcode-scanner's ScanModal (feature/barcode-persistence), re-expressed over

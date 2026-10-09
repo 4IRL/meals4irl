@@ -1,12 +1,28 @@
 import { useState } from 'react';
 
-import { RecipeIngredient } from '../../../types/MealPlanTypes.ts';
-import { massUnits, massUnitConversion, volumeUnits, volumeUnitConversion } from '../../../assets/constants.ts';
+import { IngredientConversionResult, RecipeIngredient } from '@/types/MealPlanTypes';
+import { APIError } from '@/api/baseAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { massUnits, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
 
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];
 type UnitOption = MassUnit | VolumeUnit;
 export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
+
+// The two convertible families the backend can bridge between. 'x' is a
+// display-only pseudo-unit (count-style RecipeIngredientLink units) that the
+// backend conversion vocabulary rejects, so it belongs to neither.
+const unitFamilies: readonly (readonly UnitOption[])[] = [massUnitsWithoutX, volumeUnits];
+
+// Returns the family containing `unit`, or undefined when it is in none.
+function familyFor(unit: string): readonly UnitOption[] | undefined {
+    return unitFamilies.find((family) => family.some((member) => member === unit));
+}
+
+// Derived from unitFamilies so the flat target list and the per-family lookup
+// cannot drift (see the unitFamilies comment for why 'x' is excluded).
+const allConvertibleUnits: readonly UnitOption[] = unitFamilies.flat();
 
 interface IngredientUnitConverterProps {
     recipeIngredient: RecipeIngredient;
@@ -15,39 +31,66 @@ interface IngredientUnitConverterProps {
 }
 
 function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }: IngredientUnitConverterProps) {
-    const availableUnits = [...massUnits, ...volumeUnits];
     const [selectedQty, setSelectedQty] = useState<number>(qtyOverride ?? recipeIngredient.qty ?? 0);
     const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
-        (unitOverride as UnitOption) ?? (recipeIngredient.unit as UnitOption) ?? availableUnits[0]
+        (unitOverride as UnitOption) ?? (recipeIngredient.unit as UnitOption) ?? allConvertibleUnits[0]
     );
     const [showUnitDropdown, setShowUnitDropdown] = useState<boolean>(false);
+    const [loading, setLoading] = useState<boolean>(false);
+    const [error, setError] = useState<string | null>(null);
 
     const density = recipeIngredient.ingredient.density;
-    const massUnit = recipeIngredient.ingredient.massUnit;
-    const volumeUnit = recipeIngredient.ingredient.volumeUnit;
-    const m = massUnitConversion[massUnit ? massUnit : ''];
-    const v = volumeUnitConversion[volumeUnit ? volumeUnit : ''];
-    const standardDensity = density ? density / m * v : 0;
+
+    // Offer only targets the backend can actually convert to: same-family
+    // conversions need no density, so the current unit's own family is always
+    // available; cross-family (mass<->volume) bridging requires the
+    // ingredient's density, so the other family joins only when one exists.
+    // A unit in no family (see unitFamilies above) stays display-only, even
+    // with a density.
+    const sameFamilyUnits: readonly UnitOption[] = familyFor(selectedUnit) ?? [];
+    const availableUnits: readonly UnitOption[] =
+        density && sameFamilyUnits.length > 0 ? allConvertibleUnits : sameFamilyUnits;
 
     const handleUnitClick = (): void => {
-        if (density) {
+        if (availableUnits.length > 0) {
             setShowUnitDropdown(true);
         }
     };
 
-    // 1 tbsp oil, olive --> lbm?
-
-    // 216 g / 1 cup --> kg / gal --> lbm / tbsp
-    // 1 kg / 1000 g
-    // 16 cup / 1 gal
-
-    // 216 g / 1 cup * 1 kg / 1000 g * 2.2 lbm/ * 16 cup / 256 tbsp = 0.0135 kg / tbsp
-    // 0.0135 kg / tbsp
-    const convertUnit = (selectedQty: number): number => {
-        if (massUnits.includes(selectedUnit)) return Math.floor(selectedQty * standardDensity / m);
-        else if (volumeUnits.includes(selectedUnit)) return Math.floor(selectedQty * standardDensity * v);
-        else return 0;
-    }
+    const handleUnitChange = async (newUnit: UnitOption): Promise<void> => {
+        // Enforce the single-request invariant here rather than relying on the disabled select alone.
+        if (loading) return;
+        setError(null);
+        setLoading(true);
+        // Declared outside the try so it stays in scope after the catch guard.
+        let result: IngredientConversionResult;
+        try {
+            result = await ingredientsAPI.convertIngredientUnit(
+                recipeIngredient.ingredient.id,
+                selectedQty,
+                selectedUnit,
+                newUnit
+            );
+        } catch (err) {
+            if (err instanceof APIError) {
+                // Server rejected the conversion (missing density, unrecognized
+                // unit, ...): surface the message inline and keep the previous
+                // qty/unit — no silent coercion to 0 like the old client-side
+                // standardDensity=0 fallback.
+                setError(err.message);
+                return;
+            }
+            // Anything else is an unrelated bug, not a conversion failure —
+            // re-throw so it surfaces via the console/nearest error boundary
+            // instead of being mislabeled as a conversion error.
+            throw err;
+        } finally {
+            setLoading(false);
+        }
+        setSelectedQty(result.convertedQty);
+        setSelectedUnit(newUnit);
+        setShowUnitDropdown(false);
+    };
 
     if (showUnitDropdown) {
         return (
@@ -58,11 +101,8 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
                         className="ml-2 bg-gray-700 text-white rounded-md p-1"
                         value={selectedUnit}
                         aria-label={`Unit for ${recipeIngredient.ingredient.name}`}
-                        onChange={(e) => {
-                            setSelectedUnit(e.target.value as UnitOption);
-                            setSelectedQty(convertUnit(selectedQty));
-                            setShowUnitDropdown(false);
-                        }}
+                        disabled={loading}
+                        onChange={(event) => handleUnitChange(event.target.value as UnitOption)}
                         onBlur={() => setShowUnitDropdown(false)}
                         autoFocus
                     >
@@ -76,6 +116,7 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
                         ))}
                     </select>
                 </span>
+                {error && <p className="text-red-500 text-sm">{error}</p>}
             </div>
         )
     } else {
@@ -87,6 +128,7 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
                 onClick={() => handleUnitClick()}
             >
                 {selectedQty}{selectedUnit == 'x' ? '' : ' '}{selectedUnit}
+                {error && <p className="text-red-500 text-sm">{error}</p>}
             </div>
         )
     }

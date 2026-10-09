@@ -1,5 +1,5 @@
-import { pantryAPI } from '../apiServiceClasses/pantryAPI';
-import { PantryItem } from '../types/MealPlanTypes';
+import { pantryAPI } from '@/api/pantryAPI';
+import { PantryItem } from '@/types/MealPlanTypes';
 
 // Restore an archived pantry row (listed: false → true); a zero-qty row comes
 // back as 1 so it doesn't reappear already out of stock. Shared by Pantry's

@@ -1,14 +1,13 @@
-"""Placeholder unit/density enums for future ingredient & pantry validation.
+"""Unit/density enums for ingredient & pantry validation.
 
-Not wired into the runtime yet — `Ingredient.massUnit`, `Ingredient.volumeUnit`,
-`PantryItem.containerUnit`, etc. are still typed as plain `str | None`. These
-enums encode the allowed values we intend to enforce once unit normalization
-and density-based conversion (e.g. 1 egg = ~50 g) are implemented. The previous
-consumer (`models/auxiliary.py`) was removed during the backend consolidation.
-
-When wiring this up, the natural anchor points are the *Unit fields in
-`models/ingredient.py` and `models/pantry.py`, plus a conversion layer in the
-ingredients router for `qty` math.
+`Ingredient.massUnit`/`Ingredient.volumeUnit` and `PantryItem`/`Product.containerUnit`
+are now enum-typed — wired in `models/ingredient.py`, `models/pantry.py`, and
+`models/product.py` via values-stored SQLAlchemy Enum columns (persisting member
+*values* like ``'g'``/``'jar'``, not member names), with legacy live rows
+normalized by ``scripts/migrate_unit_strings.py``. Density-based conversion math
+(e.g. 1 egg = ~50 g) remains deferred to upcoming steps of
+``plans/units/unit-conversion-service.md``; the natural anchor point is a
+conversion layer in the ingredients router for `qty` math.
 """
 from enum import Enum
 
@@ -48,11 +47,41 @@ densityUnitsEnum = generate_density_enum()
 
 
 class eachUnitsEnum(str, Enum):
-    # This enum is a placeholder for items that are counted individually. This functionality may be accomplished using other means since it is a relatively rare use case.
-    # This enum is used for items that are counted individually
-    # There should be a conversion to mass units or volume units, then use density to convert to other units.
-    # e.g. eggs (1 ea = 50g = 60mL), apples (1 ea = 200g), garlic (1 ea = 5g), etc.
+    """Units for things counted rather than measured.
+
+    Covers two related cases:
+    - Individually-counted ingredients (``EACH``): eggs, apples, garlic — where a
+      future conversion to mass/volume units (e.g. 1 ea = 50g = 60mL) may be
+      accomplished via density math; that wiring remains deferred (see
+      test_deferred_features.py) since it is a relatively rare use case.
+    - Non-measurement packaging descriptors for `PantryItem`/`Product.containerUnit`
+      (``JAR``/``BOX``/``BAG``/``CAN``/``BOTTLE``/``CARTON``/``PKG``): the container a
+      pantry item or product comes in, when it isn't described by a mass/volume
+      measure.
+
+    Conflating the two is safe only while this enum types container columns.
+    Do NOT wire this enum onto an Ingredient field when 'each'-based conversion
+    lands: that would make packaging descriptors (``'jar'``, ``'box'``, ...)
+    spuriously valid ingredient units. Split it first — a narrow counted-units
+    enum (``EACH`` only) plus a packaging enum — or type the Ingredient-side
+    field against an explicit ``EACH``-only subset (2026-09-03 push review).
+    """
     EACH = "ea"
+    JAR = "jar"
+    BOX = "box"
+    BAG = "bag"
+    CAN = "can"
+    BOTTLE = "bottle"
+    CARTON = "carton"
+    PKG = "pkg"
+
+
+# Shared containerUnit vocabulary for PantryItem/Product: a container is described
+# either by a measure (mass/volume) or by a packaging/count descriptor.
+# PascalCase is intentional — this is a Union type alias, not an Enum class, so it
+# follows the codebase's type-alias precedent (InstructionSegment in
+# models/recipe_instruction_segments.py), not this module's enum-class naming.
+ContainerUnit = massUnitsEnum | volumeUnitsEnum | eachUnitsEnum
 
 
 

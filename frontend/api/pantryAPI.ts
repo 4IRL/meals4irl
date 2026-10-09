@@ -1,4 +1,4 @@
-import { PantryItem, PantryItemCreate, PantryItemUpdate } from "../types/MealPlanTypes";
+import { PantryItem, PantryItemCreate, PantryItemUpdate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 // Optional filters mirroring the backend's GET /pantry_items/ query params

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { recipesAPI } from '../../../apiServiceClasses/recipesAPI.ts';
+import { recipesAPI } from '@/api/recipesAPI';
 
 interface CanonicalViewProps {
     recipeId: number;

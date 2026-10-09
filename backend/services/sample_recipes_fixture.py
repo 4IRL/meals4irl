@@ -35,10 +35,11 @@ from datetime import date
 # `sampleIngredients` where they existed; authored ingredients (banana, berries,
 # yogurt, dough, cheese, herbs, pepper) have no density data and omit those fields.
 SAMPLE_RECIPE_INGREDIENTS: list[dict] = [
-    {"name": "sugar", "qualifiers": ["white", "granulated"], "density": 1.59, "massUnit": "g", "volumeUnit": "cm^3"},
-    {"name": "baking powder", "density": 2.2, "massUnit": "g", "volumeUnit": "cm^3"},
-    {"name": "egg", "density": 50, "massUnit": "g", "volumeUnit": "ea"},
-    {"name": "milk", "qualifiers": ["whole"], "density": 1.03, "massUnit": "g", "volumeUnit": "cm^3"},
+    {"name": "sugar", "qualifiers": ["white", "granulated"], "density": 1.59, "massUnit": "g", "volumeUnit": "cm³"},
+    {"name": "baking powder", "density": 2.2, "massUnit": "g", "volumeUnit": "cm³"},
+    # volumeUnit intentionally unset — "each"-based conversion math is deferred, see test_deferred_features.py
+    {"name": "egg", "density": 50, "massUnit": "g"},
+    {"name": "milk", "qualifiers": ["whole"], "density": 1.03, "massUnit": "g", "volumeUnit": "cm³"},
     {"name": "chicken", "qualifiers": ["breasts", "boneless", "skinless"]},
     {"name": "mixed greens"},
     {"name": "cucumber", "density": 150, "massUnit": "g", "volumeUnit": "cup"},
