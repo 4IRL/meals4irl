@@ -1,5 +1,6 @@
 import { renderHook, act } from '@testing-library/react';
 import { vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { useScanLoop } from '../useScanLoop';
 import type { ScanDetector } from '../useScanLoop';
 
@@ -10,7 +11,7 @@ interface Harness {
     detect: ReturnType<typeof vi.fn>;
     detectorRef: { current: ScanDetector | null };
     videoRef: { current: HTMLVideoElement | null };
-    stopCamera: ReturnType<typeof vi.fn>;
+    stopCamera: Mock<() => void>;
 }
 
 // Builds mocked refs for the hook. `readyState: 4` (HAVE_ENOUGH_DATA) passes the
