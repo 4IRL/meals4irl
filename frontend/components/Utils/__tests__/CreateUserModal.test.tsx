@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -13,7 +14,7 @@ vi.mock('@/api/usersAPI', () => ({
 const getUsers = vi.mocked(usersAPI.getUsers);
 const createUser = vi.mocked(usersAPI.createUser);
 
-let setShowCreateUserModal: ReturnType<typeof vi.fn>;
+let setShowCreateUserModal: Mock<(show: boolean) => void>;
 
 function renderModal() {
     return render(<CreateUserModal setShowCreateUserModal={setShowCreateUserModal} />);

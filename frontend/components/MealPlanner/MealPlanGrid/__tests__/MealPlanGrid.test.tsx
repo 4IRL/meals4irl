@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Mock } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -12,7 +13,7 @@ vi.mock('@/components/MealPlanner/MealPlanGrid/MealPlanCell', () => ({
 
 const WEEK_START = new Date('2026-09-06T00:00:00Z');
 
-let retryFetchMealPlans: ReturnType<typeof vi.fn>;
+let retryFetchMealPlans: Mock<() => void>;
 
 function renderGrid(overrides: Partial<Parameters<typeof MealPlanGrid>[0]> = {}) {
     return render(
