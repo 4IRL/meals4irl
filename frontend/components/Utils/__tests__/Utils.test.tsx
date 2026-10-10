@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Mock } from 'vitest';
 import { render } from '@testing-library/react';
 
 import Utils from '@/components/Utils/_Utils';
@@ -8,8 +9,8 @@ vi.mock('@/components/Utils/RoomManager', () => ({
     default: () => null,
 }));
 
-let fetchUsers: ReturnType<typeof vi.fn>;
-let fetchRecipeKinds: ReturnType<typeof vi.fn>;
+let fetchUsers: Mock<() => void>;
+let fetchRecipeKinds: Mock<() => void>;
 
 function utilsElement(fetchers: { fetchUsers: () => void; fetchRecipeKinds: () => void }) {
     return <Utils {...fetchers} users={[]} recipeKinds={[]} />;
@@ -45,7 +46,7 @@ describe('Utils on-load fetching', () => {
     it('refetches when it is handed a new fetcher', () => {
         const { rerender } = render(utilsElement({ fetchUsers, fetchRecipeKinds }));
 
-        const replacementFetchUsers = vi.fn();
+        const replacementFetchUsers = vi.fn<() => void>();
         rerender(utilsElement({ fetchUsers: replacementFetchUsers, fetchRecipeKinds }));
 
         expect(replacementFetchUsers).toHaveBeenCalledTimes(1);

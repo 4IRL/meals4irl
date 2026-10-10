@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Mock } from 'vitest';
+import type { Dispatch, SetStateAction } from 'react';
 import { renderHook } from '@testing-library/react';
 
+import type { MealPlan, Recipe } from '@/types/MealPlanTypes';
 import { useApplyHooks } from '@/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions';
 import { fetchMealPlans, fetchRecipes } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 
@@ -33,15 +36,15 @@ function makeProps(dateWeekStartsWith: Date) {
     };
 }
 
-let setCellClickBool: ReturnType<typeof vi.fn>;
-let setRecipes: ReturnType<typeof vi.fn>;
-let setRecipesError: ReturnType<typeof vi.fn>;
-let setMealPlans: ReturnType<typeof vi.fn>;
-let setMealPlansLoading: ReturnType<typeof vi.fn>;
-let setMealPlansError: ReturnType<typeof vi.fn>;
-let setShowMealSelectionPanel: ReturnType<typeof vi.fn>;
-let setShowRecipePanel: ReturnType<typeof vi.fn>;
-let setShowCreateRecipeModal: ReturnType<typeof vi.fn>;
+let setCellClickBool: Mock<Dispatch<SetStateAction<boolean>>>;
+let setRecipes: Mock<Dispatch<SetStateAction<Recipe[]>>>;
+let setRecipesError: Mock<Dispatch<SetStateAction<string | null>>>;
+let setMealPlans: Mock<Dispatch<SetStateAction<MealPlan[]>>>;
+let setMealPlansLoading: Mock<Dispatch<SetStateAction<boolean>>>;
+let setMealPlansError: Mock<Dispatch<SetStateAction<string | null>>>;
+let setShowMealSelectionPanel: Mock<Dispatch<SetStateAction<boolean>>>;
+let setShowRecipePanel: Mock<Dispatch<SetStateAction<boolean>>>;
+let setShowCreateRecipeModal: Mock<Dispatch<SetStateAction<boolean>>>;
 
 beforeEach(() => {
     vi.clearAllMocks();

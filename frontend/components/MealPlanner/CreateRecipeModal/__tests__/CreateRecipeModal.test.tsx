@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -16,8 +17,8 @@ const createRecipe = vi.mocked(recipesAPI.createRecipe);
 
 const RECIPE_KINDS: RecipeKind[] = [{ id: 1, name: 'Fish', color: '#3366ff' }];
 
-let setShowCreateRecipeModal: ReturnType<typeof vi.fn>;
-let fetchRecipes: ReturnType<typeof vi.fn>;
+let setShowCreateRecipeModal: Mock<(show: boolean) => void>;
+let fetchRecipes: Mock<() => void>;
 
 function renderModal() {
     return render(

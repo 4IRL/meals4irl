@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
+import type { Dispatch, SetStateAction } from 'react';
 
+import type { MealPlan, Recipe } from '@/types/MealPlanTypes';
 import { fetchMealPlans, fetchRecipes } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
@@ -15,10 +18,10 @@ const WEEK_START = new Date('2026-09-06T00:00:00Z');
 const getMealPlansDateBounded = vi.mocked(mealPlanAPI.getMealPlansDateBounded);
 const getRecipes = vi.mocked(recipesAPI.getRecipes);
 
-let setMealPlans: ReturnType<typeof vi.fn>;
-let setRecipes: ReturnType<typeof vi.fn>;
-let setLoading: ReturnType<typeof vi.fn>;
-let setError: ReturnType<typeof vi.fn>;
+let setMealPlans: Mock<Dispatch<SetStateAction<MealPlan[]>>>;
+let setRecipes: Mock<Dispatch<SetStateAction<Recipe[]>>>;
+let setLoading: Mock<Dispatch<SetStateAction<boolean>>>;
+let setError: Mock<Dispatch<SetStateAction<string | null>>>;
 
 function callFetchMealPlans() {
     return fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith: WEEK_START });

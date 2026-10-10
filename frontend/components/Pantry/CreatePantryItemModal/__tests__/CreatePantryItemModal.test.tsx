@@ -1,7 +1,9 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { Mock } from 'vitest';
 
+import type { IngredientCreate } from '@/types/MealPlanTypes';
 import CreatePantryItemModal from '@/components/Pantry/CreatePantryItemModal/_CreatePantryItemModal';
 import { pantryAPI } from '@/api/pantryAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
@@ -20,8 +22,8 @@ vi.mock('@/api/ingredientsAPI', () => ({
 const createIngredient = vi.mocked(ingredientsAPI.createIngredient);
 const createPantryItem = vi.mocked(pantryAPI.createPantryItem);
 
-let setShowCreateIngredientModal: ReturnType<typeof vi.fn>;
-let checkDBForIngredient: ReturnType<typeof vi.fn>;
+let setShowCreateIngredientModal: Mock<(show: boolean) => void>;
+let checkDBForIngredient: Mock<(ingredientFormData: IngredientCreate) => Promise<number>>;
 
 beforeEach(() => {
     setShowCreateIngredientModal = vi.fn();
