@@ -46,9 +46,10 @@
 **★FOCUS: `F1` — Mobile reachability** (runnable; branch `feature/mobile`). See
 *Shortest path to the focus feature* below.
 
-F1 is the only remaining feature and the whole of ROADMAP Phase 2.5, the `active` phase.
-Its plan is already written and reviewed. Phases 3–6 are `planned` and get F-IDs through
-`/new-feature` when Phase 3 becomes active.
+F1 is the whole of ROADMAP Phase 2.5, the `active` phase, and its plan is already written
+and reviewed. Phase 3 (`planned`) is decomposed into a hard chain, F2 → F3 → F4 → F5. Only
+F2 (backend-only) could start before F1 merges, in a worktree. Phases 4–6 get F-IDs
+through `/new-feature` when they come up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -70,9 +71,13 @@ sandbox, which cannot listen on ports 5173/8000.
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F2`
+**Next F-ID:** `F6`
 
 - [ ] **F1** (added 2026-10-09): Phase 2.5 mobile reachability fix — dev-HTTPS so `getUserMedia` isn't blocked over LAN HTTP, a relative/env-driven API base with the Vite `/api` proxy retargeted to `:8000` and a LAN-bound dev server, and retroactive real-phone verification of Phase 1's scan flow on both iOS Safari and Android Chrome; already planned at `plans/mobile/mobile-reachability.md`.
+- [ ] **F2** (added 2026-10-10): Phase 3 decomposition — grocery list data model + list API: a persisted per-week list, with manual add, check-off and delete.
+- [ ] **F3** (added 2026-10-10): Phase 3 decomposition — generation engine (finalize week): meal plan minus pantry stock, unit-converted, rounded up to whole containers, shared meals counted once; no linked product → generic flagged line, several → most recently stocked (overridable), "to taste" → reminder lines.
+- [ ] **F4** (added 2026-10-10): Phase 3 decomposition — a real Groceries tab (check-off, manual add, regenerate), the pantry's "add to grocery list", and a finalize-week action in the planner.
+- [ ] **F5** (added 2026-10-10): Phase 3 decomposition — check-off offers to restock the pantry (the purchase half of the accuracy loop).
 
 ---
 
@@ -81,8 +86,12 @@ sandbox, which cannot listen on ports 5173/8000.
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
 | ★ 1 | **F1** — Mobile reachability **[FOCUS]** | M | — | 2.5 |
+| 2 | **F2** — Grocery list data model + list API | M | — (soft: F1) | 3 |
+| 3 | **F3** — Grocery generation engine (finalize week) | L | F2 | 3 |
+| 4 | **F4** — Groceries tab + finalize/pantry entry points | L | F3, F1 | 3 |
+| 5 | **F5** — Restock on check-off | M | F4 | 3 |
 
-**Effort tally (remaining).** 2 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 12 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -103,6 +112,10 @@ not on every reconcile.
 | Feature | Status | Branch | PR |
 |---|---|---|---|
 | **F1 — Mobile reachability** ★FOCUS | pending | `feature/mobile` | — |
+| **F2 — Grocery list data model + list API** | pending | `feature/grocery-list-model` | — |
+| **F3 — Grocery generation engine** | pending | `feature/grocery-engine` | — |
+| **F4 — Groceries tab + entry points** | pending | `feature/groceries-tab` | — |
+| **F5 — Restock on check-off** | pending | `feature/grocery-restock` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -271,16 +284,6 @@ Standing invariants.
 - **Mark superseded review verdicts** *(from #14 push-review)*:
   `plans/mobile/reviews/mobile-reachability-review.md` should note that its Pass 1/2
   verdicts are superseded by Pass 3. Docs-only, S; can ride in F1.
-- **Phase 3 decomposition inputs** *(from the pre-adoption roadmap)*: aggregate
-  `RecipeIngredientLink` quantities after de-duplicating `MealPlan` rows by
-  `(date, mealOfDay, recipe)` (broadcast meals create one row per user); subtract
-  `Σ qty × containerSize` over `listed` items; resolve a multi-product ingredient to the
-  most recent `lastStocked` with highest `id` as the same-day tiebreak, never-stocked
-  products falling back to manual choice; nullable `qty`/`unit` links become reminder
-  lines; fix the inverted second example in the spec comment at
-  `frontend/types/MealPlanTypes.ts:12-23` in passing; `GroceryList` + `GroceryListItem`
-  are new tables; restock at check-off must collect `containerSize`/`containerUnit` for
-  null-product lines.
 - **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: on the Raspberry Pi 5,
   a reverse proxy (Caddy or nginx) strips `/api` and forwards to a loopback uvicorn while
   serving the built bundle, mirroring F1's dev proxy so no `VITE_API_BASE_URL` override is
@@ -350,15 +353,188 @@ Phase 2.5 in `ROADMAP.md` (Current-state row 4, phase status, Phase 3 `active`).
 
 ---
 
+## F2 — Grocery list data model + list API · Phase 3 · Effort M · (added 2026-10-10)
+
+**Goal.** A persisted per-week grocery list exists in the database and over the API, with
+manual add, check-off and delete. Generation is not part of this feature
+([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** It is the foundation that F3's engine writes into and F4's tab reads.
+Because it is backend-only, it is the one Phase 3 feature that can run before F1 merges.
+
+**Dependencies.** None hard. Soft: after F1, per the ROADMAP phase order. Its surfaces are
+disjoint from F1's (backend only), so a worktree can run it alongside F1.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -rln "class GroceryList" backend/models` prints nothing.
+- `grep -rln grocery backend/routers` prints nothing.
+
+**Expected end state** (repo-checkable):
+- New tables `GroceryList` (one per week, keyed by the week's start date) and
+  `GroceryListItem` (list FK; nullable `ingredient_id`/`product_id`; qty, unit, a
+  free-text label for manual or generic lines; `checked`; a `source` such as
+  `generated`/`manual`/`reminder`; a flag for lines that need a manual product choice).
+  Both are added by `create_all` only, with no change to an existing table (invariant 2).
+- Routes follow the house convention: `GET /grocery_lists/`, `GET|POST /grocery_list`,
+  `GET|DELETE /grocery_list/{id}`, `POST /grocery_list/{id}/item`, and
+  `PUT|DELETE /grocery_list_item/{id}` (check-off is a PUT on `checked`). FK violations
+  return 409.
+- Router tests cover create, manual add, check-off, delete and 404/409/422 paths. All
+  suites are green.
+
+**Test-suite deltas.** New `backend/tests/test_grocery_*` files; no frontend change.
+
+**Open risks / decisions.** (a) Week identity: a start-date column versus a
+`(year, isoWeek)` pair, and which weekday starts the week (it must match the planner
+grid). (b) Whether a line stores its unit as an enum value (unit invariant 6) or as free
+text like `RecipeIngredientLink.unit`. (c) Whether `GroceryListItem` keeps the
+`source`/`flag` fields F3 needs, so that F3 adds no columns of its own.
+
+---
+
+## F3 — Grocery generation engine (finalize week) · Phase 3 · Effort L · (added 2026-10-10)
+
+**Goal.** "Finalize week" fills that week's list from the meal plan, minus pantry stock,
+correctly enough to meet the ROADMAP capability 3 example
+([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** It is the app's core promise, and all of the hard math lives here.
+
+**Dependencies.** F2 (hard: it writes `GroceryListItem` rows).
+
+**Sizing.** unscored (intake estimate L); split check pending.
+
+**Assumed starting state** = F2's *Expected end state*.
+
+**Expected end state** (repo-checkable):
+- A pure service in `backend/services/` and an endpoint (e.g.
+  `POST /grocery_list/{id}/generate`, or a finalize route keyed by week) that regenerates
+  the `generated` and `reminder` lines and leaves `manual` lines alone.
+- **Collation:** `MealPlan` rows are de-duplicated by `(date, mealOfDay, recipe_id)`, so a
+  broadcast meal, which stores one row per user, counts once. Then
+  `RecipeIngredientLink.qty` is summed per ingredient after converting to a common unit
+  with `services/unit_conversion.convert_quantity`.
+- **Stock:** subtract `Σ qty × containerSize` over `listed` `PantryItem`s of that ingredient,
+  converted to the same unit. The shortfall is rounded up to whole containers of the
+  chosen product.
+- **Product resolution:** with no linked product, the line is generic and flagged for a
+  manual choice. With several, take the most recent `lastStocked` (highest `id` breaks
+  same-day ties); products never stocked fall back to a manual choice. The choice is
+  overridable per line.
+- **Reminders:** links with a null `qty` or `unit` ("to taste") become reminder lines.
+- Tests pin the capability 3 example (need 50 fl oz; 0.5 × 24 fl oz in stock → 2 × 24 fl
+  oz jars), a three-person shared dinner counted once, a zero-product line and a
+  two-product default.
+- The inverted second example in the spec comment at `frontend/types/MealPlanTypes.ts:12-23`
+  is fixed in passing.
+- All suites green.
+
+**Test-suite deltas.** Service unit tests (math and resolution) plus router tests for the
+generate endpoint.
+
+**Open risks / decisions.** (a) `RecipeIngredientLink.unit` is free text (not enum-typed),
+so an unparseable or cross-family unit with no ingredient density needs a defined fallback,
+such as a flagged line that is never silently dropped. (b) Regenerate semantics once lines
+are checked off: keep, recompute or skip them. (c) Converting `each`/packaging container
+units (`ea`, `jar`) against recipe mass or volume needs, which is unconvertible without
+product-level data.
+
+---
+
+## F4 — Groceries tab + finalize/pantry entry points · Phase 3 · Effort L · (added 2026-10-10)
+
+**Goal.** The Groceries tab is real, and the list can be generated and fed from the
+planner and the pantry ([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** It is the user-facing half of capability 3, and it carries the
+phase's real-device exit criteria.
+
+**Dependencies.** F3 (hard: its API). F1 (hard: the mobile check-off verification needs
+phone reachability).
+
+**Sizing.** unscored (intake estimate L); split check pending.
+
+**Assumed starting state** = F3's *Expected end state*, plus F1's. Verify:
+- `grep -n sampleGrocery frontend/components/M4I.tsx` hits.
+- `grep -n 'aria-disabled="true"' frontend/components/Pantry/_Pantry.tsx` hits the
+  placeholder "Add to Grocery List" button.
+
+**Expected end state** (repo-checkable):
+- `frontend/api/GroceryAPI.ts` extends `BaseAPI`, and a `frontend/components/Groceries/`
+  feature folder (with a `_Groceries.tsx` entry and `__tests__/`) replaces the
+  `sampleGrocery` mock. `M4I.tsx` no longer imports `sampleGrocery`.
+- The tab supports one-tap check-off, manual add with ingredient substring suggestions,
+  regenerate, a product choice on flagged lines and visible reminder lines.
+- The planner has a finalize-week action that generates the list for the visible week.
+- The pantry's "Add to Grocery List" button is enabled and adds a manual line for that
+  item's product to the current week's list.
+- Mobile-first layout. The plan's Status records the human gate: one-handed check-off
+  passes on a real phone browser, and finalize-week is legible on the kiosk viewport.
+- All suites green.
+
+**Test-suite deltas.** New Vitest suites for the API client, the tab, the finalize action
+and the pantry button. The `GroceryItem` placeholder type in `MealPlanTypes.ts` is
+replaced or retired.
+
+**Open risks / decisions.** (a) Which week "current" means for the pantry button when no
+list exists yet: create it or prompt. (b) The NavBar active-state bug on the Utilities
+button (Phase 6 input) sits beside the Groceries button and may be worth fixing in
+passing.
+
+---
+
+## F5 — Restock on check-off · Phase 3 · Effort M · (added 2026-10-10)
+
+**Goal.** Checking off a line offers to restock the pantry, which closes the purchase half
+of the accuracy loop ([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** It closes the Phase 3 loop. It is last because it builds on F4's
+check-off UI.
+
+**Dependencies.** F4 (hard).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F4's *Expected end state*.
+
+**Expected end state** (repo-checkable):
+- After check-off, an offer adds the purchased quantity to the pantry. It restores an
+  archived (`listed=False`) row for that product where one exists (invariant 5), and
+  otherwise creates a `PantryItem` with today's `lastStocked`.
+- A line with no product collects `containerSize`/`containerUnit` (and optionally a room)
+  before creating the pantry row.
+- Declining the offer leaves the pantry untouched. Restock goes through the existing pantry
+  routes or one new endpoint, with no change to an existing table.
+- All suites green.
+
+**Test-suite deltas.** Vitest coverage of the offer flow, plus backend tests if a restock
+endpoint is added.
+
+**Open risks / decisions.** (a) A restored archived row: add to its `qty` or overwrite it.
+(b) Whether a product-less purchase should also create a `Product` so that the next
+generation resolves it.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
 Phase 2.5:  ★ F1 ──► [human gate: real-phone checklist on iOS Safari + Android Chrome]
-Phase 3:    (decomposed via /new-feature when Phase 2.5 closes)
+Phase 3:    F2 ──► F3 ──► F4 ──► F5
+                          ▲
+            F1 ───────────┘   F4 ──► [human gate: one-handed phone check-off + kiosk viewport]
 ```
 
-- **Hard chains:** none between features yet; Phase 3's features will follow F1.
-- **Soft preferences:** none.
+- **Hard chains:** F2 → F3 → F4 → F5. F4 also needs F1, because its mobile check-off
+  verification runs on a phone over the LAN.
+- **Soft preferences:** F2 after F1, per the ROADMAP phase order. F2 is backend-only and
+  disjoint from F1, so it may run concurrently in a worktree.
+- **Couplings to honor (Phase 3):** F2's `GroceryListItem` shape (source, flag, nullable
+  product) is the contract F3 writes and F4 renders. F3's regenerate must preserve
+  `manual` lines, which F4's manual add and F5's restock rely on. F5 must restore archived
+  pantry rows rather than duplicate them (invariant 5).
 - **Couplings to honor:** F1's relative `/api` base is the contract Phase 4's reverse proxy
   must keep (see Deferred follow-ups, Phase 4 inputs). F1 must not widen the CORS allowlist
   beyond `localhost`; same-origin proxying makes that unnecessary.
