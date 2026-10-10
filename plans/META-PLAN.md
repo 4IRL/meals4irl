@@ -14,11 +14,6 @@
 > its phase, and this file never restates the vision. Implementation steps live in each
 > feature's plan file (`plans/<topic>/<slug>.md`). Run/test commands live in `README.md`.
 >
-> **Feature list.** The backlog's intake record is this file's *Feature list* section:
-> one line per F-ID in the owner's original wording. There is no separate ledger file.
-> Backlog changes go through `/new-feature`, which edits this file directly; git history
-> (`git log -p plans/META-PLAN.md`) is the snapshot record.
->
 > **Feature IDs.** `F1`, `F2`, … assigned in Feature-list order; *Next F-ID* names the next unused one. **IDs are permanent: never
 > renumber and never reuse one**, including the ID of a superseded or merged feature. PR
 > titles carry the F-ID, so `gh pr list --state all --search "F"` recovers every ID ever
@@ -75,11 +70,6 @@ sandbox, which cannot listen on ports 5173/8000.
 
 ## Feature list (intake record)
 
-> One line per F-ID in ID order, in the owner's original wording. Only `/new-feature`
-> adds or amends a line. A line is deleted at its feature's fold-back (git keeps it); a
-> superseded or split line keeps a `~~…~~ superseded <YYYY-MM-DD>: <where it went>` form
-> while its ID is still referenced. *Next F-ID* never decreases, so no ID is reused.
-
 **Next F-ID:** `F2`
 
 - [ ] **F1** (added 2026-10-09): Phase 2.5 mobile reachability fix — dev-HTTPS so `getUserMedia` isn't blocked over LAN HTTP, a relative/env-driven API base with the Vite `/api` proxy retargeted to `:8000` and a LAN-bound dev server, and retroactive real-phone verification of Phase 1's scan flow on both iOS Safari and Android Chrome; already planned at `plans/mobile/mobile-reachability.md`.
@@ -87,9 +77,6 @@ sandbox, which cannot listen on ports 5173/8000.
 ---
 
 ## Backlog summary (remaining work only)
-
-> Merged features are **not** listed. The table is reassessed against `main` at every
-> `/new-feature` reconcile.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
