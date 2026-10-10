@@ -106,7 +106,7 @@ Only if the household's existing scanned data is worth keeping. The agent must N
 
 ## Out of scope (future plans)
 
-- **Grocery-list generation** (meal plan − pantry, round-up to container multiples): the centerpiece feature this plan's `Product.ingredient_id` link and fractional `qty` exist to serve. Separate plan; see `plans/roadmap.md`.
+- **Grocery-list generation** (meal plan − pantry, round-up to container multiples): the centerpiece feature this plan's `Product.ingredient_id` link and fractional `qty` exist to serve. Separate plan; see `plans/ROADMAP.md`.
 - **Unit conversion service** (mass↔volume via `Ingredient.density`): prerequisite for grocery math across units; tracked by the existing xfail convention.
 - **OpenFoodFacts / UPC product autofill**: net-new in both apps; a backend proxy endpoint (`httpx`, caching, offline-tolerant) prefilling the unknown-product form.
 - **Product images**, auth/multi-tenancy, HTTPS/deployment for the household touchscreen (camera requires a secure context in production).

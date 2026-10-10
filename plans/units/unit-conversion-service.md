@@ -32,7 +32,7 @@ Phase 1 shipped without ever completing these close-out items, and this plan is 
 
 ### 2. Backend: wire `massUnitsEnum`/`volumeUnitsEnum` onto `Ingredient`, migrate live data
 
-Changes `Ingredient.massUnit`/`volumeUnit` from unvalidated `str | None` to the real enums (on `Base`, and therefore the table model, `Public`, and `Create` alike — plus `Update`, which redeclares its own fields), fixes the two seed-fixture offenders, adds a live-row migration script, and turns the two `xfail` tests green. Additive-only, value-normalizing — no schema change beyond Pydantic's validation tightening, consistent with the Phase 2 data-safety constraint in `plans/roadmap.md`.
+Changes `Ingredient.massUnit`/`volumeUnit` from unvalidated `str | None` to the real enums (on `Base`, and therefore the table model, `Public`, and `Create` alike — plus `Update`, which redeclares its own fields), fixes the two seed-fixture offenders, adds a live-row migration script, and turns the two `xfail` tests green. Additive-only, value-normalizing — no schema change beyond Pydantic's validation tightening, consistent with the Phase 2 data-safety constraint in `plans/ROADMAP.md`.
 
 **To-do:**
 - [x] In `backend/services/sample_recipes_fixture.py`, fix the three `volumeUnit="cm^3"` literals (sugar/granulated, baking powder, milk/whole — lines 38, 39, 41 per this plan's research) to `volumeUnit="cm³"` (unicode superscript-3, matching `volumeUnitsEnum.CUBIC_CENTIMETERS` exactly — copy the character from `backend/enums.py`, do not retype it, to avoid re-introducing an ASCII/unicode mismatch).
@@ -164,10 +164,10 @@ Run the full test suites to confirm nothing is broken across the backend enum-wi
 
 ## Out of scope (future plans)
 
-- **Deferral, not removal**: tracked, not dropped — see `plans/roadmap.md`'s "Phase 1 close-out".
+- **Deferral, not removal**: tracked, not dropped — see `plans/ROADMAP.md`'s "Phase 1 close-out".
 - **Deep each-unit conversion math**: `eachUnitsEnum` → `Ingredient` density/conversion-math wiring (e.g. "1 egg = 50g = 60mL") — deferred, tracked by this plan's new `test_ingredient_each_unit_conversion_is_deferred` test. (Using `eachUnitsEnum` values as valid `PantryItem`/`Product.containerUnit` entries is, however, in scope — see Step 3.)
 - **`RecipeIngredientLink.unit`**: a fourth unit-bearing string field, carrying values like `'x'`, `'cup'`, `'g'` — explicitly out of this plan's scope (Ingredient/PantryItem/Product only, per the roadmap's Phase 2 description); untouched.
-- **Phase 2.5 items**: Dev-HTTPS, the frontend API base/proxy fix, and the mandatory dual-platform smoke-test upgrade — scheduled separately per `plans/roadmap.md`, not folded into this plan.
+- **Phase 2.5 items**: Dev-HTTPS, the frontend API base/proxy fix, and the mandatory dual-platform smoke-test upgrade — scheduled separately per `plans/ROADMAP.md`, not folded into this plan.
 
 ## Status
 finished: true
@@ -234,7 +234,7 @@ Merged to `main` 2026-09-03 as PR #11 after six push-review rounds (`reviews/pus
   - ✅ Validation: targeted vitest 8/8, `npm run build` clean (pre-existing chunk-size warning only), full `npm run test` 20 files / 169 tests all passed, no unhandled-error reports; `npm run typecheck` delta kept at exactly zero (79 pre-existing errors before and after — the new test's `process` access typed via a local `NodeProcessLike` handle instead of adding `@types/node`)
   - ✅ Review pipeline (2 reviewers FINDINGS — all minor; 1 PASS) + fix subagent: (1) display-only `'x'` filtered out of `availableUnits` with the same type-predicate pattern as `containerUnitOptions` (it would otherwise guarantee a 400 round-trip; `UnitOption` unchanged since `recipeIngredient.unit` may still hold `'x'` for display); (2) `if (loading) return;` in-flight guard added at the top of `handleUnitChange` (single-request invariant enforced in the handler, not only via the disabled attribute). Re-validated after fixes: 8/8 targeted, build clean, tsc 79 baseline, full suite 169/169.
   - Deferred (recorded, no code change): the pre-existing `if (density)` gate on opening the dropdown now over-restricts — server-side same-family conversion (g→kg, cup→mL) needs no density, but density-less ingredients can never reach the endpoint. Out of Step 7's written scope; left for a follow-up decision.
-    - ✅ Resolved post-plan in the branch's push-review Review 2 (2026-09-03, commit `bacfb7b`), refined through Reviews 3–5: the dropdown now derives its targets per unit family (`unitFamilies`/`familyFor`) — same-family always offered, the other family only with a density, `x` display-only — with component tests for both no-density starting points, the both-families case, the no-unit fallback, and option order. No separate follow-up plan was needed; `plans/roadmap.md`'s Phase 2 close-out records the same.
+    - ✅ Resolved post-plan in the branch's push-review Review 2 (2026-09-03, commit `bacfb7b`), refined through Reviews 3–5: the dropdown now derives its targets per unit family (`unitFamilies`/`familyFor`) — same-family always offered, the other family only with a density, `x` display-only — with component tests for both no-density starting points, the both-families case, the no-unit fallback, and option order. No separate follow-up plan was needed; `plans/ROADMAP.md`'s Phase 2 close-out records the same.
 - [x] **Step 8: Verify All Tests Pass** — COMPLETE (2026-08-28)
   - ✅ Full backend suite (`cd backend && .venv/bin/pytest`): 283 passed, 5 skipped, 0 failed, 0 xfailed — the 5 skips are the pre-existing intentionally-deferred DailyNote tests in `tests/test_deferred_features.py`, exactly as expected
   - ✅ Full frontend suite (`npm run test`): 20 files / 169 tests, all passed

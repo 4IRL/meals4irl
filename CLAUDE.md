@@ -1,0 +1,74 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Meals4IRL is a household food-management app: recipes with ingredient-linked instructions, a weekly meal planner, and a barcode-scanned pantry organized into rooms. The next major phase is the grocery-list engine, which collates the week's ingredients, subtracts pantry stock and rounds up to store products. `plans/ROADMAP.md` holds the intent (end state, capabilities, phases and their order) and `plans/META-PLAN.md` the execution manifest (feature backlog, ★FOCUS, Baseline, Standing invariants). Read both before starting feature work.
+
+## Commands
+
+Frontend commands run from the repo root (`package.json`, `vite.config.ts` and `eslint.config.js` live there, not in `frontend/`):
+
+```sh
+npm run dev                # Vite on http://localhost:5173
+npm run typecheck          # tsc -b (project refs in shared/)
+npm run lint               # eslint .
+npm run test               # vitest run (jsdom, globals, setup: frontend/test-setup.ts)
+npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx   # single file
+npx vitest run -t "name substring"                                    # single test by name
+npm run build              # only expected noise: the >500 kB chunk-size warning
+```
+
+Backend commands run from `backend/` with its local venv (no Docker):
+
+```sh
+.venv/bin/uvicorn app:app --reload            # http://localhost:8000
+.venv/bin/pytest                              # full suite
+.venv/bin/pytest tests/test_rooms_router.py -v
+.venv/bin/pytest -k "missing_id"
+```
+
+Dependencies: `requirements/requirements.txt` for the backend, `npm install` at the root for the frontend.
+
+**Quality gates:** typecheck, lint, vitest and pytest are all at zero errors and failures on `main`, and they must stay that way. Five pytest skips are expected: they are the deferred DailyNote contracts in `tests/test_deferred_features.py`.
+
+## The live database (`backend/M4I.db`)
+
+- `M4I.db` holds **real household data**. Never delete it, and never reseed it. The delete-and-reseed approach is retired.
+- There is no Alembic. The lifespan in `app.py` runs `SQLModel.metadata.create_all`, which never alters existing tables. Schema changes must therefore be **additive-only**: new tables, or new nullable columns.
+- When validation tightens on existing columns, write an idempotent value-normalizing script in `backend/scripts/`. Use `migrate_unit_strings.py` as the template. Each script refuses to run without a fresh `M4I.db.bak`, and it must run before the backend starts.
+- Back up before any migration or schema-changing pull. Use SQLite's online backup, not `cp`. The `sqlite3` CLI is not installed, so use `backend/.venv/bin/python` with `sqlite3.Connection.backup()`. The README's "Backups" section has the full procedure.
+- Seeding only runs when `needs_seed()` finds the `Ingredient` table empty. All seeders run in a single transaction that rolls back if any of them fails. Seeders link children to parents through ORM relationship attributes, never raw FK ids, so that SQLAlchemy inserts parents first. `PantryItem.product_id`/`room_id` have no relationship, so the seeder flushes explicitly before setting them.
+
+## Backend architecture
+
+- **Layout:** `app.py` (lifespan, seeders, CORS, router registration) → `routers/` (one per resource) → `models/` (SQLModel) → `services/` (pure logic: unit conversion, canonical-markdown rendering, recipe-draft parsing, seed fixtures). `pytest.ini` sets `pythonpath = .`, so imports are top-level (`from models.room import Room`, `from database import get_session`).
+- **Model pattern:** each resource defines `XBase` → `X(table=True)` → `XCreate` / `XPublic` / `XUpdate`. On `Update` models, all fields are optional. Required fields reject explicit `null` through a `field_validator(mode="before")`. Routers apply PUTs with `routers/_utils.apply_update`, which uses `exclude_unset`.
+- **Routes:** singular nouns for single items (`POST /room`, `GET|PUT|DELETE /room/{id}`). Lists use a plural with a trailing slash (`GET /rooms/`). A fixed path such as `/recipe/draft` must be registered before any parameterized sibling of it.
+- **FK enforcement:** `database.enable_sqlite_foreign_keys` turns on `PRAGMA foreign_keys`. Routers catch `IntegrityError` and call `is_fk_violation()` to map FK violations to 409.
+- **Unit columns:** `Ingredient.massUnit`/`volumeUnit` and `PantryItem`/`Product.containerUnit` are typed with enums from `enums.py`, through `models/_column_types.values_stored_enum`. The columns store enum *values* (`'g'`, `'fl oz'`), not member names. The database enforces nothing: a stored value outside the vocabulary raises `LookupError` (a 500) at read time.
+- **Recipe structure:** `Recipe` ↔ `Ingredient` goes through `RecipeIngredientLink`, a junction with a surrogate `id`, `order`, `qty`/`unit`/`modifiers`. The API names this list `recipeIngredients` (keep that name: renaming it to `ingredients` would shadow the SQLAlchemy many-to-many attribute). `RecipeInstruction.content` is a list of segments discriminated by `t`: `text`, or `ref`. A stored `ref` points at a link by `ri_id`. A POST body cannot know `ri_id` values yet, so it uses `ingredient_index` (a position in the request's `recipeIngredients`). The router resolves these after a flush (`models/recipe_instruction_segments.py`).
+- **Ingredient qualifiers:** `Ingredient.qualifiers` is a JSON `list[str]`. Python `None` is stored as the JSON string `"null"`, so `IS NULL` queries miss those rows. Match qualifiers in Python after filtering by `name` in SQL.
+- **Env:** the only variable is `SQL_ECHO`, parsed explicitly as `1/true/yes/on`. Nothing loads a `.env` file.
+
+## Backend tests
+
+`tests/conftest.py` provides two fixtures:
+- `session`: in-memory SQLite (`StaticPool`) with FKs enabled.
+- `client`: a `TestClient` with `get_session` overridden.
+
+An autouse fixture monkeypatches `app.create_db_and_tables` and `app.needs_seed`, so tests never touch `M4I.db`. There are no pytest markers.
+
+## Frontend architecture
+
+- **Code location:** the code is in `frontend/`, but the config is at the root. The `@/` alias maps to `frontend/` and is declared in **both** `vite.config.ts` and `shared/tsconfig.app.json`. Keep the two in sync. Use `@/` imports, without `.ts`/`.tsx` extensions.
+- **Structure:** `components/M4I.tsx` is the tab shell for Meals, Pantry, Groceries and Utils. The Groceries tab is still a static mock (`sampleGrocery`). Each feature folder has an entry file prefixed with `_` (`_MealPlanner.tsx`, `_Pantry.tsx`, `_ScanModal.tsx`), and MealPlanner splits its logic into `_MealPlannerFunctions/` (API, data, UI, effects). Tests live in sibling `__tests__/` folders.
+- **API layer:** `frontend/api/*API.ts` classes extend `BaseAPI`, which throws an `APIError` that carries `status`. Expected 404s (for example `getProductByBarcode`) are not logged. The base URL is hardcoded to `http://localhost:8000`. The Vite `/api` proxy (`:3000`) is unused, and backend CORS only allows localhost. Fixing this, along with dev HTTPS for phone camera scanning, is ROADMAP Phase 2.5 (META-PLAN `F1`).
+- **Types and units:** shared types are in `frontend/types/MealPlanTypes.ts`. Unit vocabularies are in `frontend/assets/constants.ts` and must mirror the backend enums.
+- **UI:** MUI combined with Tailwind v4, and `lucide-react` for icons.
+
+## Plans and workflow
+
+- **ROADMAP / META-PLAN:** `plans/ROADMAP.md` never lists F-IDs, files or close-out detail; `plans/META-PLAN.md` rows cite a phase. "What's next?" is META-PLAN's ★FOCUS. New features enter only through `/new-feature`; one feature per session, run with `/run-feature <F-ID>` (or the META-PLAN per-feature session contract by hand), ending at a pushed PR. After a verified merge, a fold-back session updates META-PLAN (and ROADMAP when a phase closes). The procedure is `/home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md`.
+- **Plan files:** per-feature plans live under `plans/<topic>/<name>.md`, with push-review records in `plans/<topic>/reviews/`. `.claude/skill-config.md` sets `plans_dir: plans/` for the global plan, commit and push skills.
+- **Branching:** never work on `main` directly. Use a feature branch.
+- **Off-limits:** `.claude/` contains a GitHub App key (`m4i-app.pem`). Do not read it.
