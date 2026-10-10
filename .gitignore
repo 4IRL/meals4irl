@@ -32,7 +32,6 @@ graphify-out/*
 # Claude Code Files
 .claude
 *research.md
-*plan.md
 tmp/
 *graphify-out*
 
