@@ -1,4 +1,4 @@
-# Review: Meals4IRL Roadmap (`plans/roadmap.md`)
+# Review: Meals4IRL Roadmap (`plans/ROADMAP.md`)
 
 This document reviews the roadmap as a meta-plan (strategy/sequencing document), not an implementation plan. Findings target claim accuracy, phase ordering/dependency soundness, completeness vs. the stated end-state, internal consistency, risk coverage, and phase-scoping clarity — not implementation-level detail.
 

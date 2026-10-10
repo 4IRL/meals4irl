@@ -2,7 +2,7 @@
 
 A household food-management web app: recipes with structured, ingredient-linked instructions; a weekly meal planner; and a barcode-scanned pantry with kitchen rooms. The grocery-list engine that ties them together (collate the week's ingredients, subtract pantry stock, round up to store products) is the next major phase.
 
-`plans/roadmap.md` is the living map from the current codebase to that end-state — phase status, sequencing, and what is staged next. Individual plan files and their push-review records live under `plans/`.
+`plans/ROADMAP.md` holds the intent: the end state, the capabilities that define "done", and the phases and their order. `plans/META-PLAN.md` is the execution manifest: the feature backlog (F-IDs), the ★FOCUS feature that is up next, the code-level baseline and the standing invariants. Individual plan files and their push-review records live under `plans/`.
 
 ## Stack and layout
 
@@ -11,7 +11,7 @@ A household food-management web app: recipes with structured, ingredient-linked 
 | `backend/` | FastAPI + SQLModel service over a local SQLite file (`backend/M4I.db`). Routers in `backend/routers/`, models in `backend/models/`, conversion math in `backend/services/`, one-off data migrations in `backend/scripts/`, pytest suite in `backend/tests/`. See `backend/README.md`. |
 | `frontend/` | Vite + React 19 + TypeScript. MUI and Tailwind for UI, Vitest + Testing Library for tests. API clients live in `frontend/api/` (`baseAPI.ts` holds the base URL and `APIError`). |
 | `shared/` | TypeScript project references (`tsconfig.app.json`, `tsconfig.node.json`). The `@/` import alias maps to `frontend/` and is declared in both `shared/tsconfig.app.json` and `vite.config.ts` — keep the two in sync. |
-| `plans/` | Roadmap, per-feature plan files, and `reviews/` push-review records. |
+| `plans/` | `ROADMAP.md` (intent), `META-PLAN.md` (feature backlog), per-feature plan files, and `reviews/` push-review records. |
 | `requirements/` | Backend Python dependencies. |
 | `docker/` | Placeholder Dockerfile copied from a sibling Flask project; not yet usable (roadmap Phase 4). |
 
