@@ -253,6 +253,8 @@ The plan is factually strong on the codebase: line numbers, the 19 `localhost:80
 ---
 
 ### Verdict
+> Superseded by later passes; see the latest review section.
+
 [ ] Ready to proceed as-is
 [ ] Proceed after minor fixes
 [x] Requires changes before proceeding
@@ -484,6 +486,8 @@ Pass 2 re-verified all 16 Pass 1 resolutions (DD-1..DD-16) and all 14 mechanical
 ---
 
 ### Verdict
+> Superseded by later passes; see the latest review section.
+
 [ ] Ready to proceed as-is
 [ ] Proceed after minor fixes
 [x] Requires changes before proceeding
@@ -560,6 +564,8 @@ This is the third and final review pass over `plans/mobile/mobile-reachability.m
 ---
 
 ### Verdict
+> Superseded by later passes; see the latest review section.
+
 [ ] Ready to proceed as-is
 [x] Proceed after minor fixes
 [ ] Requires changes before proceeding
