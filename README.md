@@ -34,7 +34,7 @@ npm install          # first time only
 npm run dev
 ```
 
-The frontend calls the backend directly at the hardcoded `http://localhost:8000` (`frontend/api/baseAPI.ts`); the Vite `/api` proxy in `vite.config.ts` is not used. Because of that, and because the dev server is plain HTTP, the app is **not yet reachable from a phone on the household network** and the camera scan flow only works on the dev box itself. Fixing this is roadmap Phase 2.5.
+The frontend calls the backend same-origin at `/api/...` (`frontend/api/baseAPI.ts`), which the Vite dev/preview proxy in `vite.config.ts` forwards to `:8000` with the `/api` prefix stripped. `VITE_API_BASE_URL` overrides the base at build time (e.g. `VITE_API_BASE_URL=http://localhost:8000 npm run dev` to bypass the proxy) — for plain `npm run dev` only: under `npm run dev:lan` a phone's `localhost` is the phone itself, and a non-localhost `http://` backend URL is mixed content on an `https://` page. Any absolute override also re-enables CORS (the backend allowlist in `backend/app.py` names only `localhost` origins).
 
 ## Quality gates
 

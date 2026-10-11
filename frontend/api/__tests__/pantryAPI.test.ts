@@ -27,7 +27,7 @@ describe('pantryAPI.getPantryItems filters', () => {
         await pantryAPI.getPantryItems();
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/pantry_items/',
+            '/api/pantry_items/',
             expect.any(Object)
         );
     });
@@ -36,7 +36,7 @@ describe('pantryAPI.getPantryItems filters', () => {
         await pantryAPI.getPantryItems({ product_id: 1, include_unlisted: true });
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/pantry_items/?product_id=1&include_unlisted=true',
+            '/api/pantry_items/?product_id=1&include_unlisted=true',
             expect.any(Object)
         );
     });
@@ -45,7 +45,7 @@ describe('pantryAPI.getPantryItems filters', () => {
         await pantryAPI.getPantryItems({ barcode: '0 36', include_unlisted: false });
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/pantry_items/?barcode=0+36',
+            '/api/pantry_items/?barcode=0+36',
             expect.any(Object)
         );
     });

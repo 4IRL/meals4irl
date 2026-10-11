@@ -1,4 +1,19 @@
-const API_BASE_URL = 'http://localhost:8000';
+// Same-origin by default: the app calls `/api/...` and the Vite dev/preview
+// server (later, Phase 4's reverse proxy) forwards it to the backend, which
+// has no path prefix. `VITE_API_BASE_URL` overrides it at build time for
+// direct-to-backend use under plain `npm run dev` only (e.g.
+// `VITE_API_BASE_URL=http://localhost:8000 npm run dev`); under `dev:lan` it
+// defeats the purpose: a phone's `localhost` is the phone itself, and a
+// non-localhost `http://` backend URL would be blocked as mixed content on an
+// `https://` page. A trailing slash is stripped because every endpoint literal
+// starts with `/`; `VITE_API_BASE_URL=/` therefore means "same origin, no prefix".
+export function resolveApiBase(raw: string | undefined): string {
+    const trimmed = raw?.trim() ?? '';
+    if (trimmed === '') return '/api';
+    return trimmed.replace(/\/+$/, '');
+}
+
+const API_BASE_URL = resolveApiBase(import.meta.env.VITE_API_BASE_URL);
 
 // Error thrown for non-2xx responses, carrying the HTTP status so callers can
 // branch on it (e.g. productsAPI.getProductByBarcode maps 404 → null).
