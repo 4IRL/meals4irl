@@ -36,6 +36,51 @@ npm run dev
 
 The frontend calls the backend same-origin at `/api/...` (`frontend/api/baseAPI.ts`), which the Vite dev/preview proxy in `vite.config.ts` forwards to `:8000` with the `/api` prefix stripped. `VITE_API_BASE_URL` overrides the base at build time (e.g. `VITE_API_BASE_URL=http://localhost:8000 npm run dev` to bypass the proxy) — for plain `npm run dev` only: under `npm run dev:lan` a phone's `localhost` is the phone itself, and a non-localhost `http://` backend URL is mixed content on an `https://` page. Any absolute override also re-enables CORS (the backend allowlist in `backend/app.py` names only `localhost` origins).
 
+### Mobile dev (LAN + HTTPS)
+
+Phones block `getUserMedia` (the camera) outside a secure context, and the only plain-HTTP exception is `localhost` on the device itself — so scanning from a phone needs the dev server on HTTPS. `npm run dev:lan` (Vite's `--mode lan`) binds every interface and serves a self-signed cert via `@vitejs/plugin-basic-ssl`; `npm run dev` is unchanged. Run `dev:lan` only on the household network — it exposes the dev server and, via the proxy, the whole unauthenticated API to every device on it.
+
+```sh
+cd backend && .venv/bin/uvicorn app:app --reload   # terminal 1, as usual (stays on 127.0.0.1:8000)
+npm run dev:lan                                     # terminal 2; note the "Network: https://<LAN-IP>:5173/" line
+curl -sk https://localhost:5173/api/healthz         # quick check: healthz JSON through the proxy
+```
+
+On the phone (same Wi-Fi) open `https://<LAN-IP>:5173` and get past the self-signed interstitial once — iOS Safari: "Show Details" → "visit this website"; Android Chrome: "Advanced" → "Proceed to <LAN-IP> (unsafe)". The bypass is the supported path on both platforms: the plugin's cert names only `localhost`/`127.0.0.1` and is not a CA, so it cannot be installed or trusted for a LAN IP; a trusted-CA cert (mkcert) is roadmap Phase 4. The cert lives at `node_modules/.vite/basic-ssl/_cert.pem` (key + cert), is valid for 30 days and is regenerated on the next `dev:lan` start after expiry — expect the interstitial to come back monthly; delete the file to regenerate early. The barcode ponyfill (iOS Safari has no native `BarcodeDetector`) fetches its zxing wasm from jsDelivr, so the phone also needs internet access, not just the LAN.
+
+> **Only Vite is exposed to the LAN.** The backend stays on `127.0.0.1:8000`; the phone reaches it only through Vite's `/api` proxy. Do not bind uvicorn to `0.0.0.0`. This is about a single ingress (one port to open, one origin for the browser), not access control — everything the API can do is reachable through the proxy from any device on the network.
+
+> **Phone cannot connect?** This box runs WSL2 in mirrored networking mode, so Vite shares the Windows host's LAN IP but inbound traffic must pass the Hyper-V firewall. In an elevated PowerShell on Windows:
+>
+> ```powershell
+> New-NetFirewallHyperVRule -Name "M4I-Vite-5173" -DisplayName "Meals4IRL Vite dev (5173)" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 5173
+> ```
+>
+> This rule is not scoped to a network profile: while it exists, port 5173 is reachable whenever `dev:lan` runs, on any network the laptop joins. Remove it (Revert below) when you are done.
+>
+> If that alone does not open the port, the host firewall is next, in order: (1) the Wi-Fi adapter's network profile must be Private (a Public profile blocks unsolicited inbound regardless) — only make this change on the household's own Wi-Fi, since Private relaxes inbound filtering for the whole network, not just port 5173, (2) add an inbound rule for TCP 5173, then verify from Windows:
+>
+> ```powershell
+> Get-NetConnectionProfile                                                    # (1) NetworkCategory must be Private
+> Set-NetConnectionProfile -InterfaceAlias "Wi-Fi" -NetworkCategory Private   #     only if it printed Public; use the InterfaceAlias it printed
+> New-NetFirewallRule -DisplayName "Meals4IRL Vite dev (5173)" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow -Profile Private   # (2) undo: Remove-NetFirewallRule -DisplayName "Meals4IRL Vite dev (5173)"
+> Test-NetConnection <LAN-IP> -Port 5173                                      # verify
+> ```
+>
+> **Revert:** once these are no longer needed, undo whichever were applied:
+>
+> ```powershell
+> Remove-NetFirewallHyperVRule -Name "M4I-Vite-5173"
+> Remove-NetFirewallRule -DisplayName "Meals4IRL Vite dev (5173)"
+> Set-NetConnectionProfile -InterfaceAlias "<alias>" -NetworkCategory Public   # only if step (1) changed it; <alias> = the InterfaceAlias Get-NetConnectionProfile printed
+> ```
+>
+> If Test-NetConnection succeeds but the phone still cannot connect, the cause is on the phone/network side: same SSID as the dev box (guest networks usually isolate clients), Wi-Fi not cellular, no VPN on the phone; `curl -k https://<LAN-IP>:5173/api/healthz` from a second laptop on the same Wi-Fi discriminates host firewall from phone/network.
+
+> **`HTTP error! status: 500` in the UI and `http proxy error: /pantry_items/` (or any other un-prefixed backend path) in the Vite terminal** means the backend on `:8000` is not running. The log shows the path after the `/api` rewrite, so the missing prefix there is expected.
+
+> **`npm run build` output assumes an `/api` reverse proxy in front of it** (roadmap Phase 4). `npm run build && npm run preview` (preview serves `dist/`, so build first) also proxies `/api` — the same `apiProxy` is set on `preview.proxy`. LAN/HTTPS preview is also supported: `npm run preview -- --mode lan` binds every interface and serves HTTPS the same way `dev:lan` does.
+
 ## Quality gates
 
 All four are clean on `main` as of 2026-09-04 and should stay at zero:
