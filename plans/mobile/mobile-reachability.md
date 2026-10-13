@@ -425,12 +425,12 @@ Every check the sandbox cannot run sits here, behind one stop: the sandbox canno
 **Fix-forward (when a row fails).** If a failed row has an in-repo cause (a code or config bug this plan's files can fix), the user — or a session they open — inserts an unticked `### 5a. Fix-forward` block directly above the `### 5. Human gate` heading, so its boxes are the last unticked boxes before the **Human gate** box in file order. It holds `- [ ]` to-dos for the fix, each code change with its own commit box in the standard form (the branch check, the `git status --short` stray-file stop and the explicit-paths `/git-commit` wording of Steps 1–4 and 7), and one box re-running Step 7's suite commands (`cd backend && .venv/bin/pytest -q -rs`; `npm run test`, `npm run typecheck`, `npm run lint`, `npm run build` from the repo root), placed before the block's last commit box. On the next `/run-plan mobile-reachability`, `/next-step-taker`'s first-unticked-box selection runs 5a, then reaches the **Human gate** box, which stops again because the failed cells still say so. The user then re-runs, on the final code: desktop part A in full and phone rows 1–5 and 8 on both phones (all read-only), refilling those cells even where they passed before; and rows 6–7 and 9 only where they failed, each with fresh genuine data (a new genuinely unknown real product for rows 6–7; another genuinely wrong stock count for row 9 — see Part B's preconditions), adding each new write to the **Row 7 product created** or **Row 9 item corrected** record row beside the earlier one (the earlier write is live data too). Then the user resumes once more; the gate passes and **Finish** runs. A failure with no in-repo cause (such as the iOS camera refusal above) gets no 5a block: the gate stays closed until the user decides how to proceed (re-plan this feature, or a new F-ID via `/new-feature`).
 
 **To-do:**
-- [ ] **Human gate** — the executor runs none of parts A–D; from the repo root it checks only that the user has filled Status:
+- [x] **Human gate** — the executor runs none of parts A–D; from the repo root it checks only that the user has filled Status:
   ```sh
   awk '/^\*\*Step 1 — proxy/{s=1} /^\*\*Step 5 — real phones/{p=1} s && /____/ {print "unfilled: " $0} s && /^\|/ {n = split($0, c, "|"); for (i = 2; i < n; i++) {v = c[i]; gsub(/^[ *]+|[ *]+$/, "", v); if (v == "") {print "unfilled: " $0; break}}} s && (!p || /^\| Desktop/) && tolower($0) ~ /\| *\** *fail/ {print "failed: " $0} s && !p && /^\| / && !/^\| Check \|/ && !/^\| (Hyper-V firewall rule needed\?|Host fallback also needed\?|Which of the above were applied)/ {n = split($0, c, "|"); v = c[n-1]; gsub(/^[ *]+|[ *]+$/, "", v); if (v != "" && tolower(substr(v, 1, 4)) != "pass") print "not pass: " $0} p && /^\| [1-9] / {seen[substr($0, 3, 1)] = 1; n = split($0, c, "|"); for (i = 3; i <= 4; i++) {v = c[i]; gsub(/^[ *]+|[ *]+$/, "", v); if (tolower(substr(v, 1, 4)) != "pass") print "not pass: " $0}} END {if (!s) print "missing: **Step 1 — proxy** heading"; if (!p) print "missing: **Step 5 — real phones** heading"; for (r = 1; r <= 9; r++) if (!(r in seen)) print "missing: phone row " r}' plans/mobile/mobile-reachability.md
   ```
   It prints one line per unfilled cell (a `____` placeholder, or an empty cell in any column of any Status table, from **Step 1 — proxy** onward), per desktop result starting with **fail** (bold or not; the phone table's Desktop row included), per filled Step 1–3 desktop result that does not start with **pass** (all rows except the three LAN-fallback rows: Hyper-V firewall rule needed?, Host fallback also needed?, Which of the above were applied), per phone row 1–9 whose iOS Safari or Android Chrome cell does not start with **pass** (surrounding `**` ignored), and per missing anchor heading (**Step 1 — proxy**, **Step 5 — real phones**) or missing phone row 1–9 (`missing:` lines, so a re-typed heading or a deleted row cannot pass vacuously). If it prints anything or exits non-zero: leave this box unticked, write `UNRESOLVED — requires user action: run Step 5 parts A–D outside the sandbox and fill the Status rows from Step 1 — proxy through Step 5 — real phones (rows 1–9 pass on both phones; a failed row with an in-repo cause gets a 5a block per Step 5's Fix-forward paragraph), then resume with /run-plan mobile-reachability (see Step 5's intro)` directly under this box (if that line is already there, leave it as is), end the final report with that same line, and do not run the **Finish** box. If it prints nothing: delete that `UNRESOLVED` line if present, then tick this box.
-- [ ] **Finish** (only once **Human gate** is ticked) — every check first, then the flag: `git -C /home/rmila/Code/meals4irl branch --show-current` must print `feature/mobile`, and `git status --short` must list only edits under `plans/` (the filled Status section and this plan's ticks); if it lists anything else, leave this box unticked, write `UNRESOLVED — requires user decision/action: stray files <paths>` under it, end the final report with that line, and do not set the flag (on a later run, delete that line before ticking). Only then set `finished: true` in Status and commit via `/git-commit` on `feature/mobile`, telling `/git-commit` to stage exactly the paths `git status --short` listed, as the specific files to stage, so it runs `git add <those paths>` and never its `git add .` default; the commit carries the per-device results and the flag. Then end the final report with: `Next (by hand, not /run-feature F1, and not /git-push alone): /run-feature Phase A steps 7–10 — /git-commit the remaining plan ticks, run the META-PLAN Verification fact and check F1's Expected end state, /git-push, then set the F1 ledger row to in-review with the PR link.`
+- [x] **Finish** (only once **Human gate** is ticked) — every check first, then the flag: `git -C /home/rmila/Code/meals4irl branch --show-current` must print `feature/mobile`, and `git status --short` must list only edits under `plans/` (the filled Status section and this plan's ticks); if it lists anything else, leave this box unticked, write `UNRESOLVED — requires user decision/action: stray files <paths>` under it, end the final report with that line, and do not set the flag (on a later run, delete that line before ticking). Only then set `finished: true` in Status and commit via `/git-commit` on `feature/mobile`, telling `/git-commit` to stage exactly the paths `git status --short` listed, as the specific files to stage, so it runs `git add <those paths>` and never its `git add .` default; the commit carries the per-device results and the flag. Then end the final report with: `Next (by hand, not /run-feature F1, and not /git-push alone): /run-feature Phase A steps 7–10 — /git-commit the remaining plan ticks, run the META-PLAN Verification fact and check F1's Expected end state, /git-push, then set the F1 ledger row to in-review with the PR link.`
 
 ## Out of scope (future plans)
 
@@ -442,7 +442,7 @@ Every check the sandbox cannot run sits here, behind one stop: the sandbox canno
 - **Kiosk mode**: the wall-mounted touchscreen experience and any handheld-scanner integration — Phase 4.
 
 ## Status
-finished: false
+finished: true
 
 ### Operator results
 
@@ -455,51 +455,51 @@ Filled by the user at the Step 5 human gate; its **Human gate** box checks every
 | Docs PR #14 merged; `feature/mobile` created from `main` (`a1df71a`) | done (pre-plan) |
 | `.claude/settings.json` sandbox block: existed / created (circle one); `~/.npm` added to `allowWrite`? (Y/N) | |
 
-**Step 1 — proxy (desktop, `npm run dev`)** — date: ____
+**Step 1 — proxy (desktop, `npm run dev`)** — date: 2026-10-12
 
 | Check | Result |
 |---|---|
-| Proxy reaches backend: `/api/healthz` returns healthz JSON | |
-| Prefix stripped, slash preserved: `/api/rooms/` → `200` | |
-| Encoded segment reaches the handler: `/api/product/by_barcode/no%20such%20%23barcode` → `404` body `{"detail":"Product not found."}` and uvicorn logs `"GET /product/by_barcode/no%20such%20%23barcode HTTP/1.1" 404` | |
-| Preview proxy: `npm run build && npm run preview` → `http://localhost:4173/api/healthz` returns healthz JSON | |
-| Backend down through the proxy: `/api/healthz` → `500`, Vite logs `http proxy error` | |
+| Proxy reaches backend: `/api/healthz` returns healthz JSON | pass — healthz JSON, `database: ok` (curl by Claude 2026-10-12 against the running `dev:lan` proxy, same `apiProxy` as `npm run dev`) |
+| Prefix stripped, slash preserved: `/api/rooms/` → `200` | pass — 200 `[]` (curl by Claude 2026-10-12 against the running `dev:lan` proxy, same `apiProxy` as `npm run dev`) |
+| Encoded segment reaches the handler: `/api/product/by_barcode/no%20such%20%23barcode` → `404` body `{"detail":"Product not found."}` and uvicorn logs `"GET /product/by_barcode/no%20such%20%23barcode HTTP/1.1" 404` | pass |
+| Preview proxy: `npm run build && npm run preview` → `http://localhost:4173/api/healthz` returns healthz JSON | pass |
+| Backend down through the proxy: `/api/healthz` → `500`, Vite logs `http proxy error` | pass |
 
-**Step 2 — same-origin base (desktop, `npm run dev`)** — date: ____
-
-| Check | Result |
-|---|---|
-| Desktop app unchanged: Pantry, Meal Planner, Rooms load via `/api/...` (200s, no CORS errors) | |
-
-**Step 3 — `npm run dev:lan` (desktop)** — date: ____
+**Step 2 — same-origin base (desktop, `npm run dev`)** — date: 2026-10-12
 
 | Check | Result |
 |---|---|
-| `Local: https://localhost:5173/` and `Network: https://<LAN-IP>:5173/` printed (LAN IP: ____) | |
-| `curl -sk https://localhost:5173/api/healthz` returns healthz JSON | |
-| `ls node_modules/.vite/` shows `basic-ssl/_cert.pem` after `dev:lan` (its absence after `npm run test` is checked automatically by Step 3's verify box; do not re-run it here, since `dev:lan` has created it by now) | |
-| App loads over https after accepting the interstitial; API calls succeed | |
-| `npm run dev` (no mode) still serves plain `http://localhost:5173` | |
-| `npm run build && npm run preview -- --mode lan` prints `Network: https://<LAN-IP>:4173/`; `curl -sk https://localhost:4173/api/healthz` returns healthz JSON | |
-| Hyper-V firewall rule needed? (`Y` + date applied / `N` / `N/A — Step 5 row 1 connected on both phones`) | |
-| Host fallback also needed? Profile was Public → set Private via Set-NetConnectionProfile (Y + InterfaceAlias / N); host New-NetFirewallRule added (Y/N); Test-NetConnection <LAN-IP> -Port 5173 → TcpTestSucceeded : True (or `N/A — Step 5 row 1 connected on both phones`) | |
-| Which of the above were applied (Hyper-V rule / profile change / host rule) — reverted afterwards via the Revert: commands? (Y/N each, "left in place" (Hyper-V rule: open on any network whenever dev:lan runs; profile change / host rule: household Wi-Fi only), or `N/A — Step 5 row 1 connected on both phones`) | |
+| Desktop app unchanged: Pantry, Meal Planner, Rooms load via `/api/...` (200s, no CORS errors) | pass |
+
+**Step 3 — `npm run dev:lan` (desktop)** — date: 2026-10-12
+
+| Check | Result |
+|---|---|
+| `Local: https://localhost:5173/` and `Network: https://<LAN-IP>:5173/` printed (LAN IP: 192.168.1.191) | pass |
+| `curl -sk https://localhost:5173/api/healthz` returns healthz JSON | pass — healthz JSON (Claude, 2026-10-12) |
+| `ls node_modules/.vite/` shows `basic-ssl/_cert.pem` after `dev:lan` (its absence after `npm run test` is checked automatically by Step 3's verify box; do not re-run it here, since `dev:lan` has created it by now) | pass — `_cert.pem` present (Claude, 2026-10-12) |
+| App loads over https after accepting the interstitial; API calls succeed | pass |
+| `npm run dev` (no mode) still serves plain `http://localhost:5173` | pass |
+| `npm run build && npm run preview -- --mode lan` prints `Network: https://<LAN-IP>:4173/`; `curl -sk https://localhost:4173/api/healthz` returns healthz JSON | pass |
+| Hyper-V firewall rule needed? (`Y` + date applied / `N` / `N/A — Step 5 row 1 connected on both phones`) | Y + 2026-10-12 |
+| Host fallback also needed? Profile was Public → set Private via Set-NetConnectionProfile (Y + InterfaceAlias / N); host New-NetFirewallRule added (Y/N); Test-NetConnection <LAN-IP> -Port 5173 → TcpTestSucceeded : True (or `N/A — Step 5 row 1 connected on both phones`) | N/A — Step 5 row 1 connected on both phones |
+| Which of the above were applied (Hyper-V rule / profile change / host rule) — reverted afterwards via the Revert: commands? (Y/N each, "left in place" (Hyper-V rule: open on any network whenever dev:lan runs; profile change / host rule: household Wi-Fi only), or `N/A — Step 5 row 1 connected on both phones`) | Hyper-V rule; Y, reverted after |
 
 **Step 5 — real phones** (one column per device; fill in device model, OS version and browser version in the header; rows 1–9 must read **pass** in both columns)
 
-| Row | iOS Safari (device: ____ / iOS ____ / Safari ____) | Android Chrome (device: ____ / Android ____ / Chrome ____) |
+| Row | iOS Safari (device: 15 Pro / iOS 26.6.1 / Safari 26.6.1) | Android Chrome (device: Pixel 9a / Android 17 / Chrome 155.0.8059.39) |
 |---|---|---|
-| 1 healthz over LAN | | |
-| 2 app shell + Pantry / Meal Planner panels | | |
-| 3 ScanModal opens, OS permission prompt | | |
-| 4 live preview, no unsupported panel | | |
-| 5 known barcode → In Pantry | | |
-| 6 unknown barcode → New Product | | |
-| 7 create form saves | | |
-| Row 7 product created (name, container size + unit, ingredient: existing / new) | | |
-| 8 denied → "Camera access denied" | | |
-| 9 qty correction via PUT | | |
-| Row 9 item corrected (item name: stored qty → true count) | | |
-| HMR over wss (note only, not a blocker) | | |
-| Desktop `http://localhost:5173` (plain `npm run dev`) unaffected | | |
-| Caveats (each failed row, its cause, and whether a `### 5a. Fix-forward` block was added; e.g. iOS camera refusal after the interstitial bypass) | | |
+| 1 healthz over LAN | pass | pass |
+| 2 app shell + Pantry / Meal Planner panels | pass | pass |
+| 3 ScanModal opens, OS permission prompt | pass | pass |
+| 4 live preview, no unsupported panel | pass | pass |
+| 5 known barcode → In Pantry | pass | pass |
+| 6 unknown barcode → New Product | pass | pass |
+| 7 create form saves | pass | pass |
+| Row 7 product created (name, container size + unit, ingredient: existing / new) | butter, 32 tbsp, new ingredient | butter, 32 tbsp, new ingredient |
+| 8 denied → "Camera access denied" | pass | pass |
+| 9 qty correction via PUT | pass | pass |
+| Row 9 item corrected (item name: stored qty → true count) | butter: 2 → 1 | butter: 2 → 1 |
+| HMR over wss (note only, not a blocker) | N | pass |
+| Desktop `http://localhost:5173` (plain `npm run dev`) unaffected | pass | pass |
+| Caveats (each failed row, its cause, and whether a `### 5a. Fix-forward` block was added; e.g. iOS camera refusal after the interstitial bypass) | N/A | N/A |
