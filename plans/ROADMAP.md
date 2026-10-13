@@ -38,7 +38,7 @@ phones reach it through a household VPN, with no public exposure.
 | Recipe reference / cook mode | **Primary** | Available |
 | Barcode scanning → pantry | Available (handheld scanner, no camera) | **Primary** (phone camera) |
 | Recipe upload | Available | **Primary** |
-| Grocery list (generate / check off) | Available (finalize-week trigger) | **Primary** (in-store) |
+| Grocery list (generate / check off) | Available (generate for the visible week) | **Primary** (in-store, store-ordered) |
 | Pantry inventory + search | **Active use** (planning, cooking) | **Active use** (scanning, shopping) |
 
 "Primary" means optimized there first, never "exclusive".
@@ -51,11 +51,13 @@ phones reach it through a household VPN, with no public exposure.
 2. **Weekly meal plan.** The household builds a weekly plan and views it, and cooks from
    shared recipe views, on the kiosk. *Acceptance example:* a household dinner planned for
    Tuesday shows once in that slot and opens in cook mode.
-3. **Grocery list from the week.** "Finalize week" collates the week's ingredients,
-   subtracts pantry stock (quantity × container size, unit-converted) and adds rounded-up
-   product quantities to the list. *Acceptance example (authoritative over any code
-   comment):* need 50 fl oz pasta sauce; pantry holds 0.5 × 24 fl oz Ragu (12 fl oz) →
-   38 fl oz short → 2 × 24 fl oz jars.
+3. **Grocery list from the week.** One standing list, ordered by store. Generating for
+   the planner's visible week collates its ingredients, subtracts pantry stock (quantity ×
+   container size, unit-converted) and what the list already holds, and adds only the
+   shortfall as rounded-up product quantities; checking a product line off restocks the
+   pantry. *Acceptance example (authoritative over any code comment):* need 50 fl oz pasta
+   sauce; pantry holds 0.5 × 24 fl oz Ragu (12 fl oz) → 38 fl oz short → 2 × 24 fl oz
+   jars.
 4. **Pantry by barcode scan.** Products are scanned (mobile-first) into kitchen rooms. An
    item at quantity 0 is hidden, never deleted, so restocking is one scan. *Acceptance
    example:* a known barcode scanned on a phone offers its pantry rows; one set to 0
@@ -112,20 +114,26 @@ phones reach it through a household VPN, with no public exposure.
 
 ### Phase 3: Grocery list engine · planned
 
-**Goal.** "Finalize week" produces a correct, shoppable list. **Advances capabilities:** 3,
-1 (product-linking UX).
+**Goal.** Generating for the planner's visible week produces a correct, shoppable,
+store-ordered list. **Advances capabilities:** 3, 1 (product-linking UX).
 
-- A persisted per-week list: meal plan minus pantry stock, unit-converted, rounded up to
-  whole containers; shared meals count once, not once per household member.
-- No linked product → a generic line flagged for manual choice; several → the most
-  recently stocked, overridable; "to taste" ingredients → reminder lines.
-- A real Groceries tab (check-off, manual add, regenerate), the pantry's "add to grocery
-  list", and a finalize-week action in the planner.
-- Check-off offers to restock the pantry (the purchase half of the accuracy loop).
+- A catalog reshape first: stores with a per-product store order, and pantry rows tied
+  to store products. It is the first change to existing tables, so it relaxes the
+  additive-only principle to allow backup-gated table rebuilds.
+- One standing list, not one per week, generated as capability 3 describes. Shared meals
+  count once, leftover meals and "to taste" ingredients add nothing, and regenerating adds
+  only the remaining shortfall, never changing a line the user set.
+- No linked product → an ingredient line with its amount; several → the most recently
+  stocked.
+- A real Groceries tab (store order, store filter, check-off, manual add), the pantry's
+  "add to grocery list", and a generate action in the planner.
+- Check-off restocks the pantry automatically (the purchase half of the accuracy loop):
+  a product returns to its last room, and one never stocked arrives without a room.
 
 **Exit criteria.** The capability 3 example, a three-person shared dinner counted once, a
-zero-product line and a two-product default hold against real data; check-off works
-one-handed in a real mobile browser; finalize-week is legible on the kiosk viewport.
+zero-product line, a two-product default, and regenerating with the plan and pantry
+unchanged adding nothing all hold against real data; check-off works one-handed in a real
+mobile browser; the generate action is legible on the kiosk viewport.
 
 **Why here.** Hard-depends on Phases 1 and 2, and it is the app's core promise.
 

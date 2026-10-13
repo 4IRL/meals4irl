@@ -88,7 +88,7 @@ superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by 
 - [ ] **F11** (added 2026-10-13): Standing grocery list (rewrite of F2): data model + list API, one line per Product or Ingredient.
 - [ ] **F12** (added 2026-10-13): Standing grocery list (rewrite of F3): generation engine for the planner's visible week; "to taste" and leftover meals skipped. (amended 2026-10-13: generation always diffs needs against pantry + current list and adds only the shortfall, so regenerating never duplicates; the shortfall function is reusable; `manual` lines, including generated lines the user re-quantified, are counted but never modified.)
 - [ ] **F13** (added 2026-10-13): Standing grocery list (rewrite of F4): Groceries tab, check-off hides a line, sorted by store order with a store filter.
-- [ ] **F14** (added 2026-10-13): Standing grocery list (rewrite of F5): check-off offers to restock the pantry. (amended 2026-10-13: check-off restocks automatically, into the latest room for previously stocked Products or no room for new ones; rooms are fixed manually afterwards.)
+- [ ] **F14** (added 2026-10-13): Standing grocery list (rewrite of F5): check-off restocks the pantry automatically. (amended 2026-10-13: was an offer, now automatic; restock goes into the latest room for previously stocked Products or no room for new ones; rooms are fixed manually afterwards.)
 - [ ] **F15** (added 2026-10-13): capture free-text notes about each day that will help inform what recipes to select for the mealplan. For example, if a user adds a note 'Kids have soccer this evening' then they may select a less involved recipe for that day's dinner. notes should be displayed within the corresponding 'Days' column cell.
 
 ---
@@ -344,16 +344,9 @@ Standing invariants.
 # REMAINING FEATURES
 
 > Every remaining feature's *Assumed starting state* is the **Baseline** unless its section
-> says otherwise. A section is deleted at its feature's fold-back. A superseded feature
-> keeps only a one-line banner here while its ID is referenced elsewhere.
-
-## F2–F5 — superseded 2026-10-13 by F11–F14 (grocery v3 redesign)
-
-The per-week list (weeks, reminder lines, flagged generic lines, free-text manual lines)
-was dropped for one standing list over catalog Products/Ingredients. Kept only so the
-retired IDs resolve; delete once F14 ships.
-
----
+> says otherwise. A section is deleted at its feature's fold-back. A superseded feature's
+> section is deleted too; the Feature list's "Superseded, never built" note keeps its ID
+> resolvable.
 
 ## F6 — Catalog reshape I: stores + Product changes · Phase 3 · Effort L · ★FOCUS · (added 2026-10-13)
 
@@ -562,7 +555,8 @@ delete ([Feature list](#feature-list-intake-record)).
 
 **Rank rationale.** The foundation F12 writes into and F13 renders.
 
-**Dependencies.** F7 (hard: Product-only pantry and nullable `product.ingredient_id`).
+**Dependencies.** F7 (hard: Product-only pantry; F6's nullable `product.ingredient_id`
+comes with it).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
@@ -657,11 +651,10 @@ generate endpoint.
 **Open risks / decisions.** (a) Generation only adds, so a recipe removed from the plan
 leaves its lines on the list for the user to delete. The standing list does not record
 which week a line came from, so lowering lines safely would need provenance, which is out
-of scope. (b) `RecipeIngredientLink.unit`
-is free text, so an unparseable or cross-family unit with no density needs a defined
-fallback (an ingredient line in the recipe's unit, never silently dropped). (c) `ea`/`jar`
-container units against recipe mass/volume needs. (d) Products never stocked: eligible as
-the default or not.
+of scope. (b) `RecipeIngredientLink.unit` is free text, so an unparseable or cross-family
+unit with no density needs a defined fallback (an ingredient line in the recipe's unit,
+never silently dropped). (c) `ea`/`jar` container units against recipe mass/volume needs.
+(d) Products never stocked: eligible as the default or not.
 
 ---
 
@@ -824,17 +817,17 @@ Day notes:      F15                                  (independent; Phase 6, runn
   before the backend starts on their branches (invariant 3). After F7, size, unit, brand
   and ingredient come only from the Product: F12's stock math, F13's display and F14's
   restock must never reintroduce them on the pantry row.
-- **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is the
-  contract F12 merges into and F13 renders; F12 only ever adds (it diffs against pantry +
-  unchecked lines) and writes only `generated` lines. F11's rule that a user's quantity
-  edit makes a line `manual` is what protects adjusted lines. F14 turns checked lines into pantry stock, so the two together
-  never double-count a purchase. Sort and
-  filter come from `product.store_id`/`storeOrder` (F6), with ingredient-only lines on
-  top in every filter. F14 restores archived pantry rows rather than duplicating them
+- **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is
+  the contract F12 merges into and F13 renders; F12 only ever adds (it diffs against
+  pantry + unchecked lines) and writes only `generated` lines. F11's rule that a user's
+  quantity edit makes a line `manual` is what protects adjusted lines. F14 turns checked
+  lines into pantry stock, so the two together never double-count a purchase. Sort and
+  filter come from `product.store_id`/`storeOrder` (F6), with ingredient-only lines on top
+  in every filter. F14 restores archived pantry rows rather than duplicating them
   (invariant 5).
-- **Couplings to honor:** every new API client (`storesAPI`, `GroceryAPI`, `DailyNoteAPI`) goes through
-  the same-origin `/api` base and matches the backend's trailing-slash routes exactly
-  (invariant 10); no feature widens the CORS allowlist.
+- **Couplings to honor:** every new API client (`storesAPI`, `GroceryAPI`, `DailyNoteAPI`)
+  goes through the same-origin `/api` base and matches the backend's trailing-slash routes
+  exactly (invariant 10); no feature widens the CORS allowlist.
 
 ---
 
