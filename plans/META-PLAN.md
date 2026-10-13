@@ -46,11 +46,10 @@
 **★FOCUS: `F6` — Catalog reshape I: stores + Product changes** (runnable; branch
 `feature/catalog-product`). See *Shortest path to the focus feature* below.
 
-ROADMAP Phase 2.5 is done. Phase 3 was redesigned on 2026-10-13 (grocery v3: one
-standing, store-ordered list over catalog Products/Ingredients). The per-week chain F2–F5
-is superseded by F11–F14, which rest on a catalog reshape (F6 → F7) that lands first.
-Phases 4–6 get F-IDs through `/new-feature` when they come up; F15 (Phase 6 per-day notes)
-already has one and is free-floating, runnable whenever the owner picks it up.
+ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
+catalog reshape (F6 → F7) that lands first, with F8–F10 alongside. Phases 4–6 get F-IDs
+through `/new-feature` when they come up; F15 (Phase 6 per-day notes) already has one and
+is free-floating, runnable whenever the owner picks it up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -152,7 +151,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #20 / `24962bb`)
+## Baseline: the codebase as it exists today (`main` at #21 / `b468a13`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
