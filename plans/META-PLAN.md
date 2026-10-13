@@ -157,8 +157,7 @@ item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a tra
 (`GET /rooms/`), plus `GET /product/by_barcode/{barcode}`, `GET /ingredient/{id}/convert`,
 `POST /recipe/draft` (deterministic stub), `GET /recipe/{id}/canonical`, `GET /healthz`.
 FK violations map to 409 via `is_fk_violation()`. CORS allows only the four `localhost`
-origins (5173/8000 × http/https); browser traffic is same-origin through the Vite `/api`
-proxy, so CORS never needs a LAN origin.
+origins (5173/8000 × http/https; see invariant 10).
 
 **Key modules / UI.**
 - `frontend/components/M4I.tsx`: tab shell (Meals, Pantry, Groceries, Utils); the
@@ -177,8 +176,7 @@ proxy, so CORS never needs a LAN origin.
   Only `serve` in mode `lan` (`npm run dev:lan`) adds `server.host: true` and the
   `@vitejs/plugin-basic-ssl` self-signed cert; plain `npm run dev` is
   `http://localhost:5173`. `frontend/__tests__/viteConfig.test.ts` pins the proxy and the
-  mode gate. README "Mobile dev (LAN + HTTPS)" documents the phone workflow and the WSL2
-  firewall fallback.
+  mode gate; README "Mobile dev (LAN + HTTPS)" has the phone workflow.
 - `backend/scripts/migrate_unit_strings.py`: the template for idempotent value-normalizing
   migrations that refuse to run without a fresh `M4I.db.bak`.
 
@@ -188,8 +186,7 @@ contracts in `backend/tests/test_deferred_features.py`); frontend 30 files / 242
 changes land by PR.
 
 **Deployment.** None. Dev only: uvicorn on `localhost:8000`, Vite on `localhost:5173`
-(or `https://<LAN-IP>:5173` under `npm run dev:lan`, verified with real-device camera scans
-on iOS Safari and Android Chrome).
+(`dev:lan` scanning verified on iOS Safari and Android Chrome).
 `docker/Dockerfile` is a non-working copy from a Flask sibling.
 
 ### Standing invariants (must not regress)
@@ -299,8 +296,8 @@ Standing invariants.
 - **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: on the Raspberry Pi 5,
   a reverse proxy (Caddy or nginx) strips `/api` and forwards to a loopback uvicorn while
   serving the built bundle, mirroring the dev `/api` proxy (invariant 10) so no
-  `VITE_API_BASE_URL` override is needed (rejected: `cloudflared` ingress rules alone, since they do not rewrite paths, and
-  FastAPI serving the bundle). Tailscale uses the server's own identity with its own cert
+  `VITE_API_BASE_URL` override is needed (rejected: `cloudflared` ingress rules alone,
+  since they do not rewrite paths, and FastAPI serving the bundle). Tailscale uses the server's own identity with its own cert
   (`tailscale cert`). A Cloudflare-registered domain is held for Phase 6 public hosting.
   Backups become at least a scheduled online-backup copy whose restore is checked.
 - **Phase 6 inputs** *(from the pre-adoption roadmap)*: the DailyNote router (table exists,
