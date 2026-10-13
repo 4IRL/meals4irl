@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { APIError, BaseAPI } from '@/api/baseAPI';
+import { APIError, BaseAPI, resolveApiBase } from '@/api/baseAPI';
 
 // Builds a minimal fetch Response stub for testing error handling.
 function fetchResponse(status: number, body: object) {
@@ -18,7 +18,41 @@ function expectAPIError(caught: unknown): APIError {
     return caught as APIError;
 }
 
-describe('BaseAPI error handling', () => {
+describe('resolveApiBase', () => {
+    it('defaults to /api when the value is undefined', () => {
+        expect(resolveApiBase(undefined)).toBe('/api');
+    });
+
+    it('defaults to /api when the value is empty', () => {
+        expect(resolveApiBase('')).toBe('/api');
+    });
+
+    it('defaults to /api when the value is whitespace only', () => {
+        expect(resolveApiBase('   ')).toBe('/api');
+    });
+
+    it('keeps an absolute base as-is', () => {
+        expect(resolveApiBase('http://localhost:8000')).toBe('http://localhost:8000');
+    });
+
+    it('strips a trailing slash from an absolute base', () => {
+        expect(resolveApiBase('http://localhost:8000/')).toBe('http://localhost:8000');
+    });
+
+    it('strips every trailing slash, not just one', () => {
+        expect(resolveApiBase('http://localhost:8000//')).toBe('http://localhost:8000');
+    });
+
+    it('strips a trailing slash from a relative base', () => {
+        expect(resolveApiBase('/api/')).toBe('/api');
+    });
+
+    it('maps a bare slash to same origin with no prefix', () => {
+        expect(resolveApiBase('/')).toBe('');
+    });
+});
+
+describe('BaseAPI', () => {
     let fetchMock: ReturnType<typeof vi.fn>;
     let baseAPI: BaseAPI;
 
@@ -171,6 +205,39 @@ describe('BaseAPI error handling', () => {
             );
             expect(error.status).toBe(422);
             expect(error.message).toBe(JSON.stringify(detail));
+        });
+    });
+
+    describe('URL composition', () => {
+        it('prefixes request() endpoints with the /api base', async () => {
+            fetchMock.mockResolvedValue(fetchResponse(200, []));
+            await baseAPI.request('/rooms/');
+            expect(fetchMock).toHaveBeenCalledWith(
+                '/api/rooms/',
+                expect.objectContaining({ headers: expect.objectContaining({ 'Content-Type': 'application/json' }) }),
+            );
+        });
+
+        it('prefixes requestText() endpoints with the /api base', async () => {
+            fetchMock.mockResolvedValue({ ...fetchResponse(200, {}), text: async () => '# Title' } as Response);
+            const result = await baseAPI.requestText('/recipe/1/canonical');
+            expect(fetchMock).toHaveBeenCalledWith('/api/recipe/1/canonical', expect.any(Object));
+            expect(result).toBe('# Title');
+        });
+    });
+
+    describe('VITE_API_BASE_URL override', () => {
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        it('uses the env value as the base at module load', async () => {
+            vi.stubEnv('VITE_API_BASE_URL', 'http://example.test/');
+            vi.resetModules();
+            const { BaseAPI: FreshBaseAPI } = await import('@/api/baseAPI');
+            fetchMock.mockResolvedValue(fetchResponse(200, []));
+            await new FreshBaseAPI().request('/rooms/');
+            expect(fetchMock).toHaveBeenCalledWith('http://example.test/rooms/', expect.any(Object));
         });
     });
 });

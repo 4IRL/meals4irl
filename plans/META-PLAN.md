@@ -111,7 +111,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F1 — Mobile reachability** ★FOCUS | pending | `feature/mobile` | — |
+| **F1 — Mobile reachability** ★FOCUS | in-review | `feature/mobile` | #19 |
 | **F2 — Grocery list data model + list API** | pending | `feature/grocery-list-model` | — |
 | **F3 — Grocery generation engine** | pending | `feature/grocery-engine` | — |
 | **F4 — Groceries tab + entry points** | pending | `feature/groceries-tab` | — |

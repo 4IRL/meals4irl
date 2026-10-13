@@ -253,6 +253,8 @@ The plan is factually strong on the codebase: line numbers, the 19 `localhost:80
 ---
 
 ### Verdict
+> Superseded by later passes; see the latest review section.
+
 [ ] Ready to proceed as-is
 [ ] Proceed after minor fixes
 [x] Requires changes before proceeding
@@ -484,6 +486,8 @@ Pass 2 re-verified all 16 Pass 1 resolutions (DD-1..DD-16) and all 14 mechanical
 ---
 
 ### Verdict
+> Superseded by later passes; see the latest review section.
+
 [ ] Ready to proceed as-is
 [ ] Proceed after minor fixes
 [x] Requires changes before proceeding
@@ -560,6 +564,8 @@ This is the third and final review pass over `plans/mobile/mobile-reachability.m
 ---
 
 ### Verdict
+> Superseded by later passes; see the latest review section.
+
 [ ] Ready to proceed as-is
 [x] Proceed after minor fixes
 [ ] Requires changes before proceeding
@@ -593,3 +599,332 @@ This is the third and final review pass over `plans/mobile/mobile-reachability.m
 | 6 | DD-30 — git-commit staging-behavior claim never checked against its own SKILL.md | #4 | prompt_ambiguity | Added "Claude Code skill-behavior claims verified against source" checklist item (`subagent-prompts.md`) | Applied |
 | 7 | F33 — DD-28's new check had no Status-table row | workflow (Step 5f) | prompt_gap | Added a fourth Post-Application Consistency Sweep item, "Status/results-table parity" (`SKILL.md`) | Applied |
 | 8 (structural) | Recurring: same-pass drift between a mechanical fix and a later DD (F20/DD-17; DD-23/DD-29) | workflow (Step 5f) | prompt_gap | Folded into the same Status/results-table-parity sweep addition above — the sweep now runs after all of a pass's own edits land, catching this class going forward (`SKILL.md`) | Applied |
+
+## Review — 2026-10-10
+Plan snapshot: /home/rmila/Code/meals4irl plans/mobile/mobile-reachability.md sha a1df71acdfba509d200d5ff8ac0b35efbd35b7c5
+
+### Summary
+This is a fresh review run (Pass 1 of a new cycle) from `/run-feature F1`, after `main` moved on: Vitest went to 4.1.11, PR #14 merged the docs branch, and the project adopted `plans/META-PLAN.md` + `plans/ROADMAP.md`. Every reviewer reproduced its claims in the repo with its own toolchain. The proxy, the endpoint trailing-slash parity, the backend-down 500 path, Step 2's 11 new tests and Step 3's 8 config tests all still hold under Vitest 4. The failures come from drift: the Red-phase message changed in Vitest 4, the satisfied Step 0 and superseded Step 6 boxes are still unticked, and the plan's operator boxes, `/git-push` and `finished: true` don't fit the `/run-feature` → `/run-plan` executor. Verdict: requires changes before proceeding.
+
+### Subagent Results
+| # | Subagent | Verdict | Findings |
+|---|---|---|---|
+| 1 | Correctness & Accuracy | FAIL | 0 critical, 3 major, 6 minor (3 descriptive) |
+| 2 | Full-Stack Trace | FAIL | 0 critical, 1 major, 1 minor (descriptive) |
+| 3 | Ordering & Cleanup | FAIL | 0 critical, 5 major, 3 minor (1 descriptive) |
+| 4 | Integration & Conventions | FAIL | 0 critical, 8 major, 5 minor (1 descriptive) |
+| 5 | Verification & Coverage | FAIL | 0 critical, 4 major, 3 minor (1 descriptive) |
+| 6 | Completeness & Risk | FAIL | 0 critical, 4 major, 8 minor (1 descriptive) |
+
+### Findings
+
+#### Major (should fix)
+- **[Step 2] Red-phase message is Vitest 3's** _(#1, #2, #3, #4, #5, #6)_: Vitest 4.1.11 prints `TypeError: resolveApiBase is not a function`, not `(0 , resolveApiBase) …` (reproduced in-repo). This regresses F21. → F36
+- **[Step 0] Satisfied Branch box still unticked and executable** _(#1, #3, #4, #6)_: `/next-step-taker` picks the first `- [ ]`. The box demands the deleted docs branch and runs `/git-push`. → F37
+- **[Step 6] Superseded roadmap edits still unticked** _(#1, #3, #4, #6)_: line-numbered edits to a ROADMAP that PR #16 rewrote. Retire the step with one N/A box and keep the numbering. → F38
+- **[Step 7] `rm -rf plans/mobile/tmp/`** _(#3, #4)_: this contradicts `/run-plan` ("Delete nothing under tmp/") and would delete other sessions' run folders. → F39
+- **[Step 5 et al.] Bare `uvicorn`, `tsc`, `vite` and PowerShell cmdlets in inline code** _(#3, #4)_: these can halt `/run-plan`'s Phase 0 tool check. → F40
+- **[Step 4] `CLAUDE.md` still describes the hardcoded base and the `:3000` proxy** _(#4)_: always-loaded guidance would contradict the shipped state. → F41
+- **[Step 4] Callout-count gate expects +4; the block adds 5** _(#5)_ → F44
+- **[Steps 0–3, 5] Operator boxes have no stop protocol under `/run-plan`** _(#3, #4, #5, #6)_ → DD-31
+- **[Step 3] LAN-reachability box depends on Step 5 row 1 and has no N/A form** _(#3)_ → DD-31
+- **[Step 7] Plan runs `/git-push` inside `/run-plan`, ahead of `/run-feature` steps 8–10** _(#3, #4, #6)_ → DD-32
+- **[Step 7] `finished: true` is not gated on Status holding passing per-device results** _(#5, #6)_ → DD-33
+
+#### Minor (nice to fix)
+- **[Step 1] Commit box says "proxy-fix code only", but the META-PLAN `in-progress` edit rides in it** _(#4, #6)_ → F42
+- **[Step 3] npm install fallback misses the sandbox 403 on registry.npmjs.org** _(#1, #4)_ → F43
+- **[Steps 2–5, 7] Commit boxes lack the global branch check** _(#4)_ → F45
+- **[Step 3] `ls node_modules/.vite/` can't detect an ungated basicSsl() under Vitest 4** (cert lands in `.vite/vitest/<hash>/basic-ssl/`) _(#5)_ → F46
+- **[Step 7] META-PLAN's literal `'http://localhost:8000/` fact matches the resolver's own test inputs** _(#5, #6)_ → F47
+- **[Step 7] Exact 311/5 backend gate; no "no backend change" gate** _(#1, #6)_ → F48
+- **[Steps 1–3, 7] Exact suite totals used as gates** _(#5, #6)_ → F49
+- **[Step 4] Hyper-V firewall rule's reach not stated** _(#6)_ → F50
+- **[Step 3] `package.json` is importable (`resolveJsonModule` implied by `moduleResolution: bundler`); `dev:lan` is testable** _(#1)_ → DD-34
+- **[Step 7] META-PLAN follow-up "Mark superseded review verdicts" neither taken nor declined** _(#4, #6)_ → DD-35
+
+#### Descriptive (deferred to final cleanup)
+- Stale Vitest version and overload name in Research Findings; dangling references to the pre-adoption roadmap, the nonexistent memory note and the stronghold path; Step 1's stale commit description; stale pre-adoption prose in Summary, Research Findings and Out of scope.
+
+### To-Do: Mechanical Fixes (auto-applied)
+_Applied sequentially by one fixer rather than one fixer per finding, because 15 parallel edits to one file risk lost writes. Each was dry-run in the repo._
+- [x] F36 Step 2 Red message → `TypeError: resolveApiBase is not a function`; Research Findings → Vitest 4.1.11 / `ViteUserConfigFnObject`
+- [x] F37 Step 0 Branch box → pre-ticked N/A (PR #14); Summary, Research and Status row updated
+- [x] F38 Step 6 → single pre-ticked N/A box (Phase 2.5 closes at the F1 fold-back); inbound references repointed
+- [x] F39 Step 7 `rm -rf plans/mobile/tmp/` box deleted
+- [x] F40 Bare `uvicorn`/`tsc`/`vite` spans and PowerShell cmdlet spans fixed; `## Prerequisites` exemption list added
+- [x] F41 Step 4 to-do updating `CLAUDE.md` (API-layer bullet + `npm run dev:lan` command), with its own grep gate
+- [x] F42 Step 1 commit carries the META-PLAN `in-progress` edit and the plan/review edits
+- [x] F43 Step 3 install: sandbox 403 → retry with `registry.npmjs.org` allowed, then the user's terminal
+- [x] F44 Step 4 callout gate → named five-opener grep
+- [x] F45 Every commit box checks the branch and `git status --short` (stray file → canonical stop)
+- [x] F46 Step 3 basic-ssl absence → `find node_modules/.vite -name basic-ssl`
+- [x] F47 Step 7 stale-literal box explains the `[a-z]` form against META-PLAN's literal fact
+- [x] F48 Step 7 backend gate → no failures, only the DailyNote skips, empty `git diff --stat main...HEAD -- backend/`
+- [x] F49 Exact suite totals → named suites/tests
+- [x] F50 README text: Hyper-V rule reach note
+
+### Design Decisions (awaiting user input)
+
+#### DD-31: [Steps 0–3, 5] How operator-only checks stop and resume under `/run-plan`
+**Context:** the sandbox can't listen on 5173/8000, edit `.claude/settings.json` or use a phone. `/run-plan` subagents are told never to pause, and its orchestrator stops only on an `UNRESOLVED` line. Without a canonical stop, an operator box gets ticked unrun or blocks forever. Step 3's LAN-reachability fallback is triggered only by Step 5 row 1.
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | One consolidated human gate after Step 7's automated checks (desktop rows from Steps 1–3, the conditional LAN fallback, the Step 5 phone matrix); Step 0 sandbox block becomes non-blocking | One stop, everything automated runs first; a proxy bug is found later (still before push) |
+| 2 | One consolidated gate right after Step 4 | One stop; automated Step 7 checks run after the human gate |
+| 3 | Per-box canonical stops in place | Check sits beside its commit; up to five stop/resume cycles |
+
+**Chosen:** Option 1 — One consolidated human gate after Step 7. Step 5 was rebuilt as "Human gate" and moved after Step 7 with its number kept (a Steps note states execution order 0, 1, 2, 3, 4, 6, 7, 5); every operator check moved into it (part A: Step 1's curl table, Step 2's desktop check, Step 3's desktop HTTPS and LAN/HTTPS preview; B: phone matrix; C: the conditional LAN fallback, recorded as `N/A — Step 5 row 1 connected on both phones` in Status; D: desktop confirm). Its **Human gate** box runs an awk check over Status and uses the canonical stop; the resume command is `/run-plan mobile-reachability` and then `/run-feature` Phase A steps 7–10, not `/run-feature F1`, whose Phase A Branch Guard needs a clean tree on `main`. Step 0's Sandbox box is now an unboxed, non-blocking note, and its Status row is optional.
+
+#### DD-32: [Step 7] Who publishes the branch
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Drop `/git-push` from Step 7; publishing is `/run-feature` Phase A steps 8–10 | Matches the session contract; one review |
+| 2 | Keep it in Step 7 | Double 8-agent review; PR opens before end-state verification |
+
+**Chosen:** Option 1 — `/git-push` and its fetch caveat were dropped from Step 7, which now ends at its `/git-commit` box. One line after it says publishing (`/git-push`, then the ledger's `in-review` + PR link) is `/run-feature` Phase A steps 8–10. Step 0's host rationale now names `/run-feature`'s push instead of `/git-push`.
+
+#### DD-33: [Step 7] Gate `finished: true` on the Status per-device results
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Hard gate with canonical stop before `finished: true` | Ties `finished` to META-PLAN's end state exactly |
+| 2 | Split finish: separate final human-gate box flips `finished` | PR could open before device verification, which `/run-feature` step 8 would then fail |
+
+**Chosen:** Option 1 — Hard gate. Step 5's **Human gate** box checks every Status cell from **Step 1 — proxy** onward: no blanks, no `____`, no desktop result that starts with fail, and rows 1–7 reading pass in both phone columns (device headers included). Otherwise it stops canonically. A separate **Finish** box then runs the branch and stray-file checks *before* it sets `finished: true` and commits; Step 7 no longer sets the flag.
+
+#### DD-34: [Step 3] Pin the `dev:lan` script string with a test
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Add a ninth `viteConfig.test.ts` case importing `package.json` | Automated pin; one more test |
+| 2 | Keep it operator-only, fix the false rationale | No test change |
+
+**Chosen:** Option 1 — Step 3's `viteConfig.test.ts` gained `import pkg from '../../package.json'` and a ninth case, `it('wires dev:lan to vite --mode lan')`. The false `resolveJsonModule` rationale became the true one (`moduleResolution: bundler` implies it; the case type-checks only after the script to-do lands). Dry-run: applied in the repo with a stub `@vitejs/plugin-basic-ssl`. `npm run typecheck` and `npm run lint` exit 0; `npx vitest run frontend/__tests__/viteConfig.test.ts` passes 9 tests. With the script mutated it fails the new case; with the script missing, typecheck gives TS7053. The throwaways were removed and `git status` shows only `plans/` edits.
+
+#### DD-35: [Step 7] Absorb META-PLAN's "Mark superseded review verdicts" follow-up
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Add a Step 7 box marking Pass 1/2 (2026-09) verdicts superseded | Clears the follow-up at fold-back; tiny docs edit |
+| 2 | Leave it deferred | F1's diff stays code + README |
+
+**Chosen:** Option 1 — Step 7 gained a **Mark the superseded review verdicts** box. A section-scoped awk edit puts `> Superseded by later passes; see the latest review section.` under the `### Verdict` of `## Review — 2026-09-04` and `## Review — 2026-09-05 (Pass 2)`, because those blocks are identical to later ones, so a find-and-replace can't target them. An awk check prints the owning section of each marker and must print exactly those two headings with no `stray:` line. A note says META-PLAN's follow-up can then be deleted at fold-back. The edit and check were dry-run on a scratch copy: absent prints nothing, applied prints the two headings, a double-apply prints `stray:`.
+
+### Verdict
+[ ] Ready to proceed as-is
+[ ] Proceed after minor fixes
+[x] Requires changes before proceeding (all applied in this pass; Pass 2 re-checks)
+
+### Coverage Checklist
+| Area | Checked? | Notes |
+|---|---|---|
+| Imports (dead, missing, circular) | [x] | baseAPI.ts, vite.config.ts, viteConfig test imports (Ordering) |
+| Type annotations | [x] | `vitest/config` d.ts overloads, `tsc -b` on scratch copies (Correctness) |
+| Error handling (status codes, exceptions, user feedback) | [x] | proxy 500/307 paths reproduced in Vite middleware mode (Full-Stack) |
+| Test coverage (happy path, sad path, edge cases) | [x] | Step 2/3 tests run in a scratch copy; 19 URL expectations located (Verification) |
+| Breaking changes (API contracts, shared state, DB schema) | [x] | no backend change; CORS untouched; META-PLAN couplings (Completeness) |
+| Config consistency (env vars, requirements pins, lint rules) | [x] | basic-ssl 2.3.0 peers, sandbox registry 403, skill-config (Integration) |
+| Naming conventions (CLAUDE.md rules, project patterns) | [x] | CLAUDE.md, memory, commit-box branch checks (Integration) |
+
+## Review — 2026-10-10 (Pass 2)
+Plan snapshot: /home/rmila/Code/meals4irl plans/mobile/mobile-reachability.md blob 3b6975abf72135bfe56834f0c7d767c55e87d25c
+
+### Summary
+Pass 1's 15 fixes and 5 decisions held up under re-verification. Every new finding concerns the Step 5 human gate DD-31/DD-33 introduced: its Status check misses empty non-last cells and lets phone rows 8–9 fail, phone row 9 writes to live `M4I.db` with no item named, and a failed row has no executable fix-forward path. Everything else is minor hardening. Verdict: requires changes (applied below; Pass 3 re-checks).
+
+### Subagent Results
+| # | Subagent | Verdict | Findings |
+|---|---|---|---|
+| 1 | Correctness & Accuracy | PASS | 0 critical, 0 major, 3 minor |
+| 2 | Full-Stack Trace | FAIL | 0 critical, 1 major, 1 minor |
+| 3 | Ordering & Cleanup | PASS | 0 critical, 0 major, 4 minor |
+| 4 | Integration & Conventions | PASS | 0 critical, 0 major, 6 minor (2 descriptive) |
+| 5 | Verification & Coverage | PASS | 0 critical, 0 major, 4 minor |
+| 6 | Completeness & Risk | FAIL | 0 critical, 3 major, 3 minor |
+
+### Findings
+
+#### Major (should fix)
+- **[Step 5] Gate awk misses empty non-last cells and bold pass/fail; phone rows 8–9 aren't gated** _(#1, #2, #5, #6)_ → DD-37 + F51
+- **[Step 5] Phone row 9 writes to live `M4I.db` with no item, value or undo** _(#6)_ → DD-36 (safety)
+- **[Step 5] A failed gated row has no executable fix-forward path** _(#3, #6)_ → DD-38
+
+#### Minor (nice to fix)
+- **[Step 3] 403 then EROFS both occur in-sandbox; the retry must combine `--cache` and `allowed_domains`** _(#1)_ → F52
+- **[Status] Step 3 row asks for a `find` result that `dev:lan` invalidates** _(#1, #3)_ → F53
+- **[Step 5] Desktop result vocabulary (pass/fail) never told to the user** _(#2)_ → F54
+- **[Step 5] Nothing tells the outer `/run-feature` session to stop at the gate** _(#3)_ → F55
+- **[Prerequisites] The Phase 0 "exempt" list has no carrier in `/run-plan`; give substitute health checks** _(#4)_ → F56
+- **[Step 5] Resume re-invokes `/run-plan`; reconcile with the "exactly once" rule** _(#4)_ → F57
+- **[Commit boxes] `/git-commit` falls back to `git add .`** _(#4)_ → F58 / DD-39
+- **[Steps 2, 4, 7] Expected-empty grep gates exit 1 on pass** _(#4, #5)_ → F59
+- **[Step 5] Row 8 camera revoke has no exact steps and no restore** _(#6)_ → F60
+- **[Step 4] Network-profile revert has an unrecorded alias and no "only if changed" guard** _(#6)_ → F61
+- **[Status] "left in place, household Wi-Fi only" is false for the any-network Hyper-V rule** _(#6)_ → F62
+- **[Step 3/5] Next-step-taker review sees only ticks after in-step commits** _(#3)_ → DD-39
+- **[Step 5] Encoded-segment row can't detect a decoded `%23`** _(#5)_ → DD-40
+- **[Step 7] Pass 3 verdict also superseded** _(#4, #5)_ → DD-41
+
+### Design Decisions
+
+#### DD-36 (safety): [Step 5] Row 9's live write
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | No-op save | No stock change |
+| 2 | Real correction of a genuinely wrong qty, recorded in Status | Real write, no cleanup |
+| 3 | Back up, edit, restore | Extra steps |
+
+**Chosen:** Option 2 — Real correction.
+Applied: Part B's preconditions now have the user pick, per phone, a pantry item whose stored quantity is genuinely wrong and name rows 7 and 9 as the plan's live-data writes with no cleanup; row 9 gives the exact Edit item → Quantity → Save Changes steps, forbids qty 0 unless it is the true count (Standing invariant 5), and a new Status row records the item name and before → after quantity per phone.
+
+#### DD-37: [Step 5] Which phone rows gate
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Rows 1–7 pass, 8–9 filled | Lenient on edge rows |
+| 2 | All rows 1–9 pass | Strictest |
+
+**Chosen:** Option 2 — All rows 1–9 must pass. The empty-cell check covers both phone columns.
+Applied: the Human gate awk now flags an empty cell in any column of every Status table from Step 1 — proxy onward, requires pass in both phone columns for rows 1–9, strips bold markers, and flags a fail in the phone table's Desktop row; the sentence under it, the Recording paragraph, the UNRESOLVED text and the phone-table header say rows 1–9 (dry-run on scratch copies: pristine plan 51 lines, filled Status nothing with exit 0, and each mutation flagged as intended).
+
+#### DD-38: [Step 5] Fix-forward path
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | In-plan `5a. Fix-forward` block above the Human gate box | Runs on the next `/run-plan` |
+| 2 | Exit F1 and re-plan | Heavier |
+
+**Chosen:** Option 1 — In-plan fix-forward block.
+Applied: Step 5 gained a **Fix-forward** paragraph after Recording that has the user insert an unticked `### 5a. Fix-forward` block directly above the `### 5. Human gate` heading (its boxes are then the last unticked boxes before the Human gate box), with standard commit boxes and a Step 7 suite re-run box, and the Human gate's UNRESOLVED text, the iOS camera note, Step 6's note, the execution-order note and the Caveats row point to it.
+
+#### DD-39: [Commit boxes] In-step commits vs per-step review
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Keep, note it, stage explicit paths | `/git-push` is the code review |
+| 2 | Commit gates; `/run-plan` 2d commits | Per-step review sees code |
+
+**Chosen:** Option 1 — Keep; note it; commit boxes pass `/git-commit` explicit paths.
+Applied: the Steps execution-order note now says the in-step commits leave next-step-taker's review pipeline only the plan ticks by design, with `/git-push` at `/run-feature` Phase A step 9 as the code review, and every commit box (Steps 1–4, 7, Finish and the 5a template) tells `/git-commit` to stage exactly the paths `git status --short` listed as the specific files to stage (F58).
+
+#### DD-40: [Step 5] Encoded-segment row
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Strengthen with the uvicorn access-log line | Discriminates `%23` |
+| 2 | Narrow the claim | No operator change |
+
+**Chosen:** Option 1 — Strengthen with the uvicorn log.
+Applied: part A's encoded-segment Expected cell and its Step 1 Status row now also require the uvicorn log line `"GET /product/by_barcode/no%20such%20%23barcode HTTP/1.1" 404`, confirmed with the repo venv's uvicorn 0.24.0 (`... HTTP/1.1" 404 Not Found`).
+
+#### DD-41: [Step 7] Superseded verdict marking
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Mark Pass 3 too | Complete |
+| 2 | Pass 1/2 only | Literal scope |
+
+**Chosen:** Option 1 — Mark Pass 3 too.
+Applied: Step 7's verdict-marking awk also marks `## Review — 2026-09-05 (Pass 3 — hard cap)` and its check expects those three headings; a scratch-copy dry-run printed exactly the three and left the 2026-10-10 verdict unmarked.
+
+### To-Do: Mechanical Fixes (auto-applied)
+- [x] F51 Human gate awk: empty cell in any column flagged, rows 1–9 must pass in both phone columns, bold pass/fail parsed, phone Desktop-row fail flagged (with DD-37).
+- [x] F52 Step 3 install: the 403 retry now combines `--cache "$TMPDIR/npmcache"` with `registry.npmjs.org` in `allowed_domains`.
+- [x] F53 Step 3 Status row: the `find` parenthetical replaced with a note that Step 3's verify box checks it automatically.
+- [x] F54 Recording: desktop results are written `pass`/`fail` (optionally with the observed value); LAN-fallback rows take Y/N/N/A.
+- [x] F55 Step 5 intro: the invoking `/run-feature` session ends at the gate stop and does not run Phase A steps 7–10 yet.
+- [x] F56 Prerequisites: substitute Phase 0 health checks for uvicorn, pytest, tsc and vite (each exits 0 from the repo root).
+- [x] F57 Step 5 intro: the resume continues the same `/run-plan` pass, not a second run under the "exactly once" rule.
+- [x] F58 Commit boxes (Steps 1–4, 7, Finish, 5a template) tell `/git-commit` to stage exactly the paths `git status --short` listed.
+- [x] F59 `|| true` on the six expected-empty grep gates in Steps 2, 4 and 7; the criterion is empty output (also stated in the Steps note).
+- [x] F60 Row 8: exact per-browser revoke steps, and restore to Allow/Ask afterwards.
+- [x] F61 README Revert line: "only if step (1) changed it" and the alias source; Status row records Y + InterfaceAlias.
+- [x] F62 Status revert row: "left in place" scoped per change (Hyper-V rule any network; profile/host rule household Wi-Fi only).
+
+### Verdict
+[ ] Ready to proceed as-is
+[ ] Proceed after minor fixes
+[x] Requires changes before proceeding (all applied in this pass; Pass 3 re-checks)
+
+## Review — 2026-10-10 (Pass 3)
+Plan snapshot: /home/rmila/Code/meals4irl plans/mobile/mobile-reachability.md blob 7e110f66492f875230b01c3f4e5bc03fe4cb31be
+
+### Summary
+This is the final pass (hard cap). Pass 2's gate awk, the row 9 correction, the 5a fix-forward and the DD-40 log line all re-verified. Four subagents passed. Completeness failed on two live-data gaps in the human gate: row 7 creates a real product with the form's `1 ea` defaults and possibly a new catalog Ingredient, and re-running rows after a fix-forward consumes more real data. Both were resolved by the user (DD-42, DD-43). The rest are minor stop/handoff hardening. Verdict: proceed after the fixes below.
+
+### Subagent Results
+| # | Subagent | Verdict | Findings |
+|---|---|---|---|
+| 1 | Correctness & Accuracy | PASS | 0 critical, 0 major, 2 minor (1 descriptive) |
+| 2 | Full-Stack Trace | PASS | 0 critical, 0 major, 3 minor (1 descriptive) |
+| 3 | Ordering & Cleanup | PASS | 0 critical, 0 major, 3 minor (1 descriptive) |
+| 4 | Integration & Conventions | PASS | 0 critical, 0 major, 6 minor |
+| 5 | Verification & Coverage | PASS | 0 critical, 0 major, 1 minor |
+| 6 | Completeness & Risk | FAIL | 0 critical, 2 major, 1 minor (descriptive) |
+
+### Findings
+
+#### Major (should fix)
+- **[Step 5] Row 7's live write is underspecified (`1 ea` defaults, possible new Ingredient, partial-failure path, no Status record)** _(#6, #4)_ → DD-42
+- **[Step 5] Fix-forward re-runs consume live data; stale passing rows unspecified** _(#6)_ → DD-43
+
+#### Minor (nice to fix)
+- **[Step 5] Gate passes a desktop result that is neither pass nor fail** _(#1, #2, #5)_ → DD-44
+- **[Step 5] Gate passes vacuously if an anchor heading or phone row is missing** _(#2)_ → F63
+- **[Commit boxes] Stray-file stop never says to delete its marker on a later run** _(#3, #4)_ → F64
+- **[Step 3] Install box's last fallback has no canonical stop; `allowed_domains` is auto-mode only** _(#3, #4)_ → F65
+- **[Step 5] No final-report hand-off to `/run-feature` Phase A steps 7–10 after Finish** _(#4)_ → F66
+- **[Step 4] `CLAUDE.md` "tests live in sibling `__tests__/`" vs `frontend/__tests__/viteConfig.test.ts`** _(#4)_ → F67
+- **[Step 5] META-PLAN's "no database change" vs the deliberate live writes in rows 7 and 9** _(#4, #6)_ → F68
+
+### Design Decisions
+
+#### DD-42 (safety): [Step 5] Row 7's live write
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Disclose, set the true container size, prefer an existing ingredient, handle partial failure, record in Status | Accurate data, auditable |
+| 2 | Require an existing ingredient | No catalog write; fewer qualifying products |
+
+**Chosen:** Option 1 — Disclose, set the true size, record.
+Applied: Row 7's action now names the form's real fields (**Container Size**/**Container Unit** default `1`/`ea`, set the true pack size), says to reuse an existing ingredient by picking its suggestion and typing its exact qualifiers (a non-matching name + qualifiers creates a catalog `Ingredient`, per `getIngredientID` in `M4I.tsx`), quotes the form's validation messages and the "Product saved, but the pantry entry failed — use "Add another" to retry." path (tap **Add another**, record row 7 `fail` in Caveats), Part B's preconditions disclose the possible `Ingredient` write, and a `Row 7 product created (name, container size + unit, ingredient: existing / new)` Status row follows row 7.
+
+#### DD-43 (safety): [Step 5] Re-runs after a fix-forward
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Read-only rows 1–5, 8 and part A again; rows 6–7 and 9 only where failed, with fresh real data | Final-code coverage, minimal writes |
+| 2 | Only the failed rows | Fewest re-runs |
+| 3 | Whole matrix | Most live writes |
+
+**Chosen:** Option 1 — Read-only rows plus failed writes.
+Applied: the Fix-forward paragraph now has the user re-run desktop part A and phone rows 1–5 and 8 on both phones after a 5a cycle and refill those cells, and re-run rows 6–7 and 9 only where they failed with fresh genuine data (new unknown real product; another genuinely wrong count) added to the Row 7/Row 9 record rows, and Part B's preconditions say the same.
+
+#### DD-44: [Step 5] Desktop results gate
+| # | Option | Trade-off |
+|---|---|---|
+| 1 | Require `pass` (except the three Y/N LAN-fallback rows) | Strict |
+| 2 | Keep fail-only; fix the Recording wording | Lenient |
+
+**Chosen:** Option 1 — Require `pass`.
+Applied: the Human gate awk gained a clause printing `not pass:` for any filled Step 1–3 desktop result not starting with `pass` (the three LAN-fallback rows excluded by their exact labels), merged with F63's END block into one program, and Recording now allows only `pass`/`fail` in desktop rows (`—` only in a Row 7/Row 9 record cell whose write did not happen); dry-run with GNU awk 5.2.1 on scratch copies: pristine 52 lines rc 0, filled nothing rc 0, desktop `—`/`404`/`skipped` flagged, LAN-fallback `N`/`Y — Wi-Fi`/`left in place` pass, bold `**pass**` passes.
+
+### To-Do: Mechanical Fixes (auto-applied)
+- [x] F63 Human gate awk: END block prints `missing:` for an absent **Step 1 — proxy** / **Step 5 — real phones** anchor or phone row 1–9 (one program with DD-44; dry-run: renamed anchor and deleted row 5 each flagged, missing file exits 2).
+- [x] F64 Commit boxes (Steps 1–4, 7; 5a inherits the standard form): on a later run where the stray-file check passes, delete the `UNRESOLVED` line before committing and ticking.
+- [x] F65 Step 3 install: `allowed_domains` noted as auto-mode only; the last fallback is a canonical stop with a resume check (`npm ls @vitejs/plugin-basic-ssl` shows 2.3.0 → skip install, delete line, tick).
+- [x] F66 Finish box ends the final report with the hand-off line to `/run-feature` Phase A steps 7–10 (not `/run-feature F1`, not `/git-push` alone).
+- [x] F67 Step 4 CLAUDE.md to-do also amends the Structure bullet for `frontend/__tests__/viteConfig.test.ts`, gated by `grep -n "viteConfig.test.ts" CLAUDE.md`.
+- [x] F68 Part B preconditions: rows 7/9 are ordinary app data writes, not a backend or database change in META-PLAN F1's end-state sense.
+
+### Verdict
+[ ] Ready to proceed as-is
+[x] Proceed after minor fixes (all applied in this pass)
+[ ] Requires changes before proceeding
+
+### Resolve During Implementation
+- Pass 3 hard cap reached. Every Pass 3 finding was applied, so nothing executable is left open. Unverified on-device details are marked inline in the plan: the row-8 menu labels and whether the datalist shows option labels on the phones.
+
+### Descriptive cleanup: 20 fixed, 9 dropped
+
+### Missed-Finding Root Causes
+| Finding | Severity | Unit | cause_class | Root cause | Skill gap? | Ledger id |
+|---|---|---|---|---|---|---|
+| Gate awk caught only an empty last cell (Pass 2) | major | step-5f:dd-application | fix_regression | DD-33's self-check mutated only two-column tables | yes | plan-reviewer-20261010-001 |
+| Fix-forward re-runs consume live data (Pass 3) | major | step-5f:dd-application | fix_regression | DD-38 added a re-run loop without tracing write side effects | yes | plan-reviewer-20261010-002 |
+| Row 9 live write vs "only live-data write" (Pass 2) | major | subagent-6:completeness | trusted_assertion | plan's claim accepted without walking each row | yes | plan-reviewer-20261010-003 |
+| Row 7 `1 ea` defaults + Ingredient write (Pass 3) | major | subagent-6:completeness | incomplete_reads | form defaults and create path not read | yes | plan-reviewer-20261010-004 |
+| Failed row had no executable fix-forward (Pass 2) | major | subagent-6:completeness | scoped_too_narrowly | handoff checked only the happy path | yes | plan-reviewer-20261010-005 |
+
+6b: skipped (not the first review of this plan).

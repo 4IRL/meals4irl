@@ -10,6 +10,7 @@ Frontend commands run from the repo root (`package.json`, `vite.config.ts` and `
 
 ```sh
 npm run dev                # Vite on http://localhost:5173
+npm run dev:lan            # LAN bind + self-signed HTTPS on :5173, for phones
 npm run typecheck          # tsc -b (project refs in shared/)
 npm run lint               # eslint .
 npm run test               # vitest run (jsdom, globals, setup: frontend/test-setup.ts)
@@ -61,8 +62,8 @@ An autouse fixture monkeypatches `app.create_db_and_tables` and `app.needs_seed`
 ## Frontend architecture
 
 - **Code location:** the code is in `frontend/`, but the config is at the root. The `@/` alias maps to `frontend/` and is declared in **both** `vite.config.ts` and `shared/tsconfig.app.json`. Keep the two in sync. Use `@/` imports, without `.ts`/`.tsx` extensions.
-- **Structure:** `components/M4I.tsx` is the tab shell for Meals, Pantry, Groceries and Utils. The Groceries tab is still a static mock (`sampleGrocery`). Each feature folder has an entry file prefixed with `_` (`_MealPlanner.tsx`, `_Pantry.tsx`, `_ScanModal.tsx`), and MealPlanner splits its logic into `_MealPlannerFunctions/` (API, data, UI, effects). Tests live in sibling `__tests__/` folders.
-- **API layer:** `frontend/api/*API.ts` classes extend `BaseAPI`, which throws an `APIError` that carries `status`. Expected 404s (for example `getProductByBarcode`) are not logged. The base URL is hardcoded to `http://localhost:8000`. The Vite `/api` proxy (`:3000`) is unused, and backend CORS only allows localhost. Fixing this, along with dev HTTPS for phone camera scanning, is ROADMAP Phase 2.5 (META-PLAN `F1`).
+- **Structure:** `components/M4I.tsx` is the tab shell for Meals, Pantry, Groceries and Utils. The Groceries tab is still a static mock (`sampleGrocery`). Each feature folder has an entry file prefixed with `_` (`_MealPlanner.tsx`, `_Pantry.tsx`, `_ScanModal.tsx`), and MealPlanner splits its logic into `_MealPlannerFunctions/` (API, data, UI, effects). Tests live in sibling `__tests__/` folders, except `frontend/__tests__/viteConfig.test.ts`, which tests the root `vite.config.ts` from inside `frontend/` because only `frontend/` is type-checked with tests (`shared/tsconfig.app.json`).
+- **API layer:** `frontend/api/*API.ts` classes extend `BaseAPI`, which throws an `APIError` that carries `status`. Expected 404s (for example `getProductByBarcode`) are not logged. The base is same-origin `/api` (`resolveApiBase` in `frontend/api/baseAPI.ts`); `VITE_API_BASE_URL` overrides it at build time, for plain `npm run dev` only. The `apiProxy` in `vite.config.ts` (set on both `server.proxy` and `preview.proxy`) forwards `/api` to `127.0.0.1:8000` with the prefix stripped, so endpoint literals must match the backend's trailing-slash form exactly (a Starlette 307 would escape `/api`). Backend CORS stays localhost-only on purpose: proxied traffic is same-origin. `npm run dev:lan` adds a LAN bind and self-signed HTTPS (`@vitejs/plugin-basic-ssl`) for phone camera scanning; see the root README's "Mobile dev (LAN + HTTPS)".
 - **Types and units:** shared types are in `frontend/types/MealPlanTypes.ts`. Unit vocabularies are in `frontend/assets/constants.ts` and must mirror the backend enums.
 - **UI:** MUI combined with Tailwind v4, and `lucide-react` for icons.
 

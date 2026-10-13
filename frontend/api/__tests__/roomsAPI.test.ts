@@ -29,7 +29,7 @@ describe('roomsAPI CRUD requests', () => {
         await roomsAPI.createRoom({ name: 'Pantry', parent_id: 1 });
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/room',
+            '/api/room',
             expect.objectContaining({
                 method: 'POST',
                 body: JSON.stringify({ name: 'Pantry', parent_id: 1 }),
@@ -44,7 +44,7 @@ describe('roomsAPI CRUD requests', () => {
 
         expect(rooms).toEqual([pantryRoom]);
         const [url, options] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://localhost:8000/rooms/');
+        expect(url).toBe('/api/rooms/');
         expect(options.method).toBeUndefined(); // default GET
         expect(options.body).toBeUndefined();
     });
@@ -54,7 +54,7 @@ describe('roomsAPI CRUD requests', () => {
 
         expect(room).toEqual(pantryRoom);
         const [url, options] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://localhost:8000/room/3');
+        expect(url).toBe('/api/room/3');
         expect(options.method).toBeUndefined(); // default GET
         expect(options.body).toBeUndefined();
     });
@@ -63,7 +63,7 @@ describe('roomsAPI CRUD requests', () => {
         await roomsAPI.updateRoom(3, { name: 'Cellar' });
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/room/3',
+            '/api/room/3',
             expect.objectContaining({
                 method: 'PUT',
                 body: JSON.stringify({ name: 'Cellar' }),
@@ -75,7 +75,7 @@ describe('roomsAPI CRUD requests', () => {
         await roomsAPI.updateRoom(3, { parent_id: null });
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/room/3',
+            '/api/room/3',
             expect.objectContaining({
                 method: 'PUT',
                 // JSON must carry an explicit null (not omit the key) — the
@@ -89,7 +89,7 @@ describe('roomsAPI CRUD requests', () => {
         await roomsAPI.deleteRoom(3);
 
         const [url, options] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://localhost:8000/room/3');
+        expect(url).toBe('/api/room/3');
         expect(options.method).toBe('DELETE');
         expect(options.body).toBeUndefined();
     });

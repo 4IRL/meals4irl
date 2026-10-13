@@ -48,7 +48,7 @@ describe('productsAPI.getProductByBarcode', () => {
 
         expect(product).toEqual(ragu);
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/product/by_barcode/036200002506',
+            '/api/product/by_barcode/036200002506',
             expect.any(Object)
         );
     });
@@ -88,7 +88,7 @@ describe('productsAPI.getProductByBarcode', () => {
         await productsAPI.getProductByBarcode('AB/12 #3');
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/product/by_barcode/AB%2F12%20%233',
+            '/api/product/by_barcode/AB%2F12%20%233',
             expect.any(Object)
         );
     });
@@ -99,7 +99,7 @@ describe('productsAPI.getProductByBarcode', () => {
         await productsAPI.getProductByBarcode('  036200002506  ');
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/product/by_barcode/036200002506',
+            '/api/product/by_barcode/036200002506',
             expect.any(Object)
         );
     });
@@ -123,7 +123,7 @@ describe('productsAPI CRUD requests', () => {
 
         expect(product).toEqual(ragu);
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/product',
+            '/api/product',
             expect.objectContaining({
                 method: 'POST',
                 body: JSON.stringify(raguCreate),
@@ -138,7 +138,7 @@ describe('productsAPI CRUD requests', () => {
 
         expect(products).toEqual([ragu]);
         const [url, options] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://localhost:8000/products/');
+        expect(url).toBe('/api/products/');
         expect(options.method).toBeUndefined(); // default GET
         expect(options.body).toBeUndefined();
     });
@@ -148,7 +148,7 @@ describe('productsAPI CRUD requests', () => {
 
         expect(product).toEqual(ragu);
         const [url, options] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://localhost:8000/product/1');
+        expect(url).toBe('/api/product/1');
         expect(options.method).toBeUndefined(); // default GET
         expect(options.body).toBeUndefined();
     });
@@ -157,7 +157,7 @@ describe('productsAPI CRUD requests', () => {
         await productsAPI.updateProduct(1, { brand: 'Ragu Foods' });
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/product/1',
+            '/api/product/1',
             expect.objectContaining({
                 method: 'PUT',
                 body: JSON.stringify({ brand: 'Ragu Foods' }),
@@ -169,7 +169,7 @@ describe('productsAPI CRUD requests', () => {
         await productsAPI.deleteProduct(1);
 
         const [url, options] = fetchMock.mock.calls[0];
-        expect(url).toBe('http://localhost:8000/product/1');
+        expect(url).toBe('/api/product/1');
         expect(options.method).toBe('DELETE');
         expect(options.body).toBeUndefined();
     });

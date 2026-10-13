@@ -33,7 +33,7 @@ describe('ingredientsAPI.convertIngredientUnit URL construction', () => {
         await ingredientsAPI.convertIngredientUnit(1, 2, 'g', 'kg');
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/ingredient/1/convert?qty=2&from_unit=g&to_unit=kg',
+            '/api/ingredient/1/convert?qty=2&from_unit=g&to_unit=kg',
             expect.any(Object)
         );
     });
@@ -45,7 +45,7 @@ describe('ingredientsAPI.convertIngredientUnit URL construction', () => {
         await ingredientsAPI.convertIngredientUnit(1, 2, 'fl oz', 'cm³');
 
         expect(fetchMock).toHaveBeenCalledWith(
-            'http://localhost:8000/ingredient/1/convert?qty=2&from_unit=fl%20oz&to_unit=cm%C2%B3',
+            '/api/ingredient/1/convert?qty=2&from_unit=fl%20oz&to_unit=cm%C2%B3',
             expect.any(Object)
         );
     });
