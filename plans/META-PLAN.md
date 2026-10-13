@@ -43,13 +43,11 @@
 
 ## Where the work stands
 
-**★FOCUS: `F1` — Mobile reachability** (runnable; branch `feature/mobile`). See
-*Shortest path to the focus feature* below.
+**★FOCUS: `F2` — Grocery list data model + list API** (runnable; branch
+`feature/grocery-list-model`). See *Shortest path to the focus feature* below.
 
-F1 is the whole of ROADMAP Phase 2.5, the `active` phase, and its plan is already written
-and reviewed. Phase 3 (`planned`) is decomposed into a hard chain, F2 → F3 → F4 → F5. Only
-F2 (backend-only) could start before F1 merges, in a worktree. Phases 4–6 get F-IDs
-through `/new-feature` when they come up.
+ROADMAP Phase 2.5 is done. Phase 3 is decomposed into a hard chain, F2 → F3 → F4 → F5,
+and F2 heads it. Phases 4–6 get F-IDs through `/new-feature` when they come up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -58,10 +56,11 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-Nothing gates F1 in the repo: `main` is green, no schema change is involved, so no
-`M4I.db` backup or migration is needed. Its last step is a human gate: the owner runs the
-real-phone checklist (iOS Safari and Android Chrome on the household LAN) outside the
-sandbox, which cannot listen on ports 5173/8000.
+Nothing gates F2 in the repo: `main` is green and it has no prerequisite feature. It adds
+new tables only (invariant 2), so `create_all` picks them up without a migration script,
+but back up `M4I.db` before the first backend start on its branch (invariant 3). It is
+backend-only, so it has no real-device gate. Its week-identity decision (Open risk (a))
+fixes the contract F3 and F4 build on.
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -73,7 +72,6 @@ sandbox, which cannot listen on ports 5173/8000.
 
 **Next F-ID:** `F6`
 
-- [ ] **F1** (added 2026-10-09): Phase 2.5 mobile reachability fix — dev-HTTPS so `getUserMedia` isn't blocked over LAN HTTP, a relative/env-driven API base with the Vite `/api` proxy retargeted to `:8000` and a LAN-bound dev server, and retroactive real-phone verification of Phase 1's scan flow on both iOS Safari and Android Chrome; already planned at `plans/mobile/mobile-reachability.md`.
 - [ ] **F2** (added 2026-10-10): Phase 3 decomposition — grocery list data model + list API: a persisted per-week list, with manual add, check-off and delete.
 - [ ] **F3** (added 2026-10-10): Phase 3 decomposition — generation engine (finalize week): meal plan minus pantry stock, unit-converted, rounded up to whole containers, shared meals counted once; no linked product → generic flagged line, several → most recently stocked (overridable), "to taste" → reminder lines.
 - [ ] **F4** (added 2026-10-10): Phase 3 decomposition — a real Groceries tab (check-off, manual add, regenerate), the pantry's "add to grocery list", and a finalize-week action in the planner.
@@ -85,13 +83,12 @@ sandbox, which cannot listen on ports 5173/8000.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F1** — Mobile reachability **[FOCUS]** | M | — | 2.5 |
-| 2 | **F2** — Grocery list data model + list API | M | — (soft: F1) | 3 |
-| 3 | **F3** — Grocery generation engine (finalize week) | L | F2 | 3 |
-| 4 | **F4** — Groceries tab + finalize/pantry entry points | L | F3, F1 | 3 |
-| 5 | **F5** — Restock on check-off | M | F4 | 3 |
+| ★ 1 | **F2** — Grocery list data model + list API **[FOCUS]** | M | — | 3 |
+| 2 | **F3** — Grocery generation engine (finalize week) | L | F2 | 3 |
+| 3 | **F4** — Groceries tab + finalize/pantry entry points | L | F3 | 3 |
+| 4 | **F5** — Restock on check-off | M | F4 | 3 |
 
-**Effort tally (remaining).** 12 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 10 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -111,8 +108,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F1 — Mobile reachability** ★FOCUS | in-review | `feature/mobile` | #19 |
-| **F2 — Grocery list data model + list API** | pending | `feature/grocery-list-model` | — |
+| **F2 — Grocery list data model + list API** ★FOCUS | pending | `feature/grocery-list-model` | — |
 | **F3 — Grocery generation engine** | pending | `feature/grocery-engine` | — |
 | **F4 — Groceries tab + entry points** | pending | `feature/groceries-tab` | — |
 | **F5 — Restock on check-off** | pending | `feature/grocery-restock` | — |
@@ -130,7 +126,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #15 / `3b270be`)
+## Baseline: the codebase as it exists today (`main` at #19 / `391d93c`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -161,7 +157,7 @@ item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a tra
 (`GET /rooms/`), plus `GET /product/by_barcode/{barcode}`, `GET /ingredient/{id}/convert`,
 `POST /recipe/draft` (deterministic stub), `GET /recipe/{id}/canonical`, `GET /healthz`.
 FK violations map to 409 via `is_fk_violation()`. CORS allows only the four `localhost`
-origins (5173/8000 × http/https).
+origins (5173/8000 × http/https; see invariant 10).
 
 **Key modules / UI.**
 - `frontend/components/M4I.tsx`: tab shell (Meals, Pantry, Groceries, Utils); the
@@ -171,19 +167,26 @@ origins (5173/8000 × http/https).
 - `frontend/components/Pantry/`: pantry table (edit/archive/restore, room filter) and
   `ScanModal/` (camera scan via `frontend/hooks/useCamera.ts` + `useScanLoop.ts`).
 - `frontend/components/Utils/`: users, recipe kinds, `RoomManager`.
-- `frontend/api/*API.ts` extend `BaseAPI`; `baseAPI.ts:1` hardcodes
-  `API_BASE_URL = 'http://localhost:8000'`. `vite.config.ts` proxies `/api` to
-  `http://localhost:3000` (unused), has no `server.host` and no HTTPS plugin, and is also
-  Vitest's config.
+- `frontend/api/*API.ts` extend `BaseAPI`; `baseAPI.ts`'s `resolveApiBase` defaults the
+  base to same-origin `/api`, overridable at build time by `VITE_API_BASE_URL` (trailing
+  slash stripped).
+- `vite.config.ts` (also Vitest's config; type-checked without `@types/node`) exports a
+  `({ command, mode })` function. A shared `apiProxy` on both `server.proxy` and
+  `preview.proxy` forwards `/api` to `http://127.0.0.1:8000` with the prefix stripped.
+  Only `serve` in mode `lan` (`npm run dev:lan`) adds `server.host: true` and the
+  `@vitejs/plugin-basic-ssl` self-signed cert; plain `npm run dev` is
+  `http://localhost:5173`. `frontend/__tests__/viteConfig.test.ts` pins the proxy and the
+  mode gate; README "Mobile dev (LAN + HTTPS)" has the phone workflow.
 - `backend/scripts/migrate_unit_strings.py`: the template for idempotent value-normalizing
   migrations that refuse to run without a fresh `M4I.db.bak`.
 
 **Tests & CI.** Backend 311 passed / 5 skipped (the skips are the deferred DailyNote
-contracts in `backend/tests/test_deferred_features.py`); frontend 29 files / 222 tests;
+contracts in `backend/tests/test_deferred_features.py`); frontend 30 files / 242 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
 
-**Deployment.** None. Dev only: uvicorn on `localhost:8000`, Vite on `localhost:5173`.
+**Deployment.** None. Dev only: uvicorn on `localhost:8000`, Vite on `localhost:5173`
+(`dev:lan` scanning verified on iOS Safari and Android Chrome).
 `docker/Dockerfile` is a non-working copy from a Flask sibling.
 
 ### Standing invariants (must not regress)
@@ -209,11 +212,16 @@ changes land by PR.
    (pre-F-ID).
 9. The `@/` alias is declared in both `vite.config.ts` and `shared/tsconfig.app.json`, kept
    in sync; imports carry no `.ts`/`.tsx` extensions (pre-F-ID, #13).
+10. The frontend reaches the backend only through the same-origin `/api` base; the proxy
+    strips the prefix, so endpoint literals match the backend's trailing-slash form
+    exactly (a Starlette 307 would escape `/api`), and CORS stays `localhost`-only. Phase
+    4's reverse proxy must keep this contract (F1, #19).
 
 ### Assumptions to revisit at planning time
 
 1. `.claude/settings.json`'s sandbox block is shadowed from agent reads and has never been
-   verified by an agent; F1's Step 0 asks the owner to confirm it.
+   verified by an agent; the owner left its confirmation row blank at F1's real-phone
+   gate, so it is still unconfirmed.
 
 ---
 
@@ -281,14 +289,15 @@ Standing invariants.
   under `plans/*/reviews/`)*: e.g. `/healthz` returning 503 on an unhealthy dependency,
   barcode-normalization tests, a stale `docker/Dockerfile`, a Node `engines` floor. Harvest
   them with `/compact-plans` and promote what is still wanted through `/new-feature`.
-- **Mark superseded review verdicts** *(from #14 push-review)*:
-  `plans/mobile/reviews/mobile-reachability-review.md` should note that its Pass 1/2
-  verdicts are superseded by Pass 3. Docs-only, S; can ride in F1.
+- **F1 push-review minors** *(from #19, `plans/mobile/reviews/push-review-feature-mobile.md`)*:
+  trim the long `resolveApiBase` and `apiProxy` comments; add a `VITE_API_BASE_URL=/`
+  env-stub test; a dev-only `console.warn` when the override is set but blank; optionally a
+  startup warning in lan mode that the unauthenticated API is LAN-reachable. S.
 - **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: on the Raspberry Pi 5,
   a reverse proxy (Caddy or nginx) strips `/api` and forwards to a loopback uvicorn while
-  serving the built bundle, mirroring F1's dev proxy so no `VITE_API_BASE_URL` override is
-  needed (rejected: `cloudflared` ingress rules alone, since they do not rewrite paths, and
-  FastAPI serving the bundle). Tailscale uses the server's own identity with its own cert
+  serving the built bundle, mirroring the dev `/api` proxy (invariant 10) so no
+  `VITE_API_BASE_URL` override is needed (rejected: `cloudflared` ingress rules alone,
+  since they do not rewrite paths, and FastAPI serving the bundle). Tailscale uses the server's own identity with its own cert
   (`tailscale cert`). A Cloudflare-registered domain is held for Phase 6 public hosting.
   Backups become at least a scheduled online-backup copy whose restore is checked.
 - **Phase 6 inputs** *(from the pre-adoption roadmap)*: the DailyNote router (table exists,
@@ -303,67 +312,15 @@ Standing invariants.
 > says otherwise. A section is deleted at its feature's fold-back. A superseded feature
 > keeps only a one-line banner here while its ID is referenced elsewhere.
 
-## F1 — Mobile reachability · Phase 2.5 · Effort M · ★FOCUS · (added 2026-10-09)
-
-**Goal.** A phone on the household LAN loads the app over HTTPS from the dev box and scans
-a real barcode with its camera, on both iOS Safari and Android Chrome
-([Feature list](#feature-list-intake-record)).
-
-**Rank rationale.** It is all of the `active` phase, and Phase 3's mobile-primary grocery
-list would hit the same LAN blocker.
-
-**Dependencies.** None in the repo. Its verification has a hard human gate: the owner runs
-the real-phone checklist (plan Step 5) outside the sandbox and records per-device results
-in the plan's Status section.
-
-**Sizing.** 5/14 (surfaces 1 — frontend API base plus dev config and README, no backend,
-unknowns 1 — `@vitejs/plugin-basic-ssl`, documented, gates 2 — human real-device
-verification on two phones, coupling 1 — reads invariant 4 and must leave Vitest's shared
-`vite.config.ts` untouched) → **M**; split check pass: 8 plan steps, one external gate,
-≤ 6 end-state facts.
-
-**Assumed starting state** = **Baseline**. Verify:
-- `grep -n "API_BASE_URL = 'http://localhost:8000'" frontend/api/baseAPI.ts` hits line 1.
-- `grep -n "'/api': 'http://localhost:3000'" vite.config.ts` hits; `grep -nE '^\s+host:' vite.config.ts` misses.
-- `grep -c basic-ssl package.json` prints `0`.
-- `plans/mobile/mobile-reachability.md` exists with `finished: false`.
-
-**Expected end state** (repo-checkable):
-- The frontend uses a same-origin `/api` base (env-overridable); no composed
-  `'http://localhost:8000/` URL literal remains in `frontend/`.
-- The Vite `/api` proxy forwards to `:8000` with the prefix stripped, for dev and preview.
-- An opt-in `npm run dev:lan` binds to the LAN with HTTPS; plain `npm run dev` is unchanged.
-- `README.md` has a "Mobile dev (LAN + HTTPS)" section.
-- The plan's Status records passing per-device results on iOS Safari and Android Chrome,
-  and `finished: true`.
-- All suites green; Standing invariants 1–9 untouched (no backend or database change).
-
-**Test-suite deltas.** API-client URL expectations (19 across four `frontend/api/__tests__`
-files) move to the new base; TDD tests for the base resolver. No backend test change.
-
-**Open risks / decisions.** (a) The plan's review closed at "requires minor changes before
-proceeding"; resolve those at the planning step with `/plan-reviewer` rather than
-re-planning. (b) Plan Step 0's branch to-do is already satisfied (#14 merged); only the
-owner's sandbox-block check remains. (c) Plan Step 6 edits the pre-adoption roadmap by line
-number; it is superseded by the fold-back, which closes
-Phase 2.5 in `ROADMAP.md` (Current-state row 4, phase status, Phase 3 `active`).
-
-**Session.** Per-feature session contract on branch `feature/mobile`; plan at
-`plans/mobile/mobile-reachability.md`.
-
----
-
-## F2 — Grocery list data model + list API · Phase 3 · Effort M · (added 2026-10-10)
+## F2 — Grocery list data model + list API · Phase 3 · Effort M · ★FOCUS · (added 2026-10-10)
 
 **Goal.** A persisted per-week grocery list exists in the database and over the API, with
 manual add, check-off and delete. Generation is not part of this feature
 ([Feature list](#feature-list-intake-record)).
 
 **Rank rationale.** It is the foundation that F3's engine writes into and F4's tab reads.
-Because it is backend-only, it is the one Phase 3 feature that can run before F1 merges.
 
-**Dependencies.** None hard. Soft: after F1, per the ROADMAP phase order. Its surfaces are
-disjoint from F1's (backend only), so a worktree can run it alongside F1.
+**Dependencies.** None.
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
@@ -451,12 +408,12 @@ planner and the pantry ([Feature list](#feature-list-intake-record)).
 **Rank rationale.** It is the user-facing half of capability 3, and it carries the
 phase's real-device exit criteria.
 
-**Dependencies.** F3 (hard: its API). F1 (hard: the mobile check-off verification needs
-phone reachability).
+**Dependencies.** F3 (hard: its API). Its mobile check-off verification runs on a phone
+through `npm run dev:lan` (Baseline).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
-**Assumed starting state** = F3's *Expected end state*, plus F1's. Verify:
+**Assumed starting state** = F3's *Expected end state*. Verify:
 - `grep -n sampleGrocery frontend/components/M4I.tsx` hits.
 - `grep -n 'aria-disabled="true"' frontend/components/Pantry/_Pantry.tsx` hits the
   placeholder "Add to Grocery List" button.
@@ -521,23 +478,19 @@ generation resolves it.
 ## Dependencies & couplings (remaining work)
 
 ```
-Phase 2.5:  ★ F1 ──► [human gate: real-phone checklist on iOS Safari + Android Chrome]
-Phase 3:    F2 ──► F3 ──► F4 ──► F5
-                          ▲
-            F1 ───────────┘   F4 ──► [human gate: one-handed phone check-off + kiosk viewport]
+Phase 3:    ★ F2 ──► F3 ──► F4 ──► F5
+                            F4 ──► [human gate: one-handed phone check-off + kiosk viewport]
 ```
 
-- **Hard chains:** F2 → F3 → F4 → F5. F4 also needs F1, because its mobile check-off
-  verification runs on a phone over the LAN.
-- **Soft preferences:** F2 after F1, per the ROADMAP phase order. F2 is backend-only and
-  disjoint from F1, so it may run concurrently in a worktree.
+- **Hard chains:** F2 → F3 → F4 → F5.
+- **Soft preferences:** none.
 - **Couplings to honor (Phase 3):** F2's `GroceryListItem` shape (source, flag, nullable
   product) is the contract F3 writes and F4 renders. F3's regenerate must preserve
   `manual` lines, which F4's manual add and F5's restock rely on. F5 must restore archived
   pantry rows rather than duplicate them (invariant 5).
-- **Couplings to honor:** F1's relative `/api` base is the contract Phase 4's reverse proxy
-  must keep (see Deferred follow-ups, Phase 4 inputs). F1 must not widen the CORS allowlist
-  beyond `localhost`; same-origin proxying makes that unnecessary.
+- **Couplings to honor:** every new API client (F4's `GroceryAPI`) goes through the
+  same-origin `/api` base and matches the backend's trailing-slash routes exactly
+  (invariant 10); no feature widens the CORS allowlist.
 
 ---
 

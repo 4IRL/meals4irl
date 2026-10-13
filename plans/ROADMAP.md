@@ -71,14 +71,14 @@ phones reach it through a household VPN, with no public exposure.
 
 ## Current state
 
-*As of 2026-10-09.*
+*As of 2026-10-12.*
 
 | # | Capability | State | Delivered by |
 |---|---|---|---|
 | 1 | Recipes linked to store products | partial — products link to ingredients and recipes are authored in-app; the upload → draft-review flow does not exist yet | Phases 1, 3, 5 |
 | 2 | Weekly meal plan | partial — planner works on a desktop browser; no kiosk deployment or cook mode | Phase 4 |
 | 3 | Grocery list from the week | none — unit conversion is in place, the engine and real grocery tab are not | Phase 3 |
-| 4 | Pantry by barcode scan | partial — scan flow, rooms and archive-at-zero ship, but a phone on the LAN cannot reach the app or open its camera | Phases 2.5, 4 |
+| 4 | Pantry by barcode scan | partial — scan flow, rooms and archive-at-zero ship and work from a phone on the household LAN over HTTPS against the dev box; no household-server deployment, VPN or PWA yet | Phase 4 |
 
 ## Principles & constraints
 
@@ -108,23 +108,7 @@ phones reach it through a household VPN, with no public exposure.
 
 ### Phase 2: Unit conversion service · done (2026-09-03) — enum-typed units end to end, live data migrated, conversion in the UI.
 
-### Phase 2.5: Mobile reachability · active
-
-**Goal.** A phone on the household LAN loads the app over HTTPS and scans with its camera.
-**Advances capabilities:** 4.
-
-- The app is reachable same-origin from a phone on the LAN, in a secure context so the
-  camera opens; the desktop `localhost` workflow is unchanged.
-- Phase 1's shipped scan flow is verified retroactively on real phones.
-
-**Exit criteria.** On the household LAN, a phone loads the app over HTTPS and every panel's
-API calls succeed; a real barcode scan round-trips on **both** iOS Safari and Android
-Chrome; the desktop workflow is unchanged; all quality gates are green; the README
-documents the mobile dev workflow.
-
-**Why here.** Phase 1 needed it and never got it, and Phase 3's grocery list is also
-mobile-primary. It is narrow dev configuration that should not wait for Phase 4, which
-later supersedes its interim certificate.
+### Phase 2.5: Mobile reachability · done (2026-10-12) — same-origin `/api` proxy, opt-in LAN HTTPS dev server, scan flow verified on iOS Safari and Android Chrome.
 
 ### Phase 3: Grocery list engine · planned
 
