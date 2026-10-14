@@ -328,7 +328,9 @@ Standing invariants.
   `VITE_API_BASE_URL` override is needed (rejected: `cloudflared` ingress rules alone,
   since they do not rewrite paths, and FastAPI serving the bundle). Tailscale uses the server's own identity with its own cert
   (`tailscale cert`). A Cloudflare-registered domain is held for Phase 6 public hosting.
-  Backups become at least a scheduled online-backup copy whose restore is checked.
+  Backups become at least a scheduled online-backup copy whose restore is checked. Kitchen
+  kiosk hardware (requirements, shortlist, open checks before buying):
+  `plans/kiosk/research-kiosk-hardware.md`.
 - **Recipe-sufficiency views** *(owner idea, 2026-10-13; enter through `/new-feature`
   after F12)*: a per-recipe indicator in the planner's recipe-selection pane (do pantry +
   grocery list cover it?) and a minimizable recipe explorer on the pantry tab (recipes
