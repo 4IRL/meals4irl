@@ -73,7 +73,7 @@ phones reach it through a household VPN, with no public exposure.
 
 ## Current state
 
-*As of 2026-10-12.*
+*As of 2026-10-13.*
 
 | # | Capability | State | Delivered by |
 |---|---|---|---|
@@ -112,7 +112,7 @@ phones reach it through a household VPN, with no public exposure.
 
 ### Phase 2.5: Mobile reachability · done (2026-10-12) — same-origin `/api` proxy, opt-in LAN HTTPS dev server, scan flow verified on iOS Safari and Android Chrome.
 
-### Phase 3: Grocery list engine · planned
+### Phase 3: Grocery list engine · active
 
 **Goal.** Generating for the planner's visible week produces a correct, shoppable,
 store-ordered list. **Advances capabilities:** 3, 1 (product-linking UX).
