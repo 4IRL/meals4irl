@@ -73,7 +73,7 @@ phones reach it through a household VPN, with no public exposure.
 
 ## Current state
 
-*As of 2026-10-12.*
+*As of 2026-10-13.*
 
 | # | Capability | State | Delivered by |
 |---|---|---|---|
