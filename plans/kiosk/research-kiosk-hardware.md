@@ -6,9 +6,11 @@ found by web search; check them live before buying.
 ## Requirements
 - Wall-mounted touchscreen, about the size of a Skylight 27" Calendar; 32" or larger preferred.
 - Chromium in full-screen kiosk mode (possibly the `pi-kiosk` shell) on `https://meals.milarachi.app`.
-- Reaching the app: the name resolves to the Pi 5's Tailscale 100.x address
+- Reaching the app: the name resolves to the app-server Pi 5's Tailscale 100.x address
   (`_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md`), so the kiosk must run
-  Tailscale. A LAN-only device would need a Pi-hole override pointing the name at the LAN IP.
+  Tailscale. A LAN-only device would need a Pi-hole override pointing the name at the LAN IP
+  (Pi-hole is step 4 of `_STRONGHOLD/decisions/2026-10-13-household-hosting-rollout.md`
+  and is not deployed yet).
 - Phase 4 use: recipe reference and cook mode, a large weekly planner, wake lock. Readable
   across the kitchen; usable with wet or greasy hands.
 
@@ -28,15 +30,16 @@ display-off schedule, handles longevity and idle power. Avoid OLED for this job.
 |---|---|---|---|---|---|---|
 | 1 | **ViewSonic TD3207** + Pi 5 | 32" 1080p, 10-pt PCAP, 3 mm 7H glass, 2% haze, IP65 front | Open frame; VESA 200×100 / 400×200 | 46 W typical, 0.5 W standby | 24/7, 3 yr incl. backlight | $1,030 + Pi kit ≈ **$1,200** |
 | 2 | **Elo 3203L** + Pi 5 | 32" 1080p, 40-pt PCAP with palm rejection, clear anti-friction glass (anti-glare not confirmed) | Finished black bezel; VESA 400×400 | 44 W typical | 50k h MTBF (24/7 not stated), 3 yr advance replacement | $1,290 at CDW (4–6 wk) + Pi ≈ **$1,450** |
-| 3 | **Philips 32BDL3651T** (built-in Android) | 32" 1080p PCAP | Signage bezel, VESA | n/a | **18/7** rated | MSRP $1,123; stock spotty |
-| 4 | **Elo 2703LM** + Pi 5 | 27" 1080p, 10-pt PCAP, anti-glare, IP54 | VESA 100×100 | n/a | 3 yr | $1,100 at NeweggBusiness + Pi ≈ **$1,260** |
-| 5 | **ViewSonic TD2760** + Pi 5 | 27" 1080p VA, 10-pt PCAP | Ergonomic stand, VESA | n/a | Office grade, not rated 24/7 | $540 (Staples/CDW) + Pi ≈ **$700** |
+| 3 | **Philips 32BDL3651T** (built-in Android) | 32" 1080p PCAP | Signage bezel, VESA | not researched | **18/7** rated | MSRP $1,123; stock spotty |
+| 4 | **Elo 2703LM** + Pi 5 | 27" 1080p, 10-pt PCAP, anti-glare, IP54 | VESA 100×100 | not researched | 3 yr | $1,100 at NeweggBusiness + Pi ≈ **$1,260** |
+| 5 | **ViewSonic TD2760** + Pi 5 | 27" 1080p VA, 10-pt PCAP | Ergonomic stand, VESA | not researched | Office grade, not rated 24/7 | $540 (Staples/CDW) + Pi ≈ **$700** |
 
-"Pi kit" means a Raspberry Pi 5 4 GB (now **$110** after the 2026 RAM-driven price
-increases) plus a PSU, case and storage, about $50. Use 4 GB rather than 2 GB, because
+"Pi kit" means a second Raspberry Pi 5 (the kiosk's own, separate from the app server),
+4 GB (now **$110** after the 2026 RAM-driven price increases), plus a PSU, case and
+storage, about $50. Use 4 GB rather than 2 GB, because
 Chromium is memory-hungry. The Pi uses only a few watts, mounts on the display's VESA
-plate, and runs Tailscale, Chromium and `pi-kiosk` exactly like the chores4irl wall Pi,
-so the household runs one software stack.
+plate, and runs the same software stack (Tailscale, Chromium and `pi-kiosk`) as the
+chores4irl wall Pi (a Pi 4), so the household runs one stack.
 
 ### Notes per option
 1. **TD3207.** The best spec for the money at 32": rated for 24/7 use, an IP65 front that
@@ -74,7 +77,8 @@ Open checks before buying: TD3207 water rejection and anti-glare finish; the 320
 datasheet; where a power outlet goes behind the mount (both displays use internal PSUs, so
 one in-wall outlet plus the Pi's USB-C PSU, or a recessed media box, will do); and
 whether the FiOS router blocks 100.x DNS answers (the hosting decision's open question;
-it doesn't matter on a Tailscale client).
+it doesn't matter on a Tailscale client). These checks are settled when the Phase 4 kiosk
+feature is planned.
 
 ## Sources
 - ViewSonic TD3207: https://www.viewsonic.com/us/td3207.html
