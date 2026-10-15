@@ -49,12 +49,11 @@
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that lands first: F18 (schema + rebuild) → F7 (Product-only pantry), with
 F18 → F19 (store manager) → F20 (product form) supplying the stores the grocery list sorts
-and filters by, and F8–F10 alongside. Phase 4's household
-deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
-Phase 3 closing (F14) and on the external `homelab` step 1 (Pi 5 bootstrap). Phase 4's
-kiosk and PWA work, and Phases 5–6, get F-IDs through `/new-feature` when they come up;
-F15 (Phase 6 per-day notes) already has one and is free-floating, runnable whenever the
-owner picks it up.
+and filters by, and F8–F10 alongside. Phase 4's household deployment is F16 (go-live at
+`meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing (F14) and on the
+external `homelab` step 1 (Pi 5 bootstrap). Phase 4's kiosk and PWA work, and Phases 5–6,
+get F-IDs through `/new-feature` when they come up; F15 (Phase 6 per-day notes) already
+has one and is free-floating, runnable whenever the owner picks it up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -69,7 +68,8 @@ the first feature to change an existing table, so it also relaxes invariant 2 (w
 table-rebuild scripts, and its `product` rebuild script becomes the template F7 follows.
 Back up `M4I.db` before the first backend start on its branch (invariant 3). F7 then
 makes every pantry row a Product row, which F10 and the whole grocery chain (F11 → F14)
-need; F19 and F20 can run beside F7 and must land before F13.
+need. F19 can run beside F7; F20 runs before or after F7 but never at the same time
+(both edit the scan flow). F19 and F20 must both land before F13.
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -83,11 +83,8 @@ need; F19 and F20 can run beside F7 and must land before F13.
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
-(F2 → F11, F3 → F12, F4 → F13, F5 → F14). F6 (catalog reshape I: stores + Product
-changes, added 2026-10-13) was superseded on 2026-10-15 when its planning-step sizing
-scored 8/14 with split triggers (Effort L, Data = 2); it is split into F18 (schema +
-rebuild), F19 (store manager) and F20 (product form). These IDs are retired, never
-reused.
+(F2 → F11, F3 → F12, F4 → F13, F5 → F14). F6 (catalog reshape I, added 2026-10-13) was
+split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 
 - [ ] **F7** (added 2026-10-13): Catalog reshape, then the pantry slimming: pantry reduced to Product-only (ingredient_id, containerSize, containerUnit, store and brand removed); the table-rebuild migration with the four approved data fixes, and the pantry and scan UI changes that follow.
 - [ ] **F8** (added 2026-10-13): Ingredient substitutes: a link table to back the later swap UI.
@@ -431,7 +428,8 @@ the pantry search keeps matching on ingredient name (now through the Product).
 **Goal.** Record that one ingredient can stand in for another, to back a later swap UI
 ([Feature list](#feature-list-intake-record)).
 
-**Rank rationale.** Independent and small; it can run in a worktree beside the catalog chain (F18/F7).
+**Rank rationale.** Independent and small; it can run in a worktree beside the catalog
+chain (F18/F7).
 
 **Dependencies.** None (a new table only).
 
@@ -1015,7 +1013,8 @@ as paper towels) and a store can be chosen ([Feature list](#feature-list-intake-
 **Rank rationale.** Without it, `store_id` is never set through the UI and F13's store
 sort and filter have nothing to show.
 
-**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`).
+**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`). Not F7, but it shares
+the scan-flow surface with F7 (see *Couplings*): never run them at the same time.
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
@@ -1061,27 +1060,29 @@ Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. 
 
 - **Hard chains:** F18 → F7 → F11 → F12 → F13 → F14 → F16 → F17; F7 → F10; F9 → F12;
   F18 → F19 → F20 → F13.
-- **Soft preferences:** F9 after F18 (reuse its migration pattern). F19/F20 run beside
-  F7 in either order relative to it. F8 and F15 are
-  free-floating and can run in a worktree beside the catalog chain.
+- **Soft preferences:** F9 after F18 (reuse its migration pattern). F19 can run beside F7;
+  F20 runs before or after F7 but never at the same time (scan-flow coupling below). F8
+  and F15 are free-floating and can run in a worktree beside the catalog chain.
 - **Couplings to honor (planner):** F9 and F15 both edit the planner grid
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
   second onto the first. F15 lowers invariant 4's expected-skip count to zero.
-- **Couplings to honor (catalog):** F18's rebuild script is F7's template, and both run
-  before the backend starts on their branches (invariant 3). F7 and F20 both edit the scan
-  flow (`_ScanModal.tsx`, `ProductCreateForm.tsx`): run them one at a time and rebase the
-  second; if F7 lands first, F20's `pantryitem.ingredient_id` decision is moot. After F7, size, unit, brand
-  and ingredient come only from the Product: F12's stock math, F13's display and F14's
-  restock must never reintroduce them on the pantry row.
+- **Couplings to honor (catalog):**
+  - *Rebuild template:* F18's rebuild script is F7's template, and both run before the
+    backend starts on their branches (invariant 3).
+  - *Scan flow:* F7 and F20 both edit the scan flow (`_ScanModal.tsx`,
+    `ProductCreateForm.tsx`): run them one at a time and rebase the second onto the
+    first. If F7 lands first, F20's `pantryitem.ingredient_id` decision is moot.
+  - *Product governs:* after F7, size, unit, brand and ingredient come only from the
+    Product: F12's stock math, F13's display and F14's restock must never reintroduce them
+    on the pantry row.
 - **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is
   the contract F12 merges into and F13 renders; F12 only ever adds (it diffs against
   pantry + unchecked lines) and writes only `generated` lines. F11's rule that a user's
   quantity edit makes a line `manual` is what protects adjusted lines. F14 turns checked
   lines into pantry stock, so the two together never double-count a purchase. Sort and
   filter come from `product.store_id`/`storeOrder` (columns from F18, stores from F19,
-  assignment from F20), with ingredient-only lines on top
-  in every filter. F14 restores archived pantry rows rather than duplicating them
-  (invariant 5).
+  assignment from F20), with ingredient-only lines on top in every filter. F14 restores
+  archived pantry rows rather than duplicating them (invariant 5).
 - **Couplings to honor:** every new API client (`storesAPI`, `GroceryAPI`, `DailyNoteAPI`)
   goes through the same-origin `/api` base and matches the backend's trailing-slash routes
   exactly (invariant 10); no feature widens the CORS allowlist.
