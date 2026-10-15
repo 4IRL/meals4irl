@@ -682,7 +682,8 @@ and the pantry ([Feature list](#feature-list-intake-record)).
 **Rank rationale.** The user-facing half of capability 3; it carries the phase's
 real-device exit criteria.
 
-**Dependencies.** F12 (hard: its API). Mobile verification through `npm run dev:lan`.
+**Dependencies.** F12 (hard: its API). Mobile verification through `npm run dev:lan`
+(until F16 retires it).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
