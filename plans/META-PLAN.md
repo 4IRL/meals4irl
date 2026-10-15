@@ -47,9 +47,12 @@
 `feature/catalog-product`). See *Shortest path to the focus feature* below.
 
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
-catalog reshape (F6 → F7) that lands first, with F8–F10 alongside. Phases 4–6 get F-IDs
-through `/new-feature` when they come up; F15 (Phase 6 per-day notes) already has one and
-is free-floating, runnable whenever the owner picks it up.
+catalog reshape (F6 → F7) that lands first, with F8–F10 alongside. Phase 4's household
+deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
+Phase 3 closing (F14) and on the external `homelab` step 1 (Pi 5 bootstrap). Phase 4's
+kiosk and PWA work, and Phases 5–6, get F-IDs through `/new-feature` when they come up;
+F15 (Phase 6 per-day notes) already has one and is free-floating, runnable whenever the
+owner picks it up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -73,7 +76,7 @@ Product row, which F10 and the whole grocery chain (F11 → F14) need.
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F16`
+**Next F-ID:** `F18`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -89,6 +92,8 @@ superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by 
 - [ ] **F13** (added 2026-10-13): Standing grocery list (rewrite of F4): Groceries tab, check-off hides a line, sorted by store order with a store filter.
 - [ ] **F14** (added 2026-10-13): Standing grocery list (rewrite of F5): check-off restocks the pantry automatically. (amended 2026-10-13: was an offer, now automatic; restock goes into the latest room for previously stocked Products or no room for new ones; rooms are fixed manually afterwards.)
 - [ ] **F15** (added 2026-10-13): capture free-text notes about each day that will help inform what recipes to select for the mealplan. For example, if a user adds a note 'Kids have soccer this evening' then they may select a less involved recipe for that day's dinner. notes should be displayed within the corresponding 'Days' column cell.
+- [ ] **F16** (added 2026-10-14): Household deployment at meals.milarachi.app. Run meals4irl on the household Pi 5, following the hosting decision `_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md`: Caddy serves the built frontend and proxies /api to uvicorn on loopback, stripping the prefix (F1's contract, with no VITE_API_BASE_URL needed); uvicorn runs in a Docker container; M4I.db moves to the Pi using an online backup, with a verified restore; Caddy gets a Let's Encrypt certificate via Cloudflare DNS-01, and the name is reachable over Tailscale; the hostname m4i gives a plain-http m4i.local fallback; retires F1's self-signed certificate for phone use. Exit check: camera scanning on iOS Safari and Android Chrome via https://meals.milarachi.app, both on the LAN and over cellular. (intake decisions 2026-10-14: uvicorn runs in a Docker container per the rollout record §3, not systemd; deploy-on-merge is split out as F17; `dev:lan` and the self-signed plugin are removed entirely; meals4irl ships its Caddy site snippet for `homelab`'s Caddyfile to import; `http://m4i.local/` serves meals; gated on Phase 3 closing.)
+- [ ] **F17** (added 2026-10-14): Deploy-on-merge for meals4irl, split from F16: a GitHub Actions test job, and the per-app deploy script the `homelab` poller runs (pre-deploy online backup, migrations, `/api/healthz` check, roll back to the previous image), per the rollout record §3.
 
 ---
 
@@ -106,8 +111,10 @@ superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by 
 | 8 | **F13** — Groceries tab (store order + filter) + entry points | L | F12 | 3 |
 | 9 | **F14** — Restock on check-off | M | F13 | 3 |
 | 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 11 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
+| 12 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
 
-**Effort tally (remaining).** 22 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 27 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -137,6 +144,8 @@ not on every reconcile.
 | **F13 — Groceries tab** | pending | `feature/groceries-tab` | — |
 | **F14 — Restock on check-off** | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
+| **F16 — Household deployment** | pending | `feature/household-deploy` | — |
+| **F17 — Deploy-on-merge** | pending | `feature/deploy-on-merge` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -151,7 +160,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #21 / `b468a13`)
+## Baseline: the codebase as it exists today (`main` at #23 / `1c02041`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -216,7 +225,13 @@ changes land by PR.
 
 **Deployment.** None. Dev only: uvicorn on `localhost:8000`, Vite on `localhost:5173`
 (`dev:lan` scanning verified on iOS Safari and Android Chrome).
-`docker/Dockerfile` is a non-working copy from a Flask sibling.
+`docker/Dockerfile` is a non-working copy from a Flask sibling. `backend/database.py`
+hard-codes the database file as `M4I.db` beside itself (no path override). No
+`.github/` directory exists. Household hosting is decided outside this repo:
+`_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md` (names, TLS, access tiers,
+app contract) and `2026-10-13-household-hosting-rollout.md` (host roles, rollout order,
+deployment rules §3, backups §4); the Pi 5 (`m4i`) and its Caddy, Tailscale and deploy
+poller come from the `homelab` repo.
 
 ### Standing invariants (must not regress)
 
@@ -320,17 +335,16 @@ Standing invariants.
   them with `/compact-plans` and promote what is still wanted through `/new-feature`.
 - **F1 push-review minors** *(from #19, `plans/mobile/reviews/push-review-feature-mobile.md`)*:
   trim the long `resolveApiBase` and `apiProxy` comments; add a `VITE_API_BASE_URL=/`
-  env-stub test; a dev-only `console.warn` when the override is set but blank; optionally a
-  startup warning in lan mode that the unauthenticated API is LAN-reachable. S.
-- **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: on the Raspberry Pi 5,
-  a reverse proxy (Caddy or nginx) strips `/api` and forwards to a loopback uvicorn while
-  serving the built bundle, mirroring the dev `/api` proxy (invariant 10) so no
-  `VITE_API_BASE_URL` override is needed (rejected: `cloudflared` ingress rules alone,
-  since they do not rewrite paths, and FastAPI serving the bundle). Tailscale uses the server's own identity with its own cert
-  (`tailscale cert`). A Cloudflare-registered domain is held for Phase 6 public hosting.
-  Backups become at least a scheduled online-backup copy whose restore is checked. Kitchen
-  kiosk hardware (requirements, shortlist, open checks before buying):
-  `plans/kiosk/research-kiosk-hardware.md`.
+  env-stub test; a dev-only `console.warn` when the override is set but blank. (The
+  lan-mode startup warning lapses: F16 removes `dev:lan`.) S.
+- **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: the deployment half
+  is now F16 + F17, following the 2026-10-11 and 2026-10-13 hosting decisions (Caddy with
+  Let's Encrypt via Cloudflare DNS-01, not `tailscale cert`; rejected earlier:
+  `cloudflared` ingress rules alone, since they do not rewrite paths, and FastAPI serving
+  the bundle). Nightly restic → R2 backups of the online-backup snapshots are `homelab`'s
+  (rollout record §4). Still without an F-ID: the kiosk experience (large-format planner,
+  cook mode, wake lock; hardware research in `plans/kiosk/research-kiosk-hardware.md`)
+  and the installable PWA with the all-functions-on-mobile audit.
 - **Recipe-sufficiency views** *(owner idea, 2026-10-13; enter through `/new-feature`
   after F12)*: a per-recipe indicator in the planner's recipe-selection pane (do pantry +
   grocery list cover it?) and a minimizable recipe explorer on the pantry tab (recipes
@@ -668,7 +682,8 @@ and the pantry ([Feature list](#feature-list-intake-record)).
 **Rank rationale.** The user-facing half of capability 3; it carries the phase's
 real-device exit criteria.
 
-**Dependencies.** F12 (hard: its API). Mobile verification through `npm run dev:lan`.
+**Dependencies.** F12 (hard: its API). Mobile verification through `npm run dev:lan`
+(until F16 retires it).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
@@ -797,6 +812,132 @@ other's grid changes.
 
 ---
 
+## F16 — Household deployment at `meals.milarachi.app` · Phase 4 · Effort L · (added 2026-10-14)
+
+**Goal.** The household's meals4irl runs on the Pi 5 (`m4i`) at
+`https://meals.milarachi.app`: Caddy serves the built bundle and strips `/api` in front
+of a loopback uvicorn container, the live `M4I.db` moves there, and phones scan over a
+real certificate at home and over cellular ([Feature list](#feature-list-intake-record)).
+Follows the 2026-10-11 hosting decision (names, TLS, private tier, app contract) and the
+2026-10-13 rollout record (step 5; deployment rules §3). Intake decisions, owner,
+2026-10-14: the backend runs in Docker per §3 (not a bare systemd unit); deploy-on-merge
+is F17; `dev:lan` and the self-signed plugin are removed outright; meals4irl ships its
+own Caddy site snippet, which `homelab`'s Caddyfile imports; `http://m4i.local/` serves
+meals.
+
+**Rank rationale.** The first Phase 4 feature: the kiosk, PWA and in-store use all need
+the app on the household server. The rollout record gates it on the Phase 3 MVP.
+
+**Dependencies.** F14 (hard by decision: Phase 3 closes first, per the rollout record's
+step 5 and ROADMAP's phase order). External: `homelab` step 1 live on the Pi 5 (OS,
+Tailscale, Docker, Caddy built with `caddy-dns/cloudflare` and its root-only token, the
+`m4i` rename), plus a working answer to the FiOS router's DNS-rebinding protection
+(Pi-hole Stage A is rollout step 4 and may not exist yet).
+
+**Sizing.** unscored (intake estimate L); split check pending.
+
+**Assumed starting state** = F14's *Expected end state*, plus `homelab` step 1 live.
+Verify:
+- `grep -n 'sqlite_file_name = "M4I.db"' backend/database.py` hits (no path override).
+- `grep -n '"dev:lan"' package.json` and `grep -n basic-ssl vite.config.ts` both hit.
+- On the Pi: `ssh m4i 'docker info && caddy list-modules | grep cloudflare'` succeeds, and
+  `tailscale status` lists `m4i`.
+
+**Expected end state** (repo-checkable, plus the recorded human gate):
+- `docker/Dockerfile` builds the backend (Python 3 slim, `requirements/requirements.txt`,
+  uvicorn on `0.0.0.0` inside the container) and is ARM64-buildable; a compose file
+  (location left to F16's plan) publishes it on `127.0.0.1` only, with a memory limit,
+  `restart: unless-stopped` and a negative `oom_score_adj` (rule 7), and mounts the
+  database from `/srv/meals4irl/data` (rule 3).
+- `backend/database.py` reads the database path from one env var (e.g. `M4I_DB_PATH`,
+  default the current `backend/M4I.db`). `CLAUDE.md`'s "only variable is `SQL_ECHO`" line
+  and the Baseline follow.
+- A Caddy site snippet (file name and location left to F16's plan) holds a
+  `meals.milarachi.app` site (DNS-01 TLS through the host's Cloudflare token, never a
+  token in the repo) and an `http://m4i.local` site, each serving the built `dist/` and
+  `handle_path /api/*` → the loopback backend, so the bundle uses the same-origin `/api`
+  base with no `VITE_API_BASE_URL` (invariant 10). A test pins the `/api` strip and
+  loopback upstream, as `viteConfig.test.ts` does for the dev proxy.
+- `dev:lan`, `@vitejs/plugin-basic-ssl`, the `lan` branch of `vite.config.ts`, its tests
+  in `viteConfig.test.ts` and README's "Mobile dev (LAN + HTTPS)" are gone; README gains
+  a "Deployment" section (first deploy from an `origin/main` checkout in `/srv/meals4irl`,
+  the documented break-glass path until F17, and the DB move).
+- **DB move:** an online backup of the WSL `M4I.db` is copied to the Pi, restored into
+  `/srv/meals4irl/data`, and verified (`PRAGMA integrity_check` = `ok`, row counts per
+  table equal the source's) before the container first starts there. In the same PR,
+  invariant 1, `CLAUDE.md` and the owner's meals4irl-clone memory say the Pi's database
+  is authoritative and the WSL copy is a development snapshot (rollout §6).
+- The rollout record's registry row for meals4irl is reported to the owner for a
+  stronghold-session update (this repo never edits it).
+- **Human gate**, recorded in the plan's Status: camera scanning works on iOS Safari and
+  Android Chrome at `https://meals.milarachi.app`, on the LAN and over cellular with
+  Wi-Fi off (Tailscale on); `http://m4i.local/` loads the app on the LAN.
+- All suites green.
+
+**Test-suite deltas.** `viteConfig.test.ts` loses its lan-mode cases; a new test pins the
+Caddy snippet's `/api` handling; a backend test for the DB-path env var (default and
+override).
+
+**Open risks / decisions.** (a) The FiOS router's DNS-rebinding protection may drop
+answers pointing at 100.x addresses; the planned answer is Pi-hole split DNS on `c4i`
+(rollout §5), so check which is live before the exit check. (b) Whether the bundle is
+built on the Pi or in an image stage (Node on ARM64 and the Pi's memory budget, rule 7).
+(c) Whether the database lives in a Docker named volume or a bind mount of
+`/srv/meals4irl/data` (rule 3 allows either; backups need a stable host path). (d) The
+F6/F7 table-rebuild scripts must run against the Pi's copy only after a backup there;
+moving the DB after Phase 3 means they have already run on WSL. (e) iOS needs a secure
+context for the camera, so `m4i.local` over HTTP is a browse-only fallback, not a
+scanning path.
+
+---
+
+## F17 — Deploy-on-merge (CI + poller deploy script) · Phase 4 · Effort M · (added 2026-10-14)
+
+**Goal.** A merge to `main` deploys itself: a GitHub Actions test job gates it, and the
+`homelab` poller runs meals4irl's deploy script, which backs up, migrates, health-checks
+and rolls back on failure, per the rollout record §3 rules 1–5
+([Feature list](#feature-list-intake-record)). Split from F16 by the owner, 2026-10-14.
+
+**Rank rationale.** It retires F16's manual first deploy, so nothing runs from a hand
+checkout afterwards (rule 1).
+
+**Dependencies.** F16 (hard: the image, compose file and `/srv/meals4irl` layout).
+External: the `homelab` poller (systemd timer, `deploy` user, `flock`, check-run gate).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F16's *Expected end state*. Verify: `ls .github/workflows`
+prints nothing or fails.
+
+**Expected end state** (repo-checkable):
+- `.github/workflows/` holds a test workflow on GitHub-hosted runners that runs the
+  Project-facts verification command (pytest, Vitest, typecheck, lint) on PRs and on
+  `main`; its job name is the check the poller waits for, and branch protection on `main`
+  requires it (owner action, recorded in the plan's Status).
+- A deploy script (location left to F17's plan; the entry point the poller calls per
+  app) takes the SHA, takes a SQLite online backup of the live DB into
+  `/srv/meals4irl/data`'s backup location, builds and tags the image, runs every
+  `backend/scripts/` migration idempotently against the live DB, starts the new
+  container, polls `https://meals.milarachi.app/api/healthz` (or the loopback
+  equivalent), and on failure restores the previous image tag (and the backup when a
+  migration ran). It never prunes images or volumes beyond the previous tag.
+- README "Deployment" describes deploy-on-merge and keeps the break-glass manual deploy.
+- All suites green; the plan's Status records one real merge deploying itself and one
+  forced health-check failure rolling back.
+
+**Test-suite deltas.** Script tests where practical (e.g. a bats or pytest harness
+around the rollback decision); the workflow itself is checked by its first PR run.
+
+**Open risks / decisions.** (a) Whether a failed migration restores the backup
+automatically or stops and alerts (restoring loses writes made since the backup).
+(b) `/healthz` returns 200 even when the DB is unhealthy (an older push-review minor);
+the deploy check may need a DB-touching probe. (c) Where the migration list comes from
+(run every script in order versus a manifest), since scripts must be idempotent.
+(d) The script's contract with the poller (arguments, exit codes, log location) is
+`homelab`'s to define; match it, don't fork it.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
@@ -806,9 +947,11 @@ Planner:        F9 ─────────────────► F12   
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
                                       F13 ──► [human gate: one-handed phone check-off + kiosk viewport]
+Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. gate: homelab step 1 live)
+                      F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
 ```
 
-- **Hard chains:** F6 → F7 → F11 → F12 → F13 → F14; F7 → F10; F9 → F12.
+- **Hard chains:** F6 → F7 → F11 → F12 → F13 → F14 → F16 → F17; F7 → F10; F9 → F12.
 - **Soft preferences:** F9 after F6 (reuse its migration pattern). F8 and F15 are
   free-floating and can run in a worktree beside the catalog chain.
 - **Couplings to honor (planner):** F9 and F15 both edit the planner grid
@@ -829,6 +972,13 @@ Day notes:      F15                                  (independent; Phase 6, runn
 - **Couplings to honor:** every new API client (`storesAPI`, `GroceryAPI`, `DailyNoteAPI`)
   goes through the same-origin `/api` base and matches the backend's trailing-slash routes
   exactly (invariant 10); no feature widens the CORS allowlist.
+- **Couplings to honor (deployment):** F16's Caddy snippet is the production form of
+  invariant 10's dev proxy, so both strip `/api` the same way. F6/F7's table-rebuild
+  scripts and F9's migration are what F17's deploy script runs after its pre-deploy
+  backup, so they must stay idempotent and back-up-gated. After F16, the authoritative
+  `M4I.db` is the Pi's (rollout §6), and invariants 1 and 3 apply there first. F16 and
+  F17 depend on `homelab` work this repo cannot change; a mismatch is reported, not
+  patched here.
 
 ---
 
