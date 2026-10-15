@@ -84,11 +84,8 @@ need. F19 can run beside F7; F20 runs before or after F7 but never at the same t
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
-(F2 → F11, F3 → F12, F4 → F13, F5 → F14). F6 (catalog reshape I: stores + Product
-changes, added 2026-10-13) was superseded on 2026-10-15 when its planning-step sizing
-scored 8/14 with split triggers (Effort L, Data = 2); it is split into F18 (schema +
-rebuild), F19 (store manager) and F20 (product form). These IDs are retired, never
-reused.
+(F2 → F11, F3 → F12, F4 → F13, F5 → F14). F6 (catalog reshape I, added 2026-10-13) was
+split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 
 - [ ] **F7** (added 2026-10-13): Catalog reshape, then the pantry slimming: pantry reduced to Product-only (ingredient_id, containerSize, containerUnit, store and brand removed); the table-rebuild migration with the four approved data fixes, and the pantry and scan UI changes that follow.
 - [ ] **F8** (added 2026-10-13): Ingredient substitutes: a link table to back the later swap UI.

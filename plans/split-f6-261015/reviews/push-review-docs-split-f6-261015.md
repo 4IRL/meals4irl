@@ -21,6 +21,6 @@ No stale F6 references, placeholders or broken cross-references remain. F18/F19/
 ### To-Do: Required Changes
 
 - [x] **Reconcile the F7/F20 concurrency wording** — `plans/META-PLAN.md` (Shortest path ~line 72, Soft preferences bullet) — Say F19 can run beside F7, while F20 runs before or after F7 but never at the same time (both touch the scan flow), matching the Couplings bullet.
-- [ ] **Trim F6's sizing detail from the superseded note** — `plans/META-PLAN.md` ~line 86 — Reduce it to "F6 (catalog reshape I, added 2026-10-13) was split on 2026-10-15 into F18, F19 and F20."
+- [x] **Trim F6's sizing detail from the superseded note** — `plans/META-PLAN.md` ~line 86 — Reduce it to "F6 (catalog reshape I, added 2026-10-13) was split on 2026-10-15 into F18, F19 and F20."
 - [ ] **Split the catalog coupling bullet** — `plans/META-PLAN.md` ~line 1101 — Give the F18 template coupling, the F7/F20 scan-flow coupling and the post-F7 Product-governs rule a sentence or bullet each.
 - [ ] **Reflow the edited paragraphs** — `plans/META-PLAN.md` ~lines 52, 1062–1063, 1094–1095, 1103 — Rewrap them to the surrounding ~90-column width.
