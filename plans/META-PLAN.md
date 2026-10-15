@@ -49,12 +49,11 @@
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that lands first: F18 (schema + rebuild) → F7 (Product-only pantry), with
 F18 → F19 (store manager) → F20 (product form) supplying the stores the grocery list sorts
-and filters by, and F8–F10 alongside. Phase 4's household
-deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
-Phase 3 closing (F14) and on the external `homelab` step 1 (Pi 5 bootstrap). Phase 4's
-kiosk and PWA work, and Phases 5–6, get F-IDs through `/new-feature` when they come up;
-F15 (Phase 6 per-day notes) already has one and is free-floating, runnable whenever the
-owner picks it up.
+and filters by, and F8–F10 alongside. Phase 4's household deployment is F16 (go-live at
+`meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing (F14) and on the
+external `homelab` step 1 (Pi 5 bootstrap). Phase 4's kiosk and PWA work, and Phases 5–6,
+get F-IDs through `/new-feature` when they come up; F15 (Phase 6 per-day notes) already
+has one and is free-floating, runnable whenever the owner picks it up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -429,7 +428,8 @@ the pantry search keeps matching on ingredient name (now through the Product).
 **Goal.** Record that one ingredient can stand in for another, to back a later swap UI
 ([Feature list](#feature-list-intake-record)).
 
-**Rank rationale.** Independent and small; it can run in a worktree beside the catalog chain (F18/F7).
+**Rank rationale.** Independent and small; it can run in a worktree beside the catalog
+chain (F18/F7).
 
 **Dependencies.** None (a new table only).
 
@@ -1081,9 +1081,8 @@ Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. 
   quantity edit makes a line `manual` is what protects adjusted lines. F14 turns checked
   lines into pantry stock, so the two together never double-count a purchase. Sort and
   filter come from `product.store_id`/`storeOrder` (columns from F18, stores from F19,
-  assignment from F20), with ingredient-only lines on top
-  in every filter. F14 restores archived pantry rows rather than duplicating them
-  (invariant 5).
+  assignment from F20), with ingredient-only lines on top in every filter. F14 restores
+  archived pantry rows rather than duplicating them (invariant 5).
 - **Couplings to honor:** every new API client (`storesAPI`, `GroceryAPI`, `DailyNoteAPI`)
   goes through the same-origin `/api` base and matches the backend's trailing-slash routes
   exactly (invariant 10); no feature widens the CORS allowlist.
