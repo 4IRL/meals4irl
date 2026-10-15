@@ -69,7 +69,8 @@ the first feature to change an existing table, so it also relaxes invariant 2 (w
 table-rebuild scripts, and its `product` rebuild script becomes the template F7 follows.
 Back up `M4I.db` before the first backend start on its branch (invariant 3). F7 then
 makes every pantry row a Product row, which F10 and the whole grocery chain (F11 → F14)
-need; F19 and F20 can run beside F7 and must land before F13.
+need. F19 can run beside F7; F20 runs before or after F7 but never at the same time
+(both edit the scan flow). F19 and F20 must both land before F13.
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -1015,7 +1016,8 @@ as paper towels) and a store can be chosen ([Feature list](#feature-list-intake-
 **Rank rationale.** Without it, `store_id` is never set through the UI and F13's store
 sort and filter have nothing to show.
 
-**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`).
+**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`). Not F7, but it shares
+the scan-flow surface with F7 (see *Couplings*): never run them at the same time.
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
@@ -1061,9 +1063,9 @@ Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. 
 
 - **Hard chains:** F18 → F7 → F11 → F12 → F13 → F14 → F16 → F17; F7 → F10; F9 → F12;
   F18 → F19 → F20 → F13.
-- **Soft preferences:** F9 after F18 (reuse its migration pattern). F19/F20 run beside
-  F7 in either order relative to it. F8 and F15 are
-  free-floating and can run in a worktree beside the catalog chain.
+- **Soft preferences:** F9 after F18 (reuse its migration pattern). F19 can run beside F7;
+  F20 runs before or after F7 but never at the same time (scan-flow coupling below). F8
+  and F15 are free-floating and can run in a worktree beside the catalog chain.
 - **Couplings to honor (planner):** F9 and F15 both edit the planner grid
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
   second onto the first. F15 lowers invariant 4's expected-skip count to zero.
