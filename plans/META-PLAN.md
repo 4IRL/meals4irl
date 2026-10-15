@@ -1066,12 +1066,15 @@ Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. 
 - **Couplings to honor (planner):** F9 and F15 both edit the planner grid
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
   second onto the first. F15 lowers invariant 4's expected-skip count to zero.
-- **Couplings to honor (catalog):** F18's rebuild script is F7's template, and both run
-  before the backend starts on their branches (invariant 3). F7 and F20 both edit the scan
-  flow (`_ScanModal.tsx`, `ProductCreateForm.tsx`): run them one at a time and rebase the
-  second; if F7 lands first, F20's `pantryitem.ingredient_id` decision is moot. After F7, size, unit, brand
-  and ingredient come only from the Product: F12's stock math, F13's display and F14's
-  restock must never reintroduce them on the pantry row.
+- **Couplings to honor (catalog):**
+  - *Rebuild template:* F18's rebuild script is F7's template, and both run before the
+    backend starts on their branches (invariant 3).
+  - *Scan flow:* F7 and F20 both edit the scan flow (`_ScanModal.tsx`,
+    `ProductCreateForm.tsx`): run them one at a time and rebase the second onto the
+    first. If F7 lands first, F20's `pantryitem.ingredient_id` decision is moot.
+  - *Product governs:* after F7, size, unit, brand and ingredient come only from the
+    Product: F12's stock math, F13's display and F14's restock must never reintroduce them
+    on the pantry row.
 - **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is
   the contract F12 merges into and F13 renders; F12 only ever adds (it diffs against
   pantry + unchecked lines) and writes only `generated` lines. F11's rule that a user's
