@@ -830,7 +830,8 @@ the app on the household server. The rollout record gates it on the Phase 3 MVP.
 **Dependencies.** F14 (hard by decision: Phase 3 closes first, per the rollout record's
 step 5 and ROADMAP's phase order). External: `homelab` step 1 live on the Pi 5 (OS,
 Tailscale, Docker, Caddy built with `caddy-dns/cloudflare` and its root-only token, the
-`m4i` rename, Pi-hole split DNS or another fix for DNS-rebinding protection).
+`m4i` rename), plus a working answer to the FiOS router's DNS-rebinding protection
+(Pi-hole Stage A is rollout step 4 and may not exist yet).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 

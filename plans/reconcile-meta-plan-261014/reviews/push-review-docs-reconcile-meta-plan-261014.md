@@ -24,6 +24,6 @@ F16 and F17 appear in every required place and both sections carry the full head
 ### To-Do: Required Changes
 
 - [x] **Reword F16's Feature-list body to Docker** — `plans/META-PLAN.md` (F16 entry in "Feature list") — Replace "uvicorn runs under systemd" with "uvicorn runs in a Docker container", keeping the intake-decisions parenthetical as the record of the change.
-- [ ] **Separate the DNS-rebinding fix from homelab step 1** — `plans/META-PLAN.md` (F16 section, Dependencies) — Say "`homelab` step 1 live, plus a working answer to the FiOS router's DNS-rebinding protection (Pi-hole stage A is rollout step 4 and may not exist yet)".
+- [x] **Separate the DNS-rebinding fix from homelab step 1** — `plans/META-PLAN.md` (F16 section, Dependencies) — Say "`homelab` step 1 live, plus a working answer to the FiOS router's DNS-rebinding protection (Pi-hole stage A is rollout step 4 and may not exist yet)".
 - [ ] **Fix F16's deploy paths or keep the deferral explicit** — `plans/META-PLAN.md` (F16 Expected end state) — Either commit to `deploy/` for both the compose file and `Caddyfile.meals`, or leave both choices to the planning step as stated.
 - [ ] **Mark dev:lan as temporary in F13** — `plans/META-PLAN.md` (F13 section, mobile verification line) — Append "(until F16 retires it)" after `npm run dev:lan`.
