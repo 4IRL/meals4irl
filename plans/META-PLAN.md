@@ -160,7 +160,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #23 / `1c02041`)
+## Baseline: the codebase as it exists today (`main` at #24 / `148839a`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
