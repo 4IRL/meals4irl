@@ -844,19 +844,19 @@ Verify:
 
 **Expected end state** (repo-checkable, plus the recorded human gate):
 - `docker/Dockerfile` builds the backend (Python 3 slim, `requirements/requirements.txt`,
-  uvicorn on `0.0.0.0` inside the container) and is ARM64-buildable; a compose file in
-  `deploy/` (or `docker/`) publishes it on `127.0.0.1` only, with a memory limit,
+  uvicorn on `0.0.0.0` inside the container) and is ARM64-buildable; a compose file
+  (location left to F16's plan) publishes it on `127.0.0.1` only, with a memory limit,
   `restart: unless-stopped` and a negative `oom_score_adj` (rule 7), and mounts the
   database from `/srv/meals4irl/data` (rule 3).
 - `backend/database.py` reads the database path from one env var (e.g. `M4I_DB_PATH`,
   default the current `backend/M4I.db`). `CLAUDE.md`'s "only variable is `SQL_ECHO`" line
   and the Baseline follow.
-- `deploy/Caddyfile.meals` (name fixed by the plan) holds a `meals.milarachi.app` site
-  (DNS-01 TLS through the host's Cloudflare token, never a token in the repo) and an
-  `http://m4i.local` site, each serving the built `dist/` and `handle_path /api/*` →
-  the loopback backend, so the bundle uses the same-origin `/api` base with no
-  `VITE_API_BASE_URL` (invariant 10). A test pins the `/api` strip and loopback upstream,
-  as `viteConfig.test.ts` does for the dev proxy.
+- A Caddy site snippet (file name and location left to F16's plan) holds a
+  `meals.milarachi.app` site (DNS-01 TLS through the host's Cloudflare token, never a
+  token in the repo) and an `http://m4i.local` site, each serving the built `dist/` and
+  `handle_path /api/*` → the loopback backend, so the bundle uses the same-origin `/api`
+  base with no `VITE_API_BASE_URL` (invariant 10). A test pins the `/api` strip and
+  loopback upstream, as `viteConfig.test.ts` does for the dev proxy.
 - `dev:lan`, `@vitejs/plugin-basic-ssl`, the `lan` branch of `vite.config.ts`, its tests
   in `viteConfig.test.ts` and README's "Mobile dev (LAN + HTTPS)" are gone; README gains
   a "Deployment" section (first deploy from an `origin/main` checkout in `/srv/meals4irl`,
@@ -913,13 +913,13 @@ prints nothing or fails.
   Project-facts verification command (pytest, Vitest, typecheck, lint) on PRs and on
   `main`; its job name is the check the poller waits for, and branch protection on `main`
   requires it (owner action, recorded in the plan's Status).
-- A deploy script in `deploy/` (the entry point the poller calls per app) takes the SHA,
-  takes a SQLite online backup of the live DB into `/srv/meals4irl/data`'s backup
-  location, builds and tags the image, runs every `backend/scripts/` migration
-  idempotently against the live DB, starts the new container, polls
-  `https://meals.milarachi.app/api/healthz` (or the loopback equivalent), and on failure
-  restores the previous image tag (and the backup when a migration ran). It never prunes
-  images or volumes beyond the previous tag.
+- A deploy script (location left to F17's plan; the entry point the poller calls per
+  app) takes the SHA, takes a SQLite online backup of the live DB into
+  `/srv/meals4irl/data`'s backup location, builds and tags the image, runs every
+  `backend/scripts/` migration idempotently against the live DB, starts the new
+  container, polls `https://meals.milarachi.app/api/healthz` (or the loopback
+  equivalent), and on failure restores the previous image tag (and the backup when a
+  migration ran). It never prunes images or volumes beyond the previous tag.
 - README "Deployment" describes deploy-on-merge and keeps the break-glass manual deploy.
 - All suites green; the plan's Status records one real merge deploying itself and one
   forced health-check failure rolling back.
