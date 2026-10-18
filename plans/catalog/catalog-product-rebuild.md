@@ -310,14 +310,14 @@ starts the backend (see the note above Step 1). Put this rule in every validatio
 subagent prompt you spawn for this step.
 
 **To-do:**
-- [ ] **Red**, in `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`: add a case
+- [x] **Red**, in `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`: add a case
   next to the existing add-instance tests (around line 452). The scanned product resolves to
   `{ ...ragu, ingredient_id: null }`. Submitting "add another" must not call
   `mockedPantry.createPantryItem` (use the file's existing pantry mock name), and must show the
   text "This product has no ingredient linked, so it can't be added to the pantry yet." Run
   `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` and confirm it
   fails. It may also fail typecheck until the type changes, which is expected.
-- [ ] **Green**, in `frontend/types/MealPlanTypes.ts`:
+- [x] **Green**, in `frontend/types/MealPlanTypes.ts`:
   - `ProductBase`: `ingredient_id?: number | null;` with the comment "// null for non-food products
     (no ingredient link)", plus `store_id?: number | null; // FK store.id` and
     `storeOrder?: number | null; // position within its store; null sorts to the top`.
@@ -327,7 +327,7 @@ subagent prompt you spawn for this step.
     `storeOrder?: number | null;`. Rewrite the comment at lines 163–165 so that only
     `name/containerSize/containerUnit` "may be omitted but never null", and extend the list of
     fields an explicit null clears to barcode/format/brand/description/ingredient_id/store_id/storeOrder.
-- [ ] In `frontend/components/Pantry/ScanModal/_ScanModal.tsx` `addInstance` (line 218), after
+- [x] In `frontend/components/Pantry/ScanModal/_ScanModal.tsx` `addInstance` (line 218), after
   `if (!product) return false;`, add:
   ```ts
   // PantryItem.ingredient_id is NOT NULL; an ingredient-less Product can't stock the pantry
@@ -338,7 +338,10 @@ subagent prompt you spawn for this step.
   }
   ```
   so the later `ingredient_id: product.ingredient_id` narrows to `number`.
-- [ ] Run `npm run typecheck`, `npm run lint`, then `npm run test` (all green).
+- [x] Run `npm run typecheck`, `npm run lint`, then `npm run test` (all green).
+  - ✅ 2026-10-18: Red: the new ingredient-less add-another test failed (26 passed, 1 failed);
+    green: typecheck and lint clean, vitest 243 passed (30 files), pytest 337 passed, 5 skipped.
+    Review: 3/3 PASS, no fixes. Nothing else in `frontend/` reads `Product.ingredient_id`.
 
 ### 5. Product table-rebuild script (TDD)
 Write the first table-rebuild script, tested against a hand-built copy of the old DDL.

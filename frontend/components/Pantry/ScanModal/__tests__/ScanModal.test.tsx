@@ -484,6 +484,23 @@ describe('ScanModal add-another', () => {
         expect(props.refreshPantry).toHaveBeenCalled();
         expect(screen.queryByText(/Failed to add pantry item/i)).not.toBeInTheDocument();
     });
+
+    it('refuses to add an instance of a product with no ingredient link', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue({ ...ragu, ingredient_id: null });
+
+        renderModal();
+        await screen.findByText(ragu.name);
+
+        fireEvent.click(screen.getByRole('button', { name: /Add another/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                "This product has no ingredient linked, so it can't be added to the pantry yet."
+            )
+        ).toBeInTheDocument();
+        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    });
 });
 
 describe('ScanModal scan-another', () => {
