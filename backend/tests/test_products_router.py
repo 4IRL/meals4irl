@@ -1,5 +1,22 @@
+import pytest
+from sqlmodel import Session
+
+from models.store import Store
+
+
 def _seed_ingredient(client):
     client.post("/ingredient", json={"name": "pasta sauce"})
+
+
+def _seed_store(session: Session) -> int:
+    # No store router exists yet (F19), so the store is seeded through the
+    # shared session that the `client` fixture also uses.
+    store = Store(name="Costco", color="#2e7d32")
+    session.add(store)
+    session.commit()
+    session.refresh(store)
+    assert store.id is not None
+    return store.id
 
 
 def _full_product_payload():
@@ -67,7 +84,35 @@ def test_post_two_products_without_barcode_both_succeed(client):
 def test_post_product_orphan_ingredient_id_returns_409(client):
     response = client.post("/product", json={**_full_product_payload(), "ingredient_id": 999})
     assert response.status_code == 409
-    assert response.json() == {"detail": "Ingredient does not exist."}
+    assert response.json() == {"detail": "Referenced ingredient or store does not exist."}
+
+
+def test_post_product_without_ingredient_id_creates(client):
+    response = client.post("/product", json={"name": "Paper towels"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ingredient_id"] is None
+    assert body["store_id"] is None
+    assert body["storeOrder"] is None
+
+
+def test_post_product_with_store_round_trips(client, session):
+    store_id = _seed_store(session)
+    create_response = client.post(
+        "/product", json={"name": "Paper towels", "store_id": store_id, "storeOrder": 2.5}
+    )
+    assert create_response.status_code == 200
+    product_id = create_response.json()["id"]
+    body = client.get(f"/product/{product_id}").json()
+    assert body["store_id"] == store_id
+    assert body["storeOrder"] == 2.5
+
+
+def test_post_product_orphan_store_id_returns_409(client):
+    # No ingredient_id, so only the store FK can fail.
+    response = client.post("/product", json={"name": "Paper towels", "store_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Referenced ingredient or store does not exist."}
 
 
 def test_post_product_whitespace_only_barcode_stored_as_null(client):
@@ -109,6 +154,8 @@ def test_get_product_by_id_returns_full_shape(client):
         "containerSize": 24,
         "containerUnit": "fl oz",
         "ingredient_id": 1,
+        "store_id": None,
+        "storeOrder": None,
     }
 
 
@@ -167,7 +214,50 @@ def test_put_product_orphan_ingredient_id_returns_409(client):
     client.post("/product", json=_full_product_payload())
     response = client.put("/product/1", json={"ingredient_id": 999})
     assert response.status_code == 409
-    assert response.json() == {"detail": "Ingredient does not exist."}
+    assert response.json() == {"detail": "Referenced ingredient or store does not exist."}
+
+
+def test_put_product_orphan_store_id_returns_409(client):
+    product_id = client.post("/product", json={"name": "Paper towels"}).json()["id"]
+    response = client.put(f"/product/{product_id}", json={"store_id": 999})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Referenced ingredient or store does not exist."}
+
+
+def test_put_product_sets_and_clears_store(client, session):
+    store_id = _seed_store(session)
+    product_id = client.post("/product", json={"name": "Paper towels"}).json()["id"]
+    set_response = client.put(f"/product/{product_id}", json={"store_id": store_id, "storeOrder": 1.0})
+    assert set_response.status_code == 200
+    assert set_response.json()["store_id"] == store_id
+    assert set_response.json()["storeOrder"] == 1.0
+    clear_response = client.put(f"/product/{product_id}", json={"store_id": None, "storeOrder": None})
+    assert clear_response.status_code == 200
+    assert clear_response.json()["store_id"] is None
+    assert clear_response.json()["storeOrder"] is None
+
+
+# JSON cannot encode non-finite floats, so these bodies are sent raw; Python's
+# json parser accepts the Infinity/-Infinity/NaN literals.
+@pytest.mark.parametrize("non_finite", ["Infinity", "-Infinity", "NaN"])
+def test_post_product_non_finite_storeOrder_returns_422(client, non_finite):
+    response = client.post(
+        "/product",
+        content=f'{{"name": "Paper towels", "storeOrder": {non_finite}}}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("non_finite", ["Infinity", "-Infinity", "NaN"])
+def test_put_product_non_finite_storeOrder_returns_422(client, non_finite):
+    product_id = client.post("/product", json={"name": "Paper towels"}).json()["id"]
+    response = client.put(
+        f"/product/{product_id}",
+        content=f'{{"storeOrder": {non_finite}}}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
 
 
 def test_put_product_zero_containerSize_returns_422(client):
@@ -214,12 +304,12 @@ def test_put_product_explicit_null_containerUnit_returns_422(client):
     assert "containerUnit cannot be null" in response.text
 
 
-def test_put_product_explicit_null_ingredient_id_returns_422(client):
+def test_put_product_explicit_null_ingredient_id_clears_it(client):
     _seed_ingredient(client)
     client.post("/product", json=_full_product_payload())
     response = client.put("/product/1", json={"ingredient_id": None})
-    assert response.status_code == 422
-    assert "ingredient_id cannot be null" in response.text
+    assert response.status_code == 200
+    assert response.json()["ingredient_id"] is None
 
 
 def test_put_product_whitespace_only_barcode_stored_as_null(client):

@@ -239,7 +239,7 @@ backend (see the note above Step 1). Put this rule in every validation, review a
 prompt you spawn for this step.
 
 **To-do:**
-- [ ] **Red**, in `backend/tests/test_products_router.py` (data via HTTP only; a store is seeded
+- [x] **Red**, in `backend/tests/test_products_router.py` (data via HTTP only; a store is seeded
   through the `session` fixture, because no store router exists yet. Add a `_seed_store(session)`
   helper that adds and commits `Store(name="Costco", color="#2e7d32")` and returns its id. The
   `client` fixture shares that session. Add `from models.store import Store` at the top of the file
@@ -270,7 +270,7 @@ prompt you spawn for this step.
     `test_put_product_orphan_ingredient_id_returns_409` (line 170) to the same new detail string.
   - Run `cd backend && .venv/bin/pytest tests/test_products_router.py` and confirm the new and
     changed tests fail.
-- [ ] **Green**, in `backend/models/product.py`:
+- [x] **Green**, in `backend/models/product.py`:
   - In `ProductBase`, `ingredient_id: int | None = Field(default=None, foreign_key="ingredient.id")`,
     then, declared after it so the DDL column order is `…, ingredient_id, store_id, storeOrder, id`
     (the order the rebuild script freezes):
@@ -288,12 +288,20 @@ prompt you spawn for this step.
   - In `ProductUpdate`, add `store_id: int | None = None` and `storeOrder: float | None = None`.
     Remove `"ingredient_id"` from the `reject_null_for_required_field` field list, leaving `"name",
     "containerSize", "containerUnit"`.
-- [ ] In `backend/routers/products.py` `_integrity_detail`, return
+- [x] In `backend/routers/products.py` `_integrity_detail`, return
   `"Referenced ingredient or store does not exist."`. Update its comment: an orphan `ingredient_id`
   or `store_id` (FK; SQLite's message does not say which) or a duplicate barcode (UNIQUE).
-- [ ] Check that `backend/app.py`'s seeders (`instantiate_db_products` uses `ingredient=matches[0]`)
+- [x] Check that `backend/app.py`'s seeders (`instantiate_db_products` uses `ingredient=matches[0]`)
   need no change. `tests/test_deferred_features.py` exercises the real seed chain.
-- [ ] Run `cd backend && .venv/bin/pytest` (all pass, 5 skipped).
+- [x] Run `cd backend && .venv/bin/pytest` (all pass, 5 skipped).
+  - ✅ 2026-10-18: Red: 9 new/changed tests failed; green: full suite 331 passed, 5 skipped.
+    Seeders needed no change. Review: one major finding (a non-finite `storeOrder` would commit
+    and then 500 every `GET /products/`) fixed with a `_reject_non_finite` validator on
+    `ProductBase`/`ProductUpdate` (sqlmodel 0.0.14's `Field` has no `allow_inf_nan`) plus
+    parametrized POST/PUT 422 tests. To make that 422 serializable, `app.py` gained a
+    `RequestValidationError` handler that stringifies non-finite `input` echoes (app-wide; it
+    previously made any NaN/Infinity body a 500). Final: 337 passed, 5 skipped. Pre-existing,
+    not fixed: `containerSize` (`gt=0`) still accepts `+inf`.
 
 ### 4. Frontend Product type and the `addInstance` guard (TDD)
 Mirror the backend contract in TS and keep `tsc -b` green where `addInstance` relied on a required
