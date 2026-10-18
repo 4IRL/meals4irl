@@ -321,7 +321,7 @@ Make the value-normalizing script skip statements whose column no longer exists,
 to the legacy pantryitem DDL so the Step 3 model change cannot break them.
 
 **To-do:**
-- [ ] **Red:** in `backend/tests/test_migrate_unit_strings.py`, change the `temp_engine` fixture:
+- [x] **Red:** in `backend/tests/test_migrate_unit_strings.py`, change the `temp_engine` fixture:
   after `SQLModel.metadata.create_all(engine)`, run `DROP TABLE pantryitem` and then the legacy
   pantryitem DDL (the same verbatim string as Step 1's `LEGACY_SCHEMA[5]`, as a module constant
   `LEGACY_PANTRYITEM_DDL` with a comment that it is the pre-F7 live shape). The existing inserts
@@ -332,14 +332,14 @@ to the legacy pantryitem DDL so the Step 3 model change cannot break them.
   `"pantryitem.containerUnit 'oz' -> 'ozm'"` label, and `capsys` shows `"skipped (no
   pantryitem.containerUnit column)"`. Run the file; the new test fails with
   `OperationalError: no such column`.
-- [ ] **Green:** in `backend/scripts/migrate_unit_strings.py`, add `_column_exists(connection,
+- [x] **Green:** in `backend/scripts/migrate_unit_strings.py`, add `_column_exists(connection,
   table: str, column: str) -> bool` (`PRAGMA table_info(<table>)` through `text()`; `table` comes
   only from the in-file labels). In `run_migration`, parse `table, column =
   label.split(" ", 1)[0].split(".")` and, when the column is missing, record `0`, print
   `f"{label}: skipped (no {table}.{column} column)"` and continue. Add a sentence to the
   `MIGRATION_STATEMENTS` comment that labels must start with `table.column`, and a docstring line
   that after F7 the pantryitem statement is a no-op skip. Do not change the statements.
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_migrate_unit_strings.py`, then the full suite.
+- [x] Run `cd backend && .venv/bin/pytest tests/test_migrate_unit_strings.py`, then the full suite. (2026-10-18: file 12 passed; full suite 382 passed, 5 skipped.)
 
 ### 3. Backend model, router, seeder and backend tests (TDD)
 Slim the PantryItem models, embed the Product in responses, and keep the seeder and every

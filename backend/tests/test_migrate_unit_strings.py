@@ -19,7 +19,21 @@ from enums import ContainerUnit, volumeUnitsEnum
 from models.ingredient import Ingredient  # noqa: F401 — registers the table with SQLModel.metadata
 from models.pantry import PantryItem  # noqa: F401 — registers the table with SQLModel.metadata
 from models.product import Product  # noqa: F401 — registers the table with SQLModel.metadata
-from scripts.migrate_unit_strings import assert_recent_backup, run_migration
+from scripts.migrate_unit_strings import MIGRATION_STATEMENTS, assert_recent_backup, run_migration
+
+# The pre-F7 live pantryitem shape, verbatim (the same string as LEGACY_SCHEMA[5] in
+# test_rebuild_pantryitem_table.py). The fixture swaps it in after create_all so these
+# inserts keep working whatever models/pantry.py declares.
+LEGACY_PANTRYITEM_DDL = (
+    "CREATE TABLE pantryitem (\n\tqty FLOAT NOT NULL, \n\t\"containerSize\" FLOAT NOT NULL, "
+    "\n\t\"containerUnit\" VARCHAR NOT NULL, \n\tbrand VARCHAR, \n\tstore VARCHAR, "
+    "\n\t\"expiryDate\" DATE, \n\tlisted BOOLEAN NOT NULL, \n\tingredient_id INTEGER NOT NULL, "
+    "\n\tproduct_id INTEGER, \n\troom_id INTEGER, \n\tid INTEGER NOT NULL, "
+    "\n\t\"lastStocked\" DATE NOT NULL, \n\tPRIMARY KEY (id), "
+    "\n\tFOREIGN KEY(ingredient_id) REFERENCES ingredient (id), "
+    "\n\tFOREIGN KEY(product_id) REFERENCES product (id), "
+    "\n\tFOREIGN KEY(room_id) REFERENCES room (id)\n)"
+)
 
 
 def _is_container_unit_value(value: str) -> bool:
@@ -35,6 +49,8 @@ def temp_engine_fixture(tmp_path: Path):
     engine = create_engine(f"sqlite:///{tmp_path / 'throwaway.db'}")
     SQLModel.metadata.create_all(engine)
     with engine.begin() as connection:
+        connection.execute(text("DROP TABLE pantryitem"))
+        connection.execute(text(LEGACY_PANTRYITEM_DDL))
         connection.execute(
             text(
                 "INSERT INTO ingredient (name, massUnit, volumeUnit) VALUES "
@@ -157,6 +173,42 @@ def test_run_migration_second_run_is_idempotent_no_op(temp_engine: Engine):
     with temp_engine.connect() as connection:
         state_after_second_run = _snapshot(connection)
     assert state_after_second_run == state_after_first_run
+
+
+def test_run_migration_skips_statements_for_missing_columns(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    # After F7 pantryitem has no containerUnit column; the script must skip that
+    # statement instead of failing with "no such column".
+    engine = create_engine(f"sqlite:///{tmp_path / 'post_f7.db'}")
+    try:
+        SQLModel.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE pantryitem"))
+            connection.execute(
+                text(
+                    "CREATE TABLE pantryitem "
+                    "(qty FLOAT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (id))"
+                )
+            )
+            connection.execute(
+                text("INSERT INTO ingredient (name, volumeUnit) VALUES ('sugar', 'cm^3')")
+            )
+
+        rows_affected = run_migration(engine)
+        with engine.connect() as connection:
+            sugar_unit = connection.execute(
+                text("SELECT volumeUnit FROM ingredient WHERE name = 'sugar'")
+            ).scalar_one()
+    finally:
+        engine.dispose()
+
+    assert rows_affected["pantryitem.containerUnit 'oz' -> 'ozm'"] == 0
+    # The skip must not stop the loop: later and earlier statements still run.
+    assert list(rows_affected) == [label for label, _ in MIGRATION_STATEMENTS]
+    assert rows_affected["ingredient.volumeUnit 'cm^3' -> 'cm³'"] == 1
+    assert sugar_unit == "cm³"
+    assert "skipped (no pantryitem.containerUnit column)" in capsys.readouterr().out
 
 
 def _create_backup_db_with_table(backup_path: Path) -> None:
