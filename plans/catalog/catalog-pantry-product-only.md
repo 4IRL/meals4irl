@@ -737,22 +737,25 @@ verbatim to `<P>/f7_postcheck.py`, run `PYTHONPATH=. .venv/bin/python <P>/f7_pos
 and exit 0.
 
 **To-do:**
-- [ ] **Gate: the backend is stopped (owner confirmation).** If the line `Owner confirmed backend
+- [x] **Gate: the backend is stopped (owner confirmation).** If the line `Owner confirmed backend
   stopped: <date>` is not directly under this box, leave it unticked, write directly under it
   `UNRESOLVED — requires user decision/action: confirm the backend (uvicorn) is stopped and won't be started until Step 7's live re-check has passed`,
   end your final report with that same line, and stop. Orchestrator: when the owner confirms,
   replace the marker with `Owner confirmed backend stopped: <YYYY-MM-DD>` and resume. With the
   line present: run `ls M4I.db-journal M4I.db-wal 2>/dev/null || true` (must print nothing, else
   stop naming the file) and tick. Never start or kill a process.
-- [ ] **State check.** Run the State read. `legacy`: tick and continue. `rebuilt`: tick, tick the
+  Owner confirmed backend stopped: 2026-10-18
+  (2026-10-18: journal/WAL check printed nothing.)
+- [x] **State check.** Run the State read. `legacy`: tick and continue. `rebuilt`: tick, tick the
   preserve, backup, snapshot, rehearsal and live-rebuild boxes as `N/A — live pantryitem already
   rebuilt (<YYYY-MM-DD>)`, and continue at the live post-check. Anything else: stop (UNRESOLVED).
-- [ ] **Preserve any existing backup** (Resume guard):
+  (2026-10-18: printed `legacy`.)
+- [x] **Preserve any existing backup** (Resume guard):
   ```sh
   .venv/bin/python -c "import os; src, dst = 'M4I.db.bak', 'M4I.db.bak.pre-f7-2026-10-18'; print(dst + ' already exists; left as is' if os.path.exists(dst) else (os.rename(src, dst) or 'preserved ' + src + ' as ' + dst) if os.path.exists(src) else 'no prior ' + src + '; nothing to preserve')"
   ```
-  Record the printed line.
-- [ ] **Fresh online backup, then compare with live** (Resume guard). Run
+  Record the printed line. (2026-10-18: `preserved M4I.db.bak as M4I.db.bak.pre-f7-2026-10-18`.)
+- [x] **Fresh online backup, then compare with live** (Resume guard). Run
   `.venv/bin/python -c "import sqlite3; s=sqlite3.connect('M4I.db'); d=sqlite3.connect('M4I.db.bak'); s.backup(d); d.close(); s.close()"`,
   then the read-only **comparison one-liner** (argument: the copy to compare):
   ```sh
@@ -775,8 +778,8 @@ and exit 0.
   It must exit 0 with equal lines and an empty `foreign_key_check`; the expected live line has
   pantryitem ids `[1..7]`, product_ids `[None, None, None, 2, 3, 4, 3]` and product ids
   `[2, 3, 4]`. Otherwise stop (UNRESOLVED, quoting the output). Record the `live` line under
-  `## Status` as `Pre-migration live facts (<YYYY-MM-DD>): …`.
-- [ ] **Pre-migration snapshot** (Resume guard). Write the rollback source
+  `## Status` as `Pre-migration live facts (<YYYY-MM-DD>): …`. (2026-10-18: exit 0, live == copy, matches the expected line.)
+- [x] **Pre-migration snapshot** (Resume guard). Write the rollback source
   `M4I.db.pre-f7-migration`, which nothing but this box writes (append the argument `refresh`
   after the closing `"` when the line `Refresh: stale-backup re-entry <date>` is directly under
   this box):
@@ -803,8 +806,8 @@ and exit 0.
   `already exists; left as is` and the comparison exits 1, re-run the block once with `refresh`
   and compare again. It must exit 0, else stop (UNRESOLVED). Delete any `Refresh: …` line, and set
   the `## Status` line `Rollback snapshot: backend/M4I.db.pre-f7-migration (<printed line>,
-  <YYYY-MM-DD>)`.
-- [ ] **Rehearse on a copy** (Resume guard):
+  <YYYY-MM-DD>)`. (2026-10-18: `wrote M4I.db.pre-f7-migration from live M4I.db (legacy)`; comparison exit 0.)
+- [x] **Rehearse on a copy** (Resume guard):
   ```sh
   B="$PWD"; R="${TMPDIR:?}/f7-rehearsal"; rm -rf "$R" && mkdir -p "$R" && .venv/bin/python -c "import sqlite3,sys; r=sys.argv[1]; s=sqlite3.connect('file:M4I.db.pre-f7-migration?mode=ro', uri=True); d=sqlite3.connect(r+'/M4I.db'); s.backup(d); b=sqlite3.connect(r+'/M4I.db.bak'); d.backup(b); b.close(); d.close(); s.close()" "$R" && (cd "$R" && PYTHONPATH="$B" "$B/.venv/bin/python" -m scripts.rebuild_pantryitem_table)
   ```
@@ -818,7 +821,8 @@ and exit 0.
   the rehearsal dir (and `<P>`), and stop (UNRESOLVED): live is untouched, and the defect is in
   Step 1's script or Step 3's model. On resume, fix the script/model and its tests, run
   `.venv/bin/pytest`, and re-run this box; this step's commit carries the fix.
-- [ ] **Live rebuild** (Resume guard). Run `.venv/bin/python -m scripts.rebuild_pantryitem_table`.
+  (2026-10-18: rebuild printed `pantryitem: rebuilt (7 rows copied, 3 products created)`; post-check `post-checks: all pass`, exit 0; re-run `pantryitem: already rebuilt, nothing to do`; rehearsal dir removed.)
+- [x] **Live rebuild** (Resume guard). Run `.venv/bin/python -m scripts.rebuild_pantryitem_table`.
   Expect `pantryitem: rebuilt (7 rows copied, 3 products created)`. **Stale-backup re-entry:** if
   it exits with a message starting `M4I.db.bak is older than M4I.db.` and the State read still
   prints `legacy`, nothing was written: leave this box unticked, untick the fresh-backup, snapshot
@@ -826,13 +830,15 @@ and exit 0.
   and continue from the fresh-backup box in this run; if it recurs in the same run, stop
   (UNRESOLVED: something is writing `M4I.db`). On any other error, stop (UNRESOLVED, with the
   error and the State read): the transaction rolled back, so restore nothing.
-- [ ] **Live post-check** (read-only; every pass). Do the **Post-check run** with `<target>` =
+  (2026-10-18: guard `legacy`; printed `pantryitem: rebuilt (7 rows copied, 3 products created)`, exit 0.)
+- [x] **Live post-check** (read-only; every pass). Do the **Post-check run** with `<target>` =
   `M4I.db`. On failure stop (UNRESOLVED) and do not restore: `## Rollback` is the owner's call.
-- [ ] **Live idempotent re-run.** Run `.venv/bin/python -c "import os; print(os.path.getmtime('M4I.db.bak'), os.path.getmtime('M4I.db'))"`
+  (2026-10-18: `post-checks: all pass`, exit 0.)
+- [x] **Live idempotent re-run.** Run `.venv/bin/python -c "import os; print(os.path.getmtime('M4I.db.bak'), os.path.getmtime('M4I.db'))"`
   immediately before and after `.venv/bin/python -m scripts.rebuild_pantryitem_table`. The module
   must print `pantryitem: already rebuilt, nothing to do` and exit 0, and the two printed pairs
-  must be equal (nothing was written).
-- [ ] Write the results (preserve line, rehearsal/live/re-run outputs, post-check output) under
+  must be equal (nothing was written). (2026-10-18: `pantryitem: already rebuilt, nothing to do`, exit 0; mtime pair `1792354202.0264668 1792354244.519081` before and after.)
+- [x] Write the results (preserve line, rehearsal/live/re-run outputs, post-check output) under
   `## Status` → `Live DB migration:`, dated.
 
 **Post-check script** (read-only; `argv[1]` the rebuilt DB, `argv[2]` the snapshot). It checks
@@ -978,6 +984,6 @@ snapshot:` and `Live DB migration:` Status lines, set `finished: false`, and run
 
 ## Status
 finished: false
-Pre-migration live facts:
-Rollback snapshot:
-Live DB migration:
+Pre-migration live facts (2026-10-18): live   {'tables': ['dailynote', 'ingredient', 'mealplan', 'pantryitem', 'product', 'recipe', 'recipeingredientlink', 'recipeinstruction', 'recipekind', 'room', 'store', 'user'], 'pantryitem ids': [1, 2, 3, 4, 5, 6, 7], 'pantryitem product_ids': [None, None, None, 2, 3, 4, 3], 'product ids': [2, 3, 4], 'foreign_key_check': []}
+Rollback snapshot: backend/M4I.db.pre-f7-migration (wrote M4I.db.pre-f7-migration from live M4I.db (legacy), 2026-10-18)
+Live DB migration: 2026-10-18 — preserve: `preserved M4I.db.bak as M4I.db.bak.pre-f7-2026-10-18`; rehearsal: `pantryitem: rebuilt (7 rows copied, 3 products created)`, post-check `post-checks: all pass`, re-run `pantryitem: already rebuilt, nothing to do`; live: `pantryitem: rebuilt (7 rows copied, 3 products created)`; live post-check: `post-checks: all pass` (exit 0); live re-run: `pantryitem: already rebuilt, nothing to do`, M4I.db.bak/M4I.db mtimes unchanged (`1792354202.0264668 1792354244.519081`).
