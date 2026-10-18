@@ -248,17 +248,22 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
         setSaving(true);
         setApiError(null);
         try {
-            const ingredientFormData: IngredientCreate = {
-                name: payload.ingredientName,
-                qualifiers: payload.ingredientQualifiers
-            };
-            let ingredientId = await checkDBForIngredient(ingredientFormData);
-            if (!ingredientId) {
-                const createdIngredient = await ingredientsAPI.createIngredient(ingredientFormData);
-                ingredientId = createdIngredient.id;
-                // Keep the datalist current: a later "Scan another" create form
-                // should suggest ingredients created during this session.
-                setIngredients(previous => [...previous, createdIngredient]);
+            let ingredientId: number;
+            if (payload.ingredient.kind === 'existing') {
+                ingredientId = payload.ingredient.id;
+            } else {
+                // A "new" ingredient that already exists by (name, qualifiers) is
+                // reused rather than duplicated.
+                ingredientId = await checkDBForIngredient(payload.ingredient.ingredient);
+                if (!ingredientId) {
+                    const createdIngredient = await ingredientsAPI.createIngredient(
+                        payload.ingredient.ingredient
+                    );
+                    ingredientId = createdIngredient.id;
+                    // Keep the picker current: a later "Scan another" create form
+                    // should offer ingredients created during this session.
+                    setIngredients(previous => [...previous, createdIngredient]);
+                }
             }
 
             let createdProduct: Product;

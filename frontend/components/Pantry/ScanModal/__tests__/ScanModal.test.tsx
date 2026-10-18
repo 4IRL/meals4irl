@@ -331,6 +331,70 @@ describe('ScanModal unknown-product create flow', () => {
             expect.objectContaining({ ingredient_id: 7 })
         );
     });
+
+    it('creates a new ingredient with its qualifiers, density and units', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'pasta sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 23 });
+
+        const props = renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Marinara' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: ' pasta sauce ' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'red, tomato' }
+        });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.05' } });
+        fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: 'g' } });
+        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'mL' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        const expectedIngredient = {
+            name: 'pasta sauce',
+            qualifiers: ['red', 'tomato'],
+            density: 1.05,
+            massUnit: 'g',
+            volumeUnit: 'mL'
+        };
+        expect(props.checkDBForIngredient).toHaveBeenCalledWith(expectedIngredient);
+        expect(mockedIngredients.createIngredient).toHaveBeenCalledWith(expectedIngredient);
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({ ingredient_id: 42 })
+        );
+    });
+
+    it('links a picked existing ingredient without looking up or creating one', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.getIngredients.mockResolvedValue([
+            { id: 5, name: 'butter', qualifiers: ['salted'] }
+        ]);
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 5 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 24 });
+
+        const props = renderModal();
+        await screen.findByRole('option', { name: 'butter (salted)' });
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Kerrygold' }
+        });
+        fireEvent.change(screen.getByLabelText(/^Ingredient$/i), { target: { value: '5' } });
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(props.checkDBForIngredient).not.toHaveBeenCalled();
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({ ingredient_id: 5 })
+        );
+    });
 });
 
 describe('ProductCreateForm validation', () => {
@@ -409,6 +473,32 @@ describe('ProductCreateForm validation', () => {
             await screen.findByText('An ingredient link is required (pick or create one).')
         ).toBeInTheDocument();
         expectNoCreateCalls();
+    });
+
+    it('rejects a zero ingredient density without calling the API', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Ingredient density must be greater than 0.')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+
+    it('offers mass units without the display-only x', async () => {
+        await openCreateForm();
+
+        const massSelect = within(screen.getByLabelText(/Mass Unit/i));
+        expect(massSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
+        expect(massSelect.getByRole('option', { name: 'g' })).toBeInTheDocument();
     });
 
     it('rejects a cleared (zero) quantity without calling the API', async () => {

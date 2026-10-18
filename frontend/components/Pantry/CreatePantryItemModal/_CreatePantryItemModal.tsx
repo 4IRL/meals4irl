@@ -16,7 +16,7 @@ import SubmitButton from '@/components/shared/SubmitButton';
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { productsAPI } from '@/api/productsAPI';
-import { parseQualifiers } from '@/lib/ingredients';
+import { emptyIngredientForm, IngredientFormData, toIngredientCreate } from '@/lib/ingredients';
 
 type CreatePantryItemModalProps = {
     setShowCreateIngredientModal: (show: boolean) => void;
@@ -48,25 +48,6 @@ type PantryFormData = {
     expiryDate: string | null; // always null: the modal has no expiry input
 };
 
-// Local form state for the ingredient fields: the inputs hold raw text (qualifiers as a
-// comma-separated list, density as the number input's string), converted to an
-// IngredientCreate only on submit.
-type IngredientFormData = {
-    name: string;
-    qualifiers: string;
-    density: string;
-    massUnit?: string;
-    volumeUnit?: string;
-};
-
-const toIngredientCreate = (form: IngredientFormData): IngredientCreate => ({
-    name: form.name,
-    qualifiers: parseQualifiers(form.qualifiers),
-    density: form.density.trim() === '' ? undefined : Number(form.density),
-    massUnit: form.massUnit,
-    volumeUnit: form.volumeUnit,
-});
-
 const sortProductsByName = (products: Product[]): Product[] =>
     [...products].sort((first, second) => first.name.localeCompare(second.name));
 
@@ -74,13 +55,6 @@ const productOptionLabel = (product: Product): string =>
     `${product.name}${product.brand ? ` · ${product.brand}` : ''} (${product.containerSize} ${product.containerUnit})`;
 
 const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredient, refreshPantry }: CreatePantryItemModalProps) => {
-    const ingredientFormDataClean: IngredientFormData = {
-        name: '',
-        qualifiers: '',
-        density: '',
-        massUnit: undefined,
-        volumeUnit: undefined
-    }
     const pantryFormDataClean: PantryFormData = {
         productChoice: '',
         newProduct: { name: '', brand: '', containerSize: '1', containerUnit: 'ea' },
@@ -88,7 +62,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
         lastStocked: dayjs().format("YYYY-MM-DD"),
         expiryDate: null,
     }
-    const [ingredientFormData, setIngredientFormData] = useState<IngredientFormData>(ingredientFormDataClean);
+    const [ingredientFormData, setIngredientFormData] = useState<IngredientFormData>(emptyIngredientForm);
     const [pantryFormData, setPantryFormData] = useState<PantryFormData>(pantryFormDataClean);
     const [showPantryForm, setShowPantryForm] = useState(false);
     const [loading, setLoading] = useState<boolean>(false);
@@ -183,7 +157,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
     const handleCancel = () => {
         setShowCreateIngredientModal(false);
         setLoading(false);
-        setIngredientFormData(ingredientFormDataClean);
+        setIngredientFormData(emptyIngredientForm);
         setPantryFormData(pantryFormDataClean);
     }
 

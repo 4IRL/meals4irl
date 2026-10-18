@@ -1,15 +1,27 @@
 import { useState } from 'react';
 import dayjs from 'dayjs';
 
-import { containerUnitOptions } from '@/assets/constants';
-import { Ingredient, ProductCreate, Room } from '@/types/MealPlanTypes';
+import { containerUnitOptions, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
+import { Ingredient, IngredientCreate, ProductCreate, Room } from '@/types/MealPlanTypes';
 import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
-import { parseQualifiers } from '@/lib/ingredients';
+import { emptyIngredientForm, IngredientFormData, toIngredientCreate } from '@/lib/ingredients';
 
 // Unknown-barcode "create form": product fields + a required ingredient link
-// (pick an existing Ingredient by (name, qualifiers) or inline-create one) +
-// the first pantry-instance fields. The parent owns the POST sequence
+// (pick an existing Ingredient, or create one with its full fields) + the
+// first pantry-instance fields. The parent owns the POST sequence
 // (ingredient → product → pantry item, each awaited in order).
+
+// Ingredient select value for creating a new ingredient inline.
+const NEW_INGREDIENT = 'new';
+
+export type IngredientLink =
+    | { kind: 'existing'; id: number }
+    | { kind: 'new'; ingredient: IngredientCreate };
+
+const ingredientOptionLabel = (ingredient: Ingredient): string =>
+    ingredient.qualifiers?.length
+        ? `${ingredient.name} (${ingredient.qualifiers.join(', ')})`
+        : ingredient.name;
 
 export interface ProductCreatePayload {
     name: string;
@@ -17,8 +29,7 @@ export interface ProductCreatePayload {
     description: string;
     containerSize: number;
     containerUnit: ProductCreate['containerUnit'];
-    ingredientName: string;
-    ingredientQualifiers?: string[];
+    ingredient: IngredientLink;
     qty: number;
     room_id: number | null;
     lastStocked: string;
@@ -47,8 +58,9 @@ const ProductCreateForm = ({
     // containerUnitOptions, so the compiler enforces the vocabulary end-to-end
     // — unlike EditPantryItemModal, no legacy out-of-list unit can enter here.
     const [containerUnit, setContainerUnit] = useState<ProductCreate['containerUnit']>('ea');
-    const [ingredientName, setIngredientName] = useState<string>('');
-    const [ingredientQualifiers, setIngredientQualifiers] = useState<string>('');
+    // Defaults to a new ingredient: an unknown barcode is often a new food too.
+    const [ingredientChoice, setIngredientChoice] = useState<string>(NEW_INGREDIENT);
+    const [newIngredient, setNewIngredient] = useState<IngredientFormData>(emptyIngredientForm);
     const [qty, setQty] = useState<string>('1');
     const [roomId, setRoomId] = useState<string>('');
     const [lastStocked, setLastStocked] = useState<string>(dayjs().format('YYYY-MM-DD'));
@@ -67,8 +79,21 @@ const ProductCreateForm = ({
             setFormError('Container size must be greater than 0.');
             return;
         }
-        if (!ingredientName.trim()) {
+        const creatingIngredient = ingredientChoice === NEW_INGREDIENT;
+        if (creatingIngredient ? !newIngredient.name.trim() : ingredientChoice === '') {
             setFormError('An ingredient link is required (pick or create one).');
+            return;
+        }
+        const ingredientPayload = toIngredientCreate({
+            ...newIngredient,
+            name: newIngredient.name.trim()
+        });
+        if (
+            creatingIngredient &&
+            ingredientPayload.density !== undefined &&
+            !(Number.isFinite(ingredientPayload.density) && ingredientPayload.density > 0)
+        ) {
+            setFormError('Ingredient density must be greater than 0.');
             return;
         }
         if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
@@ -83,8 +108,9 @@ const ProductCreateForm = ({
             description: description.trim(),
             containerSize: parsedContainerSize,
             containerUnit,
-            ingredientName: ingredientName.trim(),
-            ingredientQualifiers: parseQualifiers(ingredientQualifiers),
+            ingredient: creatingIngredient
+                ? { kind: 'new', ingredient: ingredientPayload }
+                : { kind: 'existing', id: Number(ingredientChoice) },
             qty: parsedQty,
             room_id: roomId === '' ? null : Number(roomId),
             // A cleared date input submits '' which the backend 422s — fall back to today.
@@ -180,48 +206,128 @@ const ProductCreateForm = ({
             <div className="bg-gray-800 rounded-lg p-4 mb-4 border border-gray-700">
                 <h3 className="font-bold mb-1">Ingredient Link</h3>
                 <p className="text-sm text-gray-400 mb-3">
-                    Every product must map to an ingredient. Pick an existing one or type a new
-                    name to create it.
+                    Every product must map to an ingredient. Pick an existing one or create a
+                    new one.
                 </p>
-                <div className="flex flex-wrap gap-4">
-                    <div className="flex-1 min-w-40">
-                        <label htmlFor="ingredient-name" className={labelClasses}>
-                            Ingredient Name
-                        </label>
-                        <input
-                            id="ingredient-name"
-                            type="text"
-                            list="scan-ingredient-suggestions"
-                            className={inputClasses}
-                            placeholder="e.g. sauce"
-                            value={ingredientName}
-                            onChange={event => setIngredientName(event.target.value)}
-                            required
-                        />
-                        <datalist id="scan-ingredient-suggestions">
-                            {ingredients.map(ingredient => (
-                                <option
-                                    key={ingredient.id}
-                                    value={ingredient.name}
-                                    label={ingredient.qualifiers?.join(', ')}
-                                />
-                            ))}
-                        </datalist>
-                    </div>
-                    <div className="flex-1 min-w-40">
-                        <label htmlFor="ingredient-qualifiers" className={labelClasses}>
-                            Ingredient Qualifiers
-                        </label>
-                        <input
-                            id="ingredient-qualifiers"
-                            type="text"
-                            className={inputClasses}
-                            placeholder="comma-separated, e.g. pasta, tomato"
-                            value={ingredientQualifiers}
-                            onChange={event => setIngredientQualifiers(event.target.value)}
-                        />
-                    </div>
+                <div className="mb-4">
+                    <label htmlFor="ingredient-choice" className={labelClasses}>
+                        Ingredient
+                    </label>
+                    <select
+                        id="ingredient-choice"
+                        className={inputClasses}
+                        value={ingredientChoice}
+                        onChange={event => setIngredientChoice(event.target.value)}
+                    >
+                        <option value={NEW_INGREDIENT}>+ New ingredient</option>
+                        {ingredients.map(ingredient => (
+                            <option key={ingredient.id} value={ingredient.id}>
+                                {ingredientOptionLabel(ingredient)}
+                            </option>
+                        ))}
+                    </select>
                 </div>
+                {ingredientChoice === NEW_INGREDIENT && (
+                    <>
+                        <div className="flex flex-wrap gap-4 mb-4">
+                            <div className="flex-1 min-w-40">
+                                <label htmlFor="ingredient-name" className={labelClasses}>
+                                    Ingredient Name
+                                </label>
+                                <input
+                                    id="ingredient-name"
+                                    type="text"
+                                    className={inputClasses}
+                                    placeholder="e.g. sauce"
+                                    value={newIngredient.name}
+                                    onChange={event =>
+                                        setNewIngredient(previous => ({ ...previous, name: event.target.value }))
+                                    }
+                                />
+                            </div>
+                            <div className="flex-1 min-w-40">
+                                <label htmlFor="ingredient-qualifiers" className={labelClasses}>
+                                    Ingredient Qualifiers
+                                </label>
+                                <input
+                                    id="ingredient-qualifiers"
+                                    type="text"
+                                    className={inputClasses}
+                                    placeholder="comma-separated, e.g. pasta, tomato"
+                                    value={newIngredient.qualifiers}
+                                    onChange={event =>
+                                        setNewIngredient(previous => ({ ...previous, qualifiers: event.target.value }))
+                                    }
+                                />
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap gap-4">
+                            <div>
+                                <label htmlFor="ingredient-density" className={labelClasses}>
+                                    Density
+                                </label>
+                                <input
+                                    id="ingredient-density"
+                                    type="number"
+                                    min="0"
+                                    step="0.001"
+                                    className="w-28 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                                    placeholder="optional"
+                                    value={newIngredient.density}
+                                    onChange={event =>
+                                        setNewIngredient(previous => ({ ...previous, density: event.target.value }))
+                                    }
+                                />
+                            </div>
+                            <div>
+                                <label htmlFor="ingredient-mass-unit" className={labelClasses}>
+                                    Mass Unit
+                                </label>
+                                <select
+                                    id="ingredient-mass-unit"
+                                    className="w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                                    value={newIngredient.massUnit ?? ''}
+                                    onChange={event =>
+                                        setNewIngredient(previous => ({
+                                            ...previous,
+                                            massUnit: event.target.value || undefined
+                                        }))
+                                    }
+                                >
+                                    <option value="">—</option>
+                                    {massUnitsWithoutX.map(unit => (
+                                        <option key={unit} value={unit}>
+                                            {unit}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label htmlFor="ingredient-volume-unit" className={labelClasses}>
+                                    Volume Unit
+                                </label>
+                                <select
+                                    id="ingredient-volume-unit"
+                                    className="w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                                    value={newIngredient.volumeUnit ?? ''}
+                                    onChange={event =>
+                                        setNewIngredient(previous => ({
+                                            ...previous,
+                                            volumeUnit: event.target.value || undefined
+                                        }))
+                                    }
+                                >
+                                    <option value="">—</option>
+                                    {volumeUnits.map(unit => (
+                                        <option key={unit} value={unit}>
+                                            {unit}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                    </>
+                )}
             </div>
 
             {/* First pantry instance */}
