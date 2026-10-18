@@ -84,9 +84,10 @@ phones reach it through a household VPN, with no public exposure.
 
 ## Principles & constraints
 
-- **The live database is irreplaceable; schema changes are additive-only.** Never delete
-  or reseed it; add only tables or nullable columns, plus idempotent value-normalizing
-  migrations (after a backup) where validation tightens. *Why:* it holds the household's
+- **The live database is irreplaceable; schema changes are additive or backup-gated rebuilds.**
+  Never delete or reseed it. Add tables freely, and change an existing table only through an
+  idempotent, reviewed table-rebuild script (after a backup), plus idempotent
+  value-normalizing migrations where validation tightens. *Why:* it holds the household's
   only copy of its data and there is no migration tool (reconsidered in Phase 4).
 - **One web codebase, two surfaces.** Each phase owns the mobile-first layout of the
   features it ships; Phase 4 owns the PWA shell and the all-functions-on-mobile audit.

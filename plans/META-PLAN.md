@@ -107,7 +107,7 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F18** — Catalog schema: product table rebuild **[FOCUS]** | M | — | 3 |
+| ★ 1 | **F18** — Catalog schema: product table rebuild **[FOCUS]** | L | — | 3 |
 | 2 | **F7** — Catalog reshape II: Product-only pantry | L | F18 | 3 |
 | 3 | **F19** — Store manager (Store CRUD + Utils UI) | M | F18 | 3 |
 | 4 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
@@ -122,7 +122,7 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 | 13 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
 | 14 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
 
-**Effort tally (remaining).** 30 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 31 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -142,7 +142,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F18 — Catalog schema: product table rebuild** ★FOCUS | pending | `feature/catalog-product` | — |
+| **F18 — Catalog schema: product table rebuild** ★FOCUS | in-review | `feature/catalog-product` | [#30](https://github.com/4IRL/meals4irl/pull/30) |
 | **F7 — Catalog reshape II: Product-only pantry** | pending | `feature/catalog-pantry` | — |
 | **F19 — Store manager** | pending | `feature/store-manager` | — |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
@@ -247,9 +247,13 @@ poller come from the `homelab` repo.
 
 1. **Never delete or reseed `backend/M4I.db`**; it holds real household data
    (pre-F-ID, 2026-08-27).
-2. **Schema changes are additive-only** (new tables or nullable columns that
-   `create_all` can add), plus idempotent value-normalizing data migrations in
-   `backend/scripts/` wherever validation tightens on existing values (pre-F-ID, #11).
+2. **Schema changes are additive** (new tables, which `create_all` creates; it never
+   alters an existing table) **or go through an idempotent, reviewed table-rebuild
+   script** in `backend/scripts/` that refuses to change the database without a fresh
+   `M4I.db.bak` and runs before the backend starts (rebuild template
+   `rebuild_product_table.py`), plus idempotent value-normalizing data migrations
+   wherever validation tightens (template `migrate_unit_strings.py`) (pre-F-ID, #11;
+   relaxed by F18).
 3. **Back up before any migration or schema-changing pull**: SQLite online backup to
    `backend/M4I.db.bak` with `backend/.venv/bin/python`'s `sqlite3.Connection.backup()`
    (no `sqlite3` CLI; procedure in README "Backups"); migration scripts refuse to run
@@ -896,7 +900,7 @@ the deploy check may need a DB-touching probe. (c) Where the migration list come
 
 ---
 
-## F18 — Catalog schema: product table rebuild · Phase 3 · Effort M · ★FOCUS · (added 2026-10-15)
+## F18 — Catalog schema: product table rebuild · Phase 3 · Effort L · ★FOCUS · (added 2026-10-15)
 
 **Goal.** The data child of the F6 split: relax the additive-only rule, add a `store`
 table, and rebuild `product` so it has a nullable `ingredient_id`, a nullable `store_id`
@@ -910,7 +914,7 @@ so the risky data work ships alone.
 
 **Dependencies.** None.
 
-**Sizing.** unscored (intake estimate M); split check pending.
+**Sizing.** 8/14 (surfaces 2, unknowns 1 — first table rebuild in the repo, data 2 — rebuilds a table holding real data, test-infra 1 — hand-written old-DDL fixture, coupling 2 — rewrites invariant 2) → **L**; split check: trigger "L with a 2 in Data" overridden by owner 2026-10-18 (F18 is already the minimal data unit of the F6 split).
 
 **Assumed starting state** = **Baseline**. Verify:
 - `grep -n "ingredient_id: int = Field" backend/models/product.py` hits (NOT NULL in the

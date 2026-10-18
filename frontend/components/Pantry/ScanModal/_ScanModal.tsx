@@ -217,6 +217,12 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
     // product (container size/unit + brand copied, ingredient link inherited).
     const addInstance = async (payload: AddInstancePayload): Promise<boolean> => {
         if (!product) return false;
+        // PantryItem.ingredient_id is NOT NULL; an ingredient-less Product can't stock the pantry
+        // until F20/F7 decide that path.
+        if (product.ingredient_id == null) {
+            setApiError("This product has no ingredient linked, so it can't be added to the pantry yet.");
+            return false;
+        }
         setSaving(true);
         setApiError(null);
         try {

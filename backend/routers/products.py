@@ -18,10 +18,11 @@ def _conflict_detail(product_barcode: str | None) -> str:
 
 
 def _integrity_detail(exc: IntegrityError, product_barcode: str | None) -> str:
-    # IntegrityError here means either an orphan ingredient_id (FK) or a
-    # duplicate barcode (UNIQUE); inspect the driver message to tell them apart.
+    # IntegrityError here means an orphan ingredient_id or store_id (FK; SQLite's
+    # message does not say which) or a duplicate barcode (UNIQUE); inspect the
+    # driver message to tell the two kinds apart.
     if is_fk_violation(exc):
-        return "Ingredient does not exist."
+        return "Referenced ingredient or store does not exist."
     return _conflict_detail(product_barcode)
 
 

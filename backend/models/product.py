@@ -1,4 +1,5 @@
-from typing import TYPE_CHECKING, get_args
+import math
+from typing import TYPE_CHECKING, Optional, get_args
 
 from pydantic import ValidationInfo, field_validator
 from sqlmodel import Column, Field, Relationship, SQLModel
@@ -9,6 +10,7 @@ from ._column_types import values_stored_enum
 
 if TYPE_CHECKING:
     from .ingredient import Ingredient
+    from .store import Store
 
 
 def _normalize_barcode(raw_value: object) -> object:
@@ -20,6 +22,14 @@ def _normalize_barcode(raw_value: object) -> object:
     return raw_value
 
 
+def _reject_non_finite(value: float | None) -> float | None:
+    """Reject inf/-inf/NaN: inf would commit and then break JSON serialization
+    on every later read, and NaN would be stored silently as NULL."""
+    if value is not None and not math.isfinite(value):
+        raise ValueError("must be a finite number")
+    return value
+
+
 class ProductBase(SQLModel):
     """A specific purchasable item, usually identified by barcode, carrying its
     package size (`containerSize` + `containerUnit`). Linked to an `Ingredient`
@@ -29,8 +39,9 @@ class ProductBase(SQLModel):
     multiple NULLs under a UNIQUE constraint, so uniqueness applies only to rows
     that actually carry a barcode.
 
-    `ingredient_id` is required: every product must map to an ingredient for
-    grocery-list generation. The ProductCreateForm UI enforces this constraint.
+    `ingredient_id` is optional: non-food items such as paper towels have no
+    ingredient. `store_id`/`storeOrder` place the product in a store's shopping
+    order.
     """
     barcode: str | None = Field(default=None, unique=True, index=True)
     # BarcodeDetector format that produced the code, e.g. "ean_13" / "upc_a".
@@ -51,16 +62,22 @@ class ProductBase(SQLModel):
         ),
     )
 
-    ingredient_id: int = Field(foreign_key="ingredient.id")
+    ingredient_id: int | None = Field(default=None, foreign_key="ingredient.id")
+    store_id: int | None = Field(default=None, foreign_key="store.id")
+    # Position within its store's aisle order; null sorts to the top. Meaningful only within `store_id`.
+    storeOrder: float | None = None
 
     normalize_barcode = field_validator("barcode", mode="before")(_normalize_barcode)
+    reject_non_finite_store_order = field_validator("storeOrder")(_reject_non_finite)
 
 
 class Product(ProductBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
 
     # Required for SQLAlchemy UnitOfWork to flush ingredient before product.
-    ingredient: "Ingredient" = Relationship()
+    ingredient: Optional["Ingredient"] = Relationship()
+    # Required for SQLAlchemy UnitOfWork to flush store before product.
+    store: Optional["Store"] = Relationship()
 
 
 class ProductCreate(ProductBase):
@@ -80,12 +97,15 @@ class ProductUpdate(SQLModel):
     containerSize: float | None = Field(default=None, gt=0)
     containerUnit: ContainerUnit | None = None
     ingredient_id: int | None = None
+    store_id: int | None = None
+    storeOrder: float | None = None
 
     # ProductUpdate subclasses SQLModel directly (not ProductBase), so PUT
     # payloads need the same barcode normalization applied explicitly.
     normalize_barcode = field_validator("barcode", mode="before")(_normalize_barcode)
+    reject_non_finite_store_order = field_validator("storeOrder")(_reject_non_finite)
 
-    @field_validator("name", "containerSize", "containerUnit", "ingredient_id", mode="before")
+    @field_validator("name", "containerSize", "containerUnit", mode="before")
     @classmethod
     def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
         if raw_value is None:

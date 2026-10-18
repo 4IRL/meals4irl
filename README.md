@@ -120,11 +120,12 @@ Before pulling any schema-changing commit or running any data migration, back up
 
 > **No `sqlite3` CLI installed?** The same online backup works through Python's built-in `sqlite3` module, e.g. via the backend venv: `backend/.venv/bin/python -c "import sqlite3; src = sqlite3.connect('backend/M4I.db'); dst = sqlite3.connect('backend/M4I.db.bak'); src.backup(dst); dst.close(); src.close()"` — then verify with a `SELECT name FROM sqlite_master WHERE type='table'` query against the `.bak` file instead of `.tables`.
 
-### Schema changes: additive-only (delete-and-reseed is retired)
+### Schema changes: additive, or reviewed table rebuilds (delete-and-reseed is retired)
 
 The database may hold real household data (Phase 1 shipped 2026-07-24), so **delete-and-reseed is retired**. From this point forward, schema changes must be:
 
-- **additive-only** — new nullable columns and new tables, which `SQLModel.metadata.create_all` applies safely to an existing file — plus
+- **additive** — new tables, which `SQLModel.metadata.create_all` creates on the next start (it never adds columns to an existing table) — or
+- **table-rebuild scripts** for any change to an existing table (new or loosened columns, new FKs). Each is idempotent and backup-gated, and it runs as a module, `cd backend && .venv/bin/python -m scripts.<script>`, after the Backups procedure above and **before** the backend starts. `scripts/rebuild_product_table.py` (F18) is the first and the template for later rebuilds; `scripts/migrate_unit_strings.py` stays the template for value-normalizing migrations — plus
 - **value-normalizing data migrations** where validation tightens (the unit-conversion plan's Step 2/3 migration work — `backend/scripts/migrate_unit_strings.py` — is the first example). After pulling a commit that tightens unit validation, run `cd backend && .venv/bin/python scripts/migrate_unit_strings.py` (after the Backups procedure above) **before** starting the backend — unmigrated legacy values in enum-typed columns fail on read.
 
 Always run the Backups procedure above before pulling a schema-changing commit or running a migration.
