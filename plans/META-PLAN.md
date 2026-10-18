@@ -142,7 +142,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F18 — Catalog schema: product table rebuild** ★FOCUS | in-progress | `feature/catalog-product` | — |
+| **F18 — Catalog schema: product table rebuild** ★FOCUS | in-review | `feature/catalog-product` | [#30](https://github.com/4IRL/meals4irl/pull/30) |
 | **F7 — Catalog reshape II: Product-only pantry** | pending | `feature/catalog-pantry` | — |
 | **F19 — Store manager** | pending | `feature/store-manager` | — |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
