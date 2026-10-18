@@ -543,7 +543,7 @@ fresh from this plan's text each time, in a private directory. First run
 `backend/`, then `rm -rf -- <P>`. It must print `post-checks: all pass` and exit 0.
 
 **To-do:**
-- [ ] **Gate: the backend is stopped (owner confirmation).** The Bash sandbox cannot see host
+- [x] **Gate: the backend is stopped (owner confirmation).** The Bash sandbox cannot see host
   processes, so this gate is the owner's word, not a probe. If the line
   `Owner confirmed backend stopped: <date>` is not directly under this box, leave the box unticked,
   write directly under it
@@ -555,17 +555,21 @@ fresh from this plan's text each time, in a private directory. First run
   confirmation line, run `ls M4I.db-journal M4I.db-wal 2>/dev/null || true` (it must print
   nothing; a listed file means a writer was active, so stop with the UNRESOLVED form naming it),
   and tick the box. Never start or kill a process.
-- [ ] **State check.** Run the State read. `legacy`: tick and continue. `rebuilt`: tick, and tick
+  Owner confirmed backend stopped: 2026-10-18
+  - ✅ 2026-10-18: journal/WAL check printed nothing.
+- [x] **State check.** Run the State read. `legacy`: tick and continue. `rebuilt`: tick, and tick
   the preserve, backup, snapshot, rehearsal and live-rebuild boxes as
   `N/A — live product already rebuilt (<YYYY-MM-DD>)`, then continue at the live post-check box.
   Anything else: stop with the UNRESOLVED form, quoting the output.
-- [ ] **Preserve any existing backup** (Resume guard). Run:
+  - ✅ 2026-10-18: State read printed `legacy`.
+- [x] **Preserve any existing backup** (Resume guard). Run:
   ```sh
   .venv/bin/python -c "import os; src, dst = 'M4I.db.bak', 'M4I.db.bak.pre-f18-2026-10-18'; print(dst + ' already exists; left as is' if os.path.exists(dst) else (os.rename(src, dst) or 'preserved ' + src + ' as ' + dst) if os.path.exists(src) else 'no prior ' + src + '; nothing to preserve')"
   ```
   It never overwrites `M4I.db.bak.pre-f18-2026-10-18`: if that file exists it changes nothing
   (also on a resume after the fresh backup below). Record which line it printed.
-- [ ] **Fresh online backup, then verify it against the live file** (Resume guard). Run
+  - ✅ 2026-10-18: State read `legacy`; printed `preserved M4I.db.bak as M4I.db.bak.pre-f18-2026-10-18`.
+- [x] **Fresh online backup, then verify it against the live file** (Resume guard). Run
   `.venv/bin/python -c "import sqlite3; s=sqlite3.connect('M4I.db'); d=sqlite3.connect('M4I.db.bak'); s.backup(d); d.close(); s.close()"`,
   then the read-only **comparison one-liner** (its argument is the copy to compare with live):
   ```sh
@@ -591,7 +595,9 @@ fresh from this plan's text each time, in a private directory. First run
   `Pre-migration live facts:` line there with `Pre-migration live facts (<YYYY-MM-DD>): <the live
   line>` (a stale-backup re-entry re-runs this box while live is still `legacy`, so the newer line
   is still pre-migration). The Rollback reads its `product ids` from that line.
-- [ ] **Pre-migration snapshot** (Resume guard; DD-6). Write the rollback source
+  - ✅ 2026-10-18: State read `legacy`; backup written; comparison exited 0, lines equal,
+    `foreign_key_check` empty; N = 3.
+- [x] **Pre-migration snapshot** (Resume guard; DD-6). Write the rollback source
   `M4I.db.pre-f18-migration`, which nothing but this box ever writes. Run the block below as is,
   or with the argument `refresh` appended after its closing `"` when the line
   `Refresh: stale-backup re-entry <date>` is directly under this box (the live-rebuild box's DD-8
@@ -625,7 +631,9 @@ fresh from this plan's text each time, in a private directory. First run
   0; otherwise stop with the UNRESOLVED form, quoting the output. Delete the `Refresh: …` line if present, and replace the
   `Rollback snapshot:` line under `## Status` with `Rollback snapshot: backend/M4I.db.pre-f18-migration
   (<the line the block printed>, <YYYY-MM-DD>)`.
-- [ ] **Rehearse on a copy** (Resume guard). Copy the snapshot `M4I.db.pre-f18-migration` into a
+  - ✅ 2026-10-18: State read `legacy`; block printed
+    `wrote M4I.db.pre-f18-migration from live M4I.db (legacy)`; comparison exited 0, lines equal.
+- [x] **Rehearse on a copy** (Resume guard). Copy the snapshot `M4I.db.pre-f18-migration` into a
   scratch directory (with a fresh `.bak` of its own, so the script's gate passes there) and run
   the exact live command against it:
   ```sh
@@ -643,7 +651,10 @@ fresh from this plan's text each time, in a private directory. First run
   `backend/scripts/rebuild_product_table.py` and `backend/tests/test_rebuild_product_table.py`),
   runs `cd backend && .venv/bin/pytest tests/test_rebuild_product_table.py` and then the full
   `.venv/bin/pytest`, and re-runs this box; Step 6's commit carries the fix.
-- [ ] **Live rebuild** (Resume guard). Run `.venv/bin/python -m scripts.rebuild_product_table`.
+  - ✅ 2026-10-18: State read `legacy`; rehearsal printed `product: rebuilt (3 rows copied)`;
+    post-check `post-checks: all pass` (exit 0); copy re-run `product: already rebuilt, nothing to
+    do`. Post-check dir and `f18-rehearsal` removed.
+- [x] **Live rebuild** (Resume guard). Run `.venv/bin/python -m scripts.rebuild_product_table`.
   Expect `product: rebuilt (N rows copied)`.
   **Stale-backup re-entry (DD-8):** if it exits with a message starting `M4I.db.bak is older than M4I.db.` and the
   State read still prints `legacy`, nothing was written (the backup gate runs before the first
@@ -655,15 +666,20 @@ fresh from this plan's text each time, in a private directory. First run
   still writing `M4I.db`: stop with the UNRESOLVED form.
   On any other error, stop with the UNRESOLVED form, including the error text and the State read's
   output: the transaction rolled back, so do not restore anything.
-- [ ] **Live post-check** (read-only; runs on every pass, including after a `rebuilt` State
+  - ✅ 2026-10-18: State read `legacy`; printed `product: rebuilt (3 rows copied)` (exit 0).
+- [x] **Live post-check** (read-only; runs on every pass, including after a `rebuilt` State
   check). Do the **Post-check run** with `<target>` = `M4I.db` (the script is written fresh, never
   reused): it must print `post-checks: all pass` and exit 0. On failure, stop with the UNRESOLVED form,
   quoting the output, and do not restore on your own: the `## Rollback` section is the owner's
   decision.
-- [ ] **Live idempotent re-run.** Run `.venv/bin/python -m scripts.rebuild_product_table` again:
+  - ✅ 2026-10-18: script written fresh to a private `mktemp -d` dir; `post-checks: all pass`
+    (exit 0); dir removed.
+- [x] **Live idempotent re-run.** Run `.venv/bin/python -m scripts.rebuild_product_table` again:
   it must print `product: already rebuilt, nothing to do` and exit 0, with no fresh backup
   (DD-2). Otherwise stop with the UNRESOLVED form.
-- [ ] Write the results (the preserve line, the rehearsal, live and re-run outputs, the post-check
+  - ✅ 2026-10-18: printed `product: already rebuilt, nothing to do` (exit 0); `M4I.db.bak`
+    mtime unchanged (no fresh backup).
+- [x] Write the results (the preserve line, the rehearsal, live and re-run outputs, the post-check
   output) under `## Status` → `Live DB migration:`, with the date. The pre-migration facts and the
   snapshot already have their own Status lines.
 
@@ -862,7 +878,7 @@ leaves the snapshot as is (live equals it again), and the backup box records the
 
 ## Status
 finished: false
-Live DB migration: pending (Step 6)
-Pre-migration live facts: pending (Step 6 fresh-backup box)
-Rollback snapshot: pending (Step 6 pre-migration snapshot box)
+Live DB migration: done (2026-10-18). Preserve: `preserved M4I.db.bak as M4I.db.bak.pre-f18-2026-10-18`. Rehearsal (copy of the snapshot): `product: rebuilt (3 rows copied)`, post-check `post-checks: all pass`, re-run `product: already rebuilt, nothing to do`. Live: `product: rebuilt (3 rows copied)`. Live post-check: `post-checks: all pass`. Live re-run: `product: already rebuilt, nothing to do` (no fresh backup).
+Pre-migration live facts (2026-10-18): live   {'tables': ['dailynote', 'ingredient', 'mealplan', 'pantryitem', 'product', 'recipe', 'recipeingredientlink', 'recipeinstruction', 'recipekind', 'room', 'user'], 'product ids': [2, 3, 4], 'pantryitem rows': 7, 'pantryitem rows with product_id': 4, 'foreign_key_check': []}
+Rollback snapshot: backend/M4I.db.pre-f18-migration (wrote M4I.db.pre-f18-migration from live M4I.db (legacy), 2026-10-18)
 Global-CLAUDE.md hand-off: done: stronghold commit 9ec7730 (2026-10-18, owner-directed); not a task for this plan.
