@@ -221,3 +221,50 @@ No silent failures.
 - [ ] **Name the failing step in save errors** — `_ScanModal.tsx` `createProductAndInstance` — Prefix errors per step and log the original 409 before recovery.
 
 6b: 0 misses (every finding is in code first added or changed in 918223a).
+
+## Review 5
+Generated: 2026-10-18 17:33
+Comparison: origin/fix/create-modal-qualifiers cfe09f0..c576f15
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No findings.
+
+#### 2. Correctness — PASS
+String values compare with `===`; a pristine reopen passes `''` to the filter; the programmatic "Edit existing ingredient" choice displays correctly.
+- minor: option keys come from labels, so two identical labels would duplicate React keys.
+- minor: a selected id missing from a refreshed list would show a blank input.
+
+#### 3. Simplicity & Conciseness — PASS
+- minor: the label map and sort are recomputed every render (optional `useMemo`).
+- minor: `filterIngredientOptions` adds a hop; it could be passed directly.
+- minor: hex colors duplicate Tailwind tokens.
+
+#### 4. Test Coverage — PASS
+Sort, case-insensitive filter, no match, switch-back and pick-then-prefill are covered.
+- minor: no reopen-after-pick test; no qualifier-text or whitespace search case; no mixed-case sort fixture; no keyboard (ArrowDown + Enter) pick.
+
+#### 5. Completeness & Cleanup — PASS
+- minor: a comment still calls the options "select values".
+
+#### 6. Consistency & Style — PASS
+- minor: first hard-coded hex `sx` in the codebase (needed for the MUI portal paper).
+
+#### 7. Integration Risk — PASS
+The popper (z-index 1300) renders above the z-30 modal; no theme overrides exist.
+- minor: check the listbox height on a phone with the keyboard open.
+
+#### 8. Error Handling & Silent Failures — PASS
+- minor: the `''` label fallback for a vanished id; no explicit "no matching ingredient" row.
+
+### To-Do: Required Changes
+
+- [ ] **Key options by id** — `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx` — Add `getOptionKey={choice => choice}` to the Autocomplete.
+- [ ] **Handle a vanished selected ingredient** — `ProductCreateForm.tsx` — Reset `ingredientChoice` to `NEW_INGREDIENT` when its id is no longer in `ingredients`.
+- [ ] **Tidy the combobox code** — `ProductCreateForm.tsx` — Fix the "select values" comment, memoize the options, pass the filter directly, and name the Tailwind token beside each hex value.
+- [ ] **Widen the combobox tests** — `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` — Reopen after a pick, search by qualifier with surrounding spaces, a mixed-case sort fixture, and a keyboard pick.
+- [ ] **Check the listbox on a phone** — via `npm run dev:lan`; set `slotProps.listbox` `maxHeight` if cramped.
+
+6b: 0 misses (every finding is in code first added or changed in c576f15).
