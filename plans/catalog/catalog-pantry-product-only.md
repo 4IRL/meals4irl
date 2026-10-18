@@ -98,7 +98,7 @@ Write `backend/scripts/rebuild_pantryitem_table.py` with the data fixes, tested 
 copy of the live post-F18 schema and rows. Validate with tests only (no uvicorn, no `npm run dev`).
 
 **To-do:**
-- [ ] **Red:** create `backend/tests/test_rebuild_pantryitem_table.py`, modeled on
+- [x] **Red:** create `backend/tests/test_rebuild_pantryitem_table.py`, modeled on
   `tests/test_rebuild_product_table.py` (same imports, `BACKEND_DIR`, `_query`,
   `_execute_with_foreign_keys_off`, `_online_copy` helpers; copy them, don't import from the other
   test module). Module constant `LEGACY_SCHEMA` holds, verbatim:
@@ -199,7 +199,7 @@ copy of the live post-F18 schema and rows. Validate with tests only (no uvicorn,
     `ModuleNotFoundError` in stderr; a second run exits 0 with `"already rebuilt"`.
   - Run `cd backend && .venv/bin/pytest tests/test_rebuild_pantryitem_table.py` and confirm it
     fails on import.
-- [ ] **Green:** create `backend/scripts/rebuild_pantryitem_table.py`, modeled on
+- [x] **Green:** create `backend/scripts/rebuild_pantryitem_table.py`, modeled on
   `rebuild_product_table.py`:
   - Module docstring: what it does (four data fixes, then the slim rebuild, ids kept); operator
     checklist (back up per README "Backups", enforced; run from `backend/` as
@@ -295,6 +295,11 @@ copy of the live post-F18 schema and rows. Validate with tests only (no uvicorn,
        `RuntimeError(f"pantryitem rows without a product: {ids}; rolled back")`.
     8. `mismatches = _size_mismatches(...)`; any → `RuntimeError(f"size/unit check failed:
        {mismatches}; rolled back")` (every message contains "disagrees").
+       *Added in Step 1's review (2026-10-18):* `_dropped_value_losses(...)` aborts with
+       `"dropped-column check failed: …; rolled back"` if any row's `store` is non-NULL, its
+       `brand` differs from its Product's, or its `ingredient_id` differs from its Product's
+       (except the recorded row-6 repoint, `KNOWN_INGREDIENT_CHANGES`), so the drop never
+       silently loses data written after the 2026-10-18 read.
     9. `PANTRYITEM_NEW_DDL`, `INSERT INTO pantryitem_new (<quoted COPIED_COLUMNS>) SELECT <same>
        FROM pantryitem`, `DROP TABLE pantryitem`, `ALTER TABLE pantryitem_new RENAME TO
        pantryitem`.
@@ -307,7 +312,7 @@ copy of the live post-F18 schema and rows. Validate with tests only (no uvicorn,
     backend/ as .venv/bin/python -m scripts.rebuild_pantryitem_table.")`; state `"rebuilt"` → print
     the already-rebuilt line and return (no backup needed); `assert_recent_backup()`;
     `rebuild_pantryitem_table("M4I.db")`. `if __name__ == "__main__": main()`.
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_rebuild_pantryitem_table.py`, then the full
+- [x] Run `cd backend && .venv/bin/pytest tests/test_rebuild_pantryitem_table.py`, then the full
   `.venv/bin/pytest`. Refactor (no duplication between the helpers and the main flow) and
   re-run. Expect 0 failures and the 5 DailyNote skips.
 
