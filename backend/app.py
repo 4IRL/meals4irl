@@ -1,9 +1,13 @@
 from contextlib import asynccontextmanager
 from datetime import date
 import logging
+import math
 import time
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
@@ -303,6 +307,28 @@ app = FastAPI(lifespan=lifespan)
 # Set at module load so /healthz reports process uptime even when callers
 # (e.g. TestClient without `with`) skip the lifespan context.
 app.state.started_at = time.monotonic()
+
+
+def _json_safe(value: object) -> object:
+    """Replace non-finite floats with their string form, recursively."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # FastAPI's default handler echoes each error's `input`; a body carrying
+    # NaN/Infinity (which json.loads accepts) would make that 422 response
+    # itself fail to serialize and surface as a 500.
+    return JSONResponse(
+        status_code=422,
+        content={"detail": _json_safe(jsonable_encoder(exc.errors()))},
+    )
 
 app.add_middleware(
     CORSMiddleware,
