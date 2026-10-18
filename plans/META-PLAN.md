@@ -43,13 +43,13 @@
 
 ## Where the work stands
 
-**★FOCUS: `F18` — Catalog schema: product table rebuild** (runnable; branch
-`feature/catalog-product`). See *Shortest path to the focus feature* below.
+**★FOCUS: `F7` — Catalog reshape II: Product-only pantry** (runnable; branch
+`feature/catalog-pantry`). See *Shortest path to the focus feature* below.
 
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
-catalog reshape that lands first: F18 (schema + rebuild) → F7 (Product-only pantry), with
-F18 → F19 (store manager) → F20 (product form) supplying the stores the grocery list sorts
-and filters by, and F8–F10 alongside. Phase 4's household deployment is F16 (go-live at
+catalog reshape that lands first: F18's schema and rebuild template (shipped, #30) → F7
+(Product-only pantry), with F19 (store manager) → F20 (product form) supplying the stores
+the grocery list sorts and filters by, and F8–F10 alongside. Phase 4's household deployment is F16 (go-live at
 `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing (F14) and on the
 external `homelab` step 1 (Pi 5 bootstrap). Phase 4's kiosk and PWA work, and Phases 5–6,
 get F-IDs through `/new-feature` when they come up; F15 (Phase 6 per-day notes) already
@@ -62,13 +62,11 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-Nothing gates F18 in the repo: `main` is green and it has no prerequisite feature. It is
-the first feature to change an existing table, so it also relaxes invariant 2 (with
-`CLAUDE.md`, ROADMAP's principle and README "Schema changes") to allow reviewed
-table-rebuild scripts, and its `product` rebuild script becomes the template F7 follows.
-Back up `M4I.db` before the first backend start on its branch (invariant 3). F7 then
-makes every pantry row a Product row, which F10 and the whole grocery chain (F11 → F14)
-need. F19 can run beside F7; F20 runs before or after F7 but never at the same time
+Nothing gates F7 in the repo: `main` is green and its only prerequisite, F18, has merged
+(the relaxed invariant 2, the `rebuild_product_table.py` template, nullable
+`product.ingredient_id`). F7 rebuilds `pantryitem` the same way, backed up and rehearsed
+before the first backend start on its branch (invariant 3), and makes every pantry row a
+Product row, which F10 and the whole grocery chain (F11 → F14) need. F19 can run beside F7; F20 runs before or after F7 but never at the same time
 (both edit the scan flow). F19 and F20 must both land before F13.
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
@@ -97,7 +95,6 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 - [ ] **F15** (added 2026-10-13): capture free-text notes about each day that will help inform what recipes to select for the mealplan. For example, if a user adds a note 'Kids have soccer this evening' then they may select a less involved recipe for that day's dinner. notes should be displayed within the corresponding 'Days' column cell.
 - [ ] **F16** (added 2026-10-14): Household deployment at meals.milarachi.app. Run meals4irl on the household Pi 5, following the hosting decision `_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md`: Caddy serves the built frontend and proxies /api to uvicorn on loopback, stripping the prefix (F1's contract, with no VITE_API_BASE_URL needed); uvicorn runs in a Docker container; M4I.db moves to the Pi using an online backup, with a verified restore; Caddy gets a Let's Encrypt certificate via Cloudflare DNS-01, and the name is reachable over Tailscale; the hostname m4i gives a plain-http m4i.local fallback; retires F1's self-signed certificate for phone use. Exit check: camera scanning on iOS Safari and Android Chrome via https://meals.milarachi.app, both on the LAN and over cellular. (intake decisions 2026-10-14: uvicorn runs in a Docker container per the rollout record §3, not systemd; deploy-on-merge is split out as F17; `dev:lan` and the self-signed plugin are removed entirely; meals4irl ships its Caddy site snippet for `homelab`'s Caddyfile to import; `http://m4i.local/` serves meals; gated on Phase 3 closing.)
 - [ ] **F17** (added 2026-10-14): Deploy-on-merge for meals4irl, split from F16: a GitHub Actions test job, and the per-app deploy script the `homelab` poller runs (pre-deploy online backup, migrations, `/api/healthz` check, roll back to the previous image), per the rollout record §3.
-- [ ] **F18** (added 2026-10-15): Catalog schema: product table rebuild (split from F6, the data child). Relax invariant 2, CLAUDE.md's live-DB section, ROADMAP's principle and README "Schema changes" to allow idempotent, backup-gated table-rebuild scripts, correcting the false claim that create_all adds nullable columns to existing tables; add a Store model/table (name unique, color required hex); Product gets a nullable ingredient_id, a nullable store_id FK store.id and a nullable float storeOrder (meaningful within its store_id), through an idempotent backend/scripts product rebuild tested on a temp DB built from the old DDL; the Product API and TS types follow, and the orphan-FK 409 message is generalized for the second FK.
 - [ ] **F19** (added 2026-10-15): Store manager (split from F6): GET /stores/, POST /store, GET|PUT|DELETE /store/{id} (409 on delete while a Product references it, preferably via an explicit pre-check), storesAPI.ts, and a StoreManager in Utils after RoomManager (Tailwind + lucide like RoomManager, no MUI).
 - [ ] **F20** (added 2026-10-15): Product form: no ingredient + store picker (split from F6): ProductCreateForm makes the ingredient optional and adds an optional store select; the scan flow skips ingredient resolve/create when the ingredient is blank.
 
@@ -107,22 +104,21 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F18** — Catalog schema: product table rebuild **[FOCUS]** | L | — | 3 |
-| 2 | **F7** — Catalog reshape II: Product-only pantry | L | F18 | 3 |
-| 3 | **F19** — Store manager (Store CRUD + Utils UI) | M | F18 | 3 |
-| 4 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
-| 5 | **F8** — Ingredient substitutes link table | S | — | 3 |
-| 6 | **F9** — Recipe abbreviation + meal-plan leftovers | M | — (soft: F18) | 3 |
-| 7 | **F10** — Scan to attach a barcode to an existing Product | S | F7 | 3 |
-| 8 | **F11** — Standing grocery list: model + API | M | F7 | 3 |
-| 9 | **F12** — Grocery generation engine (visible week) | L | F11, F9 | 3 |
-| 10 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
-| 11 | **F14** — Restock on check-off | M | F13 | 3 |
-| 12 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 13 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
-| 14 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| ★ 1 | **F7** — Catalog reshape II: Product-only pantry **[FOCUS]** | L | — | 3 |
+| 2 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
+| 3 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
+| 4 | **F8** — Ingredient substitutes link table | S | — | 3 |
+| 5 | **F9** — Recipe abbreviation + meal-plan leftovers | M | — | 3 |
+| 6 | **F10** — Scan to attach a barcode to an existing Product | S | F7 | 3 |
+| 7 | **F11** — Standing grocery list: model + API | M | F7 | 3 |
+| 8 | **F12** — Grocery generation engine (visible week) | L | F11, F9 | 3 |
+| 9 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
+| 10 | **F14** — Restock on check-off | M | F13 | 3 |
+| 11 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 12 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
+| 13 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
 
-**Effort tally (remaining).** 31 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 28 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -142,8 +138,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F18 — Catalog schema: product table rebuild** ★FOCUS | in-review | `feature/catalog-product` | [#30](https://github.com/4IRL/meals4irl/pull/30) |
-| **F7 — Catalog reshape II: Product-only pantry** | pending | `feature/catalog-pantry` | — |
+| **F7 — Catalog reshape II: Product-only pantry** ★FOCUS | pending | `feature/catalog-pantry` | — |
 | **F19 — Store manager** | pending | `feature/store-manager` | — |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
@@ -170,7 +165,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #27 / `3ff97c8`)
+## Baseline: the codebase as it exists today (`main` at #30 / `0744eb7`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -192,11 +187,15 @@ in `frontend/`; `@/` maps to `frontend/` in both `vite.config.ts` and
 `MealPlan` (`user_id` optional on create: absent broadcasts to every user); `User`;
 `DailyNote` (table only, no router or frontend: nullable `day`/`notes`, no unique
 constraint on `day`; the live table is empty); `Product` (nullable unique barcode, `brand`, package
-size `containerSize`/`containerUnit`, required `ingredient_id`); `Room` (hierarchical);
+size `containerSize`/`containerUnit`, nullable `ingredient_id`, nullable `store_id` FK
+`store.id`, nullable finite float `storeOrder` meaningful only within its `store_id`, null =
+top); `Store` (`name` unique, `color` required `#rrggbb`; model and table only, no router or
+UI); `Room` (hierarchical);
 `PantryItem` (required `ingredient_id`, nullable `product_id`/`room_id`, float
 `qty`/`containerSize`, `containerUnit`, free-text `brand`/`store`, `expiryDate`,
-`lastStocked`, soft-delete `listed`). No `Store`, substitute, `Recipe.abbreviation` or
-`MealPlan.leftover` exists yet. Unit columns are enum-typed via
+`lastStocked`, soft-delete `listed`). No substitute, `Recipe.abbreviation` or
+`MealPlan.leftover` exists yet. The live `M4I.db` already has the rebuilt `product` and the
+`store` table (migrated 2026-10-18; rollback snapshot `backend/M4I.db.pre-f18-migration`). Unit columns are enum-typed via
 `backend/enums.py` + `models/_column_types.values_stored_enum` (stored as values, e.g.
 `'fl oz'`); `backend/services/unit_conversion.py` holds the conversion math.
 
@@ -204,7 +203,10 @@ size `containerSize`/`containerUnit`, required `ingredient_id`); `Room` (hierarc
 item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a trailing slash
 (`GET /rooms/`), plus `GET /product/by_barcode/{barcode}`, `GET /ingredient/{id}/convert`,
 `POST /recipe/draft` (deterministic stub), `GET /recipe/{id}/canonical`, `GET /healthz`.
-FK violations map to 409 via `is_fk_violation()`. CORS allows only the four `localhost`
+FK violations map to 409 via `is_fk_violation()` (SQLite does not name the column, so
+product's 409 reads "Referenced ingredient or store does not exist."). An app-wide
+`RequestValidationError` handler in `app.py` stringifies NaN/Infinity so a 422 body stays
+serializable. CORS allows only the four `localhost`
 origins (5173/8000 × http/https; see invariant 10).
 
 **Key modules / UI.**
@@ -226,17 +228,26 @@ origins (5173/8000 × http/https; see invariant 10).
   `http://localhost:5173`. `frontend/__tests__/viteConfig.test.ts` pins the proxy and the
   mode gate; README "Mobile dev (LAN + HTTPS)" has the phone workflow.
 - `backend/scripts/migrate_unit_strings.py`: the template for idempotent value-normalizing
-  migrations that refuse to run without a fresh `M4I.db.bak`.
+  migrations that refuse to run without a fresh `M4I.db.bak`; it also supplies the shared
+  `assert_recent_backup` gate.
+- `backend/scripts/rebuild_product_table.py`: the template for table rebuilds, run as
+  `cd backend && .venv/bin/python -m scripts.rebuild_product_table` (the file form cannot
+  import `scripts.`). Frozen DDL; FKs off before `BEGIN IMMEDIATE`; create `X_new` → copy
+  with explicit ids → drop → rename → recreate indexes → `foreign_key_check` + row count,
+  rolling back on any failure; idempotence keyed on the new columns; a no-op needs no backup.
+  Tests build the old DDL by hand (`backend/tests/test_rebuild_product_table.py`).
 
-**Tests & CI.** Backend 311 passed / 5 skipped (the skips are the deferred DailyNote
-contracts in `backend/tests/test_deferred_features.py`); frontend 30 files / 242 tests;
+**Tests & CI.** Backend 355 passed / 5 skipped (the skips are the deferred DailyNote
+contracts in `backend/tests/test_deferred_features.py`); frontend 30 files / 243 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
 
 **Deployment.** None. Dev only: uvicorn on `localhost:8000`, Vite on `localhost:5173`
 (`dev:lan` scanning verified on iOS Safari and Android Chrome).
 `docker/Dockerfile` is a non-working copy from a Flask sibling. `backend/database.py`
-hard-codes the database file as `M4I.db` beside itself (no path override). No
+hard-codes the database file as `M4I.db` beside itself (no path override). On any legacy
+copy of the DB, `scripts.rebuild_product_table` must run (after a backup) before the backend
+starts, or product reads 500 (`no such column product.store_id`). No
 `.github/` directory exists. Household hosting is decided outside this repo:
 `_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md` (names, TLS, access tiers,
 app contract) and `2026-10-13-household-hosting-rollout.md` (host roles, rollout order,
@@ -336,10 +347,34 @@ serial. Monitor between sessions with `gh pr list`, `gh pr checks <n>` and
 > Only the implemented contract of a merged feature that a **remaining** feature builds
 > on, edits or must remove. When the last dependent feature ships, delete the entry.
 
-None. Every shipped behavior a remaining feature relies on is in the Baseline or the
-Standing invariants.
+**F18 — Catalog schema: product table rebuild** (#30). Targeted by F7 (rebuild template,
+nullable `product.ingredient_id`), F19 (the `store` table), F20 (ingredient-less Products,
+`store_id`), F11–F13 (`store_id`/`storeOrder` sort and filter) and F17 (its deploy script runs
+rebuild scripts). The contract: `store(name UNIQUE, color #rrggbb, id)`; `product` columns
+`…, ingredient_id NULL, store_id NULL FK store.id, storeOrder FLOAT NULL, id`, with
+`storeOrder` rejecting NaN/Infinity at the API; `ProductUpdate` may clear `ingredient_id`;
+`_ScanModal.addInstance` refuses an ingredient-less Product with a visible message, because
+`pantryitem.ingredient_id` is still NOT NULL (F20's or F7's decision). Rebuild scripts follow
+`rebuild_product_table.py` (Baseline, Key modules) and run as `python -m scripts.<name>`.
 
 ## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)
+
+- **F18 push-review minors** *(from #30, `plans/catalog/reviews/push-review-feature-catalog-product.md`)*:
+  reword `rebuild_product_table.py`'s plan-step docstring sentence; print "already rebuilt"
+  once; exit 0 (not a traceback) when `product` does not exist yet; check an existing `store`
+  table's shape; pin the 422 `detail` shape in tests; note the app-wide handler and fix the
+  fastapi import order in `app.py`; drop "F19" from the `store.py` comment; optional tests
+  (post-rebuild NULL-ingredient insert, ingredient-less product card). S.
+- **`containerSize` accepts +Infinity** *(from F18 Step 3 review)*: `Product`/`PantryItem`
+  `containerSize` (`gt=0`) lets `inf` through, and a stored `inf` 500s every product list.
+  Reuse F18's `_reject_non_finite`. S.
+- **Stale delete-and-reseed plan** *(from F18 Step 1 review)*:
+  `plans/backend/recipe-canonical-format-and-seeding.md` (not under `completed/`) still says
+  a schema change requires deleting `M4I.db`; archive it with `/compact-plans` or mark it
+  historical.
+- **Store/storeOrder invariants for F19/F20** *(from #30 type review)*: `Store.name` accepts
+  empty/whitespace; `color` case is not normalized; `storeOrder` may be set while `store_id`
+  is null; per-FK 409 messages would need `session.get` pre-checks.
 
 - **Dual-failure planner test** *(from #13 push-review, optional)*: a `MealPlanner` test
   where both the meal-plan and recipe fetches reject. S.
@@ -377,7 +412,7 @@ Standing invariants.
 > section is deleted too; the Feature list's "Superseded, never built" note keeps its ID
 > resolvable.
 
-## F7 — Catalog reshape II: Product-only pantry · Phase 3 · Effort L · (added 2026-10-13)
+## F7 — Catalog reshape II: Product-only pantry · Phase 3 · Effort L · ★FOCUS · (added 2026-10-13)
 
 **Goal.** A pantry row is just stock of a Product: it keeps `product_id` (now required),
 `qty`, `lastStocked`, `expiryDate`, `listed` and `room_id`, and drops `ingredient_id`,
@@ -387,14 +422,13 @@ Standing invariants.
 **Rank rationale.** It removes the duplicated size/unit/ingredient data that would make
 F12's stock subtraction ambiguous, and it gives every pantry row a Product for F10.
 
-**Dependencies.** F18 (hard: relaxed invariant 2, rebuild template, nullable
-`product.ingredient_id`). Not F19/F20, but it shares the scan-flow surface with F20 (see
+**Dependencies.** None open (F18 merged, #30: relaxed invariant 2, rebuild template,
+nullable `product.ingredient_id`). Not F19/F20, but it shares the scan-flow surface with F20 (see
 *Couplings*).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
-**Assumed starting state** = F18's *Expected end state* (plus F19's/F20's if they merged
-first).
+**Assumed starting state** = **Baseline** (plus F19's/F20's end state if they merged first).
 
 **Expected end state** (repo-checkable):
 - An idempotent `pantryitem` table-rebuild script in `backend/scripts/` (refuses without
@@ -467,12 +501,12 @@ lunch two days later as "<abbreviation> LO" ([Feature list](#feature-list-intake
 **Rank rationale.** F12 must skip leftover meals, so the column has to exist before the
 engine.
 
-**Dependencies.** None hard; soft F18 (its rebuild script/relaxed rule is the pattern for
-adding columns to existing tables).
+**Dependencies.** None (adding columns to existing tables follows F18's shipped
+`rebuild_product_table.py` pattern).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
-**Assumed starting state** = **Baseline** (or F18's end state if it has merged).
+**Assumed starting state** = **Baseline**.
 
 **Expected end state** (repo-checkable):
 - `Recipe.abbreviation` (nullable string) and `MealPlan.leftover` (bool, NOT NULL,
@@ -531,8 +565,8 @@ delete ([Feature list](#feature-list-intake-record)).
 
 **Rank rationale.** The foundation F12 writes into and F13 renders.
 
-**Dependencies.** F7 (hard: Product-only pantry; F18's nullable `product.ingredient_id`
-and `store_id`/`storeOrder` columns come with it).
+**Dependencies.** F7 (hard: Product-only pantry). F18's nullable `product.ingredient_id`
+and `store_id`/`storeOrder` columns are already in the Baseline.
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
@@ -767,7 +801,7 @@ Vitest for the API client, the Days cell display and the editor (save, clear, er
 
 **Open risks / decisions.** (a) Enforcing one note per date: router-level only (the table
 is empty and `create_all` won't add a unique index to an existing table), or a unique index
-through an idempotent script once F18 relaxes invariant 2. (b) The Days column can be
+through an idempotent rebuild script (invariant 2, relaxed by F18). (b) The Days column can be
 collapsed to `w-16`; whether a collapsed cell shows a "has note" marker. (c) F9 also edits
 the planner grid (leftover labels in `MealPlanCell`); whichever lands second rebases onto the
 other's grid changes.
@@ -847,7 +881,7 @@ built on the Pi or in an image stage (Node on ARM64 and the Pi's memory budget, 
 (c) Whether the database lives in a Docker named volume or a bind mount of
 `/srv/meals4irl/data` (rule 3 allows either; backups need a stable host path). (d) The
 F18/F7 table-rebuild scripts must run against the Pi's copy only after a backup there;
-moving the DB after Phase 3 means they have already run on WSL. (e) iOS needs a secure
+moving the DB after Phase 3 means they have already run on WSL (F18's ran 2026-10-18). (e) iOS needs a secure
 context for the camera, so `m4i.local` over HTTP is a browse-only fallback, not a
 scanning path.
 
@@ -900,88 +934,19 @@ the deploy check may need a DB-touching probe. (c) Where the migration list come
 
 ---
 
-## F18 — Catalog schema: product table rebuild · Phase 3 · Effort L · ★FOCUS · (added 2026-10-15)
-
-**Goal.** The data child of the F6 split: relax the additive-only rule, add a `store`
-table, and rebuild `product` so it has a nullable `ingredient_id`, a nullable `store_id`
-(FK `store.id`) and a nullable float `storeOrder`, through the first reviewed table-rebuild
-script ([Feature list](#feature-list-intake-record)). No store UI and no form changes: the
-Product API and TS types follow the schema, and nothing else changes.
-
-**Rank rationale.** F7 needs the relaxed rule and the rebuild template; F19, F20 and
-every grocery feature need the new columns. The other two F6 children carry its UI half,
-so the risky data work ships alone.
-
-**Dependencies.** None.
-
-**Sizing.** 8/14 (surfaces 2, unknowns 1 — first table rebuild in the repo, data 2 — rebuilds a table holding real data, test-infra 1 — hand-written old-DDL fixture, coupling 2 — rewrites invariant 2) → **L**; split check: trigger "L with a 2 in Data" overridden by owner 2026-10-18 (F18 is already the minimal data unit of the F6 split).
-
-**Assumed starting state** = **Baseline**. Verify:
-- `grep -n "ingredient_id: int = Field" backend/models/product.py` hits (NOT NULL in the
-  model).
-- `grep -rln "class Store" backend/models` prints nothing.
-- `ls backend/scripts` lists only `migrate_unit_strings.py` (and `__pycache__`).
-
-**Expected end state** (repo-checkable):
-- **Rule relaxed, in the same PR:** invariant 2 here, `CLAUDE.md`'s live-database
-  section, ROADMAP's "additive-only" principle and README "Schema changes" say: schema
-  changes are additive, *or* change existing tables only through an idempotent, reviewed
-  table-rebuild script in `backend/scripts/` that refuses to run without a fresh
-  `M4I.db.bak` (template `migrate_unit_strings.py`) and runs before the backend starts.
-  The same edits correct the false claim (invariant 2, README) that `create_all` adds
-  nullable columns to existing tables: it only creates missing tables.
-- New `Store` model/table (`name` unique, `color` required hex, e.g. `#2e7d32`) in the
-  house `XBase` → `X` → `XCreate`/`XPublic`/`XUpdate` pattern; `create_all` creates the
-  table. No router yet (F19).
-- `Product` has nullable `ingredient_id`, nullable `store_id` (FK `store.id`) and nullable
-  float `storeOrder` (null = top of the list, meaningful only within its `store_id`).
-  `ProductCreate`/`ProductUpdate`/`ProductPublic` and the frontend `Product` type follow;
-  the "required field rejects null" validator no longer lists `ingredient_id`. The product
-  router's orphan-FK 409 message is generalized so it covers either FK
-  (`ingredient_id` or `store_id`).
-- `backend/scripts/` holds an idempotent `product` rebuild script: FKs off on a raw
-  `sqlite3` connection outside the transaction; inside it, create `product_new` → copy
-  every row with explicit ids → drop `product` → rename `product_new` → recreate
-  `ix_product_barcode` → `PRAGMA foreign_key_check` (abort and roll back on any row); FKs
-  back on. Idempotence keys on the presence of `store_id`/`storeOrder`, not on
-  `ingredient_id`'s nullability.
-- Tests run the script against a temp-file DB built from the **old** DDL (rows with gapped
-  ids, a `pantryitem` row pointing at a product), check ids, rows and the barcode index
-  survive, `pantryitem.product_id` still references `product`, and a second run is a
-  no-op.
-- The live DB is backed up and migrated on the branch before the backend starts there
-  (invariant 3); the plan's Status records it.
-- All suites green.
-
-**Test-suite deltas.** A rebuild-script test file; product router tests for null
-`ingredient_id`, `store_id` round-trip and the generalized 409; a Store model test if the
-plan wants one; Vitest only where the `Product` type change breaks fixtures.
-
-**Open risks / decisions.** (a) Live-DB facts at intake (2026-10-15): `product` has 3 rows
-(ids gapped, max 4); its `ingredient_id` is **already nullable** in the live DDL (drift
-from the model), hence the idempotence key above. (b) The only inbound FK is
-`pantryitem.product_id`. **Don't rename the old table first**: with
-`legacy_alter_table=0`, renaming `product` would rewrite `pantryitem`'s FK to point at the
-renamed table. (c) Whether `storeOrder` needs an index (likely not at household scale).
-(d) Scan → pantry create still copies the Product's `ingredient_id` into the NOT NULL
-`pantryitem.ingredient_id`; F18 adds no UI that can create an ingredient-less Product, so
-that path is F20's decision (or moot if F7 lands first).
-
----
-
 ## F19 — Store manager · Phase 3 · Effort M · (added 2026-10-15)
 
 **Goal.** The household can list, add, rename, recolor and delete stores from the Utils
 tab, so Products have stores to point at ([Feature list](#feature-list-intake-record)).
 
 **Rank rationale.** F20's store picker and F13's store pills and filter need real stores;
-small and self-contained once F18 has the table.
+small and self-contained now that F18 has shipped the table.
 
-**Dependencies.** F18 (hard: the `Store` table and `product.store_id`).
+**Dependencies.** None open (F18 merged, #30: the `Store` table and `product.store_id`).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
-**Assumed starting state** = F18's *Expected end state*. Verify:
+**Assumed starting state** = **Baseline**. Verify:
 `ls backend/routers | grep -i store` prints nothing; `grep -rln "class Store" backend/models`
 hits.
 
@@ -1051,10 +1016,10 @@ deferred follow-up is a planning decision.
 ## Dependencies & couplings (remaining work)
 
 ```
-Catalog:      ★ F18 ──► F7 ──► F10
-                        F7 ──► F11 ──► F12 ──► F13 ──► F14
-Stores:         F18 ──► F19 ──► F20 ─────────► F13
-Planner:        F9 ─────────────────► F12            (soft: F18 ┄► F9)
+Catalog:      ★ F7 ──► F10
+                F7 ──► F11 ──► F12 ──► F13 ──► F14
+Stores:         F19 ──► F20 ─────────► F13
+Planner:        F9 ─────────────────► F12
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
                                       F13 ──► [human gate: one-handed phone check-off + kiosk viewport]
@@ -1062,9 +1027,9 @@ Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. 
                       F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
 ```
 
-- **Hard chains:** F18 → F7 → F11 → F12 → F13 → F14 → F16 → F17; F7 → F10; F9 → F12;
-  F18 → F19 → F20 → F13.
-- **Soft preferences:** F9 after F18 (reuse its migration pattern). F19 can run beside F7;
+- **Hard chains:** F7 → F11 → F12 → F13 → F14 → F16 → F17; F7 → F10; F9 → F12;
+  F19 → F20 → F13.
+- **Soft preferences:** F19 can run beside F7;
   F20 runs before or after F7 but never at the same time (scan-flow coupling below). F8
   and F15 are free-floating and can run in a worktree beside the catalog chain.
 - **Couplings to honor (planner):** F9 and F15 both edit the planner grid
