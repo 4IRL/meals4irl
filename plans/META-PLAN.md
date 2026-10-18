@@ -1011,10 +1011,13 @@ store; backend tests for whichever ingredient-less pantry path decision (a) pick
 paths copy the Product's ingredient into it: either make it nullable early (then
 `frontend/components/Pantry/_Pantry.tsx:63`'s ingredient lookup hides those rows and needs
 a fallback) or have the backend derive it from `product_id`. Moot if F7 (which drops the
-column) merges first. (b) There is no product edit UI today, so existing Products get a
-store only through `PUT /product/{id}` until something edits them (F13's drag-and-drop
-writes `storeOrder` only). Whether F20 adds a minimal edit surface or that becomes a
-deferred follow-up is a planning decision.
+column) merges first. **Resolved by F7** (on `feature/catalog-pantry`): `pantryitem` is
+now Product-only (no `ingredient_id`), the pantry list renders from the embedded Product,
+and `addInstance` already accepts ingredient-less Products, so F20's ingredient-less path
+needs no pantry change; rebase on F7 and keep the rest of F20's scope. (b) There is no
+product edit UI today, so existing Products get a store only through `PUT /product/{id}`
+until something edits them (F13's drag-and-drop writes `storeOrder` only). Whether F20
+adds a minimal edit surface or that becomes a deferred follow-up is a planning decision.
 
 ---
 
@@ -1045,7 +1048,12 @@ Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. 
     backend starts on their branches (invariant 3).
   - *Scan flow:* F7 and F20 both edit the scan flow (`_ScanModal.tsx`,
     `ProductCreateForm.tsx`): run them one at a time and rebase the second onto the
-    first. If F7 lands first, F20's `pantryitem.ingredient_id` decision is moot.
+    first. If F7 lands first, F20's `pantryitem.ingredient_id` decision is moot. F7 makes
+    `pantryitem` Product-only and its `addInstance` already accepts ingredient-less
+    Products, so F20's ingredient-less path needs no pantry change.
+  - *Live DB shape:* from F7's live migration until F7 merges, `backend/M4I.db` is in F7
+    shape, so a branch without F7 (F19 included) must not start the backend; F19 rebases
+    on F7's merge before running the app.
   - *Product governs:* after F7, size, unit, brand and ingredient come only from the
     Product: F12's stock math, F13's display and F14's restock must never reintroduce them
     on the pantry row.

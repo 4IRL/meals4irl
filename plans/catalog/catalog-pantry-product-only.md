@@ -681,33 +681,33 @@ commit is green on typecheck (the type change breaks the Create modal until it i
 Bring the written rules in line with the new shape.
 
 **To-do:**
-- [ ] `CLAUDE.md`: in "The live database", name `rebuild_pantryitem_table.py` beside the
+- [x] `CLAUDE.md`: in "The live database", name `rebuild_pantryitem_table.py` beside the
   template and the legacy-copy order (`migrate_unit_strings` → `rebuild_product_table` →
   `rebuild_pantryitem_table`); rewrite the seeding sentence (`PantryItem` links its Product by
   relationship; only `room_id` is a raw FK, so the seeder still flushes before setting it); in
   "Unit columns", say `Product.containerUnit` only.
-- [ ] Root `README.md` (~line 128, the table-rebuild paragraph): add
+- [x] Root `README.md` (~line 128, the table-rebuild paragraph): add
   `scripts/rebuild_pantryitem_table.py` (F7) and the legacy-copy run order.
-- [ ] `backend/README.md` "Data migrations": after the `rebuild_product_table.py` paragraph, add
+- [x] `backend/README.md` "Data migrations": after the `rebuild_product_table.py` paragraph, add
   that `scripts/rebuild_pantryitem_table.py` (F7) runs the same way (`.venv/bin/python -m
   scripts.rebuild_pantryitem_table`, same fresh-`M4I.db.bak` gate, before the backend starts),
   and give the legacy-copy run order (`migrate_unit_strings` → `rebuild_product_table` →
   `rebuild_pantryitem_table`).
-- [ ] `backend/enums.py` docstrings/comments at lines ~3–4, ~57, ~79: `Product.containerUnit`
+- [x] `backend/enums.py` docstrings/comments at lines ~3–4, ~57, ~79: `Product.containerUnit`
   only (line ~79 says `PantryItem/Product`), and drop `models/pantry.py` from the "wired in"
   list.
-- [ ] `plans/META-PLAN.md`: in F20's section and in *Dependencies & couplings*, record that F7
+- [x] `plans/META-PLAN.md`: in F20's section and in *Dependencies & couplings*, record that F7
   made `pantryitem` Product-only, so F20's ingredient-less path needs no pantry change and
   `addInstance` already accepts ingredient-less Products (keep F20's scope otherwise). In
   *Dependencies & couplings*, also record that from F7's live migration until F7 merges,
   `backend/M4I.db` is in F7 shape, so a branch without F7 (F19 included) must not start the
   backend; F19 rebases on F7's merge before running the app. Do not
   touch the Status ledger, Baseline or F7's own section (the fold-back does).
-- [ ] Verify: ``grep -nE 'PantryItem`?/`?Product|PantryItem\.product_id|models/pantry\.py'
+- [x] Verify: ``grep -nE 'PantryItem`?/`?Product|PantryItem\.product_id|models/pantry\.py'
   CLAUDE.md backend/enums.py backend/tests/test_deferred_features.py`` prints nothing (exit 1 is
   the pass; before the edits it prints every stale line in those files);
   `grep -c "rebuild_pantryitem_table" CLAUDE.md README.md backend/README.md` prints a non-zero
-  count for all three files.
+  count for all three files. (2026-10-18: stale grep printed nothing, exit 1; counts CLAUDE.md 1, README.md 1, backend/README.md 1; backend pytest 373 passed / 5 skipped. `test_deferred_features.py` already matched no stale pattern. Review fixes: run-order sentences now say a pre-F18/F7 database, the module form for all three scripts and a fresh backup before each writing script (each is a no-op once migrated); enums.py first docstring line says product; META-PLAN F20 paragraph re-wrapped.)
 
 ### 6. Back up and migrate the live database
 Rehearse the rebuild on a copy, then run it on the real `backend/M4I.db` before the backend ever
