@@ -435,8 +435,11 @@ nullable `product.ingredient_id`). Not F19/F20, but it shares the scan-flow surf
 **Expected end state** (repo-checkable):
 - An idempotent `pantryitem` table-rebuild script in `backend/scripts/` (refuses without
   a fresh `M4I.db.bak`) applies the four owner-approved data fixes **before** the rebuild:
-  1. Set the "Sweet Cream Butter" (GIANT) Product to `containerSize 32`, `containerUnit
-     tbsp` (its two pantry rows are 32 tbsp against a Product at 1 ea).
+  1. Set "Sweet Cream Butter" (GIANT) Product #3 to `containerSize 32`, `containerUnit
+     tbsp`, and repoint row #6 from duplicate Product #4 to #3 (owner decision
+     2026-10-18: the live DB has two such Products, both at 1 ea: #3 with rows #5 and #7,
+     #4 with row #6. Rows #6/#7 are 32 tbsp; archived row #5 is 1 ea. Product #4 and
+     its ingredient #44 "Butter" stay in place).
   2. Create barcode-less Product "Strawberries", 8 `ozm`, and point pantry row #1 at it.
   3. Create barcode-less Product "Ragu", 24 `fl oz`, brand Ragu, and point row #2 at it.
   4. Create barcode-less Product "Kerrygold butter", 8 `tbsp`, brand Kerrygold, and point
