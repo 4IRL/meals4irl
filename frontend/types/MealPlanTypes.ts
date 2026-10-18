@@ -42,6 +42,16 @@ export interface Ingredient extends IngredientBase {
 
 export type IngredientCreate = IngredientBase;
 
+// Wire mirror of backend `IngredientUpdate`: PUT /ingredient/{id} applies only
+// the fields sent, and null clears an optional field.
+export interface IngredientUpdate {
+  name?: string;
+  qualifiers?: string[] | null;
+  density?: number | null;
+  massUnit?: string | null;
+  volumeUnit?: string | null;
+}
+
 // Wire mirror of backend `IngredientConversionResult` (backend/models/ingredient.py),
 // returned by GET /ingredient/{id}/convert. Echoes the request (qty/fromUnit/
 // toUnit) alongside the server-computed convertedQty. Compound fields are

@@ -1,7 +1,7 @@
-import { IngredientCreate } from '@/types/MealPlanTypes';
+import { Ingredient, IngredientCreate, IngredientUpdate } from '@/types/MealPlanTypes';
 
 // Comma-separated qualifiers → the string[] shape IngredientCreate expects
-// (and that getIngredientID's "(name, qualifiers)" matching joins back up).
+// (and that findMatchingIngredient's "(name, qualifiers)" matching joins back up).
 export const parseQualifiers = (raw: string): string[] | undefined => {
     const qualifiers = raw
         .split(',')
@@ -36,3 +36,42 @@ export const toIngredientCreate = (form: IngredientFormData): IngredientCreate =
     massUnit: form.massUnit,
     volumeUnit: form.volumeUnit
 });
+
+// An ingredient's de facto identity is (name, qualifiers), matched exactly.
+const ingredientKey = (ingredient: IngredientCreate): string =>
+    `${ingredient.name}, ${ingredient.qualifiers?.join(', ') ?? ''}`;
+
+export const findMatchingIngredient = (
+    ingredients: Ingredient[],
+    candidate: IngredientCreate
+): Ingredient | undefined =>
+    ingredients.find(ingredient => ingredientKey(ingredient) === ingredientKey(candidate));
+
+// Density is optional, but a given one must be a positive number.
+export const isValidDensity = (density: number | undefined): boolean =>
+    density === undefined || (Number.isFinite(density) && density > 0);
+
+// The editable density/unit fields of an existing ingredient.
+export type IngredientValuesForm = Pick<IngredientFormData, 'density' | 'massUnit' | 'volumeUnit'>;
+
+// The API returns null for unset fields, so normalize with `??`.
+export const toIngredientValuesForm = (ingredient: Ingredient): IngredientValuesForm => ({
+    density: ingredient.density == null ? '' : String(ingredient.density),
+    massUnit: ingredient.massUnit ?? undefined,
+    volumeUnit: ingredient.volumeUnit ?? undefined
+});
+
+// Only the fields that differ from the stored ingredient; a cleared field is sent as null.
+export const ingredientValuesUpdate = (
+    original: Ingredient,
+    edits: IngredientValuesForm
+): IngredientUpdate => {
+    const update: IngredientUpdate = {};
+    const density = edits.density.trim() === '' ? null : Number(edits.density);
+    if (density !== (original.density ?? null)) update.density = density;
+    const massUnit = edits.massUnit ?? null;
+    if (massUnit !== (original.massUnit ?? null)) update.massUnit = massUnit;
+    const volumeUnit = edits.volumeUnit ?? null;
+    if (volumeUnit !== (original.volumeUnit ?? null)) update.volumeUnit = volumeUnit;
+    return update;
+};

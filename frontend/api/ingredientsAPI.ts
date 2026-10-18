@@ -1,4 +1,4 @@
-import { Ingredient, IngredientConversionResult, IngredientCreate } from "@/types/MealPlanTypes";
+import { Ingredient, IngredientConversionResult, IngredientCreate, IngredientUpdate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class IngredientsAPI extends BaseAPI {    
@@ -17,7 +17,7 @@ class IngredientsAPI extends BaseAPI {
         return this.request<Ingredient>(`/ingredient/${ingredientId}`);
     }
 
-    async updateIngredient(ingredientId: number, ingredient: Partial<Ingredient>): Promise<Ingredient> {
+    async updateIngredient(ingredientId: number, ingredient: IngredientUpdate): Promise<Ingredient> {
         return this.request<Ingredient>(`/ingredient/${ingredientId}`, {
             method: 'PUT',
             body: JSON.stringify(ingredient),

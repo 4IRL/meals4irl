@@ -2,9 +2,24 @@ import { useState } from 'react';
 import dayjs from 'dayjs';
 
 import { containerUnitOptions, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
-import { Ingredient, IngredientCreate, ProductCreate, Room } from '@/types/MealPlanTypes';
+import {
+    Ingredient,
+    IngredientCreate,
+    IngredientUpdate,
+    ProductCreate,
+    Room
+} from '@/types/MealPlanTypes';
 import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
-import { emptyIngredientForm, IngredientFormData, toIngredientCreate } from '@/lib/ingredients';
+import {
+    emptyIngredientForm,
+    findMatchingIngredient,
+    IngredientFormData,
+    ingredientValuesUpdate,
+    IngredientValuesForm,
+    isValidDensity,
+    toIngredientCreate,
+    toIngredientValuesForm
+} from '@/lib/ingredients';
 
 // Unknown-barcode "create form": product fields + a required ingredient link
 // (pick an existing Ingredient, or create one with its full fields) + the
@@ -14,14 +29,87 @@ import { emptyIngredientForm, IngredientFormData, toIngredientCreate } from '@/l
 // Ingredient select value for creating a new ingredient inline.
 const NEW_INGREDIENT = 'new';
 
+// `update` carries only the density/unit fields the user changed on an
+// existing ingredient; absent when nothing changed.
 export type IngredientLink =
-    | { kind: 'existing'; id: number }
+    | { kind: 'existing'; id: number; update?: IngredientUpdate }
     | { kind: 'new'; ingredient: IngredientCreate };
+
+const DENSITY_ERROR = 'Ingredient density must be greater than 0.';
 
 const ingredientOptionLabel = (ingredient: Ingredient): string =>
     ingredient.qualifiers?.length
         ? `${ingredient.name} (${ingredient.qualifiers.join(', ')})`
         : ingredient.name;
+
+const parseDensity = (raw: string): number | undefined =>
+    raw.trim() === '' ? undefined : Number(raw);
+
+const unitSelectClasses = 'w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white';
+
+// Density + mass/volume unit inputs, shared by the new-ingredient fields and
+// the existing-ingredient edit fields (only one set renders at a time).
+const IngredientValueFields = ({
+    values,
+    onChange
+}: {
+    values: IngredientValuesForm;
+    onChange: (values: IngredientValuesForm) => void;
+}) => (
+    <div className="flex flex-wrap gap-4">
+        <div>
+            <label htmlFor="ingredient-density" className={labelClasses}>
+                Density
+            </label>
+            <input
+                id="ingredient-density"
+                type="number"
+                min="0"
+                step="0.001"
+                className="w-28 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                placeholder="optional"
+                value={values.density}
+                onChange={event => onChange({ ...values, density: event.target.value })}
+            />
+        </div>
+        <div>
+            <label htmlFor="ingredient-mass-unit" className={labelClasses}>
+                Mass Unit
+            </label>
+            <select
+                id="ingredient-mass-unit"
+                className={unitSelectClasses}
+                value={values.massUnit ?? ''}
+                onChange={event => onChange({ ...values, massUnit: event.target.value || undefined })}
+            >
+                <option value="">—</option>
+                {massUnitsWithoutX.map(unit => (
+                    <option key={unit} value={unit}>
+                        {unit}
+                    </option>
+                ))}
+            </select>
+        </div>
+        <div>
+            <label htmlFor="ingredient-volume-unit" className={labelClasses}>
+                Volume Unit
+            </label>
+            <select
+                id="ingredient-volume-unit"
+                className={unitSelectClasses}
+                value={values.volumeUnit ?? ''}
+                onChange={event => onChange({ ...values, volumeUnit: event.target.value || undefined })}
+            >
+                <option value="">—</option>
+                {volumeUnits.map(unit => (
+                    <option key={unit} value={unit}>
+                        {unit}
+                    </option>
+                ))}
+            </select>
+        </div>
+    </div>
+);
 
 export interface ProductCreatePayload {
     name: string;
@@ -58,13 +146,46 @@ const ProductCreateForm = ({
     // containerUnitOptions, so the compiler enforces the vocabulary end-to-end
     // — unlike EditPantryItemModal, no legacy out-of-list unit can enter here.
     const [containerUnit, setContainerUnit] = useState<ProductCreate['containerUnit']>('ea');
-    // Defaults to a new ingredient: an unknown barcode is often a new food too.
     const [ingredientChoice, setIngredientChoice] = useState<string>(NEW_INGREDIENT);
     const [newIngredient, setNewIngredient] = useState<IngredientFormData>(emptyIngredientForm);
+    // Edits to the picked existing ingredient's density/units.
+    const [existingEdits, setExistingEdits] = useState<IngredientValuesForm>(emptyIngredientForm);
     const [qty, setQty] = useState<string>('1');
     const [roomId, setRoomId] = useState<string>('');
     const [lastStocked, setLastStocked] = useState<string>(dayjs().format('YYYY-MM-DD'));
     const [formError, setFormError] = useState<string | null>(null);
+
+    const selectedIngredient =
+        ingredientChoice === NEW_INGREDIENT
+            ? undefined
+            : ingredients.find(ingredient => String(ingredient.id) === ingredientChoice);
+    // A "new" ingredient whose (name, qualifiers) already exists would be
+    // linked to that ingredient on save, so warn and offer to edit it instead.
+    const matchingIngredient =
+        ingredientChoice === NEW_INGREDIENT && newIngredient.name.trim()
+            ? findMatchingIngredient(
+                  ingredients,
+                  toIngredientCreate({ ...newIngredient, name: newIngredient.name.trim() })
+              )
+            : undefined;
+
+    const selectIngredient = (choice: string) => {
+        setIngredientChoice(choice);
+        const picked = ingredients.find(ingredient => String(ingredient.id) === choice);
+        if (picked) setExistingEdits(toIngredientValuesForm(picked));
+    };
+
+    // Switch to the matching ingredient, carrying over any density/units the
+    // user already typed as edits to it.
+    const editMatchingIngredient = (match: Ingredient) => {
+        const stored = toIngredientValuesForm(match);
+        setIngredientChoice(String(match.id));
+        setExistingEdits({
+            density: newIngredient.density.trim() === '' ? stored.density : newIngredient.density,
+            massUnit: newIngredient.massUnit ?? stored.massUnit,
+            volumeUnit: newIngredient.volumeUnit ?? stored.volumeUnit
+        });
+    };
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -79,22 +200,29 @@ const ProductCreateForm = ({
             setFormError('Container size must be greater than 0.');
             return;
         }
-        const creatingIngredient = ingredientChoice === NEW_INGREDIENT;
-        if (creatingIngredient ? !newIngredient.name.trim() : ingredientChoice === '') {
-            setFormError('An ingredient link is required (pick or create one).');
-            return;
-        }
-        const ingredientPayload = toIngredientCreate({
-            ...newIngredient,
-            name: newIngredient.name.trim()
-        });
-        if (
-            creatingIngredient &&
-            ingredientPayload.density !== undefined &&
-            !(Number.isFinite(ingredientPayload.density) && ingredientPayload.density > 0)
-        ) {
-            setFormError('Ingredient density must be greater than 0.');
-            return;
+        let ingredientLink: IngredientLink;
+        if (selectedIngredient) {
+            if (!isValidDensity(parseDensity(existingEdits.density))) {
+                setFormError(DENSITY_ERROR);
+                return;
+            }
+            const update = ingredientValuesUpdate(selectedIngredient, existingEdits);
+            ingredientLink = {
+                kind: 'existing',
+                id: selectedIngredient.id,
+                ...(Object.keys(update).length > 0 && { update })
+            };
+        } else {
+            if (!newIngredient.name.trim()) {
+                setFormError('An ingredient link is required (pick or create one).');
+                return;
+            }
+            const ingredient = toIngredientCreate({ ...newIngredient, name: newIngredient.name.trim() });
+            if (!isValidDensity(ingredient.density)) {
+                setFormError(DENSITY_ERROR);
+                return;
+            }
+            ingredientLink = { kind: 'new', ingredient };
         }
         if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
             setFormError('Quantity must be greater than 0.');
@@ -108,9 +236,7 @@ const ProductCreateForm = ({
             description: description.trim(),
             containerSize: parsedContainerSize,
             containerUnit,
-            ingredient: creatingIngredient
-                ? { kind: 'new', ingredient: ingredientPayload }
-                : { kind: 'existing', id: Number(ingredientChoice) },
+            ingredient: ingredientLink,
             qty: parsedQty,
             room_id: roomId === '' ? null : Number(roomId),
             // A cleared date input submits '' which the backend 422s — fall back to today.
@@ -217,7 +343,7 @@ const ProductCreateForm = ({
                         id="ingredient-choice"
                         className={inputClasses}
                         value={ingredientChoice}
-                        onChange={event => setIngredientChoice(event.target.value)}
+                        onChange={event => selectIngredient(event.target.value)}
                     >
                         <option value={NEW_INGREDIENT}>+ New ingredient</option>
                         {ingredients.map(ingredient => (
@@ -227,7 +353,14 @@ const ProductCreateForm = ({
                         ))}
                     </select>
                 </div>
-                {ingredientChoice === NEW_INGREDIENT && (
+                {selectedIngredient ? (
+                    <>
+                        <p className="text-sm text-gray-400 mb-3">
+                            Changes to these values update this ingredient everywhere it is used.
+                        </p>
+                        <IngredientValueFields values={existingEdits} onChange={setExistingEdits} />
+                    </>
+                ) : (
                     <>
                         <div className="flex flex-wrap gap-4 mb-4">
                             <div className="flex-1 min-w-40">
@@ -261,71 +394,28 @@ const ProductCreateForm = ({
                                 />
                             </div>
                         </div>
-                        <div className="flex flex-wrap gap-4">
-                            <div>
-                                <label htmlFor="ingredient-density" className={labelClasses}>
-                                    Density
-                                </label>
-                                <input
-                                    id="ingredient-density"
-                                    type="number"
-                                    min="0"
-                                    step="0.001"
-                                    className="w-28 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                                    placeholder="optional"
-                                    value={newIngredient.density}
-                                    onChange={event =>
-                                        setNewIngredient(previous => ({ ...previous, density: event.target.value }))
-                                    }
-                                />
-                            </div>
-                            <div>
-                                <label htmlFor="ingredient-mass-unit" className={labelClasses}>
-                                    Mass Unit
-                                </label>
-                                <select
-                                    id="ingredient-mass-unit"
-                                    className="w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                                    value={newIngredient.massUnit ?? ''}
-                                    onChange={event =>
-                                        setNewIngredient(previous => ({
-                                            ...previous,
-                                            massUnit: event.target.value || undefined
-                                        }))
-                                    }
+                        {matchingIngredient && (
+                            <div
+                                role="alert"
+                                className="mb-4 p-3 rounded-lg border border-yellow-600 bg-yellow-900/40 text-sm text-yellow-200"
+                            >
+                                <p className="mb-2">
+                                    “{ingredientOptionLabel(matchingIngredient)}” already exists. Saving
+                                    will link to it and ignore the density and units entered here.
+                                </p>
+                                <button
+                                    type="button"
+                                    className="bg-yellow-700 text-white px-3 py-1 rounded-lg hover:bg-yellow-600 transition-colors"
+                                    onClick={() => editMatchingIngredient(matchingIngredient)}
                                 >
-                                    <option value="">—</option>
-                                    {massUnitsWithoutX.map(unit => (
-                                        <option key={unit} value={unit}>
-                                            {unit}
-                                        </option>
-                                    ))}
-                                </select>
+                                    Edit existing ingredient
+                                </button>
                             </div>
-                            <div>
-                                <label htmlFor="ingredient-volume-unit" className={labelClasses}>
-                                    Volume Unit
-                                </label>
-                                <select
-                                    id="ingredient-volume-unit"
-                                    className="w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                                    value={newIngredient.volumeUnit ?? ''}
-                                    onChange={event =>
-                                        setNewIngredient(previous => ({
-                                            ...previous,
-                                            volumeUnit: event.target.value || undefined
-                                        }))
-                                    }
-                                >
-                                    <option value="">—</option>
-                                    {volumeUnits.map(unit => (
-                                        <option key={unit} value={unit}>
-                                            {unit}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                        </div>
+                        )}
+                        <IngredientValueFields
+                            values={newIngredient}
+                            onChange={values => setNewIngredient(previous => ({ ...previous, ...values }))}
+                        />
                     </>
                 )}
             </div>

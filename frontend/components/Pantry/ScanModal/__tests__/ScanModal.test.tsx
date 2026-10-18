@@ -42,7 +42,7 @@ vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: { getRooms: vi.fn() }
 }));
 vi.mock('@/api/ingredientsAPI', () => ({
-    ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() }
+    ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn(), updateIngredient: vi.fn() }
 }));
 
 const mockedProducts = vi.mocked(productsAPI);
@@ -391,9 +391,128 @@ describe('ScanModal unknown-product create flow', () => {
         await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
         expect(props.checkDBForIngredient).not.toHaveBeenCalled();
         expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
         expect(mockedProducts.createProduct).toHaveBeenCalledWith(
             expect.objectContaining({ ingredient_id: 5 })
         );
+    });
+});
+
+describe('ScanModal existing-ingredient match and edit', () => {
+    const butter = {
+        id: 5,
+        name: 'butter',
+        qualifiers: ['salted'],
+        density: 0.9,
+        massUnit: 'g',
+        volumeUnit: 'mL'
+    };
+
+    beforeEach(() => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.getIngredients.mockResolvedValue([butter]);
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 5 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 25 });
+    });
+
+    async function openFormWithButter() {
+        const props = renderModal();
+        await screen.findByRole('option', { name: 'butter (salted)' });
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Kerrygold' }
+        });
+        return props;
+    }
+
+    it('warns when a new ingredient matches an existing one, and no warning otherwise', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'butter' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'salted' }
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            '“butter (salted)” already exists. Saving will link to it and ignore the density and units entered here.'
+        );
+    });
+
+    it('edits the matching ingredient, carrying typed values over and sending only the changes', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'butter' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'salted' }
+        });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0.95' } });
+        fireEvent.click(screen.getByRole('button', { name: /Edit existing ingredient/i }));
+
+        expect(screen.getByLabelText(/^Ingredient$/i)).toHaveValue('5');
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+        // Typed density carried over; units untouched keep the stored values.
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.95);
+        expect(screen.getByLabelText(/Mass Unit/i)).toHaveValue('g');
+
+        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({
+            ...butter,
+            density: 0.95,
+            volumeUnit: 'tbsp'
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, {
+            density: 0.95,
+            volumeUnit: 'tbsp'
+        });
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({ ingredient_id: 5 })
+        );
+    });
+
+    it('prefills a picked ingredient and sends null for a cleared density', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/^Ingredient$/i), { target: { value: '5' } });
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.9);
+        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('mL');
+
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: undefined });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { density: null });
+    });
+
+    it('rejects an invalid edited density without calling the API', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/^Ingredient$/i), { target: { value: '5' } });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Ingredient density must be greater than 0.')
+        ).toBeInTheDocument();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('surfaces an ingredient update failure and creates nothing else', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/^Ingredient$/i), { target: { value: '5' } });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        mockedIngredients.updateIngredient.mockRejectedValue(new Error('Ingredient not found.'));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(await screen.findByText('Ingredient not found.')).toBeInTheDocument();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
     });
 });
 

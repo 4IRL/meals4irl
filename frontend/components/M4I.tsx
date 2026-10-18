@@ -9,6 +9,7 @@ import MealPlanner from './MealPlanner/_MealPlanner';
 import Pantry from './Pantry/_Pantry';
 import Utils from './Utils/_Utils';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { findMatchingIngredient } from '@/lib/ingredients';
 import { fetchRecipeKinds, fetchUsers } from './_M4IFunctions/APIFunctions';
 
 const Meals4IRL: React.FC = () => {
@@ -99,17 +100,8 @@ const Meals4IRL: React.FC = () => {
     };
 
     const getIngredientID = async (ingredientFormData: IngredientCreate): Promise<number> => {
-        const ingredientName: string = ingredientFormData.name;
-        const ingredientQuals: string = ingredientFormData.qualifiers ? ingredientFormData.qualifiers.join(", ") : '';
-        const searchStrings: string = ingredientName + ", " + ingredientQuals
-
         const ingredients: Ingredient[] = await ingredientsAPI.getIngredients();
-        const foundIng = ingredients.find(ing => {
-            const ingredientStringsInDB = ing.name + ", " + (ing.qualifiers?.join(", ") ?? '');
-            return ingredientStringsInDB === searchStrings;
-        });
-
-        return foundIng ? foundIng.id : 0;
+        return findMatchingIngredient(ingredients, ingredientFormData)?.id ?? 0;
     }
 
     return (

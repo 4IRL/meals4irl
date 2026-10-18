@@ -251,6 +251,19 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
             let ingredientId: number;
             if (payload.ingredient.kind === 'existing') {
                 ingredientId = payload.ingredient.id;
+                // Save edited density/units before the product POST; if this
+                // fails, nothing else has been created and the user can retry.
+                if (payload.ingredient.update) {
+                    const updatedIngredient = await ingredientsAPI.updateIngredient(
+                        ingredientId,
+                        payload.ingredient.update
+                    );
+                    setIngredients(previous =>
+                        previous.map(ingredient =>
+                            ingredient.id === updatedIngredient.id ? updatedIngredient : ingredient
+                        )
+                    );
+                }
             } else {
                 // A "new" ingredient that already exists by (name, qualifiers) is
                 // reused rather than duplicated.
