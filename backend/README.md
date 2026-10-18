@@ -1,6 +1,6 @@
 # meals4irl backend
 
-FastAPI + SQLModel service backing the meals4irl frontend. Data lives in the SQLite file `M4I.db` next to this README (git-ignored; holds real household data — never delete it; see the top-level `README.md` for the backup and additive-only schema conventions).
+FastAPI + SQLModel service backing the meals4irl frontend. Data lives in the SQLite file `M4I.db` next to this README (git-ignored; holds real household data — never delete it; see the top-level `README.md` for the backup and schema-change conventions).
 
 ## Running
 
@@ -16,7 +16,9 @@ The lifespan hook runs `SQLModel.metadata.create_all` and seeds an empty databas
 
 ## Data migrations
 
-Schema changes are additive-only. When validation tightens on existing columns, a one-off value-normalizing script under `scripts/` brings live rows into line — `scripts/migrate_unit_strings.py` is the first (unit-vocabulary normalization for the enum-typed unit columns). Each script refuses to run without a fresh `M4I.db.bak` produced by the backup procedure in the top-level README, is idempotent, and prints rows affected. Run it after pulling a commit that tightens validation and **before** starting the backend. If a script errors partway, `M4I.db.bak` is the rollback copy — since the migration is idempotent, fix the underlying data issue and re-run rather than restoring from the backup unless the database looks corrupted.
+Schema changes are additive (new tables) or go through a table-rebuild script. When validation tightens on existing columns, a one-off value-normalizing script under `scripts/` brings live rows into line — `scripts/migrate_unit_strings.py` is the first (unit-vocabulary normalization for the enum-typed unit columns). Each script refuses to run without a fresh `M4I.db.bak` produced by the backup procedure in the top-level README, is idempotent, and prints rows affected. Run it after pulling a commit that tightens validation and **before** starting the backend. If a script errors partway, `M4I.db.bak` is the rollback copy — since the migration is idempotent, fix the underlying data issue and re-run rather than restoring from the backup unless the database looks corrupted.
+
+`scripts/rebuild_product_table.py` is the first rebuild script (run it as `.venv/bin/python -m scripts.rebuild_product_table`). It has the same fresh-`M4I.db.bak` gate and runs after pulling the schema-changing commit and **before** starting the backend. It rebuilds inside a single transaction that rolls back on any failure, so a failed run leaves the database unchanged.
 
 ## Tests
 

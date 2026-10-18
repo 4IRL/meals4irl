@@ -84,7 +84,7 @@ Rewrite every live statement of the additive-only rule so it allows backup-gated
 and correct the false claim that `create_all` adds nullable columns to existing tables.
 
 **To-do:**
-- [ ] `CLAUDE.md` "The live database" bullet 2 (line 38): replace with: there is no Alembic, and the
+- [x] `CLAUDE.md` "The live database" bullet 2 (line 38): replace with: there is no Alembic, and the
   lifespan's `SQLModel.metadata.create_all` only creates missing tables, never altering an existing
   one (it does not add columns). Schema changes are therefore either **additive** (new tables) or
   change an existing table only through an idempotent, reviewed **table-rebuild script** in
@@ -93,7 +93,7 @@ and correct the false claim that `create_all` adds nullable columns to existing 
   `cd backend && .venv/bin/python -m scripts.rebuild_product_table`), and `migrate_unit_strings.py`
   stays the template for value-normalizing scripts and supplies the shared backup gate. Bullet 3
   (value-normalizing scripts, `migrate_unit_strings.py` template) stays.
-- [ ] `README.md` line 99: keep as is (it is accurate). Retitle the heading at line 123 to
+- [x] `README.md` line 99: keep as is (it is accurate). Retitle the heading at line 123 to
   `### Schema changes: additive, or reviewed table rebuilds (delete-and-reseed is retired)`. Replace
   the bullet at line 127 with: **additive**, meaning new tables, which `create_all` creates on the
   next start (it never adds columns to an existing table). Add a bullet: **table-rebuild scripts**
@@ -103,19 +103,19 @@ and correct the false claim that `create_all` adds nullable columns to existing 
   the first and the template for later rebuilds; `scripts/migrate_unit_strings.py` stays the
   template for value-normalizing migrations. Keep the value-normalizing bullet (line 128). Leave the
   historical section (lines 134–140) untouched.
-- [ ] `backend/README.md` line 3: change "additive-only schema conventions" to "schema-change
+- [x] `backend/README.md` line 3: change "additive-only schema conventions" to "schema-change
   conventions". In "## Data migrations" (line 19): replace "Schema changes are additive-only." with
   "Schema changes are additive (new tables) or go through a table-rebuild script." Add one sentence
   naming `scripts/rebuild_product_table.py` as the first rebuild script (run it as
   `.venv/bin/python -m scripts.rebuild_product_table`): it rebuilds inside a single transaction that
   rolls back on any failure, so a failed run leaves the database unchanged. Keep the rest.
-- [ ] `plans/ROADMAP.md` lines 87–90: rewrite the principle as "**The live database is
+- [x] `plans/ROADMAP.md` lines 87–90: rewrite the principle as "**The live database is
   irreplaceable; schema changes are additive or backup-gated rebuilds.** Never delete or reseed it.
   Add tables freely, and change an existing table only through an idempotent, reviewed
   table-rebuild script (after a backup), plus idempotent value-normalizing migrations where
   validation tightens. *Why:* …" (keep the existing *Why* sentence). Leave the Phase 3 bullet at
   lines 120–122 unchanged.
-- [ ] `plans/META-PLAN.md` Standing invariant 2 (lines 250–252): rewrite as "**Schema changes are
+- [x] `plans/META-PLAN.md` Standing invariant 2 (lines 250–252): rewrite as "**Schema changes are
   additive** (new tables, which `create_all` creates; it never alters an existing table) **or go
   through an idempotent, reviewed table-rebuild script** in `backend/scripts/` that refuses to change the database
   without a fresh `M4I.db.bak` and runs before the backend starts (rebuild template
@@ -127,7 +127,7 @@ and correct the false claim that `create_all` adds nullable columns to existing 
   `**Effort tally (remaining).** 30 pts` becomes `31 pts` (M=2 → L=3; re-sum the Backlog table's
   Effort column to confirm). Leave F18's Expected end state text as is: naming both templates
   honors its "(template `migrate_unit_strings.py`)".
-- [ ] Verify, from the repo root (each gate's pass is stated; any other result means an edit was
+- [x] Verify, from the repo root (each gate's pass is stated; any other result means an edit was
   missed, so fix it and re-run):
   - `grep -n -i "additive-only" CLAUDE.md README.md backend/README.md plans/ROADMAP.md | grep -v
     "additive-only principle to allow backup-gated table rebuilds"` prints nothing (exit 1 is the
