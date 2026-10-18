@@ -929,11 +929,11 @@ Run the full suites, check the Expected end state, and re-check the live schema 
 branch's models.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected
-  DailyNote skips).
-- [ ] Run `npm run test` and confirm all UI/functional tests pass. Also run `npm run typecheck` and
-  `npm run lint` (zero errors).
-- [ ] Check META-PLAN F7's Expected end state: `ls backend/scripts` lists
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected
+  DailyNote skips). (2026-10-18: 373 passed, 5 skipped, 0 failed.)
+- [x] Run `npm run test` and confirm all UI/functional tests pass. Also run `npm run typecheck` and
+  `npm run lint` (zero errors). (2026-10-18: vitest 30 files / 255 tests passed; typecheck 0 errors; lint 0 errors, 0 warnings.)
+- [x] Check META-PLAN F7's Expected end state: `ls backend/scripts` lists
   `rebuild_pantryitem_table.py`;
   `grep -nE '^\s+(containerSize|containerUnit|brand|store|ingredient_id)\s*:|"(containerSize|containerUnit|brand|store|ingredient_id)"' backend/models/pantry.py`
   prints nothing (exit 1 is the pass; it matches field declarations and validator names, not
@@ -941,15 +941,20 @@ branch's models.
   `grep -nE 'ingredient_id|containerUnitOptions|item\.(containerSize|containerUnit|brand|store)\b|set(ContainerSize|ContainerUnit|Brand|Store)\b|itemName' frontend/components/Pantry/EditPantryItemModal.tsx`
   prints nothing (exit 1 is the pass; the read-only `item.product.*` line is expected); `grep -n "samplePantry"
   frontend/assets/database.ts` prints nothing; the Step 5 verify greps pass; invariant 5 holds
-  (the archive/restore tests in `Pantry.test.tsx` and `ScanModal.test.tsx` pass).
-- [ ] **Live re-check** (read-only; the backend has stayed stopped since Step 6's gate). First
+  (the archive/restore tests in `Pantry.test.tsx` and `ScanModal.test.tsx` pass). (2026-10-18: `ls`
+  lists the script; pantry.py field grep exit 1; `product_id: int = Field` hit at line 24; Edit-modal
+  grep exit 1; `samplePantry` grep exit 1; Step 5 stale grep exit 1, counts 1/1/1; archive/restore
+  tests pass: 8 in Pantry.test.tsx, 4 in ScanModal.test.tsx.)
+- [x] **Live re-check** (read-only; the backend has stayed stopped since Step 6's gate). First
   run `ls M4I.db-journal M4I.db-wal 2>/dev/null || true` (must print nothing). Then do Step 6's
   **Post-check run** with `<target>` = `M4I.db`, from `backend/`, writing the script fresh. On
   failure stop (UNRESOLVED, quoting it, and noting whether the backend ran since Step 6). Once
   this box passes, the owner may start the backend from this branch.
-- [ ] Copy the **Manual checks** list below verbatim into your final report, under the heading
+  (2026-10-18: journal/WAL check printed nothing; post-check `post-checks: all pass`, exit 0; temp
+  dir removed. The backend has not run since Step 6.)
+- [x] Copy the **Manual checks** list below verbatim into your final report, under the heading
   "Manual checks for the owner".
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] Investigate and fix any failures before marking the plan finished. (2026-10-18: no failures.)
 
 **Manual checks** (owner, in a browser, after Step 7's live re-check; not checkboxes). Until this PR merges,
 start the backend only from this branch: `main` fails on the migrated DB (see the Summary).
@@ -983,7 +988,7 @@ journal/WAL check), and every Step 7 box; clear the `Pre-migration live facts:`,
 snapshot:` and `Live DB migration:` Status lines, set `finished: false`, and run Step 6 again.
 
 ## Status
-finished: false
+finished: true
 Pre-migration live facts (2026-10-18): live   {'tables': ['dailynote', 'ingredient', 'mealplan', 'pantryitem', 'product', 'recipe', 'recipeingredientlink', 'recipeinstruction', 'recipekind', 'room', 'store', 'user'], 'pantryitem ids': [1, 2, 3, 4, 5, 6, 7], 'pantryitem product_ids': [None, None, None, 2, 3, 4, 3], 'product ids': [2, 3, 4], 'foreign_key_check': []}
 Rollback snapshot: backend/M4I.db.pre-f7-migration (wrote M4I.db.pre-f7-migration from live M4I.db (legacy), 2026-10-18)
 Live DB migration: 2026-10-18 — preserve: `preserved M4I.db.bak as M4I.db.bak.pre-f7-2026-10-18`; rehearsal: `pantryitem: rebuilt (7 rows copied, 3 products created)`, post-check `post-checks: all pass`, re-run `pantryitem: already rebuilt, nothing to do`; live: `pantryitem: rebuilt (7 rows copied, 3 products created)`; live post-check: `post-checks: all pass` (exit 0); live re-run: `pantryitem: already rebuilt, nothing to do`, M4I.db.bak/M4I.db mtimes unchanged (`1792354202.0264668 1792354244.519081`).
