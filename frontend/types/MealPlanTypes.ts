@@ -9,13 +9,15 @@ export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 // Deliberately not composed from MassUnit | VolumeUnit: MassUnit still carries 'x'.
 type ContainerUnit = typeof containerUnitOptions[number];
 
-// Ingredient 
-// |-PantryItem
-// ||-GroceryIngredient
+// Ingredient
+// |-Product
+// ||-PantryItem
+// |||-GroceryIngredient
 // |-MealIngredient
 
 // Ingredient is the most general component.
-// PantryItems are containerized, purchaseable qtys of Ingredients
+// Products are purchasable packages (size/unit/brand), usually linked to an Ingredient
+// PantryItems are stock of a Product: a number of its packages, read through the Product
 // MealIngredients are specific, small qtys of Ingredients used in Meals
 // GroceryIngredients are autopopulated (and manually amendable) by cross-referencing the MealPlan MealIngredients with PantryItems. 
 // // e.g. if a Meal in MealPlan needs MealIngredient "2 tbsp butter", and PantryIngrdients contains >= "28.25 g butter", then "4x 113 g butter" is not added to GroceryIngredients
@@ -201,49 +203,40 @@ export interface RoomUpdate {
   parent_id?: number | null;
 }
 
-// "{containerSize}'x' {qty}{unit} {Ingredient.name}',' {Ingredient.qualifier[i]},...""
-// Ex. 1.75x 16 oz seed, flax, ground
+// A pantry row is stock of a Product: `qty` packages of it. The row's size,
+// unit, brand and ingredient are the Product's (embedded as `product` on reads).
+// Ex. 1.75x Ragu Sauce (24 fl oz) = 1.75 jars
 export interface PantryItemBase {
-  ingredient_id: number;
-  containerSize: number; // quantity of ingredient per container
-  containerUnit: ContainerUnit;
-  qty: number; // number of containers; fractional allowed (e.g. 0.5 = half a jar)
-  expiryDate?: string;
+  qty: number; // number of the Product's packages; fractional allowed (e.g. 0.5 = half a jar)
+  expiryDate?: string | null;
   lastStocked: string;
-  brand?: string;
-  store?: string;
   // Soft-delete flag: false = archived (rows are never DELETEd by the scan
   // flow). Optional on create — the backend defaults it to true.
   listed?: boolean;
-  product_id?: number | null; // set when the item was created via barcode scan
+  product_id: number; // the stocked Product; required
   room_id?: number | null; // storage location; null = unassigned
 }
 
+// Wire mirror of backend `PantryItemPublic` (backend/models/pantry.py).
 export interface PantryItem extends PantryItemBase {
   id: number;
   listed: boolean; // always present on the wire
+  product: Product; // embedded Product: name, brand, size, unit, ingredient link
 }
 
 export type PantryItemCreate = PantryItemBase;
 
 // Wire mirror of backend `PantryItemUpdate` (backend/models/pantry.py). PUT is
 // an exclude_unset partial update: omitted fields keep their stored value,
-// while an explicit null clears the nullable fields (brand/store/expiryDate/
-// product_id/room_id). `lastStocked` may be omitted but never null — the
-// backend rejects null.
+// while an explicit null clears the nullable fields (expiryDate/room_id).
+// `qty`, `lastStocked`, `listed` and `product_id` may be omitted but never
+// null — the backend rejects null.
 export interface PantryItemUpdate {
   qty?: number;
-  containerSize?: number;
-  // Same closed vocabulary as PantryItemBase — the backend enforces the
-  // identical ContainerUnit enum on update, so the types are no longer asymmetric.
-  containerUnit?: ContainerUnit;
   lastStocked?: string;
-  brand?: string | null;
-  store?: string | null;
   expiryDate?: string | null;
   listed?: boolean;
-  ingredient_id?: number;
-  product_id?: number | null;
+  product_id?: number;
   room_id?: number | null;
 }
 

@@ -28,13 +28,12 @@ beforeEach(() => {
     mockedPantry.getPantryItems.mockResolvedValue([
         {
             id: 11,
-            ingredient_id: 7,
+            product_id: 1,
             room_id: 1,
-            containerSize: 24,
-            containerUnit: 'fl oz',
             qty: 0.5,
             lastStocked: '2026-07-01',
-            listed: true
+            listed: true,
+            product: { id: 1, name: 'Ragu Sauce', containerSize: 24, containerUnit: 'fl oz' }
         }
     ]);
 });

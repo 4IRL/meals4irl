@@ -1,19 +1,17 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 
-import { containerUnitOptions } from '@/assets/constants';
-import { PantryItem, PantryItemUpdate, Room } from '@/types/MealPlanTypes';
+import { PantryItem, Room } from '@/types/MealPlanTypes';
 import { pantryAPI } from '@/api/pantryAPI';
 import { buildRoomOptions } from '@/lib/rooms';
 import { inputClasses, labelClasses } from './formStyles';
 
-// Edit modal for a pantry row: instance fields only (qty, container size/unit,
-// room, brand, store, dates) → PUT /pantry_item/{id}. The ingredient link is
-// not editable here — re-linking an item is a delete/re-create concern.
+// Edit modal for a pantry row: stock fields only (qty, room, dates) → PUT
+// /pantry_item/{id}. The row's Product governs its name, brand, size and unit,
+// which are shown read-only; re-pointing a row at another Product is not offered here.
 
 type EditPantryItemModalProps = {
     item: PantryItem;
-    itemName: string;
     rooms: Room[];
     onClose: () => void;
     refreshPantry: () => void;
@@ -21,7 +19,6 @@ type EditPantryItemModalProps = {
 
 const EditPantryItemModal = ({
     item,
-    itemName,
     rooms,
     onClose,
     refreshPantry
@@ -29,11 +26,7 @@ const EditPantryItemModal = ({
     // String(item.qty), not formatQty: the display formatter rounds to 0.01,
     // and an unrelated edit must not silently PUT a rounded quantity.
     const [qty, setQty] = useState<string>(String(item.qty));
-    const [containerSize, setContainerSize] = useState<string>(String(item.containerSize));
-    const [containerUnit, setContainerUnit] = useState<string>(item.containerUnit);
     const [roomId, setRoomId] = useState<string>(item.room_id != null ? String(item.room_id) : '');
-    const [brand, setBrand] = useState<string>(item.brand ?? '');
-    const [store, setStore] = useState<string>(item.store ?? '');
     const [lastStocked, setLastStocked] = useState<string>(item.lastStocked);
     const [expiryDate, setExpiryDate] = useState<string>(item.expiryDate ?? '');
     const [saving, setSaving] = useState<boolean>(false);
@@ -44,21 +37,15 @@ const EditPantryItemModal = ({
     const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         // Number('') === 0, so a blank quantity would silently save qty 0 —
-        // reject empty/whitespace input before parsing. A blank container size
-        // parses to 0 and is caught by the <= 0 check below.
+        // reject empty/whitespace input before parsing.
         if (qty.trim() === '') {
             setFormError('Quantity is required.');
             return;
         }
         const parsedQty = Number(qty);
-        const parsedContainerSize = Number(containerSize);
 
         if (!Number.isFinite(parsedQty) || parsedQty < 0) {
             setFormError('Quantity must be 0 or more.');
-            return;
-        }
-        if (!Number.isFinite(parsedContainerSize) || parsedContainerSize <= 0) {
-            setFormError('Container size must be greater than 0.');
             return;
         }
         if (lastStocked === '') {
@@ -70,17 +57,9 @@ const EditPantryItemModal = ({
         try {
             await pantryAPI.updatePantry(item.id, {
                 qty: parsedQty,
-                containerSize: parsedContainerSize,
-                // Cast: the select normally only offers containerUnitOptions,
-                // but a stored out-of-vocabulary unit is deliberately kept
-                // selectable (defensive-rendering path below), so the state
-                // stays string and the backend remains the validator of record.
-                containerUnit: containerUnit as PantryItemUpdate['containerUnit'],
+                // Explicit null clears room_id/expiryDate server-side (PUT is
+                // an exclude_unset partial update — omitting would keep them).
                 room_id: roomId === '' ? null : Number(roomId),
-                // Explicit null clears the optional text/date fields server-side
-                // (PUT is exclude_unset partial update — omitting would keep them).
-                brand: brand.trim() || null,
-                store: store.trim() || null,
                 // Never ''/null: a cleared date is rejected in validation above.
                 lastStocked,
                 expiryDate: expiryDate || null
@@ -103,8 +82,8 @@ const EditPantryItemModal = ({
                 onSubmit={handleSubmit}
             >
                 {/* Header */}
-                <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-xl font-bold">Edit {itemName || 'Pantry Item'}</h3>
+                <div className="flex justify-between items-center mb-2">
+                    <h3 className="text-xl font-bold">Edit {item.product.name}</h3>
                     <button
                         type="button"
                         aria-label="Close edit modal"
@@ -113,6 +92,13 @@ const EditPantryItemModal = ({
                     >
                         <X size={20} />
                     </button>
+                </div>
+                {/* Read-only: the Product governs brand, size and unit. One
+                    template literal, so it renders as a single text node. */}
+                <div className="mb-4 text-gray-300">
+                    <p className={labelClasses}>
+                        {`${item.product.brand ? `${item.product.brand} · ` : ''}${item.product.containerSize} ${item.product.containerUnit}`}
+                    </p>
                 </div>
 
                 <div className="flex gap-4 mb-4">
@@ -129,41 +115,6 @@ const EditPantryItemModal = ({
                             value={qty}
                             onChange={event => setQty(event.target.value)}
                         />
-                    </div>
-                    <div className="flex-1">
-                        <label htmlFor="edit-container-size" className={labelClasses}>
-                            Container Size
-                        </label>
-                        <input
-                            id="edit-container-size"
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            className={inputClasses}
-                            value={containerSize}
-                            onChange={event => setContainerSize(event.target.value)}
-                        />
-                    </div>
-                    <div className="flex-1">
-                        <label htmlFor="edit-container-unit" className={labelClasses}>
-                            Container Unit
-                        </label>
-                        <select
-                            id="edit-container-unit"
-                            className={inputClasses}
-                            value={containerUnit}
-                            onChange={event => setContainerUnit(event.target.value)}
-                        >
-                            {/* Keep a stored unit outside the standard list selectable */}
-                            {!(containerUnitOptions as readonly string[]).includes(containerUnit) && (
-                                <option value={containerUnit}>{containerUnit}</option>
-                            )}
-                            {containerUnitOptions.map(unit => (
-                                <option key={unit} value={unit}>
-                                    {unit}
-                                </option>
-                            ))}
-                        </select>
                     </div>
                 </div>
 
@@ -191,33 +142,6 @@ const EditPantryItemModal = ({
                             </option>
                         ))}
                     </select>
-                </div>
-
-                <div className="flex gap-4 mb-4">
-                    <div className="flex-1">
-                        <label htmlFor="edit-brand" className={labelClasses}>
-                            Brand
-                        </label>
-                        <input
-                            id="edit-brand"
-                            type="text"
-                            className={inputClasses}
-                            value={brand}
-                            onChange={event => setBrand(event.target.value)}
-                        />
-                    </div>
-                    <div className="flex-1">
-                        <label htmlFor="edit-store" className={labelClasses}>
-                            Store
-                        </label>
-                        <input
-                            id="edit-store"
-                            type="text"
-                            className={inputClasses}
-                            value={store}
-                            onChange={event => setStore(event.target.value)}
-                        />
-                    </div>
                 </div>
 
                 <div className="flex gap-4 mb-4">

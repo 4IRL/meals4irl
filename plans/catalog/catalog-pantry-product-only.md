@@ -472,7 +472,7 @@ Move the frontend onto the slim, Product-embedding shape everywhere, and give th
 commit is green on typecheck (the type change breaks the Create modal until it is rewritten).
 
 **To-do:**
-- [ ] **Types:** in `frontend/types/MealPlanTypes.ts`: `PantryItemBase` = `{ qty: number;
+- [x] **Types:** in `frontend/types/MealPlanTypes.ts`: `PantryItemBase` = `{ qty: number;
   expiryDate?: string | null; lastStocked: string; listed?: boolean; product_id: number;
   room_id?: number | null }`; `PantryItem extends PantryItemBase { id: number; listed: boolean;
   product: Product }`; `PantryItemCreate = PantryItemBase`; `PantryItemUpdate` = `{ qty?;
@@ -483,7 +483,7 @@ commit is green on typecheck (the type change breaks the Create modal until it i
   header comment, whose nullable fields are now `expiryDate`/`room_id` only) to say a pantry row is
   stock of a Product, whose size/unit/brand/ingredient it reads. Match each type field to the
   backend wire names exactly.
-- [ ] **Red (Pantry.test.tsx):** in `frontend/components/Pantry/__tests__/Pantry.test.tsx`, add
+- [x] **Red (Pantry.test.tsx):** in `frontend/components/Pantry/__tests__/Pantry.test.tsx`, add
   Product fixtures `sauceProduct` `{id 1, name 'Ragu Sauce', brand 'Ragu', containerSize 24,
   containerUnit 'fl oz', ingredient_id 7}`, `beansProduct` `{id 2, name 'Black Beans', brand
   'Goya', containerSize 15, containerUnit 'fl oz', ingredient_id 8}`, `candleProduct` `{id 3,
@@ -514,7 +514,7 @@ commit is green on typecheck (the type change breaks the Create modal until it i
   `mockedPantry.getPantryItems.mockResolvedValue([sauceItem, beansItem, candleItem])`, renders
   with an empty query and matches `'candle'`). The Container Size column shows `24 fl oz` from the embedded product. Run
   `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx` and confirm failures.
-- [ ] **Green (_Pantry.tsx):** in `frontend/components/Pantry/_Pantry.tsx`: the Item cell renders
+- [x] **Green (_Pantry.tsx):** in `frontend/components/Pantry/_Pantry.tsx`: the Item cell renders
   `item.product.name`; the Container Size cell renders `` `${item.product.containerSize}
   ${item.product.containerUnit}` ``; the search filter (lines ~52–71) builds `[item.product.name,
   item.product.brand, ingredient?.name, ...(ingredient?.qualifiers ?? [])]` with `ingredient =
@@ -524,7 +524,7 @@ commit is green on typecheck (the type change breaks the Create modal until it i
   the `itemName` prop. Reword the row-key comment above `filteredPantryItems.map` to say rows are
   keyed by id because one Product can have several pantry rows (per room, or added again by the
   scan flow).
-- [ ] **Green (EditPantryItemModal.tsx):** remove the `containerSize`, `containerUnit`, `brand`,
+- [x] **Green (EditPantryItemModal.tsx):** remove the `containerSize`, `containerUnit`, `brand`,
   `store` state, validation, inputs and payload keys, and the `itemName` prop (header reads
   `Edit {item.product.name}`). Add one read-only `<p>` under the header whose whole text is
   `` {`${item.product.brand ? `${item.product.brand} · ` : ''}${item.product.containerSize} ${item.product.containerUnit}`} ``
@@ -534,7 +534,7 @@ commit is green on typecheck (the type change breaks the Create modal until it i
   the `containerUnitOptions` import (its only uses are in the deleted unit select) and drop
   `PantryItemUpdate` from the `@/types/MealPlanTypes` import (its only use is the deleted
   `containerUnit` cast); keep `PantryItem`, `Room`, `inputClasses` and `labelClasses`.
-- [ ] **Red (ScanModal.test.tsx):** in
+- [x] **Red (ScanModal.test.tsx):** in
   `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, rebuild `raguInstance` as
   `{id 11, product_id 1, room_id 1, qty 0.5, lastStocked, listed true, product: ragu}`. The
   create-flow assertion becomes `createPantryItem` called with exactly `{ product_id: 9, qty: 1,
@@ -545,14 +545,14 @@ commit is green on typecheck (the type change breaks the Create modal until it i
   ingredient-less product" (product `ingredient_id: null`; `createPantryItem` called with
   exactly `{ product_id: 1, qty: 1, room_id: null, lastStocked: expect.any(String) }` and no
   error text). Run the file and confirm failures.
-- [ ] **Green (_ScanModal.tsx):** in `addInstance` delete the `product.ingredient_id == null`
+- [x] **Green (_ScanModal.tsx):** in `addInstance` delete the `product.ingredient_id == null`
   guard and its comment; both `createPantryItem` payloads (in `addInstance` and
   `createProductAndInstance`) become `{ product_id, qty, room_id, lastStocked }`. Update the
   stale comments (header "(product + required ingredient link + first instance)" keeps "required
   ingredient link" only for the product create, which F20 changes; the "container size/unit +
   brand copied, ingredient link inherited" comment goes). `InstanceList.tsx`,
   `BarcodeResult.tsx` and `ProductCreateForm.tsx` need no change beyond what typecheck demands.
-- [ ] **Other fixtures and mocks:** `frontend/components/Utils/__tests__/RoomManager.test.tsx`
+- [x] **Other fixtures and mocks:** `frontend/components/Utils/__tests__/RoomManager.test.tsx`
   pantry literal → `{id 11, product_id 1, room_id 1, qty 0.5, lastStocked, listed true, product:
   {id 1, name 'Ragu Sauce', containerSize 24, containerUnit 'fl oz'}}`. In
   `frontend/assets/database.ts` delete the unused `samplePantryItems` and `samplePantry` arrays
@@ -566,7 +566,7 @@ commit is green on typecheck (the type change breaks the Create modal until it i
   uninstall date-fns` from the repo root (it updates `package.json` and `package-lock.json`;
   `@mui/x-date-pickers` lists it only as an optional peer, and the app uses `AdapterDayjs`). If
   the sandbox blocks the registry, run it with `registry.npmjs.org` allowed.
-- [ ] **Red (CreatePantryItemModal.test.tsx):** in
+- [x] **Red (CreatePantryItemModal.test.tsx):** in
   `frontend/components/Pantry/CreatePantryItemModal/__tests__/CreatePantryItemModal.test.tsx`, add
   `vi.mock('@/api/productsAPI', () => ({ productsAPI: { getProducts: vi.fn(), createProduct:
   vi.fn() } }))` with `getProducts` resolving two Products (`Ragu Sauce` id 1, `Black Beans` id
@@ -609,7 +609,7 @@ commit is green on typecheck (the type change breaks the Create modal until it i
     `'new'`) and target the new-product unit select (`select[name=productContainerUnit]`), and keep the date-picker, spinner and
     dismiss tests (updated for the new fields).
   - Run the file and confirm failures.
-- [ ] **Green:** in `frontend/components/Pantry/CreatePantryItemModal/_CreatePantryItemModal.tsx`:
+- [x] **Green:** in `frontend/components/Pantry/CreatePantryItemModal/_CreatePantryItemModal.tsx`:
   - Imports: add `productsAPI` from `@/api/productsAPI` and the `Product`/`ProductCreate`
     types from `@/types/MealPlanTypes`; keep `PantryItemCreate` by typing the createPantryItem
     payload with it; keep `containerUnitOptions` (it moves to the new-product unit select) and
@@ -674,8 +674,8 @@ commit is green on typecheck (the type change breaks the Create modal until it i
     otherwise set it to the error message.
   - Keep MUI only for the existing Stocked-on DatePicker; new inputs use the modal's existing
     class strings.
-- [ ] Run `npm run test`, `npm run typecheck` and `npm run lint` from the repo root: all zero
-  errors and failures.
+- [x] Run `npm run test`, `npm run typecheck` and `npm run lint` from the repo root: all zero
+  errors and failures. (2026-10-18: Red runs confirmed failures per box (Pantry 28/28, ScanModal 3, Create modal 10); `npm uninstall date-fns` run with registry.npmjs.org allowed; final gate vitest 30 files / 255 tests passed, typecheck 0 errors, lint 0 errors/0 warnings, backend pytest 373 passed / 5 skipped. Review fixes: Pantry.test ingredient 8 renamed `legumes` so `black` matches only the product name; created Products merged into the picker options regardless of load timing; load-failure message cleared on a successful retry; typed `updateNewProduct`; `event` param names; Edit-modal read-only line wrapped for margin; extra no-error assertion in ScanModal test.)
 
 ### 5. Docs and META-PLAN couplings
 Bring the written rules in line with the new shape.

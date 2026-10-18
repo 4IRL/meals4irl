@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 
-import type { IngredientCreate } from '@/types/MealPlanTypes';
+import type { IngredientCreate, Product } from '@/types/MealPlanTypes';
 import CreatePantryItemModal from '@/components/Pantry/CreatePantryItemModal/_CreatePantryItemModal';
 import { pantryAPI } from '@/api/pantryAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { productsAPI } from '@/api/productsAPI';
 import { getCloseButton } from '@/test-utils/modalQueries';
 
 // The modal talks to both APIs on submit; these tests only exercise rendering,
@@ -18,9 +19,34 @@ vi.mock('@/api/pantryAPI', () => ({
 vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() }
 }));
+vi.mock('@/api/productsAPI', () => ({
+    productsAPI: { getProducts: vi.fn(), createProduct: vi.fn() }
+}));
 
 const createIngredient = vi.mocked(ingredientsAPI.createIngredient);
 const createPantryItem = vi.mocked(pantryAPI.createPantryItem);
+const getProducts = vi.mocked(productsAPI.getProducts);
+const createProduct = vi.mocked(productsAPI.createProduct);
+
+const raguProduct: Product = {
+    id: 1,
+    name: 'Ragu Sauce',
+    brand: 'Ragu',
+    containerSize: 24,
+    containerUnit: 'fl oz',
+    ingredient_id: 7
+};
+const beansProduct: Product = {
+    id: 2,
+    name: 'Black Beans',
+    brand: 'Goya',
+    containerSize: 15,
+    containerUnit: 'fl oz',
+    ingredient_id: 8
+};
+const RAGU_LABEL = 'Ragu Sauce · Ragu (24 fl oz)';
+const BEANS_LABEL = 'Black Beans · Goya (15 fl oz)';
+const RETRY_MESSAGE = 'Product saved, but the pantry entry failed — submit again to retry.';
 
 let setShowCreateIngredientModal: Mock<(show: boolean) => void>;
 let checkDBForIngredient: Mock<(ingredientFormData: IngredientCreate) => Promise<number>>;
@@ -28,6 +54,10 @@ let checkDBForIngredient: Mock<(ingredientFormData: IngredientCreate) => Promise
 beforeEach(() => {
     setShowCreateIngredientModal = vi.fn();
     checkDBForIngredient = vi.fn().mockResolvedValue(0);
+    // Set here, not in the mock factory: the afterEach's clearAllMocks /
+    // restoreAllMocks do not reset vi.fn() implementations in Vitest 4.
+    // Unsorted on purpose: the modal sorts the options by name.
+    getProducts.mockResolvedValue([raguProduct, beansProduct]);
 });
 
 afterEach(() => {
@@ -64,6 +94,40 @@ function getUnitSelect(container: HTMLElement, name: string): HTMLSelectElement 
     return select as HTMLSelectElement;
 }
 
+function getNamedField<ElementType extends HTMLElement>(selector: string): ElementType {
+    const element = document.querySelector<ElementType>(selector);
+    expect(element).not.toBeNull();
+    return element as ElementType;
+}
+
+function getProductSelect(): HTMLSelectElement {
+    return getNamedField<HTMLSelectElement>('select[name="product"]');
+}
+
+// Checks "Add to Pantry" and waits for the product list to load.
+async function openPantrySection() {
+    fireEvent.click(screen.getByRole('checkbox'));
+    await screen.findByRole('option', { name: RAGU_LABEL });
+}
+
+function chooseNewProduct() {
+    fireEvent.change(getProductSelect(), { target: { value: 'new' } });
+}
+
+function fillNewProduct({ brand, size, unit }: { brand: string; size: string; unit: string }) {
+    fireEvent.change(getNamedField('input[name="productBrand"]'), { target: { value: brand } });
+    fireEvent.change(getNamedField('input[name="productContainerSize"]'), {
+        target: { value: size }
+    });
+    fireEvent.change(getNamedField('select[name="productContainerUnit"]'), {
+        target: { value: unit }
+    });
+}
+
+async function submit() {
+    await userEvent.click(screen.getByRole('button', { name: 'Add Ingredient' }));
+}
+
 describe('CreatePantryItemModal density-unit vocabularies', () => {
     it('renders the corrected volumeUnits vocabulary in the volumeUnit select', () => {
         const { container } = renderModal();
@@ -92,16 +156,17 @@ describe('CreatePantryItemModal density-unit vocabularies', () => {
 });
 
 describe('CreatePantryItemModal containerUnit options', () => {
-    it('renders containerUnit options from containerUnitOptions (no display-only x, packaging units present)', () => {
+    it('renders containerUnit options from containerUnitOptions (no display-only x, packaging units present)', async () => {
         // Guards the containerUnitOptions 'x'-filtering against a regression
         // that reverts the pantry form back to the combined `units` array.
         const { container } = renderModal();
 
-        // The pantry sub-form (and its containerUnit select) only renders once
-        // "Add to Pantry" is checked.
-        fireEvent.click(screen.getByRole('checkbox'));
+        // The new-product unit select only renders once "Add to Pantry" is
+        // checked and "+ New product" is chosen.
+        await openPantrySection();
+        chooseNewProduct();
 
-        const containerUnitSelect = within(getUnitSelect(container, 'containerUnit'));
+        const containerUnitSelect = within(getUnitSelect(container, 'productContainerUnit'));
         expect(containerUnitSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
         expect(containerUnitSelect.getByRole('option', { name: 'jar' })).toBeInTheDocument();
     });
@@ -180,7 +245,7 @@ describe('CreatePantryItemModal Stocked on date', () => {
     it('survives clearing the date field', async () => {
         renderModal();
         // The date picker only renders inside the pantry sub-form.
-        fireEvent.click(screen.getByRole('checkbox'));
+        await openPantrySection();
 
         // MUI X renders the field as a group of Month/Day/Year sections rather
         // than one textbox; select-all + Delete empties every section at once,
@@ -190,5 +255,205 @@ describe('CreatePantryItemModal Stocked on date', () => {
 
         expect(screen.getByRole('spinbutton', { name: 'Month' })).not.toHaveAttribute('aria-valuenow');
         expect(screen.getByRole('button', { name: 'Add Ingredient' })).toBeInTheDocument();
+    });
+});
+
+describe('CreatePantryItemModal product picker', () => {
+    it('lists existing products in the pantry section', async () => {
+        renderModal();
+        await openPantrySection();
+
+        expect(getProducts).toHaveBeenCalledTimes(1);
+        const optionLabels = Array.from(getProductSelect().options).map(option => option.text);
+        expect(optionLabels).toEqual([
+            'Choose a product',
+            BEANS_LABEL,
+            RAGU_LABEL,
+            '+ New product'
+        ]);
+        expect(getProductSelect().options[0].value).toBe('');
+    });
+
+    it('loads products when the section is opened from the label', async () => {
+        renderModal();
+
+        fireEvent.click(screen.getByText('Add to Pantry'));
+
+        expect(await screen.findByRole('option', { name: RAGU_LABEL })).toBeInTheDocument();
+        expect(getProducts).toHaveBeenCalledTimes(1);
+    });
+
+    it('stocks an existing product', async () => {
+        checkDBForIngredient.mockResolvedValue(5);
+        createPantryItem.mockResolvedValue({
+            id: 30,
+            product_id: 1,
+            qty: 2,
+            lastStocked: '2026-10-18',
+            listed: true,
+            product: raguProduct
+        });
+        renderModal();
+        await fillRequiredFields();
+        await openPantrySection();
+
+        fireEvent.change(getProductSelect(), { target: { value: '1' } });
+        fireEvent.change(getNamedField('input[name="qty"]'), { target: { value: '2' } });
+        await submit();
+
+        await waitFor(() => expect(createPantryItem).toHaveBeenCalled());
+        expect(createProduct).not.toHaveBeenCalled();
+        expect(createPantryItem).toHaveBeenCalledWith({
+            product_id: 1,
+            qty: 2,
+            lastStocked: expect.any(String),
+            expiryDate: null
+        });
+        await waitFor(() => expect(setShowCreateIngredientModal).toHaveBeenCalledWith(false));
+    });
+
+    it('creates a barcode-less product then stocks it', async () => {
+        checkDBForIngredient.mockResolvedValue(5);
+        createProduct.mockResolvedValue({
+            id: 9,
+            name: 'Cod fillet',
+            brand: 'Goya',
+            containerSize: 15,
+            containerUnit: 'fl oz',
+            ingredient_id: 5
+        });
+        renderModal();
+        await fillRequiredFields();
+        await openPantrySection();
+
+        chooseNewProduct();
+        expect(getNamedField<HTMLInputElement>('input[name="productName"]').value).toBe(
+            'Cod fillet'
+        );
+        fillNewProduct({ brand: 'Goya', size: '15', unit: 'fl oz' });
+        await submit();
+
+        await waitFor(() => expect(createPantryItem).toHaveBeenCalled());
+        expect(createProduct).toHaveBeenCalledWith({
+            name: 'Cod fillet',
+            brand: 'Goya',
+            containerSize: 15,
+            containerUnit: 'fl oz',
+            ingredient_id: 5
+        });
+        expect(createPantryItem).toHaveBeenCalledWith(
+            expect.objectContaining({ product_id: 9 })
+        );
+    });
+
+    it('requires a product when adding to pantry', async () => {
+        renderModal();
+        await fillRequiredFields();
+        await openPantrySection();
+
+        await submit();
+
+        expect(await screen.findByText('Choose a product or create a new one.')).toBeInTheDocument();
+        expect(checkDBForIngredient).not.toHaveBeenCalled();
+        expect(createProduct).not.toHaveBeenCalled();
+        expect(createPantryItem).not.toHaveBeenCalled();
+    });
+
+    it('rejects a new product with a blank name or non-positive size', async () => {
+        renderModal();
+        await fillRequiredFields();
+        await openPantrySection();
+        chooseNewProduct();
+
+        function expectNoApiCalls() {
+            expect(checkDBForIngredient).not.toHaveBeenCalled();
+            expect(createProduct).not.toHaveBeenCalled();
+            expect(createPantryItem).not.toHaveBeenCalled();
+        }
+
+        fireEvent.change(getNamedField('input[name="productName"]'), { target: { value: '  ' } });
+        await submit();
+        expect(await screen.findByText('New product needs a name.')).toBeInTheDocument();
+        expectNoApiCalls();
+
+        fireEvent.change(getNamedField('input[name="productName"]'), {
+            target: { value: 'Cod fillet' }
+        });
+        for (const size of ['0', '-1']) {
+            fireEvent.change(getNamedField('input[name="productContainerSize"]'), {
+                target: { value: size }
+            });
+            await submit();
+            expect(
+                await screen.findByText('New product size must be greater than 0.')
+            ).toBeInTheDocument();
+            expectNoApiCalls();
+        }
+    });
+
+    it('shows an inline error when products fail to load and still offers + New product', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        getProducts.mockRejectedValueOnce(new Error('products down'));
+        renderModal();
+
+        fireEvent.click(screen.getByRole('checkbox'));
+
+        expect(
+            await screen.findByText("Couldn't load products. You can still create a new one.")
+        ).toBeInTheDocument();
+        const optionLabels = Array.from(getProductSelect().options).map(option => option.text);
+        expect(optionLabels).toEqual(['Choose a product', '+ New product']);
+
+        // Closing and re-opening the section retries the load.
+        fireEvent.click(screen.getByRole('checkbox'));
+        fireEvent.click(screen.getByRole('checkbox'));
+
+        expect(await screen.findByRole('option', { name: RAGU_LABEL })).toBeInTheDocument();
+        expect(getProducts).toHaveBeenCalledTimes(2);
+        expect(
+            screen.queryByText("Couldn't load products. You can still create a new one.")
+        ).not.toBeInTheDocument();
+    });
+
+    it('keeps the created product when the pantry POST fails, so a retry only stocks it', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        checkDBForIngredient.mockResolvedValue(5);
+        createProduct.mockResolvedValue({
+            id: 9,
+            name: 'Cod fillet',
+            brand: 'Goya',
+            containerSize: 15,
+            containerUnit: 'fl oz',
+            ingredient_id: 5
+        });
+        createPantryItem
+            .mockRejectedValueOnce(new Error('pantry write failed'))
+            .mockResolvedValueOnce({
+                id: 31,
+                product_id: 9,
+                qty: 0,
+                lastStocked: '2026-10-18',
+                listed: true,
+                product: raguProduct
+            });
+        renderModal();
+        await fillRequiredFields();
+        await openPantrySection();
+        chooseNewProduct();
+        fillNewProduct({ brand: 'Goya', size: '15', unit: 'fl oz' });
+
+        await submit();
+
+        expect(await screen.findByText(RETRY_MESSAGE)).toBeInTheDocument();
+        const submitButton = screen.getByRole('button', { name: 'Add Ingredient' });
+        await waitFor(() => expect(submitButton).not.toBeDisabled());
+
+        await submit();
+
+        await waitFor(() => expect(createPantryItem).toHaveBeenCalledTimes(2));
+        expect(createProduct).toHaveBeenCalledTimes(1);
+        expect(createPantryItem.mock.calls[1][0]).toEqual(
+            expect.objectContaining({ product_id: 9 })
+        );
     });
 });
