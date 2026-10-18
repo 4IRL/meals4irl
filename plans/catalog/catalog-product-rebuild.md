@@ -164,7 +164,7 @@ backend (see the note above Step 1). Put this rule in every validation, review a
 prompt you spawn for this step.
 
 **To-do:**
-- [ ] **Red:** create `backend/tests/test_store_model.py`, following `test_meal_plan_date_parser.py`
+- [x] **Red:** create `backend/tests/test_store_model.py`, following `test_meal_plan_date_parser.py`
   (`model_validate` inside `pytest.raises(ValidationError)`, then assert on `errors()` `loc`/`msg`):
   - `StoreCreate.model_validate({"name": "Costco", "color": "#2e7d32"})` succeeds, and uppercase
     `"#2E7D32"` is accepted.
@@ -179,7 +179,7 @@ prompt you spawn for this step.
     `UNIQUE (name)`). Call `session.rollback()` right after the `pytest.raises` block, before any
     further session read (otherwise the next read raises `PendingRollbackError`).
   - Run `cd backend && .venv/bin/pytest tests/test_store_model.py` and confirm it fails on import.
-- [ ] **Green:** create `backend/models/store.py`:
+- [x] **Green:** create `backend/models/store.py`:
   ```python
   import re
 
@@ -224,11 +224,13 @@ prompt you spawn for this step.
   top-level definitions (the snippet compresses them to one), each class body on its own line, and
   the reject-null validator typed exactly as ProductUpdate's. Add a one-line comment above
   `class Store` explaining why there is no router yet: "F19".
-- [ ] In `backend/models/__init__.py`, add `from . import store  # noqa: F401` before
+- [x] In `backend/models/__init__.py`, add `from . import store  # noqa: F401` before
   `from . import product` (parent before child, like `room`), and add `from .store import Store`
   to the re-export block directly after `from .room import Room` (the block is not alphabetical).
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_store_model.py` (green), then the full
+- [x] Run `cd backend && .venv/bin/pytest tests/test_store_model.py` (green), then the full
   `.venv/bin/pytest` (all pass, 5 skipped).
+  - ✅ 2026-10-18: Red failed on import (`No module named 'models.store'`); green 15 passed; full
+    suite 326 passed, 5 skipped. Review: one minor finding (typed the `session` fixture) fixed.
 
 ### 3. Product model, router message and router tests (TDD)
 Make `ingredient_id` nullable, add `store_id`/`storeOrder`, and generalize the FK 409.
