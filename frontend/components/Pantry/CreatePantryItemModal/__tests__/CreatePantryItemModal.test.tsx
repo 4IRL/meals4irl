@@ -283,6 +283,39 @@ describe('CreatePantryItemModal product picker', () => {
         expect(getProducts).toHaveBeenCalledTimes(1);
     });
 
+    it('sends typed qualifiers as a string array and density as a number', async () => {
+        createIngredient.mockResolvedValue({ id: 9, name: 'Pasta Sauce' });
+        renderModal();
+        fireEvent.change(getNamedField('input[name="name"]'), { target: { value: 'Pasta Sauce' } });
+        fireEvent.change(getNamedField('input[name="qualifiers"]'), { target: { value: 'Red, chunky' } });
+        fireEvent.change(getNamedField('input[name="density"]'), { target: { value: '1.04' } });
+        await submit();
+
+        const expected = expect.objectContaining({
+            name: 'Pasta Sauce',
+            qualifiers: ['Red', 'chunky'],
+            density: 1.04
+        });
+        await waitFor(() => expect(createIngredient).toHaveBeenCalledWith(expected));
+        expect(checkDBForIngredient).toHaveBeenCalledWith(expected);
+        await waitFor(() => expect(setShowCreateIngredientModal).toHaveBeenCalledWith(false));
+    });
+
+    it('leaves blank qualifiers and a cleared density unset', async () => {
+        createIngredient.mockResolvedValue({ id: 9, name: 'Cod fillet' });
+        renderModal();
+        await fillRequiredFields();
+        fireEvent.change(getNamedField('input[name="qualifiers"]'), { target: { value: ' , ' } });
+        fireEvent.change(getNamedField('input[name="density"]'), { target: { value: '2' } });
+        fireEvent.change(getNamedField('input[name="density"]'), { target: { value: '' } });
+        await submit();
+
+        await waitFor(() => expect(createIngredient).toHaveBeenCalled());
+        const payload = createIngredient.mock.calls[0][0];
+        expect(payload.qualifiers).toBeUndefined();
+        expect(payload.density).toBeUndefined();
+    });
+
     it('stocks an existing product', async () => {
         checkDBForIngredient.mockResolvedValue(5);
         createPantryItem.mockResolvedValue({

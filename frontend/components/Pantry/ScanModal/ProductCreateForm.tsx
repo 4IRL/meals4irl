@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { containerUnitOptions } from '@/assets/constants';
 import { Ingredient, ProductCreate, Room } from '@/types/MealPlanTypes';
 import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
+import { parseQualifiers } from '@/lib/ingredients';
 
 // Unknown-barcode "create form": product fields + a required ingredient link
 // (pick an existing Ingredient by (name, qualifiers) or inline-create one) +
@@ -29,16 +30,6 @@ type ProductCreateFormProps = {
     saving: boolean;
     onSubmit: (payload: ProductCreatePayload) => void;
     onCancel: () => void;
-};
-
-// Comma-separated qualifiers → the string[] shape IngredientCreate expects
-// (and that getIngredientID's "(name, qualifiers)" matching joins back up).
-const parseQualifiers = (raw: string): string[] | undefined => {
-    const qualifiers = raw
-        .split(',')
-        .map(qualifier => qualifier.trim())
-        .filter(Boolean);
-    return qualifiers.length > 0 ? qualifiers : undefined;
 };
 
 const ProductCreateForm = ({

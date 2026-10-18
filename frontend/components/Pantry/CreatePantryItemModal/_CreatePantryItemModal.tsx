@@ -16,6 +16,7 @@ import SubmitButton from '@/components/shared/SubmitButton';
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { productsAPI } from '@/api/productsAPI';
+import { parseQualifiers } from '@/lib/ingredients';
 
 type CreatePantryItemModalProps = {
     setShowCreateIngredientModal: (show: boolean) => void;
@@ -47,6 +48,25 @@ type PantryFormData = {
     expiryDate: string | null; // always null: the modal has no expiry input
 };
 
+// Local form state for the ingredient fields: the inputs hold raw text (qualifiers as a
+// comma-separated list, density as the number input's string), converted to an
+// IngredientCreate only on submit.
+type IngredientFormData = {
+    name: string;
+    qualifiers: string;
+    density: string;
+    massUnit?: string;
+    volumeUnit?: string;
+};
+
+const toIngredientCreate = (form: IngredientFormData): IngredientCreate => ({
+    name: form.name,
+    qualifiers: parseQualifiers(form.qualifiers),
+    density: form.density.trim() === '' ? undefined : Number(form.density),
+    massUnit: form.massUnit,
+    volumeUnit: form.volumeUnit,
+});
+
 const sortProductsByName = (products: Product[]): Product[] =>
     [...products].sort((first, second) => first.name.localeCompare(second.name));
 
@@ -54,10 +74,10 @@ const productOptionLabel = (product: Product): string =>
     `${product.name}${product.brand ? ` · ${product.brand}` : ''} (${product.containerSize} ${product.containerUnit})`;
 
 const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredient, refreshPantry }: CreatePantryItemModalProps) => {
-    const ingredientFormDataClean: IngredientCreate = {
+    const ingredientFormDataClean: IngredientFormData = {
         name: '',
-        qualifiers: undefined,
-        density: 0,
+        qualifiers: '',
+        density: '',
         massUnit: undefined,
         volumeUnit: undefined
     }
@@ -68,7 +88,7 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
         lastStocked: dayjs().format("YYYY-MM-DD"),
         expiryDate: null,
     }
-    const [ingredientFormData, setIngredientFormData] = useState<IngredientCreate>(ingredientFormDataClean);
+    const [ingredientFormData, setIngredientFormData] = useState<IngredientFormData>(ingredientFormDataClean);
     const [pantryFormData, setPantryFormData] = useState<PantryFormData>(pantryFormDataClean);
     const [showPantryForm, setShowPantryForm] = useState(false);
     const [loading, setLoading] = useState<boolean>(false);
@@ -209,13 +229,14 @@ const CreatePantryItemModal = ({ setShowCreateIngredientModal, checkDBForIngredi
 
         try {
             // Check if submitted ingredient exists in DB
-            let ingredientID: number = await checkDBForIngredient(ingredientFormData);
+            const ingredientPayload = toIngredientCreate(ingredientFormData);
+            let ingredientID: number = await checkDBForIngredient(ingredientPayload);
             // TODO: 08/31/25, the problem is here. Something to do with asynchronous data and newly minted ingredient ID not getting delivered here in time for creation in Pantry. Subsequent submissions then finds new ingredient and is able to submit to pantry.
             // TODO: If ingredient is in DB, inputs for density should be ignored or auto-populated
 
             // If ingredient not in DB, first POST ingredient. Extract new id for use below
             if (!ingredientID) {
-                const newIngredient: Ingredient = await ingredientsAPI.createIngredient(ingredientFormData);
+                const newIngredient: Ingredient = await ingredientsAPI.createIngredient(ingredientPayload);
                 ingredientID = newIngredient.id;
             }
 
