@@ -1,5 +1,4 @@
-import { Ingredient, PantryItem, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User, RecipeKind } from '@/types/MealPlanTypes';
-import { addDays } from 'date-fns';
+import { Ingredient, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User, RecipeKind } from '@/types/MealPlanTypes';
 
 export const sampleUsers: User[] = [
     {
@@ -325,33 +324,6 @@ export const sampleIngredients: Ingredient[] = [
         volumeUnit: "cup"
     }
 ];
-
-// NOTE: samplePantryItems retains pre-existing legacy shape from before the
-// PantryItem rewrite; only `sampleGrocery` below is consumed externally
-// (M4I.tsx). Cleanup of pantry mock data is tracked separately.
-export const samplePantryItems: PantryItem[] = [
-    {
-        ingredient_id: 1,
-        qty: 1.75,
-        containerSize: 5,
-        containerUnit: "lbm",
-        lastStocked: new Date('2025-01-15'),
-    },
-    {
-        ingredient_id: 2,
-        qty: 1.75,
-        containerSize: 16,
-        containerUnit: "ozm",
-        lastStocked: new Date('2025-02-10'),
-    },
-    {
-        ingredient_id: 3,
-        qty: 1,
-        containerSize: 5,
-        containerUnit: "lbm",
-        lastStocked: new Date('2025-03-05'),
-    },
-] as unknown as PantryItem[];
 
 // --- RecipeIngredient literals (DD-11 nested shape) ---
 // Each literal carries a unique top-level `id` (surrogate PK, mirrors backend
@@ -848,7 +820,7 @@ const samplePizzaInstructions: RecipeInstruction[] = [
 // ingredients the backend fixture seeds. Nothing consumes `sampleMeals` at
 // runtime — the app fetches recipes from the API (`recipesAPI.getRecipes`) —
 // so the drift is harmless. Kept only as scaffolding; realign or delete when
-// the recipe mocks are next touched (mirrors the `samplePantryItems` note).
+// the recipe mocks are next touched.
 export const sampleMeals: Recipe[] = [
     {
         id: 1,
@@ -917,52 +889,6 @@ export const sampleMeals: Recipe[] = [
         instructions: samplePizzaInstructions,
     },
 ];
-
-// NOTE: samplePantry retains pre-existing legacy shape; cast to silence type
-// drift. Cleanup is tracked separately and out of scope for the canonical
-// recipe plan.
-export const samplePantry: PantryItem[] = [
-    {
-        ingredientID: 1,
-        qty: 1.5,
-        containerSize: 5,
-        unit: 'lbm',
-        inStock: true,
-        lastStocked: new Date('2025-09-15'),
-    },
-    {
-        ingredientID: 2,
-        qty: 1,
-        containerSize: 2,
-        unit: 'lbm',
-        inStock: true,
-        lastStocked: new Date('2024-02-15'),
-    },
-    {
-        ingredientID: 3,
-        qty: 12,
-        unit: 'x',
-        inStock: true,
-        lastStocked: addDays(new Date(), -7),
-        // Assume eggs were stocked a week ago
-    },
-    {
-        ingredientID: 4,
-        qty: 1,
-        containerSize: 0.5,
-        unit: 'gal',
-        inStock: true,
-        lastStocked: addDays(new Date(), -2),
-        // Assume milk were stocked 2 day(s) ago
-        expiryDate: new Date('2025-09-07'),
-    },
-    {
-        ingredientID: 5,
-        qty: 3,
-        inStock: true,
-        lastStocked: new Date('2025-08-07')
-    },
-] as unknown as PantryItem[];
 
 // Sample grocery items
 export const sampleGrocery: GroceryItem[] = [

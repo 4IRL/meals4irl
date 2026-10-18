@@ -26,7 +26,8 @@ import {
 // the meals4irl REST services:
 //   scan → GET /product/by_barcode/{code}
 //     known product   → list mode (adjust qty / archive-at-zero / restore / add another)
-//     unknown product → create form (product + required ingredient link + first instance)
+//     unknown product → create form (product with its required ingredient link, then
+//                       the first pantry instance of that product)
 // Closing the modal unmounts it, which releases the camera via useCamera's
 // unmount cleanup (the tab-switch teardown semantics of the source app).
 
@@ -213,25 +214,14 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
         }
     };
 
-    // "Add another" for a known product: new instance prefilled from the
-    // product (container size/unit + brand copied, ingredient link inherited).
+    // "Add another" for a known product: a new pantry instance of it.
     const addInstance = async (payload: AddInstancePayload): Promise<boolean> => {
         if (!product) return false;
-        // PantryItem.ingredient_id is NOT NULL; an ingredient-less Product can't stock the pantry
-        // until F20/F7 decide that path.
-        if (product.ingredient_id == null) {
-            setApiError("This product has no ingredient linked, so it can't be added to the pantry yet.");
-            return false;
-        }
         setSaving(true);
         setApiError(null);
         try {
             await pantryAPI.createPantryItem({
-                ingredient_id: product.ingredient_id,
                 product_id: product.id,
-                containerSize: product.containerSize,
-                containerUnit: product.containerUnit,
-                brand: product.brand ?? undefined,
                 qty: payload.qty,
                 room_id: payload.room_id,
                 lastStocked: payload.lastStocked
@@ -308,11 +298,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
             // product so "Add another" can retry the pantry entry.
             try {
                 await pantryAPI.createPantryItem({
-                    ingredient_id: ingredientId,
                     product_id: createdProduct.id,
-                    containerSize: createdProduct.containerSize,
-                    containerUnit: createdProduct.containerUnit,
-                    brand: createdProduct.brand ?? undefined,
                     qty: payload.qty,
                     room_id: payload.room_id,
                     lastStocked: payload.lastStocked

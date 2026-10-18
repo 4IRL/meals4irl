@@ -60,13 +60,19 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         // regardless (most sit at qty 0, which is why they were archived).
         if (item.listed !== false && !showOutOfStock && item.qty <= 0) return false;
 
-        const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
-        if (!ingredient) return false;
-        let searchStrings: string[] = [ingredient.name]
-        if (ingredient.qualifiers) searchStrings = searchStrings.concat(ingredient.qualifiers);
+        // Search matches the Product's name and brand, and its linked
+        // ingredient's name and qualifiers. Rows whose Product has no
+        // ingredient stay visible; an empty query matches every row.
+        const ingredient = ingredients.find(ing => ing.id === item.product.ingredient_id);
+        const searchStrings = [
+            item.product.name,
+            item.product.brand,
+            ingredient?.name,
+            ...(ingredient?.qualifiers ?? [])
+        ].filter((searchString): searchString is string => searchString != null);
+        const normalizedQuery = searchQuery.toLowerCase();
         return searchStrings.some(searchString =>
-            typeof searchString === 'string' &&
-            searchString.toLowerCase().includes(searchQuery.toLowerCase())
+            searchString.toLowerCase().includes(normalizedQuery)
         );
     })
 
@@ -251,8 +257,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     </div>
 
                     <div className="overflow-y-auto h-100">
-                        {/* Keyed by row id: the scan flow can create multiple
-                            instances of the same ingredient (one per product/room). */}
+                        {/* Keyed by row id: one Product can have several pantry
+                            rows (one per room, or added again by the scan flow). */}
                         {filteredPantryItems.map(item => {
                             const archived = item.listed === false;
                             return (
@@ -272,13 +278,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                         )}
                                         {formatQty(item.qty)}x
                                     </div>
-                                    <div>{(item.containerSize && item.containerUnit) ? item.containerSize + " " + item.containerUnit : ""}</div>
-                                    <div className="font-medium">{
-                                        (() => {
-                                            const ingredient = ingredients.find(ing => ing.id === item.ingredient_id);
-                                            return ingredient?.name;
-                                        })()
-                                    }</div>
+                                    <div>{`${item.product.containerSize} ${item.product.containerUnit}`}</div>
+                                    <div className="font-medium">{item.product.name}</div>
                                     <div>{getRoomPath(rooms, item.room_id) ?? '—'}</div>
                                     <div>{item.qty > 0 ? new Date(item.lastStocked).toLocaleDateString() : ""}
                                     </div>
@@ -335,7 +336,6 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             {editItem && (
                 <EditPantryItemModal
                     item={editItem}
-                    itemName={ingredients.find(ing => ing.id === editItem.ingredient_id)?.name ?? ''}
                     rooms={rooms}
                     onClose={() => setEditItem(null)}
                     refreshPantry={fetchPantry}

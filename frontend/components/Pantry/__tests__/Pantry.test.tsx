@@ -5,7 +5,7 @@ import Pantry from '@/components/Pantry/_Pantry';
 import { pantryAPI } from '@/api/pantryAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { roomsAPI } from '@/api/roomsAPI';
-import { PantryItem } from '@/types/MealPlanTypes';
+import { PantryItem, Product } from '@/types/MealPlanTypes';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
 // detector lib kicks off a ponyfill import at module load) — mock them out.
@@ -38,39 +38,61 @@ const mockedPantry = vi.mocked(pantryAPI);
 const mockedIngredients = vi.mocked(ingredientsAPI);
 const mockedRooms = vi.mocked(roomsAPI);
 
-const sauceItem: PantryItem = {
-    id: 11,
-    ingredient_id: 7,
-    product_id: 1,
-    room_id: 2,
+const sauceProduct: Product = {
+    id: 1,
+    name: 'Ragu Sauce',
+    brand: 'Ragu',
     containerSize: 24,
     containerUnit: 'fl oz',
+    ingredient_id: 7
+};
+
+const beansProduct: Product = {
+    id: 2,
+    name: 'Black Beans',
+    brand: 'Goya',
+    containerSize: 15,
+    containerUnit: 'fl oz',
+    ingredient_id: 8
+};
+
+const candleProduct: Product = {
+    id: 3,
+    name: 'Candle',
+    brand: 'Keystone',
+    containerSize: 7,
+    containerUnit: 'fl oz',
+    ingredient_id: null
+};
+
+const sauceItem: PantryItem = {
+    id: 11,
     qty: 0.5,
-    brand: 'Ragu',
     lastStocked: '2026-07-01',
-    listed: true
+    listed: true,
+    room_id: 2,
+    product_id: 1,
+    product: sauceProduct
 };
 
 const beansItem: PantryItem = {
     id: 12,
-    ingredient_id: 8,
-    room_id: null,
-    containerSize: 15,
-    containerUnit: 'fl oz',
     qty: 2,
     lastStocked: '2026-07-02',
-    listed: true
+    listed: true,
+    room_id: null,
+    product_id: 2,
+    product: beansProduct
 };
 
 const archivedItem: PantryItem = {
     id: 13,
-    ingredient_id: 8,
-    room_id: 1,
-    containerSize: 15,
-    containerUnit: 'fl oz',
     qty: 0,
     lastStocked: '2026-06-01',
-    listed: false
+    listed: false,
+    room_id: 1,
+    product_id: 2,
+    product: beansProduct
 };
 
 beforeEach(() => {
@@ -79,8 +101,8 @@ beforeEach(() => {
         { id: 2, name: 'Freezer', parent_id: 1 }
     ]);
     mockedIngredients.getIngredients.mockResolvedValue([
-        { id: 7, name: 'sauce', qualifiers: ['pasta'] },
-        { id: 8, name: 'beans' }
+        { id: 7, name: 'marinara', qualifiers: ['pasta'] },
+        { id: 8, name: 'legumes' }
     ]);
     // The archived row only comes back when include_unlisted is requested,
     // mirroring the backend's default listed-only behavior.
@@ -99,7 +121,7 @@ afterEach(() => {
 async function renderPantry() {
     render(<Pantry checkDBForIngredient={vi.fn().mockResolvedValue(0)} />);
     // Wait past the initial-load fetch (Loading... early return).
-    await screen.findByText('sauce');
+    await screen.findByText('Ragu Sauce');
 }
 
 describe('Pantry room column and filter', () => {
@@ -119,8 +141,8 @@ describe('Pantry room column and filter', () => {
             target: { value: 'unassigned' }
         });
 
-        expect(screen.getByText('beans')).toBeInTheDocument();
-        expect(screen.queryByText('sauce')).not.toBeInTheDocument();
+        expect(screen.getByText('Black Beans')).toBeInTheDocument();
+        expect(screen.queryByText('Ragu Sauce')).not.toBeInTheDocument();
     });
 
     it('filters to a specific room by id', async () => {
@@ -128,8 +150,8 @@ describe('Pantry room column and filter', () => {
 
         fireEvent.change(screen.getByLabelText('Filter by room'), { target: { value: '2' } });
 
-        expect(screen.getByText('sauce')).toBeInTheDocument();
-        expect(screen.queryByText('beans')).not.toBeInTheDocument();
+        expect(screen.getByText('Ragu Sauce')).toBeInTheDocument();
+        expect(screen.queryByText('Black Beans')).not.toBeInTheDocument();
     });
 });
 
@@ -195,26 +217,21 @@ describe('Pantry row actions', () => {
         await renderPantry();
 
         fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
-        expect(await screen.findByText('Edit sauce')).toBeInTheDocument();
+        expect(await screen.findByText('Edit Ragu Sauce')).toBeInTheDocument();
 
         fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '3' } });
-        fireEvent.change(screen.getByLabelText('Store'), { target: { value: 'Costco' } });
         fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 
         await waitFor(() =>
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
                 qty: 3,
-                containerSize: 24,
-                containerUnit: 'fl oz',
                 room_id: 2,
-                brand: 'Ragu',
-                store: 'Costco',
                 lastStocked: '2026-07-01',
                 expiryDate: null
             })
         );
         // Modal closes on success.
-        await waitFor(() => expect(screen.queryByText('Edit sauce')).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByText('Edit Ragu Sauce')).not.toBeInTheDocument());
     });
 
     it('surfaces the action error in the panel when archiving fails', async () => {
@@ -254,7 +271,7 @@ describe('Pantry row actions', () => {
         expect(await screen.findByText(/may be out of date/i)).toBeInTheDocument();
         // The mutation itself succeeded: no action error, no error page.
         expect(screen.queryByText('refresh down')).not.toBeInTheDocument();
-        expect(screen.getByText('sauce')).toBeInTheDocument();
+        expect(screen.getByText('Ragu Sauce')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));
         await waitFor(() =>
@@ -291,7 +308,7 @@ describe('Pantry row actions', () => {
 
         expect(await screen.findByText(/may be out of date/i)).toBeInTheDocument();
         // The panel stays up — no page-level error view.
-        expect(screen.getByText('sauce')).toBeInTheDocument();
+        expect(screen.getByText('Ragu Sauce')).toBeInTheDocument();
     });
 
     it('keeps "Add to Grocery List" as a tooltipped placeholder', async () => {
@@ -335,8 +352,8 @@ describe('fetchPantry race guard', () => {
             freshFetch.resolve([beansItem]);
             await freshFetch.promise;
         });
-        expect(await screen.findByText('beans')).toBeInTheDocument();
-        expect(screen.queryByText('sauce')).not.toBeInTheDocument();
+        expect(await screen.findByText('Black Beans')).toBeInTheDocument();
+        expect(screen.queryByText('Ragu Sauce')).not.toBeInTheDocument();
 
         // Now let the earlier-triggered, slower request resolve. It must be
         // discarded by the fetchSeqRef guard rather than overwriting state.
@@ -345,8 +362,8 @@ describe('fetchPantry race guard', () => {
             await staleFetch.promise;
         });
 
-        expect(screen.queryByText('sauce')).not.toBeInTheDocument();
-        expect(screen.getByText('beans')).toBeInTheDocument();
+        expect(screen.queryByText('Ragu Sauce')).not.toBeInTheDocument();
+        expect(screen.getByText('Black Beans')).toBeInTheDocument();
     });
 });
 
@@ -354,7 +371,7 @@ describe('Edit modal validation and failure paths', () => {
     async function openEditModal() {
         await renderPantry();
         fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
-        expect(await screen.findByText('Edit sauce')).toBeInTheDocument();
+        expect(await screen.findByText('Edit Ragu Sauce')).toBeInTheDocument();
     }
 
     it('rejects a negative quantity without calling the API', async () => {
@@ -374,18 +391,6 @@ describe('Edit modal validation and failure paths', () => {
         fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 
         expect(await screen.findByText('Quantity is required.')).toBeInTheDocument();
-        expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
-    });
-
-    it('rejects a zero container size without calling the API', async () => {
-        await openEditModal();
-
-        fireEvent.change(screen.getByLabelText('Container Size'), { target: { value: '0' } });
-        fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
-
-        expect(
-            await screen.findByText('Container size must be greater than 0.')
-        ).toBeInTheDocument();
         expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
     });
 
@@ -411,65 +416,12 @@ describe('Edit modal validation and failure paths', () => {
         await renderPantry();
 
         fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
-        expect(await screen.findByText('Edit sauce')).toBeInTheDocument();
+        expect(await screen.findByText('Edit Ragu Sauce')).toBeInTheDocument();
 
         const unknownOption = screen.getByRole<HTMLOptionElement>('option', {
             name: '(unknown room)'
         });
         expect(unknownOption.selected).toBe(true);
-    });
-
-    it('shows a selected nonstandard containerUnit option not in the standard units list', async () => {
-        // Seed an item with a unit outside the containerUnitOptions vocabulary
-        // (e.g. a legacy or scanned-in value) — the modal must keep it visible
-        // and selected rather than silently falling back to another unit.
-        // 'unlisted-unit' is a deliberately-synthetic placeholder guaranteed to
-        // stay outside the real vocabulary ('jar' graduated into packagingUnits),
-        // hence the cast past the closed ContainerUnit union.
-        const nonstandardUnitItem: PantryItem = {
-            ...sauceItem,
-            containerUnit: 'unlisted-unit' as PantryItem['containerUnit']
-        };
-        mockedPantry.getPantryItems.mockResolvedValue([nonstandardUnitItem]);
-        mockedPantry.updatePantry.mockResolvedValue(nonstandardUnitItem);
-        await renderPantry();
-
-        fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
-        expect(await screen.findByText('Edit sauce')).toBeInTheDocument();
-
-        const nonstandardOption = screen.getByRole<HTMLOptionElement>('option', {
-            name: 'unlisted-unit'
-        });
-        expect(nonstandardOption.selected).toBe(true);
-
-        fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
-
-        await waitFor(() =>
-            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
-                qty: 0.5,
-                containerSize: 24,
-                containerUnit: 'unlisted-unit',
-                room_id: 2,
-                brand: 'Ragu',
-                store: null,
-                lastStocked: '2026-07-01',
-                expiryDate: null
-            })
-        );
-        // Modal closes on success.
-        await waitFor(() => expect(screen.queryByText('Edit sauce')).not.toBeInTheDocument());
-    });
-
-    it('renders containerUnit options from containerUnitOptions (no display-only x, packaging units present)', async () => {
-        // Guards the containerUnitOptions 'x'-filtering against a regression
-        // that reverts the edit modal to the combined `units` array: the
-        // display-only 'x' pseudo-unit must not be offered, while the
-        // packagingUnits members (e.g. 'jar') must be.
-        await openEditModal();
-
-        const unitSelect = within(screen.getByLabelText('Container Unit'));
-        expect(unitSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
-        expect(unitSelect.getByRole('option', { name: 'jar' })).toBeInTheDocument();
     });
 
     it('sends room_id: null when the Room select is changed to "No room"', async () => {
@@ -482,17 +434,26 @@ describe('Edit modal validation and failure paths', () => {
         await waitFor(() =>
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
                 qty: 0.5,
-                containerSize: 24,
-                containerUnit: 'fl oz',
                 room_id: null,
-                brand: 'Ragu',
-                store: null,
                 lastStocked: '2026-07-01',
                 expiryDate: null
             })
         );
         // Modal closes on success.
-        await waitFor(() => expect(screen.queryByText('Edit sauce')).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.queryByText('Edit Ragu Sauce')).not.toBeInTheDocument());
+    });
+
+    it("shows the product's brand, size and unit read-only in the edit modal", async () => {
+        await openEditModal();
+
+        // Scoped to the modal: the table row also shows "24 fl oz".
+        const modal = within(
+            screen.getByRole('heading', { name: 'Edit Ragu Sauce' }).closest('form') as HTMLElement
+        );
+        expect(modal.getByText('Ragu · 24 fl oz')).toBeInTheDocument();
+        expect(modal.queryByLabelText('Container Size')).not.toBeInTheDocument();
+        expect(modal.queryByLabelText('Brand')).not.toBeInTheDocument();
+        expect(modal.queryByLabelText('Store')).not.toBeInTheDocument();
     });
 
     it('keeps the modal open and shows the error when the PUT fails', async () => {
@@ -502,6 +463,74 @@ describe('Edit modal validation and failure paths', () => {
         fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 
         expect(await screen.findByText('Server exploded')).toBeInTheDocument();
-        expect(screen.getByText('Edit sauce')).toBeInTheDocument();
+        expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+    });
+});
+
+describe('Pantry product display and search', () => {
+    function search(query: string) {
+        fireEvent.change(screen.getByPlaceholderText('Search pantry...'), {
+            target: { value: query }
+        });
+    }
+
+    it('shows the container size and unit from the embedded product', async () => {
+        await renderPantry();
+
+        expect(screen.getByText('24 fl oz')).toBeInTheDocument();
+        expect(screen.getByText('15 fl oz')).toBeInTheDocument();
+    });
+
+    it('searches by product name', async () => {
+        await renderPantry();
+        search('black');
+
+        expect(screen.getByText('Black Beans')).toBeInTheDocument();
+        expect(screen.queryByText('Ragu Sauce')).not.toBeInTheDocument();
+    });
+
+    it('searches by brand', async () => {
+        await renderPantry();
+        search('goya');
+
+        expect(screen.getByText('Black Beans')).toBeInTheDocument();
+        expect(screen.queryByText('Ragu Sauce')).not.toBeInTheDocument();
+    });
+
+    it('searches by ingredient name', async () => {
+        await renderPantry();
+        search('marinara');
+
+        expect(screen.getByText('Ragu Sauce')).toBeInTheDocument();
+        expect(screen.queryByText('Black Beans')).not.toBeInTheDocument();
+    });
+
+    it('searches by ingredient qualifier', async () => {
+        await renderPantry();
+        search('pasta');
+
+        expect(screen.getByText('Ragu Sauce')).toBeInTheDocument();
+        expect(screen.queryByText('Black Beans')).not.toBeInTheDocument();
+    });
+
+    it('keeps rows whose product has no ingredient', async () => {
+        const candleItem: PantryItem = {
+            id: 14,
+            qty: 1,
+            lastStocked: '2026-07-21',
+            listed: true,
+            room_id: null,
+            product_id: 3,
+            product: candleProduct
+        };
+        mockedPantry.getPantryItems.mockResolvedValue([sauceItem, beansItem, candleItem]);
+        await renderPantry();
+
+        expect(screen.getByText('Candle')).toBeInTheDocument();
+
+        search('candle');
+        expect(screen.getByText('Candle')).toBeInTheDocument();
+        expect(screen.queryByText('Ragu Sauce')).not.toBeInTheDocument();
+        expect(screen.queryByText('Black Beans')).not.toBeInTheDocument();
     });
 });

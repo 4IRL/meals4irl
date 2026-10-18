@@ -20,6 +20,8 @@ Schema changes are additive (new tables) or go through a table-rebuild script. W
 
 `scripts/rebuild_product_table.py` is the first rebuild script (run it as `.venv/bin/python -m scripts.rebuild_product_table`). It has the same fresh-`M4I.db.bak` gate and runs after pulling the schema-changing commit and **before** starting the backend. It rebuilds inside a single transaction that rolls back on any failure, so a failed run leaves the database unchanged.
 
+`scripts/rebuild_pantryitem_table.py` (F7) runs the same way (`.venv/bin/python -m scripts.rebuild_pantryitem_table`), with the same fresh-`M4I.db.bak` gate, **before** starting the backend. On a database that predates F18/F7, run them in order, `-m scripts.migrate_unit_strings` → `-m scripts.rebuild_product_table` → `-m scripts.rebuild_pantryitem_table`, taking a fresh backup before each one that writes: each checks that `M4I.db.bak` is newer than `M4I.db`. Each is a no-op on an already-migrated database.
+
 ## Tests
 
 All tests live under `backend/tests/`. Run from the `backend/` directory:

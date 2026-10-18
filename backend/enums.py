@@ -1,7 +1,7 @@
-"""Unit/density enums for ingredient & pantry validation.
+"""Unit/density enums for ingredient & product validation.
 
-`Ingredient.massUnit`/`Ingredient.volumeUnit` and `PantryItem`/`Product.containerUnit`
-are now enum-typed — wired in `models/ingredient.py`, `models/pantry.py`, and
+`Ingredient.massUnit`/`Ingredient.volumeUnit` and `Product.containerUnit`
+are now enum-typed — wired in `models/ingredient.py` and
 `models/product.py` via values-stored SQLAlchemy Enum columns (persisting member
 *values* like ``'g'``/``'jar'``, not member names), with legacy live rows
 normalized by ``scripts/migrate_unit_strings.py``. Density-based conversion math
@@ -54,9 +54,9 @@ class eachUnitsEnum(str, Enum):
       future conversion to mass/volume units (e.g. 1 ea = 50g = 60mL) may be
       accomplished via density math; that wiring remains deferred (see
       test_deferred_features.py) since it is a relatively rare use case.
-    - Non-measurement packaging descriptors for `PantryItem`/`Product.containerUnit`
+    - Non-measurement packaging descriptors for `Product.containerUnit`
       (``JAR``/``BOX``/``BAG``/``CAN``/``BOTTLE``/``CARTON``/``PKG``): the container a
-      pantry item or product comes in, when it isn't described by a mass/volume
+      product comes in, when it isn't described by a mass/volume
       measure.
 
     Conflating the two is safe only while this enum types container columns.
@@ -76,7 +76,7 @@ class eachUnitsEnum(str, Enum):
     PKG = "pkg"
 
 
-# Shared containerUnit vocabulary for PantryItem/Product: a container is described
+# containerUnit vocabulary for Product: a container is described
 # either by a measure (mass/volume) or by a packaging/count descriptor.
 # PascalCase is intentional — this is a Union type alias, not an Enum class, so it
 # follows the codebase's type-alias precedent (InstructionSegment in

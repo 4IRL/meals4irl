@@ -361,10 +361,7 @@ def test_delete_product_referenced_by_pantry_item_returns_409(client):
         "/pantry_item",
         json={
             "qty": 0.5,
-            "containerSize": 24,
-            "containerUnit": "fl oz",
             "lastStocked": "2026-07-01",
-            "ingredient_id": 1,
             "product_id": 1,
         },
     )

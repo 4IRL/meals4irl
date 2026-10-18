@@ -138,7 +138,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F7 — Catalog reshape II: Product-only pantry** ★FOCUS | pending | `feature/catalog-pantry` | — |
+| **F7 — Catalog reshape II: Product-only pantry** ★FOCUS | in-review | `feature/catalog-pantry` | [#32](https://github.com/4IRL/meals4irl/pull/32) |
 | **F19 — Store manager** | pending | `feature/store-manager` | — |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
@@ -435,8 +435,11 @@ nullable `product.ingredient_id`). Not F19/F20, but it shares the scan-flow surf
 **Expected end state** (repo-checkable):
 - An idempotent `pantryitem` table-rebuild script in `backend/scripts/` (refuses without
   a fresh `M4I.db.bak`) applies the four owner-approved data fixes **before** the rebuild:
-  1. Set the "Sweet Cream Butter" (GIANT) Product to `containerSize 32`, `containerUnit
-     tbsp` (its two pantry rows are 32 tbsp against a Product at 1 ea).
+  1. Set "Sweet Cream Butter" (GIANT) Product #3 to `containerSize 32`, `containerUnit
+     tbsp`, and repoint row #6 from duplicate Product #4 to #3 (owner decision
+     2026-10-18: the live DB has two such Products, both at 1 ea: #3 with rows #5 and #7,
+     #4 with row #6. Rows #6/#7 are 32 tbsp; archived row #5 is 1 ea. Product #4 and
+     its ingredient #44 "Butter" stay in place).
   2. Create barcode-less Product "Strawberries", 8 `ozm`, and point pantry row #1 at it.
   3. Create barcode-less Product "Ragu", 24 `fl oz`, brand Ragu, and point row #2 at it.
   4. Create barcode-less Product "Kerrygold butter", 8 `tbsp`, brand Kerrygold, and point
@@ -1008,10 +1011,13 @@ store; backend tests for whichever ingredient-less pantry path decision (a) pick
 paths copy the Product's ingredient into it: either make it nullable early (then
 `frontend/components/Pantry/_Pantry.tsx:63`'s ingredient lookup hides those rows and needs
 a fallback) or have the backend derive it from `product_id`. Moot if F7 (which drops the
-column) merges first. (b) There is no product edit UI today, so existing Products get a
-store only through `PUT /product/{id}` until something edits them (F13's drag-and-drop
-writes `storeOrder` only). Whether F20 adds a minimal edit surface or that becomes a
-deferred follow-up is a planning decision.
+column) merges first. **Resolved by F7** (on `feature/catalog-pantry`): `pantryitem` is
+now Product-only (no `ingredient_id`), the pantry list renders from the embedded Product,
+and `addInstance` already accepts ingredient-less Products, so F20's ingredient-less path
+needs no pantry change; rebase on F7 and keep the rest of F20's scope. (b) There is no
+product edit UI today, so existing Products get a store only through `PUT /product/{id}`
+until something edits them (F13's drag-and-drop writes `storeOrder` only). Whether F20
+adds a minimal edit surface or that becomes a deferred follow-up is a planning decision.
 
 ---
 
@@ -1042,7 +1048,12 @@ Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. 
     backend starts on their branches (invariant 3).
   - *Scan flow:* F7 and F20 both edit the scan flow (`_ScanModal.tsx`,
     `ProductCreateForm.tsx`): run them one at a time and rebase the second onto the
-    first. If F7 lands first, F20's `pantryitem.ingredient_id` decision is moot.
+    first. If F7 lands first, F20's `pantryitem.ingredient_id` decision is moot. F7 makes
+    `pantryitem` Product-only and its `addInstance` already accepts ingredient-less
+    Products, so F20's ingredient-less path needs no pantry change.
+  - *Live DB shape:* from F7's live migration until F7 merges, `backend/M4I.db` is in F7
+    shape, so a branch without F7 (F19 included) must not start the backend; F19 rebases
+    on F7's merge before running the app.
   - *Product governs:* after F7, size, unit, brand and ingredient come only from the
     Product: F12's stock math, F13's display and F14's restock must never reintroduce them
     on the pantry row.

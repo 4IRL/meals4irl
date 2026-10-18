@@ -127,17 +127,11 @@ def test_delete_ingredient_missing_id_returns_404(client):
     assert response.json() == {"detail": "Ingredient not found."}
 
 
-def test_delete_ingredient_with_referenced_pantry_item_returns_409(client):
+def test_delete_ingredient_with_referenced_product_returns_409(client):
     client.post("/ingredient", json={"name": "strawberries"})
     client.post(
-        "/pantry_item",
-        json={
-            "qty": 2,
-            "containerSize": 8,
-            "containerUnit": "ozm",
-            "lastStocked": "2026-05-01",
-            "ingredient_id": 1,
-        },
+        "/product",
+        json={"name": "Strawberries", "containerSize": 8, "containerUnit": "ozm", "ingredient_id": 1},
     )
     response = client.delete("/ingredient/1")
     assert response.status_code == 409

@@ -1,14 +1,16 @@
-def _seed_ingredient(client):
+def _seed_ingredient_and_product(client):
     client.post("/ingredient", json={"name": "strawberries"})
+    client.post(
+        "/product",
+        json={"barcode": "036200002506", "name": "Strawberries", "containerSize": 8, "containerUnit": "ozm", "ingredient_id": 1},
+    )
 
 
 def _pantry_payload_in_room(room_id):
     return {
         "qty": 1,
-        "containerSize": 8,
-        "containerUnit": "ozm",
         "lastStocked": "2026-07-01",
-        "ingredient_id": 1,
+        "product_id": 1,
         "room_id": room_id,
     }
 
@@ -136,7 +138,7 @@ def test_delete_room_missing_id_returns_404(client):
 
 
 def test_delete_room_nulls_pantry_item_room_id(client):
-    _seed_ingredient(client)
+    _seed_ingredient_and_product(client)
     client.post("/room", json={"name": "Kitchen"})
     client.post("/pantry_item", json=_pantry_payload_in_room(1))
     delete_response = client.delete("/room/1")
@@ -165,7 +167,7 @@ def test_delete_top_level_room_promotes_children_to_top_level(client):
 
 
 def test_delete_room_detaches_items_and_reparents_children_together(client):
-    _seed_ingredient(client)
+    _seed_ingredient_and_product(client)
     client.post("/room", json={"name": "Kitchen"})
     client.post("/room", json={"name": "Freezer", "parent_id": 1})
     client.post("/pantry_item", json=_pantry_payload_in_room(2))

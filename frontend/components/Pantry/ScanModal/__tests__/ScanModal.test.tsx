@@ -63,14 +63,12 @@ const ragu: Product = {
 
 const raguInstance: PantryItem = {
     id: 11,
-    ingredient_id: 7,
     product_id: 1,
     room_id: 1,
-    containerSize: 24,
-    containerUnit: 'fl oz',
     qty: 0.5,
     lastStocked: '2026-07-01',
-    listed: true
+    listed: true,
+    product: ragu
 };
 
 function renderModal() {
@@ -274,7 +272,6 @@ describe('ScanModal unknown-product create flow', () => {
             ...raguInstance,
             id: 21,
             product_id: 9,
-            ingredient_id: 42,
             qty: 1
         });
 
@@ -301,9 +298,12 @@ describe('ScanModal unknown-product create flow', () => {
                 ingredient_id: 42
             })
         );
-        expect(mockedPantry.createPantryItem).toHaveBeenCalledWith(
-            expect.objectContaining({ product_id: 9, ingredient_id: 42, qty: 1 })
-        );
+        expect(mockedPantry.createPantryItem).toHaveBeenCalledWith({
+            product_id: 9,
+            qty: 1,
+            room_id: null,
+            lastStocked: expect.any(String)
+        });
         expect(props.refreshPantry).toHaveBeenCalled();
         expect(await screen.findByText(/added to the pantry/i)).toBeInTheDocument();
     });
@@ -447,16 +447,12 @@ describe('ScanModal add-another', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
         await waitFor(() =>
-            expect(mockedPantry.createPantryItem).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    ingredient_id: 7,
-                    product_id: 1,
-                    containerSize: 24,
-                    containerUnit: 'fl oz',
-                    brand: 'Ragu',
-                    qty: 1
-                })
-            )
+            expect(mockedPantry.createPantryItem).toHaveBeenCalledWith({
+                product_id: 1,
+                qty: 1,
+                room_id: null,
+                lastStocked: expect.any(String)
+            })
         );
         expect(props.refreshPantry).toHaveBeenCalled();
         // The add form closed again after the successful save.
@@ -485,7 +481,7 @@ describe('ScanModal add-another', () => {
         expect(screen.queryByText(/Failed to add pantry item/i)).not.toBeInTheDocument();
     });
 
-    it('refuses to add an instance of a product with no ingredient link', async () => {
+    it('adds an instance of an ingredient-less product', async () => {
         mockedProducts.getProductByBarcode.mockResolvedValue({ ...ragu, ingredient_id: null });
 
         renderModal();
@@ -494,12 +490,16 @@ describe('ScanModal add-another', () => {
         fireEvent.click(screen.getByRole('button', { name: /Add another/i }));
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
-        expect(
-            await screen.findByText(
-                "This product has no ingredient linked, so it can't be added to the pantry yet."
-            )
-        ).toBeInTheDocument();
-        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+        await waitFor(() =>
+            expect(mockedPantry.createPantryItem).toHaveBeenCalledWith({
+                product_id: 1,
+                qty: 1,
+                room_id: null,
+                lastStocked: expect.any(String)
+            })
+        );
+        expect(screen.queryByText(/no ingredient linked/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Failed to add pantry item/i)).not.toBeInTheDocument();
     });
 });
 
