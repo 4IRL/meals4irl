@@ -364,7 +364,9 @@ rebuild scripts). The contract: `store(name UNIQUE, color #rrggbb, id)`; `produc
   once; exit 0 (not a traceback) when `product` does not exist yet; check an existing `store`
   table's shape; pin the 422 `detail` shape in tests; note the app-wide handler and fix the
   fastapi import order in `app.py`; drop "F19" from the `store.py` comment; optional tests
-  (post-rebuild NULL-ingredient insert, ingredient-less product card). S.
+  (post-rebuild NULL-ingredient insert, ingredient-less product card); enforce the backup gate
+  inside `rebuild_product_table()` itself, not only `main()`; optional lifespan log
+  "migration pending" when `product` lacks `store_id` (for F16/F17). S.
 - **`containerSize` accepts +Infinity** *(from F18 Step 3 review)*: `Product`/`PantryItem`
   `containerSize` (`gt=0`) lets `inf` through, and a stored `inf` 500s every product list.
   Reuse F18's `_reject_non_finite`. S.
