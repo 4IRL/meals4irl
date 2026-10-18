@@ -162,3 +162,62 @@ No swallowed errors; the PUT failure aborts before any product POST and retry is
 - [ ] **Narrow `IngredientUpdate` unit types (optional)** — `frontend/types/MealPlanTypes.ts` — Use the unit unions if `Ingredient` is narrowed too.
 
 6b: 0 misses (every finding is in code first added or changed in 00e3b53).
+
+## Review 4
+Generated: 2026-10-18 17:24
+Comparison: origin/fix/create-modal-qualifiers 65903d2..918223a
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No findings.
+
+#### 2. Correctness — PASS
+Both modes' state machines are correct; scan mode is unchanged; manual mode never starts the camera.
+- minor: `pickProduct` has no stale-response guard (safe today because the picker unmounts while loading).
+- minor: a failed products load shows "No products yet." under the warning.
+- minor: "Use <product>" discards the typed form if the instance load then fails.
+
+#### 3. Simplicity & Conciseness — PASS
+Reusing the modal via a `mode` prop is the simplest shape; the deletion left nothing dead.
+- minor: re-flow the reference-data comment; the placeholder `Promise.resolve([])` adds a third duplicated result branch.
+- minor: the archive confirm text is duplicated per mode.
+
+#### 4. Test Coverage — PASS
+The deleted modal's behaviour is largely covered by the modal and form tests.
+- minor: no manual-mode test for "product saved, pantry POST fails, retry doesn't re-create the product".
+- minor: no test that Save re-enables after a failed request, or for clearing "Stocked on".
+- minor: no manual-mode Cancel test or archive-confirm wording test; no two-same-named-products test.
+
+#### 5. Completeness & Cleanup — PASS
+No stale references or stray files.
+- minor: `ProductCreateForm` header still says "Unknown-barcode create form".
+- minor: the component/file are still named `ScanModal` although they host Add Item.
+
+#### 6. Consistency & Style — PASS
+- minor: the comment wrap and an over-long component signature line; mixed `ScanModal`/`PantryItemModalMode` naming.
+
+#### 7. Integration Risk — PASS
+No remaining users of the deleted modal or `@mui/x-date-pickers`; barcode-less `ProductCreate` is valid on the backend; `/products/` matches.
+
+#### 8. Error Handling & Silent Failures — PASS
+No silent failures.
+- minor: when products fail to load, the same-name duplicate check is silently off.
+- minor: a failed pick's message doesn't name the product and isn't logged.
+- minor: the outer catch doesn't name the failing step (pre-existing).
+
+#### 9. Type Design — PASS
+- minor: `existingProducts` and `onUseExisting` are independent optionals that only work together.
+- minor (no change now): the modal state could become a discriminated union if the flow grows.
+
+### To-Do: Required Changes
+
+- [ ] **Say when duplicate detection is unavailable** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx`, `ProductPicker.tsx` — Track a products-load failure; show "Couldn't load products" instead of "No products yet." and note that the same-name check is off.
+- [ ] **Guard and log the manual pick** — `_ScanModal.tsx` `pickProduct` — Add a request-id/cancel guard, name the product in the fallback error and `console.error` it.
+- [ ] **Add manual-mode partial-failure, Cancel and spinner tests** — `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` — Pantry POST fails after a barcode-less create (no second `createProduct` on retry, product listed on Choose another); Cancel returns to the picker; Save re-enables after a failure; clearing "Stocked on" falls back to today; two same-named products show two Use buttons.
+- [ ] **Tidy comments and naming** — `_ScanModal.tsx`, `ProductCreateForm.tsx` — Re-flow the reference-data comment, wrap the component signature, update the form's header comment, use one archive-confirm message; consider renaming `ScanModal` to `PantryItemModal` later.
+- [ ] **Group the same-name props** — `ProductCreateForm.tsx` — Replace `existingProducts`/`onUseExisting` with one optional `sameNameMatch?: { products; onUse }`.
+- [ ] **Name the failing step in save errors** — `_ScanModal.tsx` `createProductAndInstance` — Prefix errors per step and log the original 409 before recovery.
+
+6b: 0 misses (every finding is in code first added or changed in 918223a).
