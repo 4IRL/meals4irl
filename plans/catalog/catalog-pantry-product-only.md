@@ -349,7 +349,7 @@ the app in between (no uvicorn before Step 6, and the Vitest suites mock the API
 lands as a whole.
 
 **To-do:**
-- [ ] **Red (router tests):** rewrite `backend/tests/test_pantry_router.py` around a seeded Product:
+- [x] **Red (router tests):** rewrite `backend/tests/test_pantry_router.py` around a seeded Product:
   - Helpers: keep `_seed_ingredient(client)` and `_seed_product(client, barcode="036200002506")`
     (move it to the top of the file); `_full_pantry_payload(product_id: int = 1)` returns
     `{"qty": 2, "lastStocked": "2026-05-01", "product_id": product_id}`. Every test that POSTs a
@@ -400,7 +400,7 @@ lands as a whole.
   - Run `cd backend && .venv/bin/pytest tests/test_pantry_router.py tests/test_rooms_router.py
     tests/test_products_router.py tests/test_ingredients_router.py` and confirm the new-shape
     tests fail.
-- [ ] **Green (model):** in `backend/models/pantry.py`:
+- [x] **Green (model):** in `backend/models/pantry.py`:
   - `PantryItemBase` fields, in this order (it fixes the DDL column order): `qty: float =
     Field(ge=0)` (keep its comment, reworded: need is required − qty × the Product's package
     size; the comment must not name the dropped columns, which Step 7 greps for),
@@ -419,7 +419,7 @@ lands as a whole.
   - Remove the now-dead imports `get_args`, `ContainerUnit`, `values_stored_enum` and the
     `TYPE_CHECKING` `Ingredient` import; keep `Column, Date` (the `lastStocked` override uses
     them); add a `TYPE_CHECKING` import of `.product.Product` for the Relationship annotation.
-- [ ] **Green (router):** in `backend/routers/pantry.py`: `_integrity_detail` returns
+- [x] **Green (router):** in `backend/routers/pantry.py`: `_integrity_detail` returns
   `"Referenced product or room does not exist."` and its comment names `product_id`/`room_id`
   only. `delete_pantry_item` builds `public = PantryItemPublic.model_validate(item)` before
   `session.delete(item)`/`commit()` and returns `public` (the embedded product cannot load from a
@@ -427,7 +427,7 @@ lands as a whole.
   reads `item.product` through the Relationship. In `backend/routers/ingredients.py`, update the
   comment near line 21 that lists PantryItem among the FKs into Ingredient (only
   RecipeIngredientLink and Product remain).
-- [ ] **Green (seeder):** in `backend/app.py`:
+- [x] **Green (seeder):** in `backend/app.py`:
   - `instantiate_db_products(session, ingredients: dict[str, Ingredient])` also returns
     `"strawberries": Product(name="Strawberries", containerSize=8, containerUnit="ozm",
     ingredient=ingredients["strawberries"])` and `"kerrygold_butter": Product(name="Kerrygold
@@ -458,13 +458,13 @@ lands as a whole.
     `test_ingredient_each_unit_conversion_is_deferred` (`being valid
     PantryItem/Product.containerUnit entries`) to `Product.containerUnit`, and reword the
     renamed test's leading comment to describe the Product seed rows.
-- [ ] One-off DDL check (no permanent test, since later features change pantryitem): run
+- [x] One-off DDL check (no permanent test, since later features change pantryitem): run
   `cd backend && .venv/bin/python -c 'from sqlalchemy.schema import CreateTable; from
   sqlalchemy.dialects import sqlite; import models; print(repr(str(CreateTable(models.PantryItem.__table__).compile(dialect=sqlite.dialect())).strip()))'`
   and confirm it equals Step 1's `PANTRYITEM_NEW_DDL` with `pantryitem_new` read as `pantryitem`.
   On a difference, fix the model's field order (never the frozen DDL, which matches the
   approved prototype) and re-run.
-- [ ] Run `cd backend && .venv/bin/pytest`. Expect 0 failures and the 5 DailyNote skips.
+- [x] Run `cd backend && .venv/bin/pytest`. Expect 0 failures and the 5 DailyNote skips. (2026-10-18: red run 27 failed / 100 passed across the four router files; DDL check printed the model DDL equal to `PANTRYITEM_NEW_DDL` with `pantryitem_new` read as `pantryitem`; full suite 373 passed, 5 skipped after review fix that folded the duplicate product+room round-trip test into the expiry+room one.)
 
 ### 4. Frontend: types, pantry table, Edit modal, scan flow and Create modal (TDD)
 Move the frontend onto the slim, Product-embedding shape everywhere, and give the Create modal's

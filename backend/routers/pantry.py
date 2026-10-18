@@ -11,12 +11,11 @@ router = APIRouter(tags=["pantry_items"])
 
 
 def _integrity_detail(exc: IntegrityError) -> str:
-    # IntegrityError in pantry.py is always an FK violation (ingredient_id,
-    # product_id, or room_id referencing nonexistent rows). All three FKs report
-    # the same message since the UI creates them all at once and the customer
-    # only sees one error.
+    # IntegrityError in pantry.py is always an FK violation (product_id or
+    # room_id referencing a nonexistent row). Both FKs report the same message
+    # since the UI sets them together and the customer only sees one error.
     if is_fk_violation(exc):
-        return "Referenced ingredient, product, or room does not exist."
+        return "Referenced product or room does not exist."
     # Fallback (shouldn't happen in practice since PantryItem has no UNIQUE columns).
     return "Database integrity constraint violated."
 
@@ -90,6 +89,9 @@ def delete_pantry_item(*, session: Session = Depends(get_session), pantry_item_i
     item = session.get(PantryItem, pantry_item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Pantry item not found.")
+    # Serialize before deleting: the embedded product cannot lazy-load from a
+    # deleted, expired instance after commit.
+    public = PantryItemPublic.model_validate(item)
     session.delete(item)
     session.commit()
-    return item
+    return public

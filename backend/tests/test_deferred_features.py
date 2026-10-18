@@ -80,28 +80,28 @@ def test_sample_recipe_ingredient_units_are_valid_enum_members():
             assert volumeUnitsEnum(volume_unit).value == volume_unit
 
 
-def test_pantry_seed_container_units_are_valid_enum_members(session: Session):
-    # Mirror of test_sample_recipe_ingredient_units_are_valid_enum_members for the
-    # pantry seed: the autouse _skip_file_engine_bootstrap fixture means no test
-    # ever executes instantiate_db_pantry through the real app lifespan (the
-    # sourdough/sample-recipe seed tests skip the pantry seeder by design), so a
-    # re-introduced invalid containerUnit literal (e.g. "oz" for "ozm") would only
-    # surface on a freshly seeded live DB (validate_strings=True raises LookupError
-    # at bind time). Run the real seed chain here so the commit exercises that bind
-    # validation, then read the rows back through the enum-typed column — the
+def test_pantry_seed_rows_reference_products(session: Session):
+    # The autouse _skip_file_engine_bootstrap fixture means no test ever executes
+    # instantiate_db_products/instantiate_db_pantry through the real app lifespan,
+    # so a seed row without a Product, or a Product seed row with an invalid
+    # containerUnit literal (e.g. "oz" for "ozm"), would only surface on a freshly
+    # seeded live DB (validate_strings=True raises LookupError at bind time). Run
+    # the real seed chain here so the commit exercises that bind validation, then
+    # read each pantry row's Product back through the enum-typed column — the
     # multi-enum values_stored_enum returns plain value strings, not members.
     ingredients = instantiate_db_ingredients(session)
     instantiate_db_sample_recipe_ingredients(session)
     rooms = instantiate_db_rooms(session)
-    products = instantiate_db_products(session)
-    instantiate_db_pantry(session, ingredients, products, rooms)
+    products = instantiate_db_products(session, ingredients)
+    instantiate_db_pantry(session, products, rooms)
     session.commit()
 
     pantry_items = session.exec(select(PantryItem)).all()
     assert len(pantry_items) == 3
     valid_values = {member.value for enum_class in get_args(ContainerUnit) for member in enum_class}
     for item in pantry_items:
-        assert item.containerUnit in valid_values
+        assert item.product is not None
+        assert item.product.containerUnit in valid_values
 
 
 def test_density_units_enum_is_cartesian_product():
@@ -125,6 +125,6 @@ def test_ingredient_each_unit_conversion_is_deferred():
     # Placeholder marking deferred scope, not a bug: eachUnitsEnum-based
     # density/conversion math on Ingredient (e.g. "1 egg = 50g = 60mL") is
     # intentionally not yet implemented — distinct from eachUnitsEnum values
-    # being valid PantryItem/Product.containerUnit entries. No Ingredient
-    # field is typed against eachUnitsEnum yet.
+    # being valid Product.containerUnit entries. No Ingredient field is typed
+    # against eachUnitsEnum yet.
     assert "eachUnit" not in Ingredient.model_fields

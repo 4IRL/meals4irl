@@ -30,8 +30,8 @@ def instantiate_db_ingredients(session: Session) -> dict[str, Ingredient]:
         "nut": Ingredient(name="nut", qualifiers=["walnut"]),
         "butter": Ingredient(name="butter", qualifiers=["unsalted"], density=113 / 8, massUnit="g", volumeUnit="tbsp"),
         # New ingredients for sourdough-boule canonical recipe (densities approximate).
-        # The pantry seed references strawberries and butter from this dict via
-        # relationship attrs (not raw ids); the Ragu pantry row instead uses the
+        # The product seed references strawberries and butter from this dict via
+        # relationship attrs (not raw ids); the Ragu Product instead uses the
         # marinara sample-recipe ingredient resolved in `instantiate_db_products`.
         "flour_whole_wheat": Ingredient(name="flour", qualifiers=["whole wheat"], density=0.55, massUnit="g", volumeUnit="mL"),
         "flour_all_purpose": Ingredient(name="flour", qualifiers=["all-purpose"], density=0.53, massUnit="g", volumeUnit="mL"),
@@ -47,7 +47,7 @@ def instantiate_db_sample_recipe_ingredients(session: Session) -> None:
     """Add the extra Ingredient rows the ported sample recipes reference.
 
     Kept separate from `instantiate_db_ingredients` (whose return value feeds the
-    pantry seed) because these rows are consumed only by the recipe seeder via
+    product seed) because these rows are consumed only by the recipe seeder via
     name+qualifiers lookup, not by name-keyed callers. The four ingredients the
     sample recipes share with the base seed — flour [all-purpose], salt [kosher],
     butter [unsalted], water — are deliberately NOT in `SAMPLE_RECIPE_INGREDIENTS`
@@ -66,13 +66,16 @@ def instantiate_db_rooms(session: Session) -> dict[str, Room]:
     return rooms
 
 
-def instantiate_db_products(session: Session) -> dict[str, Product]:
-    """Seed the demo Product from the project brief's worked example (Ragu 24 fl oz).
+def instantiate_db_products(session: Session, ingredients: dict[str, Ingredient]) -> dict[str, Product]:
+    """Seed the Products the pantry seed stocks.
 
-    Linked to the marinara sauce Ingredient added by
+    `ragu_spaghetti` is the project brief's worked example (Ragu 24 fl oz), linked
+    to the marinara sauce Ingredient added by
     `instantiate_db_sample_recipe_ingredients` — looked up by name in SQL then
     qualifiers in Python (same JSON-null caveat as `seed_recipe_from_fixture`;
-    autoflush surfaces the pending row to the SELECT).
+    autoflush surfaces the pending row to the SELECT). `strawberries` and
+    `kerrygold_butter` are barcode-less Products linked to the base-seed
+    ingredients, mirroring the pantryitem rebuild's data fixes 2 and 4.
     """
     candidates = session.exec(select(Ingredient).where(Ingredient.name == "sauce")).all()
     marinara_qualifiers = ["pasta", "tomato", "red", "marinara"]
@@ -92,23 +95,34 @@ def instantiate_db_products(session: Session) -> dict[str, Product]:
             containerUnit="fl oz",
             ingredient=matches[0],
         ),
+        "strawberries": Product(
+            name="Strawberries",
+            containerSize=8,
+            containerUnit="ozm",
+            ingredient=ingredients["strawberries"],
+        ),
+        "kerrygold_butter": Product(
+            name="Kerrygold butter",
+            brand="Kerrygold",
+            containerSize=8,
+            containerUnit="tbsp",
+            ingredient=ingredients["butter"],
+        ),
     }
     session.add_all(products.values())
     return products
 
 
-def instantiate_db_pantry(session: Session, ingredients: dict[str, Ingredient], products: dict[str, Product], rooms: dict[str, Room]) -> None:
-    # PantryItem carries raw product_id/room_id FKs (no ORM relationship), so the
-    # UnitOfWork cannot order those inserts — flush first to populate the new
-    # Room + Product PKs before referencing them.
+def instantiate_db_pantry(session: Session, products: dict[str, Product], rooms: dict[str, Room]) -> None:
+    # PantryItem links its Product by relationship attr, but room_id is a raw FK
+    # (no ORM relationship), so the UnitOfWork cannot order that insert — flush
+    # first to populate the new Room PKs before referencing them.
     session.flush()
     ragu = products["ragu_spaghetti"]
-    session.add(PantryItem(containerSize=8, containerUnit="ozm", qty=2, lastStocked=date(2024, 6, 1), expiryDate=date(2024, 6, 14), ingredient=ingredients["strawberries"]))
-    # The worked-example demo row: half a jar of Ragu in the Pantry room, mirroring
-    # the product's package size per design decision (a) (copy at creation time) and
-    # its ingredient per design decision (b).
-    session.add(PantryItem(containerSize=24, containerUnit="fl oz", brand="Ragu", qty=0.5, lastStocked=date(2024, 6, 1), ingredient=ragu.ingredient, product_id=ragu.id, room_id=rooms["Pantry"].id))
-    session.add(PantryItem(containerSize=8, containerUnit="tbsp", brand="Kerrygold", qty=4, lastStocked=date(2024, 6, 1), ingredient=ingredients["butter"]))
+    session.add(PantryItem(qty=2, lastStocked=date(2024, 6, 1), expiryDate=date(2024, 6, 14), product=products["strawberries"]))
+    # The worked-example demo row: half a jar of Ragu in the Pantry room.
+    session.add(PantryItem(qty=0.5, lastStocked=date(2024, 6, 1), product=ragu, room_id=rooms["Pantry"].id))
+    session.add(PantryItem(qty=4, lastStocked=date(2024, 6, 1), product=products["kerrygold_butter"]))
 
 
 def instantiate_db_recipe_kinds(session: Session) -> dict[str, RecipeKind]:
@@ -279,7 +293,7 @@ async def lifespan(app: FastAPI):
             logger.info("No seed data present; creating initial data...")
             # Single transaction across all seeders so a mid-seed failure rolls back fully
             # instead of leaving the DB half-populated. Children reference parents via the
-            # ORM relationship attrs (ingredient=, recipe_kind=, user=, recipe=) rather than
+            # ORM relationship attrs (ingredient=, product=, recipe_kind=, user=, recipe=) rather than
             # raw FK ids — SQLAlchemy's UnitOfWork sorts flush order from relationship()
             # declarations, not from raw ForeignKey columns, so passing the parent object
             # is what guarantees the parent INSERT fires first.
@@ -287,8 +301,8 @@ async def lifespan(app: FastAPI):
                 ingredients = instantiate_db_ingredients(session)
                 instantiate_db_sample_recipe_ingredients(session)
                 rooms = instantiate_db_rooms(session)
-                products = instantiate_db_products(session)
-                instantiate_db_pantry(session, ingredients, products, rooms)
+                products = instantiate_db_products(session, ingredients)
+                instantiate_db_pantry(session, products, rooms)
                 recipe_kinds = instantiate_db_recipe_kinds(session)
                 recipes = instantiate_db_recipes(session, recipe_kinds)
                 instantiate_db_recipe_links(session)
