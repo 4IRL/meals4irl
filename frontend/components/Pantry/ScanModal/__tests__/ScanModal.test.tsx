@@ -1,7 +1,7 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import ScanModal from '@/components/Pantry/ScanModal/_ScanModal';
+import ScanModal, { PantryItemModalMode } from '@/components/Pantry/ScanModal/_ScanModal';
 import { APIError } from '@/api/baseAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
@@ -33,7 +33,7 @@ vi.mock('@/hooks/useScanLoop', () => ({
 }));
 
 vi.mock('@/api/productsAPI', () => ({
-    productsAPI: { getProductByBarcode: vi.fn(), createProduct: vi.fn() }
+    productsAPI: { getProductByBarcode: vi.fn(), createProduct: vi.fn(), getProducts: vi.fn() }
 }));
 vi.mock('@/api/pantryAPI', () => ({
     pantryAPI: { getPantryItems: vi.fn(), updatePantry: vi.fn(), createPantryItem: vi.fn() }
@@ -71,13 +71,13 @@ const raguInstance: PantryItem = {
     product: ragu
 };
 
-function renderModal() {
+function renderModal(mode?: PantryItemModalMode) {
     const props = {
         onClose: vi.fn(),
         checkDBForIngredient: vi.fn().mockResolvedValue(0),
         refreshPantry: vi.fn()
     };
-    render(<ScanModal {...props} />);
+    render(<ScanModal mode={mode} {...props} />);
     return props;
 }
 
@@ -516,6 +516,19 @@ describe('ScanModal existing-ingredient match and edit', () => {
     });
 });
 
+describe('ProductCreateForm same-name warning in scan mode', () => {
+    it('does not warn about same-named products when a barcode was scanned', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: ragu.name } });
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(mockedProducts.getProducts).not.toHaveBeenCalled();
+    });
+});
+
 describe('ProductCreateForm validation', () => {
     // Land the modal in unknown-barcode form mode, then drive the create form.
     async function openCreateForm() {
@@ -843,5 +856,150 @@ describe('ScanModal sad paths', () => {
             9,
             'pantry write failed'
         );
+    });
+});
+
+describe('ScanModal manual mode (Add Item)', () => {
+    const strawberries: Product = {
+        id: 4,
+        barcode: null,
+        name: 'Strawberries',
+        brand: 'Driscoll',
+        containerSize: 8,
+        containerUnit: 'ozm',
+        ingredient_id: 3
+    };
+
+    beforeEach(() => {
+        scanState.detected = null;
+        mockedProducts.getProducts.mockResolvedValue([ragu, strawberries]);
+    });
+
+    it('shows a sorted, searchable product picker without starting the camera', async () => {
+        renderModal('manual');
+
+        expect(screen.getByRole('heading', { name: 'Add Item' })).toBeInTheDocument();
+        const strawberryButton = await screen.findByRole('button', { name: /Strawberries/ });
+        const raguButton = screen.getByRole('button', { name: /Old World Style/ });
+        // Sorted by name: "Old World…" before "Strawberries".
+        expect(raguButton.compareDocumentPosition(strawberryButton)).toBe(
+            Node.DOCUMENT_POSITION_FOLLOWING
+        );
+        expect(startCamera).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText(/Find a product/i), { target: { value: 'driscoll' } });
+        expect(screen.getByRole('button', { name: /Strawberries/ })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Old World Style/ })).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/Find a product/i), { target: { value: 'zzz' } });
+        expect(screen.getByText('No products match.')).toBeInTheDocument();
+    });
+
+    it('opens the pantry list for a picked product, like a scanned known product', async () => {
+        mockedPantry.getPantryItems.mockResolvedValue([
+            { ...raguInstance, id: 30, product_id: 4, product: strawberries }
+        ]);
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /Strawberries/ }));
+
+        expect(await screen.findByRole('heading', { name: 'In Pantry' })).toBeInTheDocument();
+        expect(mockedPantry.getPantryItems).toHaveBeenCalledWith({
+            product_id: 4,
+            include_unlisted: true
+        });
+        expect(screen.getByRole('button', { name: /Add another/i })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Choose another/i }));
+        expect(screen.getByLabelText(/Find a product/i)).toBeInTheDocument();
+    });
+
+    it('surfaces a failed instance load and offers Choose another', async () => {
+        mockedPantry.getPantryItems.mockRejectedValue(new Error('pantry fetch failed'));
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /Strawberries/ }));
+
+        expect(await screen.findByText('pantry fetch failed')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Choose another/i })).toBeInTheDocument();
+    });
+
+    it('creates a new product without a barcode and offers it on Choose another', async () => {
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
+        const blueberries: Product = {
+            id: 9,
+            barcode: null,
+            name: 'Blueberries',
+            containerSize: 6,
+            containerUnit: 'ozm',
+            ingredient_id: 42
+        };
+        mockedProducts.createProduct.mockResolvedValue(blueberries);
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 31, product_id: 9 });
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        expect(screen.getByRole('heading', { level: 2, name: 'New Product' })).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'Blueberries' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'blueberries' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(await screen.findByText(/Blueberries added to the pantry/i)).toBeInTheDocument();
+        const created = mockedProducts.createProduct.mock.calls[0][0];
+        expect(created.barcode).toBeUndefined();
+        expect(created.format).toBeUndefined();
+        expect(created).toEqual(expect.objectContaining({ name: 'Blueberries', ingredient_id: 42 }));
+
+        fireEvent.click(screen.getByRole('button', { name: /Choose another/i }));
+        expect(screen.getByRole('button', { name: /Blueberries/ })).toBeInTheDocument();
+    });
+
+    it('puts the search box above the New product button', async () => {
+        renderModal('manual');
+
+        const search = await screen.findByLabelText(/Find a product/i);
+        const newProduct = screen.getByRole('button', { name: /New product/i });
+        expect(search.compareDocumentPosition(newProduct)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('warns about a same-named product and switches to it on request', async () => {
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'Straw' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: '  strawberries ' }
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'A product with this name already exists.'
+        );
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Use Strawberries · Driscoll (8 ozm)' })
+        );
+
+        expect(await screen.findByRole('heading', { name: 'In Pantry' })).toBeInTheDocument();
+        expect(mockedPantry.getPantryItems).toHaveBeenCalledWith({
+            product_id: 4,
+            include_unlisted: true
+        });
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('warns when the product list fails to load but still offers New product', async () => {
+        mockedProducts.getProducts.mockRejectedValue(new Error('products down'));
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        renderModal('manual');
+
+        expect(
+            await screen.findByText('Failed to load products — pickers may be empty')
+        ).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load products:', 'products down');
+        expect(screen.getByText('No products yet.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /New product/i })).toBeInTheDocument();
     });
 });

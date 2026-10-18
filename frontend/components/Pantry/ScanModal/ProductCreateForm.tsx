@@ -6,6 +6,7 @@ import {
     Ingredient,
     IngredientCreate,
     IngredientUpdate,
+    Product,
     ProductCreate,
     Room
 } from '@/types/MealPlanTypes';
@@ -20,6 +21,7 @@ import {
     toIngredientCreate,
     toIngredientValuesForm
 } from '@/lib/ingredients';
+import { findSameNamedProducts, productLabel } from '@/lib/products';
 
 // Unknown-barcode "create form": product fields + a required ingredient link
 // (pick an existing Ingredient, or create one with its full fields) + the
@@ -126,6 +128,10 @@ export interface ProductCreatePayload {
 type ProductCreateFormProps = {
     rooms: Room[];
     ingredients: Ingredient[];
+    // Manual (barcode-less) mode only: existing products to warn about when the
+    // typed name matches one, and the handler that switches to it instead.
+    existingProducts?: Product[];
+    onUseExisting?: (product: Product) => void;
     saving: boolean;
     onSubmit: (payload: ProductCreatePayload) => void;
     onCancel: () => void;
@@ -134,6 +140,8 @@ type ProductCreateFormProps = {
 const ProductCreateForm = ({
     rooms,
     ingredients,
+    existingProducts = [],
+    onUseExisting,
     saving,
     onSubmit,
     onCancel
@@ -154,6 +162,8 @@ const ProductCreateForm = ({
     const [roomId, setRoomId] = useState<string>('');
     const [lastStocked, setLastStocked] = useState<string>(dayjs().format('YYYY-MM-DD'));
     const [formError, setFormError] = useState<string | null>(null);
+
+    const sameNamedProducts = findSameNamedProducts(existingProducts, name);
 
     const selectedIngredient =
         ingredientChoice === NEW_INGREDIENT
@@ -263,6 +273,29 @@ const ProductCreateForm = ({
                         required
                     />
                 </div>
+                {sameNamedProducts.length > 0 && (
+                    <div
+                        role="alert"
+                        className="mb-4 p-3 rounded-lg border border-yellow-600 bg-yellow-900/40 text-sm text-yellow-200"
+                    >
+                        <p className="mb-2">
+                            A product with this name already exists. Saving creates a separate
+                            product; to add stock to an existing one, use it instead.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            {sameNamedProducts.map(product => (
+                                <button
+                                    key={product.id}
+                                    type="button"
+                                    className="bg-yellow-700 text-white px-3 py-1 rounded-lg hover:bg-yellow-600 transition-colors"
+                                    onClick={() => onUseExisting?.(product)}
+                                >
+                                    Use {productLabel(product)}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
                 <div className="flex flex-wrap gap-4 mb-4">
                     <div className="flex-1 min-w-40">
                         <label htmlFor="product-brand" className={labelClasses}>

@@ -12,7 +12,7 @@ export const parseQualifiers = (raw: string): string[] | undefined => {
 
 // Raw text state for an ingredient form (qualifiers as a comma-separated list,
 // density as the number input's string), converted to an IngredientCreate only
-// on submit. Shared by the Add New Ingredient modal and the scan create form.
+// on submit. Used by the product create form's new-ingredient fields.
 export type IngredientFormData = {
     name: string;
     qualifiers: string;

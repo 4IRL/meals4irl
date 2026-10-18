@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, RotateCcw, ScanLine, X } from 'lucide-react';
+import { CheckCircle2, PackagePlus, RotateCcw, ScanLine, X } from 'lucide-react';
 
 import ScannerView from './ScannerView';
 import BarcodeResult from './BarcodeResult';
 import InstanceList, { AddInstancePayload } from './InstanceList';
 import ProductCreateForm, { ProductCreatePayload } from './ProductCreateForm';
+import ProductPicker from './ProductPicker';
 import { useCamera } from '@/hooks/useCamera';
 import { useScanLoop } from '@/hooks/useScanLoop';
 import { APIError } from '@/api/baseAPI';
@@ -21,25 +22,32 @@ import {
     Room
 } from '@/types/MealPlanTypes';
 
-// Full-screen scanner modal for the Pantry tab. Flow ported from
-// barcode-scanner's ScanModal (feature/barcode-persistence), re-expressed over
-// the meals4irl REST services:
-//   scan → GET /product/by_barcode/{code}
+// Full-screen pantry modal behind both "Scan Item" and "Add Item". Flow ported
+// from barcode-scanner's ScanModal (feature/barcode-persistence), re-expressed
+// over the meals4irl REST services:
+//   scan mode:   scan → GET /product/by_barcode/{code}
+//   manual mode: pick a product from a searchable list, or "New product"
 //     known product   → list mode (adjust qty / archive-at-zero / restore / add another)
 //     unknown product → create form (product with its required ingredient link, then
-//                       the first pantry instance of that product)
+//                       the first pantry instance of that product); manual mode
+//                       creates the product without a barcode
 // Closing the modal unmounts it, which releases the camera via useCamera's
 // unmount cleanup (the tab-switch teardown semantics of the source app).
+// Manual mode never starts the camera.
 
 type LookupState = 'idle' | 'loading' | 'done' | 'error';
 
+export type PantryItemModalMode = 'scan' | 'manual';
+
 type ScanModalProps = {
+    mode?: PantryItemModalMode;
     onClose: () => void;
     checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
     refreshPantry: () => void;
 };
 
-const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalProps) => {
+const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry }: ScanModalProps) => {
+    const manual = mode === 'manual';
     const { cameraActive, supported, cameraError, videoRef, detectorRef, startCamera, stopCamera } =
         useCamera();
     const { detected, clearDetected } = useScanLoop({
@@ -54,6 +62,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
     const [instances, setInstances] = useState<PantryItem[]>([]);
     const [rooms, setRooms] = useState<Room[]>([]);
     const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+    const [products, setProducts] = useState<Product[]>([]);
     const [saving, setSaving] = useState<boolean>(false);
     const [apiError, setApiError] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState<boolean>(false);
@@ -62,17 +71,22 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
     // Auto-start the camera on open: the "Scan Item" click is the user gesture,
     // and startCamera no-ops when unsupported or already running.
     useEffect(() => {
-        void startCamera();
-    }, [startCamera]);
+        if (!manual) void startCamera();
+    }, [manual, startCamera]);
 
-    // Reference data for the room pickers and ingredient suggestions. Failures
+    // Reference data for the room and ingredient pickers (and, in manual mode,
+    // the product picker). Failures
     // are non-fatal to the flow (the pickers just render their empty/default
     // options), but are logged and surfaced as a non-blocking notice so a
     // failed fetch isn't indistinguishable from "no rooms/ingredients exist".
     useEffect(() => {
         let cancelled = false;
-        void Promise.allSettled([roomsAPI.getRooms(), ingredientsAPI.getIngredients()]).then(
-            ([roomsResult, ingredientsResult]) => {
+        void Promise.allSettled([
+            roomsAPI.getRooms(),
+            ingredientsAPI.getIngredients(),
+            manual ? productsAPI.getProducts() : Promise.resolve([])
+        ]).then(
+            ([roomsResult, ingredientsResult, productsResult]) => {
                 if (cancelled) return;
                 const failed: string[] = [];
                 if (roomsResult.status === 'fulfilled') {
@@ -95,17 +109,27 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                     console.error('Failed to load ingredients:', reason);
                     failed.push('ingredients');
                 }
+                if (productsResult.status === 'fulfilled') {
+                    setProducts(productsResult.value);
+                } else {
+                    const reason =
+                        productsResult.reason instanceof Error
+                            ? productsResult.reason.message
+                            : String(productsResult.reason);
+                    console.error('Failed to load products:', reason);
+                    failed.push('products');
+                }
                 // Non-blocking: a failed fetch here would otherwise be
                 // indistinguishable from "no rooms/ingredients exist yet".
                 setRefDataWarning(
-                    failed.length > 0 ? `Failed to load ${failed.join(' and ')} — pickers may be empty` : null
+                    failed.length > 0 ? `Failed to load ${failed.join(', ')} — pickers may be empty` : null
                 );
             }
         );
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [manual]);
 
     // On detection: resolve the barcode to a product, then (if known) its
     // pantry instances — archived ones included so they stay restorable.
@@ -141,16 +165,44 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
         };
     }, [detected]);
 
-    // "Scan another": clearDetected() resets the dedupe ref so the same code
-    // re-triggers, then the camera restarts.
-    const scanAnother = () => {
-        clearDetected();
+    // Manual mode: a picked product opens its pantry instances (archived
+    // included), exactly like a scanned known product.
+    const pickProduct = async (picked: Product) => {
+        setLookupState('loading');
+        setApiError(null);
+        try {
+            setInstances(
+                await pantryAPI.getPantryItems({ product_id: picked.id, include_unlisted: true })
+            );
+            setProduct(picked);
+            setLookupState('done');
+        } catch (err) {
+            setApiError(err instanceof Error ? err.message : 'Failed to load pantry items');
+            setLookupState('error');
+        }
+    };
+
+    // Manual mode: "New product" opens the create form, like an unknown barcode.
+    const startNewProduct = () => {
+        setProduct(null);
+        setInstances([]);
+        setApiError(null);
+        setLookupState('done');
+    };
+
+    // "Scan another" / "Choose another": back to the scanner or picker. In scan
+    // mode clearDetected() resets the dedupe ref so the same code re-triggers,
+    // then the camera restarts.
+    const startOver = () => {
         setProduct(null);
         setInstances([]);
         setLookupState('idle');
         setJustSaved(false);
         setApiError(null);
-        void startCamera();
+        if (!manual) {
+            clearDetected();
+            void startCamera();
+        }
     };
 
     const applyInstanceUpdate = (updated: PantryItem) => {
@@ -181,7 +233,11 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
         const archive = !Number.isFinite(qty) || qty <= 0;
         if (
             archive &&
-            !window.confirm('Quantity is 0 — archive this item? It can be restored by re-scanning.')
+            !window.confirm(
+                manual
+                    ? 'Quantity is 0 — archive this item? It can be restored by choosing this product again.'
+                    : 'Quantity is 0 — archive this item? It can be restored by re-scanning.'
+            )
         ) {
             return;
         }
@@ -242,9 +298,8 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
 
     // Unknown product: resolve/create the ingredient, then the product, then
     // the first instance — each id awaited before the next POST (avoids the
-    // create race noted at _CreatePantryItemModal.tsx:87).
+    // create race between dependent POSTs).
     const createProductAndInstance = async (payload: ProductCreatePayload) => {
-        if (!detected) return;
         setSaving(true);
         setApiError(null);
         try {
@@ -281,9 +336,10 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
 
             let createdProduct: Product;
             try {
+                // Manual mode (no detection) creates a barcode-less product.
                 createdProduct = await productsAPI.createProduct({
-                    barcode: detected.value,
-                    format: detected.format,
+                    barcode: detected?.value,
+                    format: detected?.format,
                     name: payload.name,
                     brand: payload.brand || undefined,
                     description: payload.description || undefined,
@@ -295,7 +351,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                 // 409: the barcode was created concurrently elsewhere. Resubmitting
                 // the form would re-409 forever, so look the product up and drop
                 // into list mode instead of stranding the user on the create form.
-                if (err instanceof APIError && err.status === 409) {
+                if (detected && err instanceof APIError && err.status === 409) {
                     const existing = await productsAPI.getProductByBarcode(detected.value);
                     if (existing) {
                         await refetchInstances(existing.id);
@@ -309,11 +365,14 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                 throw err;
             }
 
-            // The product POST succeeded, so the barcode now exists server-side.
+            // The product POST succeeded, so the product now exists server-side;
+            // add it to the manual picker's list so "Choose another" offers it.
             // If the pantry-item POST fails we must NOT leave the user on the
             // create form: resubmitting would re-POST the same barcode → 409
-            // dead-end. Instead, transition to list mode for the just-created
-            // product so "Add another" can retry the pantry entry.
+            // dead-end (or, without one, a duplicate product). Instead,
+            // transition to list mode for the just-created product so "Add
+            // another" can retry the pantry entry.
+            setProducts(previous => [...previous, createdProduct]);
             try {
                 await pantryAPI.createPantryItem({
                     product_id: createdProduct.id,
@@ -341,24 +400,30 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
         }
     };
 
-    const title = !detected
-        ? 'Scan Item'
+    // Scan mode starts once a barcode is detected; manual mode once a product
+    // (or "New product") is chosen.
+    const started = manual ? lookupState !== 'idle' : detected !== null;
+    const idleTitle = manual ? 'Add Item' : 'Scan Item';
+    const HeaderIcon = manual ? PackagePlus : ScanLine;
+
+    const title = !started
+        ? idleTitle
         : justSaved
           ? 'Saved'
           : lookupState === 'done'
             ? product
                 ? 'In Pantry'
                 : 'New Product'
-            : 'Scan Item';
+            : idleTitle;
 
-    const scanAnotherButton = (
+    const startOverButton = (
         <button
             className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
             disabled={saving}
-            onClick={scanAnother}
+            onClick={startOver}
         >
             <RotateCcw size={16} className="mr-2" />
-            Scan another
+            {manual ? 'Choose another' : 'Scan another'}
         </button>
     );
 
@@ -367,11 +432,11 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
             {/* Header */}
             <div className="flex justify-between items-center p-4 border-b border-gray-700">
                 <h2 className="text-xl font-bold flex items-center">
-                    <ScanLine size={22} className="mr-2 text-indigo-400" />
+                    <HeaderIcon size={22} className="mr-2 text-indigo-400" />
                     {title}
                 </h2>
                 <button
-                    aria-label="Close scanner"
+                    aria-label={manual ? 'Close' : 'Close scanner'}
                     className="p-2 rounded-full hover:bg-gray-700 transition-colors disabled:opacity-50"
                     disabled={saving}
                     onClick={onClose}
@@ -390,7 +455,7 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                         <CheckCircle2 size={40} className="mx-auto mb-3 text-green-500" />
                         <p className="font-medium mb-6">{product.name} added to the pantry.</p>
                         <div className="flex justify-center space-x-2">
-                            {scanAnotherButton}
+                            {startOverButton}
                             <button
                                 className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors"
                                 onClick={onClose}
@@ -399,23 +464,33 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                             </button>
                         </div>
                     </div>
-                ) : !detected ? (
-                    <ScannerView
-                        supported={supported}
-                        cameraActive={cameraActive}
-                        cameraError={cameraError}
-                        videoRef={videoRef}
-                        onStart={() => void startCamera()}
-                        onStop={stopCamera}
-                    />
+                ) : !started ? (
+                    manual ? (
+                        <ProductPicker
+                            products={products}
+                            onPick={picked => void pickProduct(picked)}
+                            onNew={startNewProduct}
+                        />
+                    ) : (
+                        <ScannerView
+                            supported={supported}
+                            cameraActive={cameraActive}
+                            cameraError={cameraError}
+                            videoRef={videoRef}
+                            onStart={() => void startCamera()}
+                            onStop={stopCamera}
+                        />
+                    )
                 ) : (
                     <>
-                        <BarcodeResult detected={detected} />
+                        {detected && <BarcodeResult detected={detected} />}
                         {lookupState === 'loading' && (
-                            <p className="text-gray-400">Looking up product…</p>
+                            <p className="text-gray-400">
+                                {manual ? 'Loading pantry items…' : 'Looking up product…'}
+                            </p>
                         )}
                         {lookupState === 'error' && (
-                            <div className="flex space-x-2">{scanAnotherButton}</div>
+                            <div className="flex space-x-2">{startOverButton}</div>
                         )}
                         {lookupState === 'done' && product && (
                             <>
@@ -428,16 +503,20 @@ const ScanModal = ({ onClose, checkDBForIngredient, refreshPantry }: ScanModalPr
                                     onRestore={restoreInstance}
                                     onAddInstance={addInstance}
                                 />
-                                <div className="mt-4 flex space-x-2">{scanAnotherButton}</div>
+                                <div className="mt-4 flex space-x-2">{startOverButton}</div>
                             </>
                         )}
                         {lookupState === 'done' && !product && (
                             <ProductCreateForm
                                 rooms={rooms}
                                 ingredients={ingredients}
+                                // Without a barcode, a same-named product is the
+                                // only duplicate signal; scan mode skips it.
+                                existingProducts={manual ? products : undefined}
+                                onUseExisting={picked => void pickProduct(picked)}
                                 saving={saving}
                                 onSubmit={payload => void createProductAndInstance(payload)}
-                                onCancel={scanAnother}
+                                onCancel={startOver}
                             />
                         )}
                     </>
