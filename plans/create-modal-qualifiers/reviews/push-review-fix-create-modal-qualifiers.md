@@ -102,3 +102,63 @@ Validation via `formError`, API failures via the existing `apiError` path.
 - [ ] **Trim the speculative default comment** — `ProductCreateForm.tsx` `ingredientChoice` state.
 
 6b: 0 misses (every finding is in code first added or changed in d0cb3d5).
+
+## Review 3
+Generated: 2026-10-18 17:10
+Comparison: origin/fix/create-modal-qualifiers dab537e..00e3b53
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No XSS, injection or secrets; the shared-ingredient edit is user-initiated with an explicit "everywhere it is used" note.
+- minor: the ingredient PUT commits before the product POST (not atomic).
+- minor: "Edit existing ingredient" carries typed units over the stored ones.
+
+#### 2. Correctness — PASS
+`findMatchingIngredient` matches the old inline key exactly; null normalization is correct; the backend accepts null clears.
+- minor (no change needed): edit state is seeded only on select change; retries diff against the refreshed ingredient.
+
+#### 3. Simplicity & Conciseness — PASS
+The shared `IngredientValueFields` removes real duplication.
+- minor: `ingredientValuesUpdate` repeats compare-and-assign three times.
+- minor: `parseDensity` duplicates the density parse inside `toIngredientCreate`.
+- minor: `selectIngredient` repeats the `selectedIngredient` lookup.
+- minor: `existingEdits` is seeded with the full `emptyIngredientForm`.
+
+#### 4. Test Coverage — PASS
+Warning, carry-over, prefill, null clear, validation and PUT failure are covered.
+- minor: typed unit carry-over and blank-density keep-stored are untested.
+- minor: no assertion that the local list refreshes after a successful PUT.
+- minor: clearing a unit to null is untested.
+- minor: `getIngredientID` wiring and its 0 fallback have no M4I test.
+
+#### 5. Completeness & Cleanup — PASS
+No findings.
+
+#### 6. Consistency & Style — PASS
+- minor: the removed rationale comment for defaulting to "+ New ingredient".
+- minor (optional): `IngredientUpdate` units are `string`, like `Ingredient`.
+
+#### 7. Integration Risk — PASS
+`IngredientUpdate` matches the backend; no other callers affected.
+- minor: no rollback of the ingredient edit if the product step fails.
+
+#### 8. Error Handling & Silent Failures — PASS
+No swallowed errors; the PUT failure aborts before any product POST and retry is idempotent.
+- minor: a later failure doesn't say the ingredient changes were already saved.
+- minor: an update failure shows the raw API message without naming the step.
+
+#### 9. Type Design — PASS
+- minor: `IngredientUpdate` unit fields accept any string.
+
+### To-Do: Required Changes
+
+- [ ] **Say when ingredient changes were already saved** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` `createProductAndInstance` — Track a flag after a successful `updateIngredient` and append "Ingredient changes were saved." to a later step's error; prefix update failures with "Could not update ingredient:".
+- [ ] **Share one density parser** — `frontend/lib/ingredients.ts`, `ProductCreateForm.tsx` — Export `parseDensity` from lib and use it in `toIngredientCreate` and the form.
+- [ ] **Deduplicate the selected-ingredient lookup and edit seed** — `ProductCreateForm.tsx` — Reuse one `findIngredientById(choice)` helper; seed `existingEdits` with a values-only empty constant.
+- [ ] **Restore the default-choice rationale comment** — `ProductCreateForm.tsx` `ingredientChoice` state.
+- [ ] **Add carry-over, unit-clear, list-refresh and M4I lookup tests** — `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, `frontend/lib/__tests__/ingredients.test.ts`, `frontend/components/__tests__/M4I.test.tsx` — Typed units carried into the edit fields and PUT; `massUnit` cleared → `{ massUnit: null }`; re-picking after a PUT shows the updated values; `getIngredientID` returns the id or 0.
+- [ ] **Narrow `IngredientUpdate` unit types (optional)** — `frontend/types/MealPlanTypes.ts` — Use the unit unions if `Ingredient` is narrowed too.
+
+6b: 0 misses (every finding is in code first added or changed in 00e3b53).
