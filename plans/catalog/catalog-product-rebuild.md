@@ -761,17 +761,20 @@ Run the full test suites to confirm nothing is broken, check the Expected end st
 that the live schema still matches the branch's models (DD-7).
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected
   DailyNote skips).
-- [ ] Run `npm run test` and confirm all UI/functional tests pass. Also run `npm run typecheck`
+  - ✅ 2026-10-18: 355 passed, 5 skipped.
+- [x] Run `npm run test` and confirm all UI/functional tests pass. Also run `npm run typecheck`
   and `npm run lint` (zero errors).
-- [ ] Check META-PLAN F18's Expected end state facts:
+  - ✅ 2026-10-18: vitest 30 files, 243 passed; typecheck and lint exit 0 with no errors.
+- [x] Check META-PLAN F18's Expected end state facts:
   `grep -rln "class Store" backend/models` hits `store.py`; `ls backend/scripts` lists
   `rebuild_product_table.py`; `grep -n "Referenced ingredient or store does not exist" backend/routers/products.py`
   hits; `grep -n '"ingredient_id"' backend/models/product.py` prints nothing (exit 1 is the pass)
   and `grep -n 'field_validator("name", "containerSize", "containerUnit", mode="before")' backend/models/product.py`
   hits (the reject-null list without `ingredient_id`); and the Step 1 Verify gates pass.
-- [ ] **Live schema re-check** (read-only; DD-7). The schema is frozen once Step 6 has migrated
+  - ✅ 2026-10-18: all five end-state greps pass; Step 1 gates pass (`Step 1 doc text: all present`).
+- [x] **Live schema re-check** (read-only; DD-7). The schema is frozen once Step 6 has migrated
   `M4I.db`, so this re-runs Step 6's live post-check after the edits made since Step 6. Do Step 6's
   **Post-check run** with `<target>` = `M4I.db`, from `backend/` (start each Bash call with
   `cd backend && `), writing the script fresh from Step 6's **Post-check script** into a new
@@ -780,7 +783,10 @@ that the live schema still matches the branch's models (DD-7).
   `UNRESOLVED — requires user decision/action: live M4I.db no longer matches the branch's models (<the post-check output>); revert the schema change, or run the Rollback and re-run Step 6`
   directly under it, end your final report with that same line, and stop. On a later run where it
   passes, delete that marker line before ticking the box.
-- [ ] Investigate and fix any failures before marking the plan finished.
+  - ✅ 2026-10-18: script written fresh to a private `mktemp -d` dir; `post-checks: all pass`
+    (exit 0); dir removed.
+- [x] Investigate and fix any failures before marking the plan finished.
+  - ✅ 2026-10-18: no failures.
 
 ## Rollback
 Only on the owner's instruction, only with the backend stopped, and **only before F18 merges**.
@@ -877,7 +883,7 @@ marker back in place of its confirmation line so the owner re-confirms. The snap
 leaves the snapshot as is (live equals it again), and the backup box records the facts anew.
 
 ## Status
-finished: false
+finished: true
 Live DB migration: done (2026-10-18). Preserve: `preserved M4I.db.bak as M4I.db.bak.pre-f18-2026-10-18`. Rehearsal (copy of the snapshot): `product: rebuilt (3 rows copied)`, post-check `post-checks: all pass`, re-run `product: already rebuilt, nothing to do`. Live: `product: rebuilt (3 rows copied)`. Live post-check: `post-checks: all pass`. Live re-run: `product: already rebuilt, nothing to do` (no fresh backup).
 Pre-migration live facts (2026-10-18): live   {'tables': ['dailynote', 'ingredient', 'mealplan', 'pantryitem', 'product', 'recipe', 'recipeingredientlink', 'recipeinstruction', 'recipekind', 'room', 'user'], 'product ids': [2, 3, 4], 'pantryitem rows': 7, 'pantryitem rows with product_id': 4, 'foreign_key_check': []}
 Rollback snapshot: backend/M4I.db.pre-f18-migration (wrote M4I.db.pre-f18-migration from live M4I.db (legacy), 2026-10-18)
