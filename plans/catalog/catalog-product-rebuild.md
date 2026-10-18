@@ -350,7 +350,7 @@ backend (see the note above Step 1). Put this rule in every validation, review a
 prompt you spawn for this step.
 
 **To-do:**
-- [ ] **Red:** create `backend/tests/test_rebuild_product_table.py`. Module constants hold the
+- [x] **Red:** create `backend/tests/test_rebuild_product_table.py`. Module constants hold the
   **old** DDL verbatim, matching the live DB:
   ```python
   OLD_SCHEMA = [
@@ -433,7 +433,7 @@ prompt you spawn for this step.
     package from there. Without it, `-m` fails with `No module named 'scripts'`.)
   - Run `cd backend && .venv/bin/pytest tests/test_rebuild_product_table.py` and confirm it fails on
     import.
-- [ ] **Green:** create `backend/scripts/rebuild_product_table.py`, modeled on
+- [x] **Green:** create `backend/scripts/rebuild_product_table.py`, modeled on
   `migrate_unit_strings.py`:
   - Module docstring with the operator checklist: (1) back up per README "Backups" (enforced);
     (2) run from `backend/` as a module, `.venv/bin/python -m scripts.rebuild_product_table`,
@@ -497,8 +497,17 @@ prompt you spawn for this step.
     3. `assert_recent_backup()`.
     4. `rebuild_product_table("M4I.db")` (it re-reads the state and raises on `"partial"`).
     Guard with `if __name__ == "__main__": main()`.
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_rebuild_product_table.py`, then the full suite.
+- [x] Run `cd backend && .venv/bin/pytest tests/test_rebuild_product_table.py`, then the full suite.
   Then refactor (shared snapshot helper in the test file, no duplication) and re-run.
+  - ✅ 2026-10-18: Red failed on import (`No module named 'scripts.rebuild_product_table'`);
+    green 16 passed, full suite 353 passed, 5 skipped. A one-off scratch check (synthetic
+    OLD_SCHEMA DB, no household data) matched the rebuilt product/store/pantryitem schema to a
+    fresh `create_all`. Review: correctness PASS; quality and security raised minor findings, all
+    fixed: test-helper dedup (`ADD_ONLY_STORE_ID`, no `_connect` wrapper), a pre-copy guard that
+    rolls back if `product` has columns other than `COPIED_COLUMNS` or any index/trigger other
+    than `ix_product_barcode` (2 new tests), and a `finally` whose failing ROLLBACK can't mask the
+    original error. Final: 18 passed; full suite 355 passed, 5 skipped. Note for Step 6:
+    `foreign_key_check` is database-wide, so any pre-existing orphan in any table aborts the rebuild.
 
 ### 6. Back up and migrate the live database
 Rehearse the rebuild on a copy, then run it on the real `backend/M4I.db` before the backend ever
