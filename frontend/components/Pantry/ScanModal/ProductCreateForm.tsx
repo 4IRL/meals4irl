@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import dayjs from 'dayjs';
+import Autocomplete from '@mui/material/Autocomplete';
+import TextField from '@mui/material/TextField';
 
 import { containerUnitOptions, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
 import {
@@ -43,6 +45,29 @@ const ingredientOptionLabel = (ingredient: Ingredient): string =>
     ingredient.qualifiers?.length
         ? `${ingredient.name} (${ingredient.qualifiers.join(', ')})`
         : ingredient.name;
+
+const NEW_INGREDIENT_LABEL = '+ New ingredient';
+
+// Dark-theme overrides so the MUI combobox matches the Tailwind inputs
+// (bg-gray-700 / border-gray-600 / indigo focus) and the gray-800 cards.
+const comboboxInputSx = {
+    '& .MuiOutlinedInput-root': {
+        color: 'white',
+        backgroundColor: '#374151',
+        borderRadius: '0.5rem',
+        '& fieldset': { borderColor: '#4b5563' },
+        '&:hover fieldset': { borderColor: '#6b7280' },
+        '&.Mui-focused fieldset': { borderColor: '#6366f1' }
+    },
+    '& .MuiSvgIcon-root': { color: '#d1d5db' }
+};
+const comboboxPaperSx = {
+    backgroundColor: '#1f2937',
+    color: 'white',
+    border: '1px solid #4b5563',
+    '& .MuiAutocomplete-option.Mui-focused': { backgroundColor: '#374151' },
+    '& .MuiAutocomplete-option[aria-selected="true"]': { backgroundColor: '#312e81' }
+};
 
 const parseDensity = (raw: string): number | undefined =>
     raw.trim() === '' ? undefined : Number(raw);
@@ -164,6 +189,27 @@ const ProductCreateForm = ({
     const [formError, setFormError] = useState<string | null>(null);
 
     const sameNamedProducts = findSameNamedProducts(existingProducts, name);
+
+    // Combobox options are select values: NEW_INGREDIENT pinned first, then
+    // ingredient ids sorted by their display label.
+    const labelsById = new Map(
+        ingredients.map(ingredient => [String(ingredient.id), ingredientOptionLabel(ingredient)])
+    );
+    const ingredientOptions = [
+        NEW_INGREDIENT,
+        ...[...labelsById.keys()].sort((first, second) =>
+            (labelsById.get(first) ?? '').localeCompare(labelsById.get(second) ?? '')
+        )
+    ];
+    const choiceLabel = (choice: string): string =>
+        choice === NEW_INGREDIENT ? NEW_INGREDIENT_LABEL : (labelsById.get(choice) ?? '');
+    // Substring match on the label; "+ New ingredient" always stays available.
+    const filterIngredientOptions = (options: string[], inputValue: string): string[] => {
+        const search = inputValue.trim().toLowerCase();
+        return options.filter(
+            option => option === NEW_INGREDIENT || choiceLabel(option).toLowerCase().includes(search)
+        );
+    };
 
     const selectedIngredient =
         ingredientChoice === NEW_INGREDIENT
@@ -372,19 +418,20 @@ const ProductCreateForm = ({
                     <label htmlFor="ingredient-choice" className={labelClasses}>
                         Ingredient
                     </label>
-                    <select
+                    <Autocomplete
                         id="ingredient-choice"
-                        className={inputClasses}
+                        size="small"
+                        disableClearable
+                        options={ingredientOptions}
                         value={ingredientChoice}
-                        onChange={event => selectIngredient(event.target.value)}
-                    >
-                        <option value={NEW_INGREDIENT}>+ New ingredient</option>
-                        {ingredients.map(ingredient => (
-                            <option key={ingredient.id} value={ingredient.id}>
-                                {ingredientOptionLabel(ingredient)}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(_event, choice) => selectIngredient(choice)}
+                        getOptionLabel={choiceLabel}
+                        filterOptions={(options, state) => filterIngredientOptions(options, state.inputValue)}
+                        slotProps={{ paper: { sx: comboboxPaperSx } }}
+                        renderInput={params => (
+                            <TextField {...params} placeholder="Type to search" sx={comboboxInputSx} />
+                        )}
+                    />
                 </div>
                 {selectedIngredient ? (
                     <>
