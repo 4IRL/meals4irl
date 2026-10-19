@@ -425,7 +425,8 @@ backup-gated (`rebuild_pantryitem_table.py` is the second).
   `cloudflared` ingress rules alone, since they do not rewrite paths, and FastAPI serving
   the bundle). Nightly restic → R2 backups of the online-backup snapshots are `homelab`'s
   (rollout record §4). Still without an F-ID: the kiosk experience (large-format planner,
-  cook mode, wake lock; hardware research in `plans/kiosk/research-kiosk-hardware.md`)
+  cook mode whose "mark cooked" decrement clamps pantry stock at zero and flags
+  shortfalls, wake lock; hardware research in `plans/kiosk/research-kiosk-hardware.md`)
   and the installable PWA with the all-functions-on-mobile audit.
 - **Recipe-sufficiency views** *(owner idea, 2026-10-13; enter through `/new-feature`
   after F12)*: a per-recipe indicator in the planner's recipe-selection pane (do pantry +
