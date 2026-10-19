@@ -19,6 +19,12 @@ def test_compute_uptime_grows_monotonically():
     assert u2 > u1
 
 
+def test_compute_uptime_clamps_negative_to_zero():
+    # A start time in the future (e.g. a bad started_at) must never report negative uptime.
+    started = time.monotonic() + 60.0
+    assert compute_uptime_seconds(started) == 0.0
+
+
 def test_check_database_returns_ok_for_working_session(session):
     assert check_database(session) == "ok"
 
