@@ -19,10 +19,8 @@ if TYPE_CHECKING:
 
 
 class RecipeBase(SQLModel):
-    # Titles are the human-facing identity of a recipe and must be distinct:
-    # the unique constraint applies to the `Recipe` table (inherited here), so a
-    # duplicate-title INSERT/UPDATE raises IntegrityError -> 409 in the router.
-    # On non-table subclasses (RecipePublic/Create/…) the kwarg is inert metadata.
+    # Unique on the `Recipe` table (a duplicate raises IntegrityError -> 409 in the
+    # router); inert metadata on the non-table subclasses.
     title: str = Field(unique=True)
     lastAssigned: date | None = None
     notes: str | None = None
