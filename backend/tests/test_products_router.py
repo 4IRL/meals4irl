@@ -247,6 +247,9 @@ def test_post_product_non_finite_storeOrder_returns_422(client, non_finite):
         headers={"Content-Type": "application/json"},
     )
     assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, list) and detail
+    assert detail[0]["loc"] == ["body", "storeOrder"]
 
 
 @pytest.mark.parametrize("non_finite", ["Infinity", "-Infinity", "NaN"])
@@ -258,6 +261,9 @@ def test_put_product_non_finite_storeOrder_returns_422(client, non_finite):
         headers={"Content-Type": "application/json"},
     )
     assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, list) and detail
+    assert detail[0]["loc"] == ["body", "storeOrder"]
 
 
 def test_put_product_zero_containerSize_returns_422(client):
@@ -271,6 +277,12 @@ def test_post_product_negative_containerSize_returns_422(client):
     _seed_ingredient(client)
     response = client.post("/product", json={**_full_product_payload(), "containerSize": -1})
     assert response.status_code == 422
+    # The app-wide RequestValidationError handler must keep FastAPI's default
+    # `detail` list of errors with `loc` and `msg` for ordinary validation errors.
+    detail = response.json()["detail"]
+    assert isinstance(detail, list) and detail
+    assert detail[0]["loc"] == ["body", "containerSize"]
+    assert isinstance(detail[0]["msg"], str) and detail[0]["msg"]
 
 
 def test_put_product_negative_containerSize_returns_422(client):
