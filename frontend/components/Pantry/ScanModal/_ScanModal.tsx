@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, PackagePlus, RotateCcw, ScanLine, X } from 'lucide-react';
 
 import ScannerView from './ScannerView';
@@ -67,6 +67,14 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     const [apiError, setApiError] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState<boolean>(false);
     const [refDataWarning, setRefDataWarning] = useState<string | null>(null);
+    const apiErrorRef = useRef<HTMLParagraphElement>(null);
+
+    // The error renders at the top of the scrolling body, but Save sits at the
+    // bottom of a long create form: on a phone the user would otherwise see
+    // nothing happen. Bring each new error into view.
+    useEffect(() => {
+        if (apiError) apiErrorRef.current?.scrollIntoView({ block: 'nearest' });
+    }, [apiError]);
 
     // Auto-start the camera on open: the "Scan Item" click is the user gesture,
     // and startCamera no-ops when unsupported or already running.
@@ -447,7 +455,11 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
 
             {/* Body */}
             <div className="flex-grow overflow-y-auto p-4 w-full max-w-2xl mx-auto">
-                {apiError && <p className="text-red-500 mb-4">{apiError}</p>}
+                {apiError && (
+                    <p ref={apiErrorRef} className="text-red-500 mb-4">
+                        {apiError}
+                    </p>
+                )}
                 {refDataWarning && <p className="text-yellow-500 mb-4">{refDataWarning}</p>}
 
                 {justSaved && product ? (

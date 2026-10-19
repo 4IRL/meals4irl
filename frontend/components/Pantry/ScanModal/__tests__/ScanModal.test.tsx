@@ -1022,6 +1022,40 @@ describe('ScanModal sad paths', () => {
         expect(await screen.findByText('Failed to restore item')).toBeInTheDocument();
     });
 
+    it('scrolls the save error into view when the product save fails', async () => {
+        const scrollIntoViewSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockRejectedValue(new Error('product write failed'));
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        const error = await screen.findByText('product write failed');
+        // The user stays on the create form (Save is still there to retry).
+        expect(screen.getByRole('button', { name: /^Save$/i })).toBeInTheDocument();
+        expect(scrollIntoViewSpy).toHaveBeenCalledTimes(1);
+        expect(scrollIntoViewSpy.mock.contexts[0]).toBe(error);
+        expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest' });
+
+        // A retry that fails the same way clears and re-sets the error, so it
+        // scrolls into view again.
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        await waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalledTimes(2));
+        expect(scrollIntoViewSpy.mock.contexts[1]).toBe(
+            screen.getByText('product write failed')
+        );
+    });
+
     it('recovers from a concurrent-create 409 by showing the existing product', async () => {
         mockedProducts.getProductByBarcode
             .mockResolvedValueOnce(null) // initial lookup: unknown → create form
