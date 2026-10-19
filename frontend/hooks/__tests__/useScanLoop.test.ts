@@ -8,7 +8,7 @@ import type { ScanDetector } from '../useScanLoop';
 const hit = (rawValue: string, format = 'ean_13') => [{ rawValue, format }];
 
 interface Harness {
-    detect: ReturnType<typeof vi.fn>;
+    detect: Mock<ScanDetector['detect']>;
     detectorRef: { current: ScanDetector | null };
     videoRef: { current: HTMLVideoElement | null };
     stopCamera: Mock<() => void>;

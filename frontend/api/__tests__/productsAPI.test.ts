@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { productsAPI } from '@/api/productsAPI';
 import { APIError } from '@/api/baseAPI';
 import { ProductCreate } from '@/types/MealPlanTypes';
@@ -27,7 +28,7 @@ const raguCreate: ProductCreate = {
 const ragu = { id: 1, ...raguCreate };
 
 describe('productsAPI.getProductByBarcode', () => {
-    let fetchMock: ReturnType<typeof vi.fn>;
+    let fetchMock: Mock<typeof fetch>;
 
     beforeEach(() => {
         fetchMock = vi.fn();
@@ -106,7 +107,7 @@ describe('productsAPI.getProductByBarcode', () => {
 });
 
 describe('productsAPI CRUD requests', () => {
-    let fetchMock: ReturnType<typeof vi.fn>;
+    let fetchMock: Mock<typeof fetch>;
 
     beforeEach(() => {
         fetchMock = vi.fn().mockResolvedValue(fetchResponse(200, ragu));
@@ -139,8 +140,8 @@ describe('productsAPI CRUD requests', () => {
         expect(products).toEqual([ragu]);
         const [url, options] = fetchMock.mock.calls[0];
         expect(url).toBe('/api/products/');
-        expect(options.method).toBeUndefined(); // default GET
-        expect(options.body).toBeUndefined();
+        expect(options?.method).toBeUndefined(); // default GET
+        expect(options?.body).toBeUndefined();
     });
 
     it('getProduct GETs a single product by id', async () => {
@@ -149,8 +150,8 @@ describe('productsAPI CRUD requests', () => {
         expect(product).toEqual(ragu);
         const [url, options] = fetchMock.mock.calls[0];
         expect(url).toBe('/api/product/1');
-        expect(options.method).toBeUndefined(); // default GET
-        expect(options.body).toBeUndefined();
+        expect(options?.method).toBeUndefined(); // default GET
+        expect(options?.body).toBeUndefined();
     });
 
     it('updateProduct PUTs a partial update to /product/{id}', async () => {
@@ -170,7 +171,7 @@ describe('productsAPI CRUD requests', () => {
 
         const [url, options] = fetchMock.mock.calls[0];
         expect(url).toBe('/api/product/1');
-        expect(options.method).toBe('DELETE');
-        expect(options.body).toBeUndefined();
+        expect(options?.method).toBe('DELETE');
+        expect(options?.body).toBeUndefined();
     });
 });

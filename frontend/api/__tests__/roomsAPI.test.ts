@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { roomsAPI } from '@/api/roomsAPI';
 
 // Minimal fetch Response stub (same pattern as pantryAPI.test.ts).
@@ -13,7 +14,7 @@ function fetchResponse(status: number, body: object) {
 const pantryRoom = { id: 3, name: 'Pantry', parent_id: 1 };
 
 describe('roomsAPI CRUD requests', () => {
-    let fetchMock: ReturnType<typeof vi.fn>;
+    let fetchMock: Mock<typeof fetch>;
 
     beforeEach(() => {
         fetchMock = vi.fn().mockResolvedValue(fetchResponse(200, pantryRoom));
@@ -45,8 +46,8 @@ describe('roomsAPI CRUD requests', () => {
         expect(rooms).toEqual([pantryRoom]);
         const [url, options] = fetchMock.mock.calls[0];
         expect(url).toBe('/api/rooms/');
-        expect(options.method).toBeUndefined(); // default GET
-        expect(options.body).toBeUndefined();
+        expect(options?.method).toBeUndefined(); // default GET
+        expect(options?.body).toBeUndefined();
     });
 
     it('getRoom GETs a single room by id', async () => {
@@ -55,8 +56,8 @@ describe('roomsAPI CRUD requests', () => {
         expect(room).toEqual(pantryRoom);
         const [url, options] = fetchMock.mock.calls[0];
         expect(url).toBe('/api/room/3');
-        expect(options.method).toBeUndefined(); // default GET
-        expect(options.body).toBeUndefined();
+        expect(options?.method).toBeUndefined(); // default GET
+        expect(options?.body).toBeUndefined();
     });
 
     it('updateRoom PUTs a partial update to /room/{id}', async () => {
@@ -90,7 +91,7 @@ describe('roomsAPI CRUD requests', () => {
 
         const [url, options] = fetchMock.mock.calls[0];
         expect(url).toBe('/api/room/3');
-        expect(options.method).toBe('DELETE');
-        expect(options.body).toBeUndefined();
+        expect(options?.method).toBe('DELETE');
+        expect(options?.body).toBeUndefined();
     });
 });

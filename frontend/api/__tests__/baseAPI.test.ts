@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { APIError, BaseAPI, resolveApiBase } from '@/api/baseAPI';
 
 // Builds a minimal fetch Response stub for testing error handling.
@@ -117,7 +118,7 @@ describe('resolveApiBase blank-value warning', () => {
 });
 
 describe('BaseAPI', () => {
-    let fetchMock: ReturnType<typeof vi.fn>;
+    let fetchMock: Mock<typeof fetch>;
     let baseAPI: BaseAPI;
 
     beforeEach(() => {
