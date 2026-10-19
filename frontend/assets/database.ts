@@ -65,7 +65,7 @@ export const sampleIngredients: Ingredient[] = [
         qualifiers: ["flax", "ground"],
         density: 0.7,
         massUnit: "g",
-        volumeUnit: "cm^3"
+        volumeUnit: "cm³"
     },
     {
         id: 3,
@@ -73,7 +73,7 @@ export const sampleIngredients: Ingredient[] = [
         qualifiers: ["white", "granulated"],
         density: 1.59,
         massUnit: "g",
-        volumeUnit: "cm^3"
+        volumeUnit: "cm³"
     },
     {
         id: 4,
@@ -81,7 +81,7 @@ export const sampleIngredients: Ingredient[] = [
         qualifiers: [],
         density: 2.2,
         massUnit: "g",
-        volumeUnit: "cm^3"
+        volumeUnit: "cm³"
     },
     {
         id: 5,
@@ -112,8 +112,7 @@ export const sampleIngredients: Ingredient[] = [
         name: "egg",
         qualifiers: [],
         density: 50,
-        massUnit: "g",
-        volumeUnit: "ea"
+        massUnit: "g"
     },
     {
         id: 9,
@@ -121,7 +120,7 @@ export const sampleIngredients: Ingredient[] = [
         qualifiers: ["whole"],
         density: 1.03,
         massUnit: "g",
-        volumeUnit: "cm^3"
+        volumeUnit: "cm³"
     },
     {
         id: 10,

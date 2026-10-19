@@ -1,4 +1,10 @@
-import { Ingredient, IngredientCreate, IngredientUpdate } from '@/types/MealPlanTypes';
+import {
+    Ingredient,
+    IngredientCreate,
+    IngredientMassUnit,
+    IngredientUpdate,
+    VolumeUnit
+} from '@/types/MealPlanTypes';
 
 // Comma-separated qualifiers → the string[] shape IngredientCreate expects
 // (and that findMatchingIngredient's "(name, qualifiers)" matching joins back up).
@@ -17,8 +23,8 @@ export type IngredientFormData = {
     name: string;
     qualifiers: string;
     density: string;
-    massUnit?: string;
-    volumeUnit?: string;
+    massUnit?: IngredientMassUnit;
+    volumeUnit?: VolumeUnit;
 };
 
 export const emptyIngredientForm: IngredientFormData = {

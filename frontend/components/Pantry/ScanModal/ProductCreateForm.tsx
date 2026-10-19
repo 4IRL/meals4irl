@@ -107,7 +107,8 @@ const IngredientValueFields = ({
                 id="ingredient-mass-unit"
                 className={unitSelectClasses}
                 value={values.massUnit ?? ''}
-                onChange={event => onChange({ ...values, massUnit: event.target.value || undefined })}
+                // The DOM types the value as string, but the select only offers massUnitsWithoutX.
+                onChange={event => onChange({ ...values, massUnit: (event.target.value || undefined) as IngredientValuesForm['massUnit'] })}
             >
                 <option value="">—</option>
                 {massUnitsWithoutX.map(unit => (
@@ -125,7 +126,8 @@ const IngredientValueFields = ({
                 id="ingredient-volume-unit"
                 className={unitSelectClasses}
                 value={values.volumeUnit ?? ''}
-                onChange={event => onChange({ ...values, volumeUnit: event.target.value || undefined })}
+                // The DOM types the value as string, but the select only offers volumeUnits.
+                onChange={event => onChange({ ...values, volumeUnit: (event.target.value || undefined) as IngredientValuesForm['volumeUnit'] })}
             >
                 <option value="">—</option>
                 {volumeUnits.map(unit => (

@@ -7,7 +7,7 @@ import { productsAPI } from '@/api/productsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
 import { roomsAPI } from '@/api/roomsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
-import { PantryItem, Product } from '@/types/MealPlanTypes';
+import { Ingredient, PantryItem, Product } from '@/types/MealPlanTypes';
 
 // The camera/scan-loop hooks are device-bound; tests drive the modal's modes by
 // controlling what useScanLoop reports as detected (modeled on barcode-scanner's
@@ -480,7 +480,7 @@ describe('ProductCreateForm ingredient search', () => {
 });
 
 describe('ScanModal existing-ingredient match and edit', () => {
-    const butter = {
+    const butter: Ingredient = {
         id: 5,
         name: 'butter',
         qualifiers: ['salted'],
