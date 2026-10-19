@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
@@ -58,23 +58,25 @@ const NEW_INGREDIENT_LABEL = '+ New ingredient';
 
 // Dark-theme overrides so the MUI combobox matches the Tailwind inputs
 // (bg-gray-700 / border-gray-600 / indigo focus) and the gray-800 cards.
+// Each hex is the named token's Tailwind v3 value; v4 defines the palette in
+// oklch, so the match with the Tailwind classes is near, not exact.
 const comboboxInputSx = {
     '& .MuiOutlinedInput-root': {
         color: 'white',
-        backgroundColor: '#374151',
+        backgroundColor: '#374151', // gray-700
         borderRadius: '0.5rem',
-        '& fieldset': { borderColor: '#4b5563' },
-        '&:hover fieldset': { borderColor: '#6b7280' },
-        '&.Mui-focused fieldset': { borderColor: '#6366f1' }
+        '& fieldset': { borderColor: '#4b5563' }, // gray-600
+        '&:hover fieldset': { borderColor: '#6b7280' }, // gray-500
+        '&.Mui-focused fieldset': { borderColor: '#6366f1' } // indigo-500
     },
-    '& .MuiSvgIcon-root': { color: '#d1d5db' }
+    '& .MuiSvgIcon-root': { color: '#d1d5db' } // gray-300
 };
 const comboboxPaperSx = {
-    backgroundColor: '#1f2937',
+    backgroundColor: '#1f2937', // gray-800
     color: 'white',
-    border: '1px solid #4b5563',
-    '& .MuiAutocomplete-option.Mui-focused': { backgroundColor: '#374151' },
-    '& .MuiAutocomplete-option[aria-selected="true"]': { backgroundColor: '#312e81' }
+    border: '1px solid #4b5563', // gray-600
+    '& .MuiAutocomplete-option.Mui-focused': { backgroundColor: '#374151' }, // gray-700
+    '& .MuiAutocomplete-option[aria-selected="true"]': { backgroundColor: '#312e81' } // indigo-900
 };
 
 const unitSelectClasses = 'w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white';
@@ -226,17 +228,21 @@ const ProductCreateForm = ({
         ? findSameNamedProducts(sameNameMatch.products, name)
         : [];
 
-    // Combobox options are select values: NEW_INGREDIENT pinned first, then
-    // ingredient ids sorted by their display label.
-    const labelsById = new Map(
-        ingredients.map(ingredient => [String(ingredient.id), ingredientOptionLabel(ingredient)])
-    );
-    const ingredientOptions = [
-        NEW_INGREDIENT,
-        ...[...labelsById.keys()].sort((first, second) =>
-            (labelsById.get(first) ?? '').localeCompare(labelsById.get(second) ?? '')
-        )
-    ];
+    // Combobox options are ingredientChoice values (stringified ingredient ids,
+    // or NEW_INGREDIENT): NEW_INGREDIENT pinned first, then ids sorted by their
+    // display label.
+    const { labelsById, ingredientOptions } = useMemo(() => {
+        const labels = new Map(
+            ingredients.map(ingredient => [String(ingredient.id), ingredientOptionLabel(ingredient)])
+        );
+        const options = [
+            NEW_INGREDIENT,
+            ...[...labels.keys()].sort((first, second) =>
+                (labels.get(first) ?? '').localeCompare(labels.get(second) ?? '')
+            )
+        ];
+        return { labelsById: labels, ingredientOptions: options };
+    }, [ingredients]);
     // The picked ingredient left `ingredients` (the parent replaced the list):
     // fall back to "+ New ingredient" during render (React's adjust-state-on-
     // prop-change pattern, no effect) rather than leave the combobox holding a
@@ -249,7 +255,10 @@ const ProductCreateForm = ({
     const choiceLabel = (choice: string): string =>
         choice === NEW_INGREDIENT ? NEW_INGREDIENT_LABEL : (labelsById.get(choice) ?? '');
     // Substring match on the label; "+ New ingredient" always stays available.
-    const filterIngredientOptions = (options: string[], inputValue: string): string[] => {
+    const filterIngredientOptions = (
+        options: string[],
+        { inputValue }: { inputValue: string }
+    ): string[] => {
         const search = inputValue.trim().toLowerCase();
         return options.filter(
             option => option === NEW_INGREDIENT || choiceLabel(option).toLowerCase().includes(search)
@@ -481,7 +490,7 @@ const ProductCreateForm = ({
                         getOptionLabel={choiceLabel}
                         // Key by id: two ingredients can share a label.
                         getOptionKey={choice => choice}
-                        filterOptions={(options, state) => filterIngredientOptions(options, state.inputValue)}
+                        filterOptions={filterIngredientOptions}
                         slotProps={{ paper: { sx: comboboxPaperSx } }}
                         renderInput={params => (
                             <TextField {...params} placeholder="Type to search" sx={comboboxInputSx} />
