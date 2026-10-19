@@ -15,9 +15,34 @@ def test_dependencies_reflects_failure_when_db_unreachable(client, monkeypatch):
         return "error: simulated db failure"
 
     monkeypatch.setattr(health, "check_database", broken_check)
-    deps = client.get("/healthz").json()["dependencies"]
-    assert deps["database"] != "ok"
-    assert "error" in deps["database"].lower() or "fail" in deps["database"].lower()
+    response = client.get("/healthz")
+    assert response.status_code == 503
+    deps = response.json()["dependencies"]
+    assert deps["database"] == "error: simulated db failure"
+
+
+def test_healthz_failure_body_is_generic_when_db_probe_raises(client, monkeypatch):
+    # A real probe failure (not a stubbed check_database) must surface only the
+    # generic message: no exception text in the 503 body.
+    from app import app
+    from database import get_session
+    from routers import health
+
+    class BrokenSession:
+        def exec(self, *args, **kwargs):
+            raise RuntimeError("simulated driver failure at /secret/path.db")
+
+    def broken_session_override():
+        yield BrokenSession()
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, broken_session_override)
+    response = client.get("/healthz")
+    assert response.status_code == 503
+    body = response.json()
+    assert set(body) == {"uptime", "version", "dependencies"}
+    assert body["dependencies"]["database"] == health.DATABASE_CHECK_FAILED
+    assert "secret" not in response.text
+    assert "simulated driver failure" not in response.text
 
 
 def test_healthz_independent_of_seed_state(client):

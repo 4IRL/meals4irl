@@ -911,8 +911,8 @@ around the rollback decision); the workflow itself is checked by its first PR ru
 
 **Open risks / decisions.** (a) Whether a failed migration restores the backup
 automatically or stops and alerts (restoring loses writes made since the backup).
-(b) `/healthz` returns 200 even when the DB is unhealthy (an older push-review minor);
-the deploy check may need a DB-touching probe. (c) Where the migration list comes from
+(b) `/healthz` returns 503 when the DB probe fails (since 2026-10-19), so the deploy
+check can poll its status code. (c) Where the migration list comes from
 (run every script in order versus a manifest), since scripts must be idempotent.
 (d) The script's contract with the poller (arguments, exit codes, log location) is
 `homelab`'s to define; match it, don't fork it.
