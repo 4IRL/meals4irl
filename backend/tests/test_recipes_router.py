@@ -3,6 +3,7 @@
 # catches (missing required FK field) and what the FK-enforcing DB catches
 # (orphan recipe_kind_id at INSERT/UPDATE → IntegrityError → 409).
 
+import pytest
 from sqlmodel import select
 
 from models.recipe import Recipe
@@ -13,6 +14,14 @@ from models.recipe_kind import RecipeKind
 
 def _seed_recipe_kind(client):
     client.post("/recipe_kind", json={"name": "Dairy", "color": "#3b82f6"})
+
+
+@pytest.fixture(name="seeded_kind_and_flour")
+def seeded_kind_and_flour_fixture(client):
+    # Shared setup for the nested-payload tests: RecipeKind id 1 ("Dairy") and
+    # Ingredient id 1 ("flour", qualifiers ["all-purpose"]).
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
 
 
 def test_get_recipes_empty_returns_empty_list(client):
@@ -265,10 +274,8 @@ def test_get_recipe_canonical_malformed_segment_returns_500(client, session):
     assert "Failed to render canonical recipe" in response.json()["detail"]
 
 
+@pytest.mark.usefixtures("seeded_kind_and_flour")
 def test_post_recipe_with_nested_ingredients_and_instructions(client):
-    _seed_recipe_kind(client)
-    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
-
     response = client.post(
         "/recipe",
         json={
@@ -295,6 +302,7 @@ def test_post_recipe_with_nested_ingredients_and_instructions(client):
     assert body["instructions"][0]["content"][0]["v"] == "Mix."
 
 
+@pytest.mark.usefixtures("seeded_kind_and_flour")
 def test_post_recipe_nested_orphan_recipe_kind_id_returns_409_and_rolls_back(client):
     # The nested POST shape (recipeIngredients + instructions) must surface a DB
     # IntegrityError as 409 and roll the whole transaction back — no partial
@@ -302,9 +310,6 @@ def test_post_recipe_nested_orphan_recipe_kind_id_returns_409_and_rolls_back(cli
     # violation trips on the first flush, before the ingredient/instruction
     # inserts, so this pins the rollback of the accepted-but-unpersisted payload.
     # (Duplicate-title 409 is covered separately below.)
-    _seed_recipe_kind(client)
-    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
-
     response = client.post(
         "/recipe",
         json={
@@ -373,13 +378,11 @@ def test_post_recipe_nested_orphan_ingredient_id_rolls_back_flushed_recipe(clien
     assert session.exec(select(RecipeInstruction)).all() == []
 
 
+@pytest.mark.usefixtures("seeded_kind_and_flour")
 def test_post_recipe_duplicate_title_returns_409(client):
     # Recipe.title carries a UNIQUE constraint: a second recipe with an existing
     # title (here the nested-payload one) must be rejected with 409, and the
     # first recipe must remain the only row.
-    _seed_recipe_kind(client)
-    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
-
     first = client.post("/recipe", json={"title": "Sourdough", "recipe_kind_id": 1})
     assert first.status_code == 200
 
@@ -419,12 +422,10 @@ def test_put_recipe_rename_to_existing_title_returns_409(client):
     assert client.get("/recipe/2").json()["title"] == "Beta"
 
 
+@pytest.mark.usefixtures("seeded_kind_and_flour")
 def test_post_recipe_duplicate_ingredient_order_returns_generic_409(client):
     # A non-title UNIQUE failure (the junction's uq_recipe_ingredient_order) must
     # not be misreported as a duplicate title.
-    _seed_recipe_kind(client)
-    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
-
     response = client.post(
         "/recipe",
         json={
@@ -442,13 +443,11 @@ def test_post_recipe_duplicate_ingredient_order_returns_generic_409(client):
     assert client.get("/recipes/").json() == []
 
 
+@pytest.mark.usefixtures("seeded_kind_and_flour")
 def test_get_recipe_by_id_hydrates_populated_nested_data(client):
     # POST a recipe with nested ingredients + instructions, then GET it by id and
     # confirm the read path (`_build_recipe_public_full`) re-hydrates the nested
     # `recipeIngredients`/`instructions` from the DB — not just the POST response.
-    _seed_recipe_kind(client)
-    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
-
     post_response = client.post(
         "/recipe",
         json={
@@ -491,10 +490,8 @@ def test_get_recipe_by_id_hydrates_populated_nested_data(client):
     assert content[2] == {"t": "text", "v": "."}
 
 
+@pytest.mark.usefixtures("seeded_kind_and_flour")
 def test_post_recipe_with_ref_segment_renders_via_canonical(client):
-    _seed_recipe_kind(client)
-    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
-
     response = client.post(
         "/recipe",
         json={
@@ -621,12 +618,11 @@ def test_post_recipe_with_negative_ingredient_index_returns_422(client):
     assert "out of range" in detail_text
 
 
+@pytest.mark.usefixtures("seeded_kind_and_flour")
 def test_put_recipe_scalar_only_preserves_nested_children(client):
     # A scalar-only PUT (title change) must not wipe the recipe's pre-existing
     # nested ingredients/instructions — RecipeUpdate carries no nested fields, so
     # the junction/instruction rows are untouched and the read-back re-hydrates them.
-    _seed_recipe_kind(client)
-    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
     client.post(
         "/recipe",
         json={
