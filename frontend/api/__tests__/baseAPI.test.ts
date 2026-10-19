@@ -19,6 +19,15 @@ function expectAPIError(caught: unknown): APIError {
 }
 
 describe('resolveApiBase', () => {
+    // Blank inputs trigger the one-time DEV warning; keep test output clean.
+    beforeEach(() => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('defaults to /api when the value is undefined', () => {
         expect(resolveApiBase(undefined)).toBe('/api');
     });
@@ -49,6 +58,61 @@ describe('resolveApiBase', () => {
 
     it('maps a bare slash to same origin with no prefix', () => {
         expect(resolveApiBase('/')).toBe('');
+    });
+});
+
+// The blank-value warning uses a module-level once-flag, so each test imports
+// a fresh copy of the module to start with the flag unset.
+describe('resolveApiBase blank-value warning', () => {
+    let warnSpy: ReturnType<typeof vi.spyOn>;
+
+    async function freshResolveApiBase() {
+        vi.resetModules();
+        return (await import('@/api/baseAPI')).resolveApiBase;
+    }
+
+    beforeEach(() => {
+        // Pin the ambient value so the module-load call never sets the flag.
+        vi.stubEnv('VITE_API_BASE_URL', undefined);
+        warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.restoreAllMocks();
+    });
+
+    it('warns once in DEV when the value is defined but blank', async () => {
+        const freshResolve = await freshResolveApiBase();
+        expect(freshResolve('   ')).toBe('/api');
+        expect(freshResolve('')).toBe('/api');
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('VITE_API_BASE_URL is set but blank'));
+    });
+
+    it('does not warn when the value is undefined', async () => {
+        const freshResolve = await freshResolveApiBase();
+        expect(freshResolve(undefined)).toBe('/api');
+        expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not warn for a non-blank value', async () => {
+        const freshResolve = await freshResolveApiBase();
+        expect(freshResolve('/')).toBe('');
+        expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not warn outside DEV', async () => {
+        vi.stubEnv('DEV', false);
+        const freshResolve = await freshResolveApiBase();
+        expect(freshResolve('')).toBe('/api');
+        expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('warns at module load when VITE_API_BASE_URL is stubbed blank', async () => {
+        vi.stubEnv('VITE_API_BASE_URL', '  ');
+        await freshResolveApiBase();
+        expect(warnSpy).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -238,6 +302,15 @@ describe('BaseAPI', () => {
             fetchMock.mockResolvedValue(fetchResponse(200, []));
             await new FreshBaseAPI().request('/rooms/');
             expect(fetchMock).toHaveBeenCalledWith('http://example.test/rooms/', expect.any(Object));
+        });
+
+        it('treats VITE_API_BASE_URL=/ as same origin with no prefix', async () => {
+            vi.stubEnv('VITE_API_BASE_URL', '/');
+            vi.resetModules();
+            const { BaseAPI: FreshBaseAPI } = await import('@/api/baseAPI');
+            fetchMock.mockResolvedValue(fetchResponse(200, []));
+            await new FreshBaseAPI().request('/rooms/');
+            expect(fetchMock).toHaveBeenCalledWith('/rooms/', expect.any(Object));
         });
     });
 });

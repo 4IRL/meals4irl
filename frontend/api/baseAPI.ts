@@ -1,3 +1,7 @@
+// A defined-but-blank value (e.g. `VITE_API_BASE_URL= npm run dev`) is
+// probably a mistake, so DEV builds warn once before falling back to `/api`.
+let warnedBlankApiBase = false;
+
 // Same-origin by default: the app calls `/api/...` and the Vite dev/preview
 // server (later, Phase 4's reverse proxy) forwards it to the backend, which
 // has no path prefix. `VITE_API_BASE_URL` overrides it at build time for
@@ -9,7 +13,13 @@
 // starts with `/`; `VITE_API_BASE_URL=/` therefore means "same origin, no prefix".
 export function resolveApiBase(raw: string | undefined): string {
     const trimmed = raw?.trim() ?? '';
-    if (trimmed === '') return '/api';
+    if (trimmed === '') {
+        if (raw !== undefined && import.meta.env.DEV && !warnedBlankApiBase) {
+            warnedBlankApiBase = true;
+            console.warn('VITE_API_BASE_URL is set but blank; falling back to the same-origin /api base.');
+        }
+        return '/api';
+    }
     return trimmed.replace(/\/+$/, '');
 }
 

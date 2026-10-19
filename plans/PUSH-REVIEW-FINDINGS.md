@@ -165,8 +165,8 @@ Source: [push-review-feature-mobile.md](completed/mobile/reviews/push-review-fea
 
 - [ ] `cleanup` `nit` **Trim the `resolveApiBase` comment** — `frontend/api/baseAPI.ts` — Cut to 2–3 lines and point to the README's "Mobile dev (LAN + HTTPS)" section for the dev:lan caveat.
 - [ ] `cleanup` `nit` **Trim the `apiProxy` comment** — `vite.config.ts` — Keep the 127.0.0.1-target and no-`changeOrigin` rationale in one or two sentences; drop the 307/Host/https reasoning.
-- [ ] `tests` `minor` **Add a `VITE_API_BASE_URL=/` env-stub test** — `frontend/api/__tests__/baseAPI.test.ts` — Stub `VITE_API_BASE_URL` to `/` and assert `fetch` is called with `/rooms/`.
-- [ ] `error-handling` `minor` **Warn on a blank `VITE_API_BASE_URL` in dev** — `frontend/api/baseAPI.ts` — In `resolveApiBase`, when the raw value is defined but trims to `''`, emit a one-time DEV `console.warn`. Cover it with a test.
+- [x] `tests` `minor` **Add a `VITE_API_BASE_URL=/` env-stub test** — `frontend/api/__tests__/baseAPI.test.ts` — Stub `VITE_API_BASE_URL` to `/` and assert `fetch` is called with `/rooms/`. — *resolved on fix/push-review-findings (2026-10-19): `frontend/api/__tests__/baseAPI.test.ts:307-314` stubs `/`, re-imports the module and asserts `fetch('/rooms/', …)`*
+- [x] `error-handling` `minor` **Warn on a blank `VITE_API_BASE_URL` in dev** — `frontend/api/baseAPI.ts` — In `resolveApiBase`, when the raw value is defined but trims to `''`, emit a one-time DEV `console.warn`. Cover it with a test. — *resolved on fix/push-review-findings (2026-10-19): `frontend/api/baseAPI.ts:3,17-20` adds the module-level once-flag and the DEV-only warning; `frontend/api/__tests__/baseAPI.test.ts:64-117` uses fresh-module tests for warning once, no warning for undefined, non-blank or non-DEV values, and the warning at module load*
 - [ ] `security` `nit` **(Optional) Warn when lan mode starts** — `vite.config.ts` — When `command === 'serve' && mode === 'lan'`, log that the unauthenticated API is reachable from every LAN device.
 
 ## Lift state from module scope — [#2](https://github.com/4IRL/meals4irl/pull/2) `9a3fc6b`
