@@ -124,6 +124,27 @@ def test_rebuild_adds_store_columns_and_nullable_ingredient(legacy_db: str):
     assert foreign_keys == {("ingredient_id", "ingredient", "id"), ("store_id", "store", "id")}
 
 
+def test_rebuild_allows_null_ingredient_and_enforces_store_fk(legacy_db: str):
+    _backed_up_rebuild(legacy_db)
+
+    with closing(sqlite3.connect(legacy_db)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("INSERT INTO store (name, color, id) VALUES ('Costco', '#2e7d32', 1)")
+        conn.execute(
+            "INSERT INTO product (name, \"containerSize\", \"containerUnit\", ingredient_id, store_id, id) "
+            "VALUES ('Paper towels', 12, 'ea', NULL, 1, 50)"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO product (name, \"containerSize\", \"containerUnit\", store_id, id) "
+                "VALUES ('Orphan', 1, 'ea', 99, 51)"
+            )
+        conn.commit()
+
+    assert _query(legacy_db, "SELECT ingredient_id, store_id FROM product WHERE id = 50") == [(None, 1)]
+    assert _query(legacy_db, "PRAGMA foreign_key_check") == []
+
+
 def test_rebuild_preserves_rows_and_ids(legacy_db: str):
     before = _old_product_rows(legacy_db)
 
