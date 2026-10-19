@@ -30,8 +30,8 @@ table, so the order is: create ``product_new``, copy, ``DROP TABLE product``, th
 ``product_new`` to ``product``. ``pantryitem``'s FK names ``product`` throughout.
 
 The DDL below is hand-written and frozen: a migration must not follow later model edits.
-
-Once Step 6 has migrated M4I.db, the product/store DDL and the Product/Store model columns are frozen for this PR; changing them needs the Rollback plus a re-run of Step 6.
+Once this script has run against a live database, the product/store DDL and the
+Product/Store model columns are frozen; changing them needs a new rebuild script.
 """
 import os
 import sqlite3
@@ -164,11 +164,9 @@ def main() -> None:
             "M4I.db not found in the current directory. Run from backend/ as "
             ".venv/bin/python -m scripts.rebuild_product_table."
         )
-    # A no-op writes nothing, so it needs no fresh backup.
-    if product_rebuild_state("M4I.db") == "rebuilt":
-        print("product: already rebuilt, nothing to do")
-        return
-    assert_recent_backup()
+    # A no-op writes nothing, so it needs no fresh backup; rebuild_product_table reports it.
+    if product_rebuild_state("M4I.db") != "rebuilt":
+        assert_recent_backup()
     rebuild_product_table("M4I.db")
 
 
