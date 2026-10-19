@@ -340,10 +340,6 @@ def main() -> None:
             "M4I.db not found in the current directory. Run from backend/ as "
             ".venv/bin/python -m scripts.rebuild_pantryitem_table."
         )
-    # A no-op writes nothing, so it needs no fresh backup.
-    if pantryitem_rebuild_state("M4I.db") == "rebuilt":
-        print("pantryitem: already rebuilt, nothing to do")
-        return
     rebuild_pantryitem_table("M4I.db")
 
 

@@ -402,7 +402,7 @@ def test_main_noop_when_already_rebuilt_needs_no_backup(run_dir: Path, capsys: p
 
     main()
 
-    assert "already rebuilt" in capsys.readouterr().out
+    assert capsys.readouterr().out.count("already rebuilt") == 1
     assert not (run_dir / "M4I.db.bak").exists()
 
 
@@ -420,4 +420,4 @@ def test_script_runs_as_module_cli(run_dir: Path):
     second_run = subprocess.run(command, cwd=run_dir, env=environment, capture_output=True, text=True)
 
     assert second_run.returncode == 0, second_run.stderr
-    assert "already rebuilt" in second_run.stdout
+    assert second_run.stdout.count("already rebuilt") == 1
