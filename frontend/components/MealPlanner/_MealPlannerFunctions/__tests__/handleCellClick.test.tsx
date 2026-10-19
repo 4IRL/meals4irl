@@ -23,12 +23,15 @@ function makeSetters() {
     };
 }
 
-// Flush pending microtasks so the getRecipe promise's .then/.catch runs.
+// Wait one macrotask so the getRecipe promise's .then/.catch has run.
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('handleCellClick recipe hydration', () => {
     beforeEach(() => vi.clearAllMocks());
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.unstubAllEnvs();
+    });
 
     it('shows the lightweight recipe immediately, then replaces it with the hydrated recipe', async () => {
         vi.mocked(recipesAPI.getRecipe).mockResolvedValue(hydrated);
@@ -48,9 +51,11 @@ describe('handleCellClick recipe hydration', () => {
         expect(setters.setSelectedRecipe).toHaveBeenNthCalledWith(2, hydrated);
     });
 
-    it('leaves the lightweight recipe in place and does not crash when getRecipe rejects', async () => {
-        vi.spyOn(console, 'error').mockImplementation(() => {});
-        vi.mocked(recipesAPI.getRecipe).mockRejectedValue(new Error('network down'));
+    it('leaves the lightweight recipe in place and logs the failure under DEV when getRecipe rejects', async () => {
+        vi.stubEnv('DEV', true);
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const failure = new Error('network down');
+        vi.mocked(recipesAPI.getRecipe).mockRejectedValue(failure);
         const setters = makeSetters();
 
         handleCellClick(setters, new Date('2026-01-01'), 'Breakfast', lightweight, '#fff');
@@ -62,5 +67,24 @@ describe('handleCellClick recipe hydration', () => {
         // Only the initial lightweight set survived — no second (hydrated) call.
         expect(setters.setSelectedRecipe).toHaveBeenCalledTimes(1);
         expect(setters.setShowRecipePanel).toHaveBeenCalledWith(true);
+        expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+        expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load recipe details:', failure);
+    });
+
+    it('does not log the getRecipe rejection outside DEV', async () => {
+        vi.stubEnv('DEV', false);
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(recipesAPI.getRecipe).mockRejectedValue(new Error('network down'));
+        const setters = makeSetters();
+
+        handleCellClick(setters, new Date('2026-01-01'), 'Breakfast', lightweight, '#fff');
+
+        expect(recipesAPI.getRecipe).toHaveBeenCalledWith(lightweight.id);
+
+        await flush();
+
+        expect(setters.setSelectedRecipe).toHaveBeenCalledTimes(1);
+        expect(setters.setShowRecipePanel).toHaveBeenCalledWith(true);
+        expect(consoleErrorSpy).not.toHaveBeenCalled();
     });
 });
