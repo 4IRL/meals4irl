@@ -26,7 +26,7 @@ python -m venv .venv && .venv/bin/pip install -r ../requirements/requirements.tx
 
 On startup the app runs `SQLModel.metadata.create_all` and seeds a fresh database if the file is empty. The only environment variable is the developer-only `SQL_ECHO` — see `backend/env.example`.
 
-Frontend (serves on `http://localhost:5173`):
+Frontend (serves on `http://localhost:5173`; needs Node `^20.19.0 || ^22.13.0 || >=24`, per `engines` in `package.json`):
 
 ```sh
 npm install          # first time only
