@@ -162,7 +162,7 @@ def test_delete_recipe_missing_id_returns_404(client):
 def test_post_recipe_orphan_recipe_kind_id_returns_409(client):
     response = client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 999})
     assert response.status_code == 409
-    assert response.json() == {"detail": "Recipe already exists."}
+    assert response.json() == {"detail": "Referenced recipe kind or ingredient does not exist."}
 
 
 def test_put_recipe_orphan_recipe_kind_id_returns_409(client):
@@ -170,7 +170,7 @@ def test_put_recipe_orphan_recipe_kind_id_returns_409(client):
     client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
     response = client.put("/recipe/1", json={"recipe_kind_id": 999})
     assert response.status_code == 409
-    assert response.json() == {"detail": "Recipe already exists."}
+    assert response.json() == {"detail": "Referenced recipe kind does not exist."}
 
 
 def test_delete_recipe_with_referenced_meal_plan_returns_409(client):
@@ -326,7 +326,7 @@ def test_post_recipe_nested_orphan_recipe_kind_id_returns_409_and_rolls_back(cli
     )
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Recipe already exists."}
+    assert response.json() == {"detail": "Referenced recipe kind or ingredient does not exist."}
     # Whole transaction rolled back: no recipe row persisted.
     assert client.get("/recipes/").json() == []
 
@@ -365,7 +365,7 @@ def test_post_recipe_nested_orphan_ingredient_id_rolls_back_flushed_recipe(clien
     )
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Recipe already exists."}
+    assert response.json() == {"detail": "Referenced recipe kind or ingredient does not exist."}
     # Whole transaction rolled back, including the flushed Recipe row and the
     # valid first link.
     assert client.get("/recipes/").json() == []
@@ -417,6 +417,29 @@ def test_put_recipe_rename_to_existing_title_returns_409(client):
     assert response.json() == {"detail": "Recipe already exists."}
     # Beta kept its original title (rename rolled back).
     assert client.get("/recipe/2").json()["title"] == "Beta"
+
+
+def test_post_recipe_duplicate_ingredient_order_returns_generic_409(client):
+    # A non-title UNIQUE failure (the junction's uq_recipe_ingredient_order) must
+    # not be misreported as a duplicate title.
+    _seed_recipe_kind(client)
+    client.post("/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]})
+
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Bread",
+            "recipe_kind_id": 1,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0, "qty": 500, "unit": "g"},
+                {"ingredient_id": 1, "order": 0, "qty": 100, "unit": "g"},
+            ],
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe violates a database constraint."}
+    assert client.get("/recipes/").json() == []
 
 
 def test_get_recipe_by_id_hydrates_populated_nested_data(client):
