@@ -11,6 +11,7 @@ Frontend commands run from the repo root (`package.json`, `vite.config.ts` and `
 ```sh
 npm run dev                # Vite on http://localhost:5173
 npm run dev:lan            # LAN bind + self-signed HTTPS on :5173, for phones
+npm run dev:all            # backend (uvicorn :8000) + Vite in one terminal via concurrently; dev:all:lan for phones
 npm run typecheck          # tsc -b (project refs in shared/)
 npm run lint               # eslint .
 npm run test               # vitest run (jsdom, globals, setup: frontend/test-setup.ts)

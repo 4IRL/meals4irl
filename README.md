@@ -37,6 +37,8 @@ After pulling commits that touch `package-lock.json` or `requirements/requiremen
 
 The frontend calls the backend same-origin at `/api/...` (`frontend/api/baseAPI.ts`), which the Vite dev/preview proxy in `vite.config.ts` forwards to `:8000` with the `/api` prefix stripped. `VITE_API_BASE_URL` overrides the base at build time (e.g. `VITE_API_BASE_URL=http://localhost:8000 npm run dev` to bypass the proxy) — for plain `npm run dev` only: under `npm run dev:lan` a phone's `localhost` is the phone itself, and a non-localhost `http://` backend URL is mixed content on an `https://` page. Any absolute override also re-enables CORS (the backend allowlist in `backend/app.py` names only `localhost` origins).
 
+To run both from the repo root in one terminal, use `npm run dev:all` (or `npm run dev:all:lan` for the LAN/HTTPS setup below). It starts the backend (`npm run dev:api`, the same uvicorn command as above) and Vite side by side via `concurrently`, labels each log line `[api]` or `[web]`, and stops both on Ctrl+C or when either one exits.
+
 ### Mobile dev (LAN + HTTPS)
 
 Phones block `getUserMedia` (the camera) outside a secure context, and the only plain-HTTP exception is `localhost` on the device itself — so scanning from a phone needs the dev server on HTTPS. `npm run dev:lan` (Vite's `--mode lan`) binds every interface and serves a self-signed cert via `@vitejs/plugin-basic-ssl`; `npm run dev` is unchanged. Run `dev:lan` only on the household network — it exposes the dev server and, via the proxy, the whole unauthenticated API to every device on it.
