@@ -85,14 +85,14 @@ export const handleMealSelect = async (
                 user_id,
             });
         } else {
-            await Promise.all(users.map(async (user: User) => {
-                await mealPlanAPI.createMealPlan({
+            await Promise.all(users.map((user: User) =>
+                mealPlanAPI.createMealPlan({
                     date: selectedCell.date,
                     mealOfDay: selectedCell.mealOfDay,
                     recipe_id,
                     user_id: user.id,
-                });
-            }));
+                })
+            ));
         }
         await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
         closeAllPanels(panelSetters);

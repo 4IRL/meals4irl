@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 import type { Dispatch, SetStateAction } from 'react';
 
-import type { MealPlan, Recipe } from '@/types/MealPlanTypes';
+import type { MealPlan, Recipe, User } from '@/types/MealPlanTypes';
 import { fetchMealPlans, fetchRecipes, handleMealSelect } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
@@ -182,6 +182,32 @@ describe('handleMealSelect', () => {
         expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
         expect(panelSetters.setShowRecipePanel).toHaveBeenCalledWith(false);
         expect(panelSetters.setShowCreateRecipeModal).toHaveBeenCalledWith(false);
+    });
+
+    it('creates one meal plan per user when no user_id is given, then refetches', async () => {
+        vi.mocked(mealPlanAPI.createMealPlan).mockResolvedValue({} as MealPlan);
+        getMealPlansDateBounded.mockResolvedValue([]);
+        const users = [{ id: 7 }, { id: 9 }] as User[];
+
+        await handleMealSelect(
+            {
+                selectedCell: { date: WEEK_START, mealOfDay: 'dinner' },
+                users,
+                setMealPlans,
+                setError,
+                dateWeekStartsWith: WEEK_START,
+                panelSetters: {
+                    setShowMealSelectionPanel: vi.fn(),
+                    setShowRecipePanel: vi.fn(),
+                    setShowCreateRecipeModal: vi.fn(),
+                },
+            },
+            1,
+        );
+
+        expect(vi.mocked(mealPlanAPI.createMealPlan).mock.calls.map(([plan]) => plan.user_id)).toEqual([7, 9]);
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(1);
+        expect(console.error).not.toHaveBeenCalled();
     });
 });
 
