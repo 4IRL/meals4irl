@@ -198,7 +198,7 @@ Source: [push-review-refactor-lift-state-from-modules.md](completed/refactor/rev
 
 Source: [push-review-chore-ts-import-alias-reconciliation.md](completed/ts-import-alias-reconciliation/reviews/push-review-chore-ts-import-alias-reconciliation.md)
 
-- [ ] `tests` `nit` **Add a dual-failure test for the planner** *(optional follow-up)* — `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx` — Reject both `getMealPlansDateBounded` and `getRecipes` on initial load, assert both `role="alert"` messages with their distinct Retry buttons, and that each clears only its own error.
+- [x] `tests` `nit` **Add a dual-failure test for the planner** *(optional follow-up)* — `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx` — Reject both `getMealPlansDateBounded` and `getRecipes` on initial load, assert both `role="alert"` messages with their distinct Retry buttons, and that each clears only its own error. — *resolved on fix/push-review-findings (2026-10-19): `MealPlanner dual fetch failure` at frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx:120-176 rejects both loads (`renderWithBothLoadsFailing`, :125-139) and asserts both alert texts; :141-156 clicks the grid `Retry` first and asserts only the recipe alert remains and `getRecipes` was not refetched, :158-175 clicks `Retry loading recipes` first and asserts only the meal-plan alert remains with no grid and no meal-plan refetch; no product bug found*
 
 ## Vitest 4 mock types — [#18](https://github.com/4IRL/meals4irl/pull/18) `a1df71a`
 

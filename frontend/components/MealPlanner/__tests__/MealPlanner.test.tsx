@@ -116,3 +116,60 @@ describe('MealPlanner recipe fetch wiring', () => {
         expect(screen.getAllByText('Add Meal')).toHaveLength(21);
     });
 });
+
+describe('MealPlanner dual fetch failure', () => {
+    // Both loads can fail together when the backend is down: each error gets its
+    // own alert and Retry, and retrying one load clears only that load's error.
+    const RECIPE_ALERT = "Couldn't load recipes: Recipes down";
+    const MEAL_PLAN_ALERT = "Couldn't load this week's meal plans: Meal plans down";
+
+    async function renderWithBothLoadsFailing() {
+        getMealPlansDateBounded
+            .mockRejectedValueOnce(new Error('Meal plans down'))
+            .mockResolvedValueOnce([]);
+        getRecipes
+            .mockRejectedValueOnce(new Error('Recipes down'))
+            .mockResolvedValueOnce([]);
+
+        renderPlanner();
+
+        await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+        const alertTexts = screen.getAllByRole('alert').map((alert) => alert.textContent);
+        expect(alertTexts).toEqual(expect.arrayContaining([RECIPE_ALERT, MEAL_PLAN_ALERT]));
+    }
+
+    it('clears only the meal-plan error when the grid Retry is clicked first', async () => {
+        await renderWithBothLoadsFailing();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        expect(await screen.findAllByText('Add Meal')).toHaveLength(21);
+        expect(screen.getByRole('alert')).toHaveTextContent(RECIPE_ALERT);
+        expect(getRecipes).toHaveBeenCalledTimes(1);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Retry loading recipes' }));
+
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
+        expect(getRecipes).toHaveBeenCalledTimes(2);
+        expect(screen.getAllByText('Add Meal')).toHaveLength(21);
+    });
+
+    it('clears only the recipe error when the recipe Retry is clicked first', async () => {
+        await renderWithBothLoadsFailing();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Retry loading recipes' }));
+
+        await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(1));
+        expect(screen.getByRole('alert')).toHaveTextContent(MEAL_PLAN_ALERT);
+        expect(screen.queryAllByText('Add Meal')).toHaveLength(0);
+        expect(getRecipes).toHaveBeenCalledTimes(2);
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(1);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        expect(await screen.findAllByText('Add Meal')).toHaveLength(21);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
+    });
+});
