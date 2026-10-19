@@ -36,7 +36,12 @@ export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRe
         setRecipes(recipes);
     } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load recipes');
-        console.error('Load recipes error:', err);
+        // BaseAPI.request already logs every non-404 failure in all builds and the
+        // message reaches the UI through setError, so this DEV-only log adds context
+        // without a duplicate in production.
+        if (import.meta.env.DEV) {
+            console.error('Load recipes error:', err);
+        }
         return null;
     } finally {
         setLoading?.(false);
@@ -54,7 +59,10 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
         setMealPlans(mealPlans);
     } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load meal plan');
-        console.error('Load meal plan error:', err);
+        // DEV-only for the same reason as in fetchRecipes.
+        if (import.meta.env.DEV) {
+            console.error('Load meal plan error:', err);
+        }
         return null;
     } finally {
         setLoading?.(false);
@@ -89,6 +97,8 @@ export const handleMealSelect = async (
         await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
         closeAllPanels(panelSetters);
     } catch (error) {
+        // Logged in every build: this catch also sees non-API failures that BaseAPI
+        // never logs, and nothing else surfaces them.
         console.error('Error handling meal plan item:', error);
     }
 };

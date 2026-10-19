@@ -43,6 +43,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
 });
 
 describe('fetchMealPlans status reporting', () => {
@@ -181,5 +182,61 @@ describe('handleMealSelect', () => {
         expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
         expect(panelSetters.setShowRecipePanel).toHaveBeenCalledWith(false);
         expect(panelSetters.setShowCreateRecipeModal).toHaveBeenCalledWith(false);
+    });
+});
+
+// BaseAPI.request already logs non-404 failures in every build and both fetchers
+// surface the message through setError, so their own log is DEV-only.
+describe.each([
+    { name: 'fetchRecipes', reject: (err: Error) => getRecipes.mockRejectedValue(err), call: callFetchRecipes, label: 'Load recipes error:' },
+    { name: 'fetchMealPlans', reject: (err: Error) => getMealPlansDateBounded.mockRejectedValue(err), call: callFetchMealPlans, label: 'Load meal plan error:' },
+])('$name failure logging', ({ reject, call, label }) => {
+    it('logs the failure under DEV', async () => {
+        vi.stubEnv('DEV', true);
+        const failure = new Error('Network request failed');
+        reject(failure);
+
+        await call();
+
+        expect(console.error).toHaveBeenCalledTimes(1);
+        expect(console.error).toHaveBeenCalledWith(label, failure);
+    });
+
+    it('does not log the failure outside DEV but still surfaces it', async () => {
+        vi.stubEnv('DEV', false);
+        reject(new Error('Network request failed'));
+
+        await call();
+
+        expect(setError).toHaveBeenCalledWith('Network request failed');
+        expect(console.error).not.toHaveBeenCalled();
+    });
+});
+
+describe('handleMealSelect failure logging', () => {
+    // Not DEV-gated: the catch also sees failures BaseAPI never logs.
+    it('logs a failed create outside DEV', async () => {
+        vi.stubEnv('DEV', false);
+        const failure = new Error('boom');
+        vi.mocked(mealPlanAPI.createMealPlan).mockRejectedValue(failure);
+
+        await handleMealSelect(
+            {
+                selectedCell: { date: WEEK_START, mealOfDay: 'dinner' },
+                users: [],
+                setMealPlans,
+                setError,
+                dateWeekStartsWith: WEEK_START,
+                panelSetters: {
+                    setShowMealSelectionPanel: vi.fn(),
+                    setShowRecipePanel: vi.fn(),
+                    setShowCreateRecipeModal: vi.fn(),
+                },
+            },
+            1,
+            2,
+        );
+
+        expect(console.error).toHaveBeenCalledWith('Error handling meal plan item:', failure);
     });
 });
