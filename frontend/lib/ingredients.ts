@@ -30,9 +30,7 @@ export type IngredientFormData = {
 export const emptyIngredientForm: IngredientFormData = {
     name: '',
     qualifiers: '',
-    density: '',
-    massUnit: undefined,
-    volumeUnit: undefined
+    density: ''
 };
 
 // The density input's raw text → a number; blank means unset (undefined).
