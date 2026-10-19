@@ -990,16 +990,13 @@ includes F7's Product-only pantry).
 **Test-suite deltas.** `ScanModal.test.tsx` cases for a blank ingredient and a chosen
 store; backend tests for whichever ingredient-less pantry path decision (a) picks.
 
-**Open risks / decisions.** (a) `PantryItem.ingredient_id` is NOT NULL and both scan
-paths copy the Product's ingredient into it: either make it nullable early (then
-`frontend/components/Pantry/_Pantry.tsx:63`'s ingredient lookup hides those rows and needs
-a fallback) or have the backend derive it from `product_id`. **Resolved by F7** (#32):
-`pantryitem` is Product-only (no `ingredient_id`), the pantry list renders from the
-embedded Product, and `addInstance` already accepts ingredient-less Products, so F20's
-ingredient-less path needs no pantry change; the rest of F20's scope stands. (b) There is no
-product edit UI today, so existing Products get a store only through `PUT /product/{id}`
-until something edits them (F13's drag-and-drop writes `storeOrder` only). Whether F20
-adds a minimal edit surface or that becomes a deferred follow-up is a planning decision.
+**Open risks / decisions.** (a) **Resolved by F7** (#32): `pantryitem` is Product-only (no
+`ingredient_id`), the pantry list renders from the embedded Product, and `addInstance`
+already accepts ingredient-less Products, so F20's ingredient-less path needs no pantry
+change; the rest of F20's scope stands. (b) There is no product edit UI today, so existing
+Products get a store only through `PUT /product/{id}` until something edits them (F13's
+drag-and-drop writes `storeOrder` only). Whether F20 adds a minimal edit surface or that
+becomes a deferred follow-up is a planning decision.
 
 ---
 
