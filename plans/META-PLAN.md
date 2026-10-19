@@ -868,7 +868,8 @@ built on the Pi or in an image stage (Node on ARM64 and the Pi's memory budget, 
 (c) Whether the database lives in a Docker named volume or a bind mount of
 `/srv/meals4irl/data` (rule 3 allows either; backups need a stable host path). (d) The
 F18/F7 table-rebuild scripts must run against the Pi's copy only after a backup there;
-moving the DB after Phase 3 means they have already run on WSL (F18's ran 2026-10-18).
+moving the DB after Phase 3 means they have already run on WSL (F18's and F7's ran
+2026-10-18).
 (e) iOS needs a secure context for the camera, so `m4i.local` over HTTP is a browse-only
 fallback, not a scanning path.
 
