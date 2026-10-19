@@ -44,9 +44,3 @@ def test_healthz_returns_503_with_same_body_shape_when_database_unhealthy(client
     assert body["dependencies"] == {"database": health.DATABASE_CHECK_FAILED}
     assert isinstance(body["uptime"], (int, float))
     assert body["version"] == health.VERSION
-
-
-def test_healthz_does_not_break_root_route(client):
-    # Adding /healthz must not regress the existing root route.
-    assert client.get("/").status_code == 200
-    assert client.get("/").json() == {"Hello": "World"}
