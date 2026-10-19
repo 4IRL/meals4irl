@@ -17,8 +17,9 @@ every mismatch.
 Operator checklist:
 
   1. Back up per README.md's "Backups" section (SQLite online backup to
-     ``backend/M4I.db.bak``). This is enforced: the script refuses to change the
-     database unless ``M4I.db.bak`` exists, is newer than ``M4I.db`` and opens as a
+     ``backend/M4I.db.bak``). This is enforced inside ``rebuild_pantryitem_table`` itself,
+     so a direct caller gets it too: before its first write it refuses to change the
+     database unless ``<db_path>.bak`` exists, is newer than ``db_path`` and opens as a
      SQLite database holding at least one table (``assert_recent_backup``).
   2. Run from ``backend/`` as a module, **before** starting the backend:
 
@@ -222,7 +223,9 @@ def _dropped_value_losses(connection: sqlite3.Connection) -> list[str]:
 def rebuild_pantryitem_table(db_path: str) -> bool:
     """Fix the recorded rows, then rebuild pantryitem into its F7 shape.
 
-    Returns True if it rebuilt, False if already done.
+    Returns True if it rebuilt, False if already done. Before any write it exits (SystemExit,
+    via ``assert_recent_backup``) unless a fresh ``<db_path>.bak`` exists; the no-op and the
+    read-only refusals need no backup.
     """
     state = pantryitem_rebuild_state(db_path)
     if state == "rebuilt":
@@ -236,6 +239,9 @@ def rebuild_pantryitem_table(db_path: str) -> bool:
         raise RuntimeError(
             "product is not in its F18 shape; run scripts.rebuild_product_table first"
         )
+    # The gate lives here, not only in main(), so a direct caller cannot skip it; a no-op
+    # (above) writes nothing and needs no fresh backup.
+    assert_recent_backup(db_path, f"{db_path}.bak")
 
     # Autocommit mode, so the PRAGMA below runs outside any transaction and BEGIN is explicit.
     connection = sqlite3.connect(db_path, isolation_level=None)
@@ -328,7 +334,7 @@ def rebuild_pantryitem_table(db_path: str) -> bool:
 
 
 def main() -> None:
-    """Every check runs before the first write: DB present, state, then the backup gate."""
+    """Check DB present; rebuild_pantryitem_table owns the state checks and backup gate."""
     if not os.path.exists("M4I.db"):
         sys.exit(
             "M4I.db not found in the current directory. Run from backend/ as "
@@ -338,7 +344,6 @@ def main() -> None:
     if pantryitem_rebuild_state("M4I.db") == "rebuilt":
         print("pantryitem: already rebuilt, nothing to do")
         return
-    assert_recent_backup()
     rebuild_pantryitem_table("M4I.db")
 
 

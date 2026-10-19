@@ -102,6 +102,12 @@ def _online_copy(source: str, destination: Path) -> None:
         source_conn.backup(copy_conn)
 
 
+def _backed_up_rebuild(db_path: str) -> bool:
+    """Take a fresh ``<db_path>.bak`` (the gate rebuild_pantryitem_table enforces), then rebuild."""
+    _online_copy(db_path, Path(f"{db_path}.bak"))
+    return rebuild_pantryitem_table(db_path)
+
+
 def _snapshot(db_path: str) -> tuple[list[tuple], list[tuple], list[tuple]]:
     """Every schema object plus all pantryitem and product rows, for unchanged-state checks."""
     schema = _query(db_path, "SELECT type, name, sql FROM sqlite_master ORDER BY name")
@@ -122,7 +128,7 @@ def _assert_aborts_unchanged(db_path: str, match: str, *expected_fragments: str)
     before = _snapshot(db_path)
 
     with pytest.raises(RuntimeError, match=match) as raised:
-        rebuild_pantryitem_table(db_path)
+        _backed_up_rebuild(db_path)
 
     for fragment in expected_fragments:
         assert fragment in str(raised.value)
@@ -130,7 +136,7 @@ def _assert_aborts_unchanged(db_path: str, match: str, *expected_fragments: str)
 
 
 def test_rebuild_slims_pantryitem(live_like_db: str):
-    assert rebuild_pantryitem_table(live_like_db) is True
+    assert _backed_up_rebuild(live_like_db) is True
 
     columns = _query(live_like_db, "PRAGMA table_info(pantryitem)")
     assert [row[1] for row in columns] == [
@@ -146,7 +152,7 @@ def test_rebuild_slims_pantryitem(live_like_db: str):
 def test_rebuild_preserves_rows_ids_and_kept_values(live_like_db: str):
     before = _query(live_like_db, f"SELECT {KEPT_PANTRY_COLUMNS} FROM pantryitem ORDER BY id")
 
-    rebuild_pantryitem_table(live_like_db)
+    _backed_up_rebuild(live_like_db)
 
     after = _query(live_like_db, f"SELECT {KEPT_PANTRY_COLUMNS} FROM pantryitem ORDER BY id")
     assert [row[0] for row in after] == [1, 2, 3, 4, 5, 6, 7]
@@ -158,7 +164,7 @@ def test_rebuild_applies_data_fixes(live_like_db: str):
     product_three_before = _product_row(live_like_db, 3)
     product_four_before = _product_row(live_like_db, 4)
 
-    rebuild_pantryitem_table(live_like_db)
+    _backed_up_rebuild(live_like_db)
 
     product_ids = _product_ids_by_pantry_row(live_like_db)
     assert {pantry_id: product_ids[pantry_id] for pantry_id in (4, 5, 6, 7)} == {4: 2, 5: 3, 6: 3, 7: 3}
@@ -178,7 +184,7 @@ def test_rebuild_applies_data_fixes(live_like_db: str):
 
 
 def test_rebuild_frozen_shape(live_like_db: str):
-    rebuild_pantryitem_table(live_like_db)
+    _backed_up_rebuild(live_like_db)
 
     assert _query(live_like_db, "SELECT name FROM sqlite_master WHERE name = 'pantryitem_new'") == []
     assert _query(live_like_db, "PRAGMA index_list(pantryitem)") == []
@@ -190,9 +196,10 @@ def test_rebuild_frozen_shape(live_like_db: str):
         )
 
 
-def test_rebuild_second_run_is_noop(live_like_db: str):
-    rebuild_pantryitem_table(live_like_db)
+def test_rebuild_second_run_is_noop_and_needs_no_backup(live_like_db: str):
+    _backed_up_rebuild(live_like_db)
     after_first_run = _snapshot(live_like_db)
+    os.remove(f"{live_like_db}.bak")
 
     assert rebuild_pantryitem_table(live_like_db) is False
 
@@ -309,8 +316,13 @@ def test_rebuild_refuses_pre_f18_product(tmp_path: Path):
     assert "store" not in pre_f18_product_ddl
     schema = LEGACY_SCHEMA[:3] + [pre_f18_product_ddl] + LEGACY_SCHEMA[4:]
     db_path = _build_db(tmp_path / "pre_f18.db", schema)
+    before = _snapshot(db_path)
 
-    _assert_aborts_unchanged(db_path, "rebuild_product_table")
+    # No .bak on purpose: this read-only refusal comes before the backup gate.
+    with pytest.raises(RuntimeError, match="rebuild_product_table first"):
+        rebuild_pantryitem_table(db_path)
+
+    assert _snapshot(db_path) == before
 
 
 def test_rebuild_raises_when_pantryitem_table_missing(tmp_path: Path):
@@ -323,13 +335,34 @@ def test_rebuild_raises_when_pantryitem_table_missing(tmp_path: Path):
         pantryitem_rebuild_state(path)
 
 
+def test_rebuild_exits_without_backup_and_leaves_db_unchanged(live_like_db: str):
+    before = _snapshot(live_like_db)
+
+    with pytest.raises(SystemExit, match=r"legacy\.db\.bak not found"):
+        rebuild_pantryitem_table(live_like_db)
+
+    assert _snapshot(live_like_db) == before
+
+
+def test_rebuild_exits_with_stale_backup_and_leaves_db_unchanged(live_like_db: str):
+    _online_copy(live_like_db, Path(f"{live_like_db}.bak"))
+    backup_mtime = os.path.getmtime(f"{live_like_db}.bak")
+    os.utime(live_like_db, (backup_mtime + 10, backup_mtime + 10))
+    before = _snapshot(live_like_db)
+
+    with pytest.raises(SystemExit, match="is older than"):
+        rebuild_pantryitem_table(live_like_db)
+
+    assert _snapshot(live_like_db) == before
+
+
 def test_pantryitem_rebuild_state(live_like_db: str, tmp_path: Path):
     partial_db = tmp_path / "partial.db"
     _online_copy(live_like_db, partial_db)
     _execute_with_foreign_keys_off(str(partial_db), "ALTER TABLE pantryitem DROP COLUMN store")
 
     assert pantryitem_rebuild_state(live_like_db) == "legacy"
-    rebuild_pantryitem_table(live_like_db)
+    _backed_up_rebuild(live_like_db)
     assert pantryitem_rebuild_state(live_like_db) == "rebuilt"
     assert pantryitem_rebuild_state(str(partial_db)) == "partial"
 
@@ -363,7 +396,8 @@ def test_main_exits_without_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def test_main_noop_when_already_rebuilt_needs_no_backup(run_dir: Path, capsys: pytest.CaptureFixture[str]):
-    rebuild_pantryitem_table(str(run_dir / "M4I.db"))
+    _backed_up_rebuild(str(run_dir / "M4I.db"))
+    os.remove(run_dir / "M4I.db.bak")
     capsys.readouterr()
 
     main()
