@@ -77,8 +77,8 @@ function renderModal(mode?: PantryItemModalMode) {
         checkDBForIngredient: vi.fn().mockResolvedValue(0),
         refreshPantry: vi.fn()
     };
-    render(<ScanModal mode={mode} {...props} />);
-    return props;
+    const { unmount } = render(<ScanModal mode={mode} {...props} />);
+    return { ...props, unmount };
 }
 
 // Type into the searchable Ingredient combobox, then pick the matching option
@@ -1441,14 +1441,46 @@ describe('ScanModal manual mode (Add Item)', () => {
         expect(screen.getByLabelText(/Find a product/i)).toBeInTheDocument();
     });
 
-    it('surfaces a failed instance load and offers Choose another', async () => {
+    it('names the product in a failed instance load, logs it and offers Choose another', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         mockedPantry.getPantryItems.mockRejectedValue(new Error('pantry fetch failed'));
         renderModal('manual');
 
         fireEvent.click(await screen.findByRole('button', { name: /Strawberries/ }));
 
-        expect(await screen.findByText('pantry fetch failed')).toBeInTheDocument();
+        expect(
+            await screen.findByText('Could not load pantry items for Strawberries: pantry fetch failed.')
+        ).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+            'Failed to load pantry items for product',
+            4,
+            'pantry fetch failed'
+        );
         expect(screen.getByRole('button', { name: /Choose another/i })).toBeInTheDocument();
+    });
+
+    it('drops a pick response that arrives after the modal closed', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        let rejectPick: (err: Error) => void = () => {};
+        mockedPantry.getPantryItems.mockReturnValue(
+            new Promise((_resolve, reject) => {
+                rejectPick = reject;
+            })
+        );
+        const { unmount } = renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /Strawberries/ }));
+        expect(screen.getByText('Loading pantry items…')).toBeInTheDocument();
+        unmount();
+        await act(async () => {
+            rejectPick(new Error('late failure'));
+        });
+
+        expect(consoleErrorSpy).not.toHaveBeenCalledWith(
+            'Failed to load pantry items for product',
+            expect.anything(),
+            expect.anything()
+        );
     });
 
     it('creates a new product without a barcode and offers it on Choose another', async () => {

@@ -192,24 +192,45 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     }, [detected]);
 
     // Manual mode: a picked product opens its pantry instances (archived
-    // included), exactly like a scanned known product.
+    // included), exactly like a scanned known product. Each pick takes a
+    // request id; a newer pick, "New product", "Choose another" or closing the
+    // modal bumps it, so a stale response is dropped (the barcode lookup gets
+    // the same guard from its effect's `cancelled` flag).
+    const pickRequestRef = useRef(0);
+    useEffect(
+        () => () => {
+            pickRequestRef.current += 1;
+        },
+        []
+    );
+
     const pickProduct = async (picked: Product) => {
+        const requestId = ++pickRequestRef.current;
         setLookupState('loading');
         setApiError(null);
         try {
-            setInstances(
-                await pantryAPI.getPantryItems({ product_id: picked.id, include_unlisted: true })
-            );
+            const items = await pantryAPI.getPantryItems({
+                product_id: picked.id,
+                include_unlisted: true
+            });
+            if (requestId !== pickRequestRef.current) return;
+            setInstances(items);
             setProduct(picked);
             setLookupState('done');
         } catch (err) {
-            setApiError(err instanceof Error ? err.message : 'Failed to load pantry items');
+            if (requestId !== pickRequestRef.current) return;
+            // Logged in every build, like the reference-data failures above; a
+            // superseded pick's failure is dropped silently instead.
+            const reason = errorReason(err);
+            console.error('Failed to load pantry items for product', picked.id, reason);
+            setApiError(`Could not load pantry items for ${picked.name}: ${asSentence(reason)}`);
             setLookupState('error');
         }
     };
 
     // Manual mode: "New product" opens the create form, like an unknown barcode.
     const startNewProduct = () => {
+        pickRequestRef.current += 1;
         setProduct(null);
         setInstances([]);
         setApiError(null);
@@ -220,6 +241,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     // mode clearDetected() resets the dedupe ref so the same code re-triggers,
     // then the camera restarts.
     const startOver = () => {
+        pickRequestRef.current += 1;
         setProduct(null);
         setInstances([]);
         setLookupState('idle');
