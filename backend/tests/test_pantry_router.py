@@ -1,3 +1,7 @@
+from sqlalchemy import event
+from sqlmodel import Session
+
+
 def _seed_ingredient(client):
     client.post("/ingredient", json={"name": "strawberries"})
 
@@ -142,6 +146,44 @@ def test_get_pantry_items_embeds_product(client):
     assert len(items) == 1
     assert items[0]["product"]["name"] == "Spaghetti Sauce"
     assert items[0]["product"] == EXPECTED_SEEDED_PRODUCT
+
+
+def test_get_pantry_items_loads_products_in_one_query(client, session: Session):
+    _seed_ingredient(client)
+    product_count = 3
+    for index in range(product_count):
+        product_response = client.post(
+            "/product",
+            json={"barcode": f"00000000000{index}", "name": f"Product {index}", "ingredient_id": 1},
+        )
+        assert product_response.status_code == 200
+        item_response = client.post(
+            "/pantry_item", json=_full_pantry_payload(product_id=product_response.json()["id"])
+        )
+        assert item_response.status_code == 200
+    # Empty the identity map so a lazy load would have to hit the database.
+    session.expunge_all()
+
+    executed_statements: list[str] = []
+
+    def record_statement(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        executed_statements.append(statement)
+
+    engine = session.get_bind()
+    event.listen(engine, "before_cursor_execute", record_statement)
+    try:
+        response = client.get("/pantry_items/")
+    finally:
+        event.remove(engine, "before_cursor_execute", record_statement)
+
+    assert response.status_code == 200
+    assert sorted(item["product"]["barcode"] for item in response.json()) == [
+        f"00000000000{index}" for index in range(product_count)
+    ]
+    # One SELECT for the pantry items plus one selectinload SELECT for all
+    # their products, however many items there are (no N+1).
+    selects = [statement for statement in executed_statements if statement.lstrip().upper().startswith("SELECT")]
+    assert len(selects) == 2
 
 
 def test_put_pantry_item_partial_preserves_unspecified_fields(client):
