@@ -211,6 +211,11 @@ const ProductCreateForm = ({
     const [lastStocked, setLastStocked] = useState<string>(dayjs().format('YYYY-MM-DD'));
     const [formError, setFormError] = useState<string | null>(null);
 
+    const updateNewIngredient = <Field extends keyof IngredientFormData>(
+        field: Field,
+        value: IngredientFormData[Field]
+    ): void => setNewIngredient(previous => ({ ...previous, [field]: value }));
+
     const sameNamedProducts = findSameNamedProducts(existingProducts, name);
 
     // Combobox options are select values: NEW_INGREDIENT pinned first, then
@@ -501,9 +506,7 @@ const ProductCreateForm = ({
                                     className={inputClasses}
                                     placeholder="e.g. sauce"
                                     value={newIngredient.name}
-                                    onChange={event =>
-                                        setNewIngredient(previous => ({ ...previous, name: event.target.value }))
-                                    }
+                                    onChange={event => updateNewIngredient('name', event.target.value)}
                                 />
                             </div>
                             <div className="flex-1 min-w-40">
@@ -516,9 +519,7 @@ const ProductCreateForm = ({
                                     className={inputClasses}
                                     placeholder="comma-separated, e.g. pasta, tomato"
                                     value={newIngredient.qualifiers}
-                                    onChange={event =>
-                                        setNewIngredient(previous => ({ ...previous, qualifiers: event.target.value }))
-                                    }
+                                    onChange={event => updateNewIngredient('qualifiers', event.target.value)}
                                 />
                             </div>
                         </div>
