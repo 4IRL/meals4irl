@@ -15,6 +15,7 @@ import {
 import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
 import {
     emptyIngredientForm,
+    emptyIngredientValuesForm,
     findMatchingIngredient,
     IngredientFormData,
     ingredientValuesUpdate,
@@ -203,7 +204,7 @@ const ProductCreateForm = ({
     const [ingredientChoice, setIngredientChoice] = useState<string>(NEW_INGREDIENT);
     const [newIngredient, setNewIngredient] = useState<IngredientFormData>(emptyIngredientForm);
     // Edits to the picked existing ingredient's density/units.
-    const [existingEdits, setExistingEdits] = useState<IngredientValuesForm>(emptyIngredientForm);
+    const [existingEdits, setExistingEdits] = useState<IngredientValuesForm>(emptyIngredientValuesForm);
     // The visible density input holds text that is not a number.
     const [densityUnparseable, setDensityUnparseable] = useState<boolean>(false);
     const [qty, setQty] = useState<string>('1');
@@ -248,10 +249,10 @@ const ProductCreateForm = ({
         );
     };
 
+    const findIngredientById = (choice: string): Ingredient | undefined =>
+        ingredients.find(ingredient => String(ingredient.id) === choice);
     const selectedIngredient =
-        ingredientChoice === NEW_INGREDIENT
-            ? undefined
-            : ingredients.find(ingredient => String(ingredient.id) === ingredientChoice);
+        ingredientChoice === NEW_INGREDIENT ? undefined : findIngredientById(ingredientChoice);
     // A "new" ingredient whose (name, qualifiers) already exists would be
     // linked to that ingredient on save, so warn and offer to edit it instead.
     const matchingIngredient =
@@ -267,7 +268,7 @@ const ProductCreateForm = ({
     const selectIngredient = (choice: string) => {
         setIngredientChoice(choice);
         setDensityUnparseable(false);
-        const picked = ingredients.find(ingredient => String(ingredient.id) === choice);
+        const picked = findIngredientById(choice);
         if (picked) setExistingEdits(toIngredientValuesForm(picked));
     };
 

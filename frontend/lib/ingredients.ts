@@ -63,6 +63,8 @@ export const isValidDensity = (density: number | undefined): boolean =>
 // The editable density/unit fields of an existing ingredient.
 export type IngredientValuesForm = Pick<IngredientFormData, 'density' | 'massUnit' | 'volumeUnit'>;
 
+export const emptyIngredientValuesForm: IngredientValuesForm = { density: '' };
+
 // The API returns null for unset fields, so normalize with `??`.
 export const toIngredientValuesForm = (ingredient: Ingredient): IngredientValuesForm => ({
     density: ingredient.density == null ? '' : String(ingredient.density),
