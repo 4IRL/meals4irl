@@ -7,8 +7,8 @@ import time
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
 
 import models  # noqa: F401 — ensures all table models are registered in SQLModel metadata
@@ -336,6 +336,7 @@ def _json_safe(value: object) -> object:
 
 @app.exception_handler(RequestValidationError)
 async def request_validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # App-wide: replaces FastAPI's default 422 handler for every route.
     # FastAPI's default handler echoes each error's `input`; a body carrying
     # NaN/Infinity (which json.loads accepts) would make that 422 response
     # itself fail to serialize and surface as a 500.
