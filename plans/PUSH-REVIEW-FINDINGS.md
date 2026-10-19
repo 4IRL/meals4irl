@@ -148,7 +148,7 @@ Source: [push-review-chore-meta-plan-update-f1.md](completed/meta-plan-update-f1
 
 Source: [push-review-chore-meta-plan-update-f18.md](completed/meta-plan-update-f18/reviews/push-review-chore-meta-plan-update-f18.md)
 
-- [ ] `planning-docs` `nit` **Re-wrap the overlong lines** — `plans/META-PLAN.md` "Where the work stands" Phase 3 paragraph, the "Shortest path" F19/F20 sentence, and the F15/F16 open-risk lines touched by the F18 fold-back — Re-wrap to the file's ~90-column width (whitespace only). — *partly done (verified 2026-10-18): Shortest-path and F15 lines now wrap at ~90 cols, but META-PLAN.md:52 (Where the work stands, 110 cols) and :869 (F16 risk d, 109 cols) are still overlong*
+- [x] `planning-docs` `nit` **Re-wrap the overlong lines** — `plans/META-PLAN.md` "Where the work stands" Phase 3 paragraph, the "Shortest path" F19/F20 sentence, and the F15/F16 open-risk lines touched by the F18 fold-back — Re-wrap to the file's ~90-column width (whitespace only). — *partly done (verified 2026-10-18): Shortest-path and F15 lines now wrap at ~90 cols, but META-PLAN.md:52 (Where the work stands, 110 cols) and :869 (F16 risk d, 109 cols) are still overlong* — *resolved on fix/push-review-findings (2026-10-19): whitespace-only re-wrap (no word changes per `git diff -w --word-diff`); META-PLAN.md:49-57 (Where the work stands, Phase 3 paragraph) and :864-873 (F16 open risks) now all ≤90 cols*
 
 ## F7 fold-back — [#33](https://github.com/4IRL/meals4irl/pull/33) `1b855d0`
 
