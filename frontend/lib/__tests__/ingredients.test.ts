@@ -5,6 +5,7 @@ import {
     findMatchingIngredient,
     ingredientValuesUpdate,
     isValidDensity,
+    parseDensity,
     parseQualifiers,
     toIngredientCreate,
     toIngredientValuesForm
@@ -70,6 +71,25 @@ describe('findMatchingIngredient', () => {
     it('returns undefined when qualifiers or case differ', () => {
         expect(findMatchingIngredient(ingredients, { name: 'butter', qualifiers: ['unsalted'] })).toBeUndefined();
         expect(findMatchingIngredient(ingredients, { name: 'Butter' })).toBeUndefined();
+    });
+});
+
+describe('parseDensity', () => {
+    it('parses numeric text, trimming whitespace', () => {
+        expect(parseDensity('0.9')).toBe(0.9);
+        expect(parseDensity(' 1.25 ')).toBe(1.25);
+        expect(parseDensity('0')).toBe(0);
+        expect(parseDensity('-1')).toBe(-1);
+    });
+
+    it('returns undefined for blank text', () => {
+        expect(parseDensity('')).toBeUndefined();
+        expect(parseDensity('   ')).toBeUndefined();
+    });
+
+    it('returns NaN for non-numeric text, which isValidDensity rejects', () => {
+        expect(parseDensity('abc')).toBeNaN();
+        expect(isValidDensity(parseDensity('abc'))).toBe(false);
     });
 });
 

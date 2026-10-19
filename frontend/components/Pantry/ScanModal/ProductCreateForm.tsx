@@ -20,6 +20,7 @@ import {
     ingredientValuesUpdate,
     IngredientValuesForm,
     isValidDensity,
+    parseDensity,
     toIngredientCreate,
     toIngredientValuesForm
 } from '@/lib/ingredients';
@@ -72,9 +73,6 @@ const comboboxPaperSx = {
     '& .MuiAutocomplete-option.Mui-focused': { backgroundColor: '#374151' },
     '& .MuiAutocomplete-option[aria-selected="true"]': { backgroundColor: '#312e81' }
 };
-
-const parseDensity = (raw: string): number | undefined =>
-    raw.trim() === '' ? undefined : Number(raw);
 
 const unitSelectClasses = 'w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white';
 
