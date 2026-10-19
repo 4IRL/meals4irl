@@ -175,12 +175,11 @@ and Android Chrome share-sheet), suites green.
 ## Sequencing rationale
 
 The true shape is `{1, 2} → 2.5 → 3 → 4 → {5, 6}`. Grocery (3) hard-depends on Pantry (1)
-and Units (2), which are mutually independent; 1 before 2 was a preference (retire the
-sibling repo first). Phase 2.5 has no dependency on 2; it is inserted before 3 because
-3's grocery list is mobile-primary and would hit the same LAN blocker. Deployment (4)
-follows a working end-to-end loop on a dev box but precedes enrichment (5), and Phase 6's
-auth becomes a hard prerequisite only if the app leaves the household boundary. 5 and 6
-are ordered by household impact, not dependency.
+and Units (2), which are mutually independent. Phase 2.5 has no dependency on 2; it is
+inserted before 3 because 3's grocery list is mobile-primary and would hit the same LAN
+blocker. Deployment (4) follows a working end-to-end loop on a dev box but precedes
+enrichment (5), and Phase 6's auth becomes a hard prerequisite only if the app leaves the
+household boundary. 5 and 6 are ordered by household impact, not dependency.
 
 ## Maintaining this file
 
