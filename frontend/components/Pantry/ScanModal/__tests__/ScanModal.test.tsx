@@ -108,6 +108,14 @@ function inputDensity(value: string, { badInput = false }: { badInput?: boolean 
     fireEvent.input(input, { target: { value } });
 }
 
+// Fill the create form's product name and new-ingredient name.
+function fillNewProduct(name: string) {
+    fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+        target: { value: name.toLowerCase() }
+    });
+}
+
 // Click Save the way a user would. For a value under an input's `min`, native
 // constraint validation blocks that click (jsdom enforces it, as browsers do):
 // pin that handleSubmit never ran, then submit the form directly so its own
@@ -1396,6 +1404,14 @@ describe('ScanModal manual mode (Add Item)', () => {
         containerUnit: 'ozm',
         ingredient_id: 3
     };
+    const blueberries: Product = {
+        id: 9,
+        barcode: null,
+        name: 'Blueberries',
+        containerSize: 6,
+        containerUnit: 'ozm',
+        ingredient_id: 42
+    };
 
     beforeEach(() => {
         scanState.detected = null;
@@ -1485,24 +1501,13 @@ describe('ScanModal manual mode (Add Item)', () => {
 
     it('creates a new product without a barcode and offers it on Choose another', async () => {
         mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
-        const blueberries: Product = {
-            id: 9,
-            barcode: null,
-            name: 'Blueberries',
-            containerSize: 6,
-            containerUnit: 'ozm',
-            ingredient_id: 42
-        };
         mockedProducts.createProduct.mockResolvedValue(blueberries);
         mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 31, product_id: 9 });
         renderModal('manual');
 
         fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
         expect(screen.getByRole('heading', { level: 2, name: 'New Product' })).toBeInTheDocument();
-        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'Blueberries' } });
-        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
-            target: { value: 'blueberries' }
-        });
+        fillNewProduct('Blueberries');
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
         expect(await screen.findByText(/Blueberries added to the pantry/i)).toBeInTheDocument();
@@ -1513,6 +1518,147 @@ describe('ScanModal manual mode (Add Item)', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Choose another/i }));
         expect(screen.getByRole('button', { name: /Blueberries/ })).toBeInTheDocument();
+    });
+
+    it('retries a failed pantry entry with "Add another" without re-creating the barcode-less product', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
+        mockedProducts.createProduct.mockResolvedValue(blueberries);
+        mockedPantry.createPantryItem
+            .mockRejectedValueOnce(new Error('pantry write failed'))
+            .mockResolvedValueOnce({ ...raguInstance, id: 31, product_id: 9 });
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        fillNewProduct('Blueberries');
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not add to pantry: pantry write failed. The product was saved — use "Add another" to retry. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'In Pantry' })).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+            'Failed to create pantry item for product',
+            9,
+            'pantry write failed'
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Add another/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalledTimes(2));
+        expect(mockedPantry.createPantryItem).toHaveBeenLastCalledWith(
+            expect.objectContaining({ product_id: 9 })
+        );
+        expect(mockedProducts.createProduct).toHaveBeenCalledTimes(1);
+
+        // The created product is in the picker even though its first pantry
+        // entry failed.
+        fireEvent.click(await screen.findByRole('button', { name: /Choose another/i }));
+        expect(screen.getByRole('button', { name: /Blueberries/ })).toBeInTheDocument();
+    });
+
+    it('returns to the product picker on Cancel without creating anything', async () => {
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        expect(screen.getByRole('heading', { level: 2, name: 'New Product' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.getByRole('heading', { level: 2, name: 'Add Item' })).toBeInTheDocument();
+        expect(screen.getByLabelText(/Find a product/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Strawberries/ })).toBeInTheDocument();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('shows "Saving…" on a disabled Save while saving, and re-enables Save after a failure', async () => {
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
+        let rejectCreate: (err: Error) => void = () => {};
+        mockedProducts.createProduct.mockReturnValueOnce(
+            new Promise((_resolve, reject) => {
+                rejectCreate = reject;
+            })
+        );
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        fillNewProduct('Blueberries');
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        const savingButton = await screen.findByRole('button', { name: 'Saving…' });
+        expect(savingButton).toBeDisabled();
+        await act(async () => {
+            rejectCreate(new Error('products down'));
+        });
+
+        expect(
+            await screen.findByText('Could not create product: products down. Ingredient was created.')
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Save$/i })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Saving…' })).not.toBeInTheDocument();
+    });
+
+    it('falls back to today when "Stocked on" is cleared', async () => {
+        // Fake only Date, so the testing-library waits keep real timers.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date(2026, 9, 18, 12));
+            mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
+            mockedProducts.createProduct.mockResolvedValue(blueberries);
+            mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 31, product_id: 9 });
+            renderModal('manual');
+
+            fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+            fillNewProduct('Blueberries');
+            const stockedOn = screen.getByLabelText(/Stocked on/i);
+            expect(stockedOn).toHaveValue('2026-10-18');
+            fireEvent.change(stockedOn, { target: { value: '' } });
+            // "Today" is read at submit time, not when the form opened.
+            vi.setSystemTime(new Date(2026, 9, 19, 12));
+            fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+            await waitFor(() =>
+                expect(mockedPantry.createPantryItem).toHaveBeenCalledWith(
+                    expect.objectContaining({ lastStocked: '2026-10-19' })
+                )
+            );
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('offers one Use button per same-named product and opens the one chosen', async () => {
+        const otherStrawberries: Product = {
+            ...strawberries,
+            id: 5,
+            brand: 'Naturipe',
+            containerSize: 16
+        };
+        mockedProducts.getProducts.mockResolvedValue([ragu, strawberries, otherStrawberries]);
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Strawberries' }
+        });
+
+        const useButtons = within(screen.getByRole('alert')).getAllByRole('button', { name: /^Use / });
+        expect(useButtons.map(button => button.textContent)).toEqual([
+            'Use Strawberries · Driscoll (8 ozm)',
+            'Use Strawberries · Naturipe (16 ozm)'
+        ]);
+        fireEvent.click(useButtons[1]);
+
+        expect(await screen.findByRole('heading', { name: 'In Pantry' })).toBeInTheDocument();
+        expect(mockedPantry.getPantryItems).toHaveBeenCalledWith({
+            product_id: 5,
+            include_unlisted: true
+        });
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
     });
 
     it('puts the search box above the New product button', async () => {
