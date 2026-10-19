@@ -121,4 +121,10 @@ describe('ingredientValuesUpdate', () => {
             volumeUnit: 'tbsp'
         });
     });
+
+    it('sends null for a cleared mass unit', () => {
+        expect(ingredientValuesUpdate(butter, { density: '0.9', massUnit: undefined, volumeUnit: undefined })).toEqual({
+            massUnit: null
+        });
+    });
 });

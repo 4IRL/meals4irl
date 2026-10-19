@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import Meals4IRL from '@/components/M4I';
 import { fetchRecipeKinds, fetchUsers } from '@/components/_M4IFunctions/APIFunctions';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { IngredientCreate } from '@/types/MealPlanTypes';
 
 vi.mock('@/components/_M4IFunctions/APIFunctions', () => ({
     fetchRecipeKinds: vi.fn(),
@@ -15,8 +17,23 @@ vi.mock('@/components/MealPlanner/_MealPlanner', () => ({
     default: () => null,
 }));
 
+// getIngredientID is private to M4I and only reaches the app as Pantry's
+// checkDBForIngredient prop, so a stub Pantry captures it for the lookup tests.
+const pantryProps: { checkDBForIngredient?: (ingredientFormData: IngredientCreate) => Promise<number> } = {};
+vi.mock('@/components/Pantry/_Pantry', () => ({
+    default: (props: typeof pantryProps) => {
+        pantryProps.checkDBForIngredient = props.checkDBForIngredient;
+        return null;
+    },
+}));
+
+vi.mock('@/api/ingredientsAPI', () => ({
+    ingredientsAPI: { getIngredients: vi.fn() },
+}));
+
 beforeEach(() => {
     vi.clearAllMocks();
+    pantryProps.checkDBForIngredient = undefined;
 });
 
 describe('Meals4IRL on-load fetching', () => {
@@ -38,5 +55,48 @@ describe('Meals4IRL on-load fetching', () => {
 
         expect(fetchUsers).toHaveBeenCalledTimes(1);
         expect(fetchRecipeKinds).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Meals4IRL ingredient lookup (Pantry checkDBForIngredient)', () => {
+    function renderPantryLookup() {
+        render(<Meals4IRL />);
+        fireEvent.click(screen.getByRole('button', { name: /Pantry/i }));
+        const lookup = pantryProps.checkDBForIngredient;
+        if (!lookup) throw new Error('Pantry did not receive checkDBForIngredient');
+        return lookup;
+    }
+
+    beforeEach(() => {
+        vi.mocked(ingredientsAPI.getIngredients).mockResolvedValue([
+            { id: 3, name: 'butter', qualifiers: ['salted'] },
+            { id: 4, name: 'butter' },
+        ]);
+    });
+
+    it('returns the id of the ingredient matching name and qualifiers', async () => {
+        const lookup = renderPantryLookup();
+
+        await expect(lookup({ name: 'butter', qualifiers: ['salted'] })).resolves.toBe(3);
+        await expect(lookup({ name: 'butter' })).resolves.toBe(4);
+        expect(ingredientsAPI.getIngredients).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns 0 when no ingredient matches', async () => {
+        const lookup = renderPantryLookup();
+
+        await expect(lookup({ name: 'butter', qualifiers: ['unsalted'] })).resolves.toBe(0);
+        await expect(lookup({ name: 'margarine' })).resolves.toBe(0);
+        vi.mocked(ingredientsAPI.getIngredients).mockResolvedValueOnce([]);
+        await expect(lookup({ name: 'butter' })).resolves.toBe(0);
+    });
+
+    // A failed fetch must reach the caller (ScanModal names the failing step),
+    // not read as "no match", which would create a duplicate ingredient.
+    it('propagates a failed ingredients fetch instead of returning 0', async () => {
+        const lookup = renderPantryLookup();
+        vi.mocked(ingredientsAPI.getIngredients).mockRejectedValueOnce(new Error('network down'));
+
+        await expect(lookup({ name: 'butter' })).rejects.toThrow('network down');
     });
 });

@@ -596,6 +596,69 @@ describe('ScanModal existing-ingredient match and edit', () => {
         expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { density: null });
     });
 
+    it('carries typed units over to the matching ingredient and sends them in the update', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'butter' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'salted' }
+        });
+        fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: 'kg' } });
+        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        fireEvent.click(screen.getByRole('button', { name: /Edit existing ingredient/i }));
+
+        // Typed units carried over; the untouched density keeps the stored value.
+        expect(screen.getByLabelText(/Mass Unit/i)).toHaveValue('kg');
+        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('tbsp');
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.9);
+
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, massUnit: 'kg', volumeUnit: 'tbsp' });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, {
+            massUnit: 'kg',
+            volumeUnit: 'tbsp'
+        });
+    });
+
+    it('sends null for a cleared mass unit', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        expect(screen.getByLabelText(/Mass Unit/i)).toHaveValue('g');
+
+        fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: '' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, massUnit: undefined });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { massUnit: null });
+    });
+
+    it('shows the updated values when the ingredient is re-picked after a saved update', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1, volumeUnit: 'tbsp' });
+        // The product write fails, so the form stays open with the update saved.
+        mockedProducts.createProduct.mockRejectedValueOnce(new Error('product write failed'));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        await screen.findByText(/Ingredient changes were saved\./);
+
+        await chooseIngredient('new', '+ New ingredient');
+        await chooseIngredient('butt', 'butter (salted)');
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(1.1);
+        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('tbsp');
+
+        // The refreshed ingredient is the new baseline: retrying sends no second update.
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
         { density: '0', blockedNatively: false },
         { density: '-1', blockedNatively: true }
