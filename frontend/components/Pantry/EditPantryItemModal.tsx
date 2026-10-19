@@ -33,6 +33,8 @@ const EditPantryItemModal = ({
     const [formError, setFormError] = useState<string | null>(null);
 
     const roomOptions = buildRoomOptions(rooms);
+    const { brand, containerSize, containerUnit } = item.product;
+    const productSummary = `${brand ? `${brand} · ` : ''}${containerSize} ${containerUnit}`;
 
     const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -94,12 +96,8 @@ const EditPantryItemModal = ({
                     </button>
                 </div>
                 {/* Read-only: the Product governs brand, size and unit. One
-                    template literal, so it renders as a single text node. */}
-                <div className="mb-4 text-gray-300">
-                    <p className={labelClasses}>
-                        {`${item.product.brand ? `${item.product.brand} · ` : ''}${item.product.containerSize} ${item.product.containerUnit}`}
-                    </p>
-                </div>
+                    string, so it renders as a single text node. */}
+                <p className="mb-4 text-sm font-medium text-gray-300">{productSummary}</p>
 
                 <div className="flex gap-4 mb-4">
                     <div className="flex-1">
