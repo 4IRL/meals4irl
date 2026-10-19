@@ -3,7 +3,10 @@
 # catches (missing required FK field) and what the FK-enforcing DB catches
 # (orphan recipe_kind_id at INSERT/UPDATE → IntegrityError → 409).
 
+from sqlmodel import select
+
 from models.recipe import Recipe
+from models.recipe_ingredient import RecipeIngredientLink
 from models.recipe_instruction import RecipeInstruction
 from models.recipe_kind import RecipeKind
 
@@ -326,6 +329,48 @@ def test_post_recipe_nested_orphan_recipe_kind_id_returns_409_and_rolls_back(cli
     assert response.json() == {"detail": "Recipe already exists."}
     # Whole transaction rolled back: no recipe row persisted.
     assert client.get("/recipes/").json() == []
+
+
+def test_post_recipe_nested_orphan_ingredient_id_rolls_back_flushed_recipe(client, session):
+    # Unlike the orphan recipe_kind_id case above, here the Recipe row flushes
+    # successfully (the first session.flush()) and the FK violation trips
+    # mid-transaction on the junction-row flush, at the second link's INSERT.
+    # The 409 rollback must also discard the already-flushed Recipe and the
+    # valid first link, leaving no partial rows behind.
+    kind = client.post("/recipe_kind", json={"name": "Dairy", "color": "#3b82f6"})
+    assert kind.status_code == 200
+    ingredient = client.post(
+        "/ingredient", json={"name": "flour", "qualifiers": ["all-purpose"]}
+    )
+    assert ingredient.status_code == 200
+
+    response = client.post(
+        "/recipe",
+        json={
+            "title": "Test",
+            "recipe_kind_id": kind.json()["id"],
+            "recipeIngredients": [
+                {
+                    "ingredient_id": ingredient.json()["id"],
+                    "order": 0,
+                    "qty": 500,
+                    "unit": "g",
+                },
+                {"ingredient_id": 999, "order": 1, "qty": 1, "unit": "tsp"},  # orphan FK
+            ],
+            "instructions": [
+                {"order": 0, "content": [{"t": "text", "v": "Mix."}]},
+            ],
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Recipe already exists."}
+    # Whole transaction rolled back, including the flushed Recipe row and the
+    # valid first link.
+    assert client.get("/recipes/").json() == []
+    assert session.exec(select(RecipeIngredientLink)).all() == []
+    assert session.exec(select(RecipeInstruction)).all() == []
 
 
 def test_post_recipe_duplicate_title_returns_409(client):
