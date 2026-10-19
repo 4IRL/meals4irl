@@ -205,10 +205,38 @@ def test_run_migration_skips_statements_for_missing_columns(
 
     assert rows_affected["pantryitem.containerUnit 'oz' -> 'ozm'"] == 0
     # The skip must not stop the loop: later and earlier statements still run.
-    assert list(rows_affected) == [label for label, _ in MIGRATION_STATEMENTS]
+    assert list(rows_affected) == [statement.label for statement in MIGRATION_STATEMENTS]
     assert rows_affected["ingredient.volumeUnit 'cm^3' -> 'cm³'"] == 1
     assert sugar_unit == "cm³"
     assert "skipped (no pantryitem.containerUnit column)" in capsys.readouterr().out
+
+
+def test_run_migration_reports_a_missing_table_distinctly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    # A database with no product table at all is skipped as "no product table",
+    # not misreported as a missing column; the other statements still run.
+    engine = create_engine(f"sqlite:///{tmp_path / 'no_product.db'}")
+    try:
+        SQLModel.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(text("DROP TABLE pantryitem"))
+            connection.execute(text("DROP TABLE product"))
+            connection.execute(
+                text("INSERT INTO ingredient (name, volumeUnit) VALUES ('sugar', 'cm^3')")
+            )
+
+        rows_affected = run_migration(engine)
+    finally:
+        engine.dispose()
+
+    output = capsys.readouterr().out
+    assert rows_affected["product.containerUnit 'each' -> 'ea'"] == 0
+    assert rows_affected["pantryitem.containerUnit 'oz' -> 'ozm'"] == 0
+    assert rows_affected["ingredient.volumeUnit 'cm^3' -> 'cm³'"] == 1
+    assert "product.containerUnit 'each' -> 'ea': skipped (no product table)" in output
+    assert "pantryitem.containerUnit 'oz' -> 'ozm': skipped (no pantryitem table)" in output
+    assert "column)" not in output
 
 
 def _create_backup_db_with_table(backup_path: Path) -> None:
