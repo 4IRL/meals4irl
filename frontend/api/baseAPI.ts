@@ -2,15 +2,10 @@
 // probably a mistake, so DEV builds warn once before falling back to `/api`.
 let warnedBlankApiBase = false;
 
-// Same-origin by default: the app calls `/api/...` and the Vite dev/preview
-// server (later, Phase 4's reverse proxy) forwards it to the backend, which
-// has no path prefix. `VITE_API_BASE_URL` overrides it at build time for
-// direct-to-backend use under plain `npm run dev` only (e.g.
-// `VITE_API_BASE_URL=http://localhost:8000 npm run dev`); under `dev:lan` it
-// defeats the purpose: a phone's `localhost` is the phone itself, and a
-// non-localhost `http://` backend URL would be blocked as mixed content on an
-// `https://` page. A trailing slash is stripped because every endpoint literal
-// starts with `/`; `VITE_API_BASE_URL=/` therefore means "same origin, no prefix".
+// Same-origin `/api` by default (the Vite proxy forwards it); build-time
+// `VITE_API_BASE_URL` overrides it for plain `npm run dev` only (dev:lan caveat:
+// README "Running locally" / "Mobile dev (LAN + HTTPS)"). Trailing slashes are
+// stripped (endpoints start with `/`), so `/` means same origin, no prefix.
 export function resolveApiBase(raw: string | undefined): string {
     const trimmed = raw?.trim() ?? '';
     if (trimmed === '') {
