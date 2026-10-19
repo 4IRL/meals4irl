@@ -33,6 +33,9 @@ vi.mock('@/api/ingredientsAPI', () => ({
 vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: { getRooms: vi.fn() }
 }));
+vi.mock('@/api/productsAPI', () => ({
+    productsAPI: { getProducts: vi.fn().mockResolvedValue([]), getProductByBarcode: vi.fn() }
+}));
 
 const mockedPantry = vi.mocked(pantryAPI);
 const mockedIngredients = vi.mocked(ingredientsAPI);
@@ -123,6 +126,31 @@ async function renderPantry() {
     // Wait past the initial-load fetch (Loading... early return).
     await screen.findByText('Ragu Sauce');
 }
+
+describe('Pantry Scan Item / Add Item', () => {
+    it('opens Add Item as the product picker and closes it', async () => {
+        await renderPantry();
+
+        fireEvent.click(screen.getByRole('button', { name: /Add Item/i }));
+
+        expect(screen.getByRole('heading', { name: 'Add Item' })).toBeInTheDocument();
+        expect(await screen.findByLabelText(/Find a product/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /New product/i })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.queryByRole('heading', { name: 'Add Item' })).not.toBeInTheDocument();
+    });
+
+    it('opens Scan Item as the scanner', async () => {
+        await renderPantry();
+
+        fireEvent.click(screen.getByRole('button', { name: /Scan Item/i }));
+
+        expect(screen.getByRole('heading', { name: 'Scan Item' })).toBeInTheDocument();
+        expect(screen.queryByLabelText(/Find a product/i)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Close scanner' })).toBeInTheDocument();
+    });
+});
 
 describe('Pantry room column and filter', () => {
     it('shows hierarchical room paths and an em-dash for unassigned items', async () => {

@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
 
 import PantrySearchBar from "./PantrySearchBar";
-import CreatePantryItemModal from "./CreatePantryItemModal/_CreatePantryItemModal";
 import EditPantryItemModal from "./EditPantryItemModal";
-import ScanModal from "./ScanModal/_ScanModal";
+import ScanModal, { PantryItemModalMode } from "./ScanModal/_ScanModal";
 import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlanTypes";
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from "@/api/ingredientsAPI";
@@ -39,8 +38,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [roomFilter, setRoomFilter] = useState<string>(ALL_ROOMS);
     const [showOutOfStock, setShowOutOfStock] = useState<boolean>(false);
     const [showArchived, setShowArchived] = useState<boolean>(false);
-    const [showCreateIngredientModal, setShowCreateIngredientModal] = useState<boolean>(false);
-    const [showScanModal, setShowScanModal] = useState<boolean>(false);
+    // "Scan Item" and "Add Item" open the same modal; null = closed.
+    const [itemModalMode, setItemModalMode] = useState<PantryItemModalMode | null>(null);
     const [editItem, setEditItem] = useState<PantryItem | null>(null);
 
     const initialLoadRef = useRef(true);
@@ -217,14 +216,14 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     </button>
                     <button
                         className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
-                        onClick={() => setShowScanModal(true)}
+                        onClick={() => setItemModalMode('scan')}
                     >
                         <ScanLine size={18} className="mr-2" />
                         Scan Item
                     </button>
                     <button
                         className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
-                        onClick={() => setShowCreateIngredientModal(true)}
+                        onClick={() => setItemModalMode('manual')}
                     >
                         <Plus size={18} className="mr-2" />
                         Add Item
@@ -323,15 +322,6 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                 </div>
             </div>
 
-            {/* Create Ingredient Modal */}
-            {showCreateIngredientModal && (
-                <CreatePantryItemModal
-                    setShowCreateIngredientModal={setShowCreateIngredientModal}
-                    checkDBForIngredient={checkDBForIngredient}
-                    refreshPantry={fetchPantry}
-                />
-            )}
-
             {/* Edit Pantry Item Modal */}
             {editItem && (
                 <EditPantryItemModal
@@ -342,10 +332,11 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                 />
             )}
 
-            {/* Barcode Scanner Modal — unmounting releases the camera */}
-            {showScanModal && (
+            {/* Scan Item / Add Item modal — unmounting releases the camera */}
+            {itemModalMode && (
                 <ScanModal
-                    onClose={() => setShowScanModal(false)}
+                    mode={itemModalMode}
+                    onClose={() => setItemModalMode(null)}
                     checkDBForIngredient={checkDBForIngredient}
                     refreshPantry={fetchPantry}
                 />

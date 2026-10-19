@@ -1,7 +1,7 @@
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-import ScanModal from '@/components/Pantry/ScanModal/_ScanModal';
+import ScanModal, { PantryItemModalMode } from '@/components/Pantry/ScanModal/_ScanModal';
 import { APIError } from '@/api/baseAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
@@ -33,7 +33,7 @@ vi.mock('@/hooks/useScanLoop', () => ({
 }));
 
 vi.mock('@/api/productsAPI', () => ({
-    productsAPI: { getProductByBarcode: vi.fn(), createProduct: vi.fn() }
+    productsAPI: { getProductByBarcode: vi.fn(), createProduct: vi.fn(), getProducts: vi.fn() }
 }));
 vi.mock('@/api/pantryAPI', () => ({
     pantryAPI: { getPantryItems: vi.fn(), updatePantry: vi.fn(), createPantryItem: vi.fn() }
@@ -42,7 +42,7 @@ vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: { getRooms: vi.fn() }
 }));
 vi.mock('@/api/ingredientsAPI', () => ({
-    ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() }
+    ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn(), updateIngredient: vi.fn() }
 }));
 
 const mockedProducts = vi.mocked(productsAPI);
@@ -71,14 +71,29 @@ const raguInstance: PantryItem = {
     product: ragu
 };
 
-function renderModal() {
+function renderModal(mode?: PantryItemModalMode) {
     const props = {
         onClose: vi.fn(),
         checkDBForIngredient: vi.fn().mockResolvedValue(0),
         refreshPantry: vi.fn()
     };
-    render(<ScanModal {...props} />);
+    render(<ScanModal mode={mode} {...props} />);
     return props;
+}
+
+// Type into the searchable Ingredient combobox, then pick the matching option
+// (options load asynchronously with the reference data, hence findByRole).
+// Focus first, as a real user typing would: MUI resyncs an unfocused input's
+// text to the selected option's label on re-render.
+function typeIngredientSearch(search: string) {
+    const input = screen.getByLabelText(/^Ingredient$/i);
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value: search } });
+}
+
+async function chooseIngredient(search: string, optionName: string) {
+    typeIngredientSearch(search);
+    fireEvent.click(await screen.findByRole('option', { name: optionName }));
 }
 
 beforeEach(() => {
@@ -331,6 +346,268 @@ describe('ScanModal unknown-product create flow', () => {
             expect.objectContaining({ ingredient_id: 7 })
         );
     });
+
+    it('creates a new ingredient with its qualifiers, density and units', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'pasta sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 23 });
+
+        const props = renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Marinara' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: ' pasta sauce ' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'red, tomato' }
+        });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.05' } });
+        fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: 'g' } });
+        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'mL' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        const expectedIngredient = {
+            name: 'pasta sauce',
+            qualifiers: ['red', 'tomato'],
+            density: 1.05,
+            massUnit: 'g',
+            volumeUnit: 'mL'
+        };
+        expect(props.checkDBForIngredient).toHaveBeenCalledWith(expectedIngredient);
+        expect(mockedIngredients.createIngredient).toHaveBeenCalledWith(expectedIngredient);
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({ ingredient_id: 42 })
+        );
+    });
+
+    it('links a picked existing ingredient without looking up or creating one', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.getIngredients.mockResolvedValue([
+            { id: 5, name: 'butter', qualifiers: ['salted'] }
+        ]);
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 5 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 24 });
+
+        const props = renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Kerrygold' }
+        });
+        await chooseIngredient('butt', 'butter (salted)');
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(props.checkDBForIngredient).not.toHaveBeenCalled();
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({ ingredient_id: 5 })
+        );
+    });
+});
+
+describe('ProductCreateForm ingredient search', () => {
+    beforeEach(() => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.getIngredients.mockResolvedValue([
+            { id: 3, name: 'strawberries' },
+            { id: 5, name: 'butter', qualifiers: ['salted'] },
+            { id: 6, name: 'apples', qualifiers: ['gala'] },
+            { id: 7, name: 'butter', qualifiers: ['unsalted'] }
+        ]);
+    });
+
+    async function optionNames() {
+        const listbox = await screen.findByRole('listbox');
+        return within(listbox)
+            .getAllByRole('option')
+            .map(option => option.textContent);
+    }
+
+    it('lists ingredients alphabetically under a pinned "+ New ingredient"', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        await waitFor(() => expect(mockedIngredients.getIngredients).toHaveBeenCalled());
+
+        fireEvent.keyDown(screen.getByLabelText(/^Ingredient$/i), { key: 'ArrowDown' });
+
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual([
+                '+ New ingredient',
+                'apples (gala)',
+                'butter (salted)',
+                'butter (unsalted)',
+                'strawberries'
+            ])
+        );
+    });
+
+    it('filters as you type, case-insensitively, keeping "+ New ingredient"', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        typeIngredientSearch('BUT');
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual([
+                '+ New ingredient',
+                'butter (salted)',
+                'butter (unsalted)'
+            ])
+        );
+
+        typeIngredientSearch('zzz');
+        await waitFor(async () => expect(await optionNames()).toEqual(['+ New ingredient']));
+    });
+
+    it('switches back to the new-ingredient fields when "+ New ingredient" is picked', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        await chooseIngredient('straw', 'strawberries');
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+
+        // "+ New ingredient" survives any search text.
+        await chooseIngredient('new', '+ New ingredient');
+        expect(screen.getByLabelText(/Ingredient Name/i)).toBeInTheDocument();
+    });
+});
+
+describe('ScanModal existing-ingredient match and edit', () => {
+    const butter = {
+        id: 5,
+        name: 'butter',
+        qualifiers: ['salted'],
+        density: 0.9,
+        massUnit: 'g',
+        volumeUnit: 'mL'
+    };
+
+    beforeEach(() => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.getIngredients.mockResolvedValue([butter]);
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 5 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 25 });
+    });
+
+    async function openFormWithButter() {
+        const props = renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Kerrygold' }
+        });
+        return props;
+    }
+
+    it('warns when a new ingredient matches an existing one, and no warning otherwise', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'butter' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'salted' }
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            '“butter (salted)” already exists. Saving will link to it and ignore the density and units entered here.'
+        );
+    });
+
+    it('edits the matching ingredient, carrying typed values over and sending only the changes', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'butter' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'salted' }
+        });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0.95' } });
+        fireEvent.click(screen.getByRole('button', { name: /Edit existing ingredient/i }));
+
+        expect(screen.getByLabelText(/^Ingredient$/i)).toHaveValue('butter (salted)');
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+        // Typed density carried over; units untouched keep the stored values.
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.95);
+        expect(screen.getByLabelText(/Mass Unit/i)).toHaveValue('g');
+
+        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({
+            ...butter,
+            density: 0.95,
+            volumeUnit: 'tbsp'
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, {
+            density: 0.95,
+            volumeUnit: 'tbsp'
+        });
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({ ingredient_id: 5 })
+        );
+    });
+
+    it('prefills a picked ingredient and sends null for a cleared density', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.9);
+        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('mL');
+
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: undefined });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { density: null });
+    });
+
+    it('rejects an invalid edited density without calling the API', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Ingredient density must be greater than 0.')
+        ).toBeInTheDocument();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('surfaces an ingredient update failure and creates nothing else', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        mockedIngredients.updateIngredient.mockRejectedValue(new Error('Ingredient not found.'));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(await screen.findByText('Ingredient not found.')).toBeInTheDocument();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    });
+});
+
+describe('ProductCreateForm same-name warning in scan mode', () => {
+    it('does not warn about same-named products when a barcode was scanned', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: ragu.name } });
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(mockedProducts.getProducts).not.toHaveBeenCalled();
+    });
 });
 
 describe('ProductCreateForm validation', () => {
@@ -409,6 +686,32 @@ describe('ProductCreateForm validation', () => {
             await screen.findByText('An ingredient link is required (pick or create one).')
         ).toBeInTheDocument();
         expectNoCreateCalls();
+    });
+
+    it('rejects a zero ingredient density without calling the API', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Ingredient density must be greater than 0.')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+    });
+
+    it('offers mass units without the display-only x', async () => {
+        await openCreateForm();
+
+        const massSelect = within(screen.getByLabelText(/Mass Unit/i));
+        expect(massSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
+        expect(massSelect.getByRole('option', { name: 'g' })).toBeInTheDocument();
     });
 
     it('rejects a cleared (zero) quantity without calling the API', async () => {
@@ -634,5 +937,150 @@ describe('ScanModal sad paths', () => {
             9,
             'pantry write failed'
         );
+    });
+});
+
+describe('ScanModal manual mode (Add Item)', () => {
+    const strawberries: Product = {
+        id: 4,
+        barcode: null,
+        name: 'Strawberries',
+        brand: 'Driscoll',
+        containerSize: 8,
+        containerUnit: 'ozm',
+        ingredient_id: 3
+    };
+
+    beforeEach(() => {
+        scanState.detected = null;
+        mockedProducts.getProducts.mockResolvedValue([ragu, strawberries]);
+    });
+
+    it('shows a sorted, searchable product picker without starting the camera', async () => {
+        renderModal('manual');
+
+        expect(screen.getByRole('heading', { name: 'Add Item' })).toBeInTheDocument();
+        const strawberryButton = await screen.findByRole('button', { name: /Strawberries/ });
+        const raguButton = screen.getByRole('button', { name: /Old World Style/ });
+        // Sorted by name: "Old World…" before "Strawberries".
+        expect(raguButton.compareDocumentPosition(strawberryButton)).toBe(
+            Node.DOCUMENT_POSITION_FOLLOWING
+        );
+        expect(startCamera).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText(/Find a product/i), { target: { value: 'driscoll' } });
+        expect(screen.getByRole('button', { name: /Strawberries/ })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Old World Style/ })).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/Find a product/i), { target: { value: 'zzz' } });
+        expect(screen.getByText('No products match.')).toBeInTheDocument();
+    });
+
+    it('opens the pantry list for a picked product, like a scanned known product', async () => {
+        mockedPantry.getPantryItems.mockResolvedValue([
+            { ...raguInstance, id: 30, product_id: 4, product: strawberries }
+        ]);
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /Strawberries/ }));
+
+        expect(await screen.findByRole('heading', { name: 'In Pantry' })).toBeInTheDocument();
+        expect(mockedPantry.getPantryItems).toHaveBeenCalledWith({
+            product_id: 4,
+            include_unlisted: true
+        });
+        expect(screen.getByRole('button', { name: /Add another/i })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Choose another/i }));
+        expect(screen.getByLabelText(/Find a product/i)).toBeInTheDocument();
+    });
+
+    it('surfaces a failed instance load and offers Choose another', async () => {
+        mockedPantry.getPantryItems.mockRejectedValue(new Error('pantry fetch failed'));
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /Strawberries/ }));
+
+        expect(await screen.findByText('pantry fetch failed')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Choose another/i })).toBeInTheDocument();
+    });
+
+    it('creates a new product without a barcode and offers it on Choose another', async () => {
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
+        const blueberries: Product = {
+            id: 9,
+            barcode: null,
+            name: 'Blueberries',
+            containerSize: 6,
+            containerUnit: 'ozm',
+            ingredient_id: 42
+        };
+        mockedProducts.createProduct.mockResolvedValue(blueberries);
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 31, product_id: 9 });
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        expect(screen.getByRole('heading', { level: 2, name: 'New Product' })).toBeInTheDocument();
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'Blueberries' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'blueberries' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(await screen.findByText(/Blueberries added to the pantry/i)).toBeInTheDocument();
+        const created = mockedProducts.createProduct.mock.calls[0][0];
+        expect(created.barcode).toBeUndefined();
+        expect(created.format).toBeUndefined();
+        expect(created).toEqual(expect.objectContaining({ name: 'Blueberries', ingredient_id: 42 }));
+
+        fireEvent.click(screen.getByRole('button', { name: /Choose another/i }));
+        expect(screen.getByRole('button', { name: /Blueberries/ })).toBeInTheDocument();
+    });
+
+    it('puts the search box above the New product button', async () => {
+        renderModal('manual');
+
+        const search = await screen.findByLabelText(/Find a product/i);
+        const newProduct = screen.getByRole('button', { name: /New product/i });
+        expect(search.compareDocumentPosition(newProduct)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it('warns about a same-named product and switches to it on request', async () => {
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'Straw' } });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: '  strawberries ' }
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'A product with this name already exists.'
+        );
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Use Strawberries · Driscoll (8 ozm)' })
+        );
+
+        expect(await screen.findByRole('heading', { name: 'In Pantry' })).toBeInTheDocument();
+        expect(mockedPantry.getPantryItems).toHaveBeenCalledWith({
+            product_id: 4,
+            include_unlisted: true
+        });
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('warns when the product list fails to load but still offers New product', async () => {
+        mockedProducts.getProducts.mockRejectedValue(new Error('products down'));
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        renderModal('manual');
+
+        expect(
+            await screen.findByText('Failed to load products — pickers may be empty')
+        ).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load products:', 'products down');
+        expect(screen.getByText('No products yet.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /New product/i })).toBeInTheDocument();
     });
 });
