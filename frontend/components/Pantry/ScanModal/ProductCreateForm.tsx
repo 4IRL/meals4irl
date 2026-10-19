@@ -201,6 +201,7 @@ const ProductCreateForm = ({
     // containerUnitOptions, so the compiler enforces the vocabulary end-to-end
     // — unlike EditPantryItemModal, no legacy out-of-list unit can enter here.
     const [containerUnit, setContainerUnit] = useState<ProductCreate['containerUnit']>('ea');
+    // "+ New ingredient" is the one option always present (even with no ingredients loaded).
     const [ingredientChoice, setIngredientChoice] = useState<string>(NEW_INGREDIENT);
     const [newIngredient, setNewIngredient] = useState<IngredientFormData>(emptyIngredientForm);
     // Edits to the picked existing ingredient's density/units.
