@@ -167,7 +167,9 @@ and Android Chrome share-sheet), suites green.
 
 **Why here.** A quality-of-life multiplier, ordered after the deployed core loop.
 
-### Phase 6: Hosting hardening & multi-user polish · planned (as needed)
+### Phase 6: Hosting hardening & multi-user polish · planned
+
+Taken up as needed.
 
 - Auth, CORS/env cleanup, CI, and public hosting if the app leaves the household boundary.
 - Per-day meal-plan notes and accumulated meal-planner UX debt.
