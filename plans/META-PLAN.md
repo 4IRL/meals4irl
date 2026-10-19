@@ -1015,8 +1015,7 @@ Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. 
 
 - **Hard chains:** F11 → F12 → F13 → F14 → F16 → F17; F9 → F12; F19 → F20 → F13.
 - **Soft preferences:** F10, F8 and F15 are free-floating and can run in a worktree beside
-  the grocery chain; F10 and F20 both edit the scan surface (`ScanModal/`), so run them one
-  at a time.
+  the grocery chain.
 - **Couplings to honor (planner):** F9 and F15 both edit the planner grid
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
   second onto the first. F15 lowers invariant 4's expected-skip count to zero.
