@@ -1,9 +1,10 @@
 """One-time, idempotent table rebuild giving the live ``product`` table its F18 shape.
 
-It creates the ``store`` table (if missing) and rebuilds ``product`` with a nullable
-``ingredient_id``, a nullable ``store_id`` (FK ``store.id``) and a nullable float
-``storeOrder``, keeping every row and its id. ``create_all`` cannot do this: it never alters an
-existing table. This is the template for later table-rebuild scripts.
+It creates the ``store`` table (if missing; an existing one must match its frozen columns and
+indexes, or the run rolls back) and rebuilds ``product`` with a nullable ``ingredient_id``, a
+nullable ``store_id`` (FK ``store.id``) and a nullable float ``storeOrder``, keeping every row
+and its id. ``create_all`` cannot do this: it never alters an existing table. This is the
+template for later table-rebuild scripts.
 
 Operator checklist:
 
@@ -64,6 +65,18 @@ COPIED_COLUMNS = (
     "containerSize", "containerUnit", "ingredient_id", "id",
 )
 NEW_COLUMNS = {"store_id", "storeOrder"}
+# What STORE_DDL produces: (name, type, notnull, pk) per column in order (PRAGMA table_info),
+# and (name, unique, origin, columns) per index (PRAGMA index_list/index_info), with no
+# triggers. A store table that already exists must match both, since IF NOT EXISTS would
+# silently keep a different shape.
+STORE_COLUMNS: list[tuple[str, str, int, int]] = [
+    ("name", "VARCHAR", 1, 0),
+    ("color", "VARCHAR", 1, 0),
+    ("id", "INTEGER", 1, 1),
+]
+STORE_INDEXES: list[tuple[str, int, str, tuple[str, ...]]] = [
+    ("sqlite_autoindex_store_1", 1, "u", ("name",)),
+]
 
 
 def _product_column_names(db_path: str) -> set[str]:
@@ -128,6 +141,38 @@ def rebuild_product_table(db_path: str) -> bool:
             raise RuntimeError(
                 f"product has unexpected indexes or triggers {product_objects_sql}; rolled back"
             )
+        store_columns = [
+            (row[1], row[2], row[3], row[5])
+            for row in connection.execute("PRAGMA table_info(store)")
+        ]
+        if store_columns:
+            if store_columns != STORE_COLUMNS:
+                raise RuntimeError(
+                    f"existing store columns {store_columns} differ from the expected "
+                    f"{STORE_COLUMNS}; rolled back"
+                )
+            store_indexes = [
+                (
+                    row[1],
+                    row[2],
+                    row[3],
+                    tuple(
+                        info[0]
+                        for info in connection.execute(
+                            "SELECT name FROM pragma_index_info(?) ORDER BY seqno", (row[1],)
+                        )
+                    ),
+                )
+                for row in connection.execute("PRAGMA index_list(store)")
+            ]
+            store_trigger_count = connection.execute(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'store'"
+            ).fetchone()[0]
+            if store_indexes != STORE_INDEXES or store_trigger_count:
+                raise RuntimeError(
+                    f"existing store indexes {store_indexes} (and {store_trigger_count} "
+                    f"triggers) differ from the expected {STORE_INDEXES}; rolled back"
+                )
         quoted_columns = ", ".join(f'"{column}"' for column in COPIED_COLUMNS)
         connection.execute(STORE_DDL)
         connection.execute(PRODUCT_NEW_DDL)

@@ -13,7 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from scripts.rebuild_product_table import main, product_rebuild_state, rebuild_product_table
+from scripts.rebuild_product_table import (
+    STORE_COLUMNS,
+    main,
+    product_rebuild_state,
+    rebuild_product_table,
+)
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -149,7 +154,8 @@ def test_rebuild_creates_store_table(legacy_db: str):
     rebuild_product_table(legacy_db)
 
     assert _query(legacy_db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'store'") == [("store",)]
-    assert [row[1] for row in _query(legacy_db, "PRAGMA table_info(store)")] == ["name", "color", "id"]
+    store_info = _query(legacy_db, "PRAGMA table_info(store)")
+    assert [(row[1], row[2], row[3], row[5]) for row in store_info] == STORE_COLUMNS
     with closing(sqlite3.connect(legacy_db)) as conn:
         conn.execute("INSERT INTO store (name, color) VALUES ('Costco', '#2e7d32')")
         with pytest.raises(sqlite3.IntegrityError):
@@ -182,6 +188,91 @@ def test_rebuild_tolerates_existing_store_table(legacy_db: str):
 
     assert _query(legacy_db, "SELECT name, color, id FROM store") == [("Costco", "#2e7d32", 1)]
     assert _query(legacy_db, "PRAGMA foreign_key_check") == []
+
+
+@pytest.mark.parametrize(
+    ("store_statements", "message"),
+    [
+        (
+            ["CREATE TABLE store (name VARCHAR NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (id))"],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color VARCHAR, "
+                "id INTEGER NOT NULL, PRIMARY KEY (id), UNIQUE (name))"
+            ],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color TEXT NOT NULL, "
+                "id INTEGER NOT NULL, PRIMARY KEY (id), UNIQUE (name))"
+            ],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (id INTEGER NOT NULL, name VARCHAR NOT NULL, "
+                "color VARCHAR NOT NULL, PRIMARY KEY (id), UNIQUE (name))"
+            ],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color VARCHAR NOT NULL, "
+                "id INTEGER NOT NULL, extra TEXT, PRIMARY KEY (id), UNIQUE (name))"
+            ],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color VARCHAR NOT NULL, "
+                "id INTEGER NOT NULL, PRIMARY KEY (id))"
+            ],
+            "existing store indexes",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color VARCHAR NOT NULL, "
+                "id INTEGER NOT NULL, PRIMARY KEY (id), UNIQUE (color))"
+            ],
+            "existing store indexes",
+        ),
+        (
+            [EXISTING_STORE_DDL, "CREATE INDEX ix_store_color ON store (color)"],
+            "existing store indexes",
+        ),
+        (
+            [
+                EXISTING_STORE_DDL,
+                "CREATE TRIGGER store_noop AFTER INSERT ON store BEGIN SELECT 1; END",
+            ],
+            "existing store indexes",
+        ),
+    ],
+    ids=[
+        "missing_column",
+        "nullable_color",
+        "wrong_type",
+        "reordered_columns",
+        "extra_column",
+        "missing_unique",
+        "unique_on_wrong_column",
+        "extra_index",
+        "trigger",
+    ],
+)
+def test_rebuild_refuses_mismatched_existing_store_table(
+    legacy_db: str, store_statements: list[str], message: str
+):
+    _execute_with_foreign_keys_off(legacy_db, *store_statements)
+    before = _snapshot(legacy_db)
+
+    with pytest.raises(RuntimeError, match=message):
+        rebuild_product_table(legacy_db)
+
+    assert _snapshot(legacy_db) == before
 
 
 def test_rebuild_second_run_is_noop(legacy_db: str):
