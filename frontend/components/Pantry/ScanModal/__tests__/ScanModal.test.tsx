@@ -96,6 +96,18 @@ async function chooseIngredient(search: string, optionName: string) {
     fireEvent.click(await screen.findByRole('option', { name: optionName }));
 }
 
+// Simulate typing into the Density number input. jsdom never sets
+// validity.badInput, so stub it: unparseable text (e.g. "1e") reads as value ''
+// with badInput true in a real browser.
+function inputDensity(value: string, { badInput = false }: { badInput?: boolean } = {}) {
+    const input = screen.getByLabelText(/^Density$/i);
+    Object.defineProperty(input, 'validity', {
+        configurable: true,
+        value: { badInput }
+    });
+    fireEvent.input(input, { target: { value } });
+}
+
 beforeEach(() => {
     scanState.detected = { value: '036200002506', format: 'ean_13' };
     mockedRooms.getRooms.mockResolvedValue([{ id: 1, name: 'Pantry', parent_id: null }]);
@@ -583,6 +595,58 @@ describe('ScanModal existing-ingredient match and edit', () => {
         expect(mockedProducts.createProduct).not.toHaveBeenCalled();
     });
 
+    it('flags unparseable edited density text and blocks the save until it is fixed', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+        expect(screen.getByLabelText(/^Density$/i)).toHaveAttribute('aria-invalid', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        expect(
+            await screen.findByText('Ingredient density must be a number.')
+        ).toBeInTheDocument();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+
+        inputDensity('1.1');
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1 });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { density: 1.1 });
+    });
+
+    it('clears the unparseable-density flag when another ingredient is picked', async () => {
+        await openFormWithButter();
+
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+        expect(screen.getByLabelText(/^Density$/i)).toHaveAttribute('aria-invalid', 'false');
+    });
+
+    it('clears the unparseable-density flag on "Edit existing ingredient"', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'butter' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'salted' }
+        });
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Edit existing ingredient/i }));
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+        // The unparseable text read as blank, so the stored density carries over.
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.9);
+        expect(screen.getByLabelText(/^Density$/i)).toHaveAttribute('aria-invalid', 'false');
+    });
+
     it('surfaces an ingredient update failure and creates nothing else', async () => {
         await openFormWithButter();
 
@@ -704,6 +768,37 @@ describe('ProductCreateForm validation', () => {
             await screen.findByText('Ingredient density must be greater than 0.')
         ).toBeInTheDocument();
         expectNoCreateCalls();
+    });
+
+    it('flags unparseable new-ingredient density text instead of dropping it', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Ingredient density must be a number.')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+
+        inputDensity('0.9');
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 23 });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.createIngredient).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'sauce', density: 0.9 })
+        );
     });
 
     it('offers mass units without the display-only x', async () => {

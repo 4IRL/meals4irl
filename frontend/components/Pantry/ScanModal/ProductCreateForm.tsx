@@ -40,6 +40,10 @@ export type IngredientLink =
     | { kind: 'new'; ingredient: IngredientCreate };
 
 const DENSITY_ERROR = 'Ingredient density must be greater than 0.';
+const DENSITY_UNPARSEABLE_ERROR = 'Ingredient density must be a number.';
+// Shown under the density input itself; DENSITY_UNPARSEABLE_ERROR is the
+// matching submit-time form error.
+const DENSITY_UNPARSEABLE_HINT = 'Density must be a number.';
 
 const ingredientOptionLabel = (ingredient: Ingredient): string =>
     ingredient.qualifiers?.length
@@ -76,12 +80,21 @@ const unitSelectClasses = 'w-24 p-2 border rounded-lg bg-gray-700 border-gray-60
 
 // Density + mass/volume unit inputs, shared by the new-ingredient fields and
 // the existing-ingredient edit fields (only one set renders at a time).
+// A number input reports unparseable text (e.g. "1e") as value '' with
+// validity.badInput set, so `densityUnparseable` flags it instead of the
+// value silently reading as blank. It is read in onInput, not onChange:
+// React skips onChange while the value stays '' (e.g. typing "e" into an
+// empty field), but fires onInput for every native input event.
 const IngredientValueFields = ({
     values,
-    onChange
+    onChange,
+    densityUnparseable,
+    onDensityUnparseableChange
 }: {
     values: IngredientValuesForm;
     onChange: (values: IngredientValuesForm) => void;
+    densityUnparseable: boolean;
+    onDensityUnparseableChange: (unparseable: boolean) => void;
 }) => (
     <div className="flex flex-wrap gap-4">
         <div>
@@ -96,8 +109,16 @@ const IngredientValueFields = ({
                 className="w-28 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                 placeholder="optional"
                 value={values.density}
+                aria-invalid={densityUnparseable}
+                aria-describedby={densityUnparseable ? 'ingredient-density-error' : undefined}
+                onInput={event => onDensityUnparseableChange(event.currentTarget.validity.badInput)}
                 onChange={event => onChange({ ...values, density: event.target.value })}
             />
+            {densityUnparseable && (
+                <p id="ingredient-density-error" className="text-red-500 text-xs mt-1">
+                    {DENSITY_UNPARSEABLE_HINT}
+                </p>
+            )}
         </div>
         <div>
             <label htmlFor="ingredient-mass-unit" className={labelClasses}>
@@ -185,6 +206,8 @@ const ProductCreateForm = ({
     const [newIngredient, setNewIngredient] = useState<IngredientFormData>(emptyIngredientForm);
     // Edits to the picked existing ingredient's density/units.
     const [existingEdits, setExistingEdits] = useState<IngredientValuesForm>(emptyIngredientForm);
+    // The visible density input holds text that is not a number.
+    const [densityUnparseable, setDensityUnparseable] = useState<boolean>(false);
     const [qty, setQty] = useState<string>('1');
     const [roomId, setRoomId] = useState<string>('');
     const [lastStocked, setLastStocked] = useState<string>(dayjs().format('YYYY-MM-DD'));
@@ -227,8 +250,11 @@ const ProductCreateForm = ({
               )
             : undefined;
 
+    // Switching ingredients remounts the density input (its fields are keyed), so
+    // any unparseable text it held is gone.
     const selectIngredient = (choice: string) => {
         setIngredientChoice(choice);
+        setDensityUnparseable(false);
         const picked = ingredients.find(ingredient => String(ingredient.id) === choice);
         if (picked) setExistingEdits(toIngredientValuesForm(picked));
     };
@@ -238,6 +264,7 @@ const ProductCreateForm = ({
     const editMatchingIngredient = (match: Ingredient) => {
         const stored = toIngredientValuesForm(match);
         setIngredientChoice(String(match.id));
+        setDensityUnparseable(false);
         setExistingEdits({
             density: newIngredient.density.trim() === '' ? stored.density : newIngredient.density,
             massUnit: newIngredient.massUnit ?? stored.massUnit,
@@ -256,6 +283,10 @@ const ProductCreateForm = ({
         }
         if (!Number.isFinite(parsedContainerSize) || parsedContainerSize <= 0) {
             setFormError('Container size must be greater than 0.');
+            return;
+        }
+        if (densityUnparseable) {
+            setFormError(DENSITY_UNPARSEABLE_ERROR);
             return;
         }
         let ingredientLink: IngredientLink;
@@ -440,7 +471,13 @@ const ProductCreateForm = ({
                         <p className="text-sm text-gray-400 mb-3">
                             Changes to these values update this ingredient everywhere it is used.
                         </p>
-                        <IngredientValueFields values={existingEdits} onChange={setExistingEdits} />
+                        <IngredientValueFields
+                            key={ingredientChoice}
+                            values={existingEdits}
+                            onChange={setExistingEdits}
+                            densityUnparseable={densityUnparseable}
+                            onDensityUnparseableChange={setDensityUnparseable}
+                        />
                     </>
                 ) : (
                     <>
@@ -495,8 +532,11 @@ const ProductCreateForm = ({
                             </div>
                         )}
                         <IngredientValueFields
+                            key={NEW_INGREDIENT}
                             values={newIngredient}
                             onChange={values => setNewIngredient(previous => ({ ...previous, ...values }))}
+                            densityUnparseable={densityUnparseable}
+                            onDensityUnparseableChange={setDensityUnparseable}
                         />
                     </>
                 )}
