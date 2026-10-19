@@ -2,6 +2,7 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import ScanModal, { PantryItemModalMode } from '@/components/Pantry/ScanModal/_ScanModal';
+import ProductCreateForm from '@/components/Pantry/ScanModal/ProductCreateForm';
 import { APIError } from '@/api/baseAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
@@ -511,6 +512,47 @@ describe('ProductCreateForm ingredient search', () => {
         // "+ New ingredient" survives any search text.
         await chooseIngredient('new', '+ New ingredient');
         expect(screen.getByLabelText(/Ingredient Name/i)).toBeInTheDocument();
+    });
+});
+
+describe('ProductCreateForm ingredient options and props', () => {
+    const formProps = { rooms: [], saving: false, onSubmit: vi.fn(), onCancel: vi.fn() };
+
+    it('keys options by id, so two same-label ingredients render without a duplicate-key warning', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const twins: Ingredient[] = [
+            { id: 3, name: 'flour' },
+            { id: 4, name: 'flour' }
+        ];
+        render(<ProductCreateForm {...formProps} ingredients={twins} />);
+
+        fireEvent.keyDown(screen.getByLabelText(/^Ingredient$/i), { key: 'ArrowDown' });
+        const listbox = await screen.findByRole('listbox');
+        expect(within(listbox).getAllByRole('option', { name: 'flour' })).toHaveLength(2);
+        const keyWarnings = consoleErrorSpy.mock.calls.filter(call =>
+            call.some(argument => String(argument).includes('same key'))
+        );
+        expect(keyWarnings).toEqual([]);
+    });
+
+    it('falls back to "+ New ingredient" when the picked ingredient leaves the list', async () => {
+        const ingredients: Ingredient[] = [
+            { id: 3, name: 'strawberries' },
+            { id: 5, name: 'butter' }
+        ];
+        const { rerender } = render(<ProductCreateForm {...formProps} ingredients={ingredients} />);
+
+        await chooseIngredient('straw', 'strawberries');
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+
+        rerender(<ProductCreateForm {...formProps} ingredients={[ingredients[1]]} />);
+
+        expect(screen.getByLabelText(/^Ingredient$/i)).toHaveValue('+ New ingredient');
+        expect(screen.getByLabelText(/Ingredient Name/i)).toBeInTheDocument();
+        // The removed ingredient's density input took its unparseable flag with it.
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
     });
 });
 

@@ -224,6 +224,15 @@ const ProductCreateForm = ({
             (labelsById.get(first) ?? '').localeCompare(labelsById.get(second) ?? '')
         )
     ];
+    // The picked ingredient left `ingredients` (the parent replaced the list):
+    // fall back to "+ New ingredient" during render (React's adjust-state-on-
+    // prop-change pattern, no effect) rather than leave the combobox holding a
+    // value outside its options. Its density input unmounts with it, so any
+    // unparseable flag goes too; existingEdits is reseeded on the next pick.
+    if (ingredientChoice !== NEW_INGREDIENT && !labelsById.has(ingredientChoice)) {
+        setIngredientChoice(NEW_INGREDIENT);
+        setDensityUnparseable(false);
+    }
     const choiceLabel = (choice: string): string =>
         choice === NEW_INGREDIENT ? NEW_INGREDIENT_LABEL : (labelsById.get(choice) ?? '');
     // Substring match on the label; "+ New ingredient" always stays available.
@@ -457,6 +466,8 @@ const ProductCreateForm = ({
                         value={ingredientChoice}
                         onChange={(_event, choice) => selectIngredient(choice)}
                         getOptionLabel={choiceLabel}
+                        // Key by id: two ingredients can share a label.
+                        getOptionKey={choice => choice}
                         filterOptions={(options, state) => filterIngredientOptions(options, state.inputValue)}
                         slotProps={{ paper: { sx: comboboxPaperSx } }}
                         renderInput={params => (
