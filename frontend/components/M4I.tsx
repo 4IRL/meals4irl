@@ -102,7 +102,7 @@ const Meals4IRL: React.FC = () => {
     const getIngredientID = async (ingredientFormData: IngredientCreate): Promise<number> => {
         const ingredients: Ingredient[] = await ingredientsAPI.getIngredients();
         return findMatchingIngredient(ingredients, ingredientFormData)?.id ?? 0;
-    }
+    };
 
     return (
         <div className="flex flex-col h-screen bg-gray-900 text-white">
