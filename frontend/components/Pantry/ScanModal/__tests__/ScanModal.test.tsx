@@ -673,9 +673,94 @@ describe('ScanModal existing-ingredient match and edit', () => {
         mockedIngredients.updateIngredient.mockRejectedValue(new Error('Ingredient not found.'));
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
-        expect(await screen.findByText('Ingredient not found.')).toBeInTheDocument();
+        // Nothing was written, so there is no saved-changes note.
+        expect(
+            await screen.findByText('Could not update ingredient: Ingredient not found.')
+        ).toBeInTheDocument();
         expect(mockedProducts.createProduct).not.toHaveBeenCalled();
         expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    });
+
+    it('says the ingredient changes were saved when the product create then fails', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1 });
+        mockedProducts.createProduct.mockRejectedValue(new Error('product write failed'));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not create product: product write failed. Ingredient changes were saved.'
+            )
+        ).toBeInTheDocument();
+        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    });
+
+    it('says the ingredient changes were saved when the pantry entry then fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1 });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 5 });
+        mockedPantry.createPantryItem.mockRejectedValue(new Error('pantry write failed'));
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not add to pantry: pantry write failed. The product was saved — use "Add another" to retry. Ingredient changes were saved.'
+            )
+        ).toBeInTheDocument();
+    });
+
+    it('says the ingredient changes were saved on the 409 recovery notice', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1 });
+        mockedProducts.createProduct.mockRejectedValue(
+            new APIError('Barcode already exists.', 409)
+        );
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'This barcode was just added elsewhere — showing the existing product. Ingredient changes were saved.'
+            )
+        ).toBeInTheDocument();
+    });
+
+    it('falls back to "Unknown error" when the failing step has a blank reason', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        mockedProducts.createProduct.mockRejectedValue(new APIError('', 500));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Could not create product: Unknown error.')
+        ).toBeInTheDocument();
+    });
+
+    it('adds no saved note when an unedited existing ingredient is linked and the product create fails', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        mockedProducts.createProduct.mockRejectedValue(new Error('product write failed'));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Could not create product: product write failed.')
+        ).toBeInTheDocument();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
     });
 });
 
@@ -1040,7 +1125,9 @@ describe('ScanModal sad paths', () => {
         });
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
-        const error = await screen.findByText('product write failed');
+        const error = await screen.findByText(
+            'Could not create product: product write failed. Ingredient was created.'
+        );
         // The user stays on the create form (Save is still there to retry).
         expect(screen.getByRole('button', { name: /^Save$/i })).toBeInTheDocument();
         expect(scrollIntoViewSpy).toHaveBeenCalledTimes(1);
@@ -1052,11 +1139,12 @@ describe('ScanModal sad paths', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
         await waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalledTimes(2));
         expect(scrollIntoViewSpy.mock.contexts[1]).toBe(
-            screen.getByText('product write failed')
+            screen.getByText('Could not create product: product write failed. Ingredient was created.')
         );
     });
 
     it('recovers from a concurrent-create 409 by showing the existing product', async () => {
+        const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         mockedProducts.getProductByBarcode
             .mockResolvedValueOnce(null) // initial lookup: unknown → create form
             .mockResolvedValueOnce(ragu); // re-lookup after the 409
@@ -1082,8 +1170,117 @@ describe('ScanModal sad paths', () => {
         expect(
             await screen.findByRole('button', { name: /Add another/i })
         ).toBeInTheDocument();
-        expect(screen.getByText(/just added elsewhere/i)).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'This barcode was just added elsewhere — showing the existing product. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
         expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+        // The original conflict is logged before the recovery replaces it.
+        expect(consoleWarnSpy).toHaveBeenCalledWith(
+            'Product create conflicted (409) for barcode',
+            '036200002506',
+            '— loading the existing product:',
+            'Barcode already exists.'
+        );
+    });
+
+    it('names the product step when a 409 re-lookup finds nothing', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockRejectedValue(
+            new APIError('Barcode already exists.', 409)
+        );
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not create product: Barcode already exists. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Save$/i })).toBeInTheDocument();
+    });
+
+    it('names the existing-product lookup when the 409 re-lookup fails', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        mockedProducts.getProductByBarcode
+            .mockResolvedValueOnce(null)
+            .mockRejectedValueOnce(new Error('lookup down'));
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockRejectedValue(
+            new APIError('Barcode already exists.', 409)
+        );
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not load the existing product: lookup down. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
+    });
+
+    it('names the ingredient step when creating the new ingredient fails', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockRejectedValue(new Error('ingredient write failed'));
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Could not create ingredient: ingredient write failed.')
+        ).toBeInTheDocument();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('names the lookup step when checking for an existing ingredient fails', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        render(
+            <ScanModal
+                onClose={vi.fn()}
+                checkDBForIngredient={vi.fn().mockRejectedValue(new Error('ingredients down'))}
+                refreshPantry={vi.fn()}
+            />
+        );
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Could not look up ingredient: ingredients down.')
+        ).toBeInTheDocument();
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
     });
 
     it('lands in list mode with a retry hint when the product saves but the pantry entry fails', async () => {
@@ -1111,7 +1308,11 @@ describe('ScanModal sad paths', () => {
         expect(
             await screen.findByRole('button', { name: /Add another/i })
         ).toBeInTheDocument();
-        expect(screen.getByText(/pantry entry failed/i)).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'Could not add to pantry: pantry write failed. The product was saved — use "Add another" to retry. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
         expect(consoleErrorSpy).toHaveBeenCalledWith(
             'Failed to create pantry item for product',
             9,

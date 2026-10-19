@@ -46,6 +46,14 @@ type ScanModalProps = {
     refreshPantry: () => void;
 };
 
+// Error text for messages and logs; a blank reason (e.g. an empty server
+// detail) would otherwise leave "Could not …: ." with nothing after it.
+const errorReason = (err: unknown): string =>
+    (err instanceof Error ? err.message : String(err)).trim() || 'Unknown error';
+
+// End a message with a full stop so a follow-on sentence can be appended.
+const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry }: ScanModalProps) => {
     const manual = mode === 'manual';
     const { cameraActive, supported, cameraError, videoRef, detectorRef, startCamera, stopCamera } =
@@ -230,7 +238,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
             // Best-effort refetch — keep whatever list is already shown, but
             // still log unconditionally (mirroring the rooms/ingredients
             // failures above) so a persistent production failure isn't invisible.
-            const reason = err instanceof Error ? err.message : String(err);
+            const reason = errorReason(err);
             console.error('Failed to refresh instances for product', productId, reason);
         }
     };
@@ -310,6 +318,15 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     const createProductAndInstance = async (payload: ProductCreatePayload) => {
         setSaving(true);
         setApiError(null);
+        // Every save error names the step that failed ("Could not <step>: …")
+        // and says what an earlier step already wrote, so a failure after the
+        // ingredient write doesn't read as "nothing was saved".
+        // Each step overwrites this before its first await; the initial value
+        // is only a defensive default.
+        let failedStep = 'Could not save product';
+        let savedNote: string | null = null;
+        const withSavedNote = (message: string) =>
+            savedNote ? `${message} ${savedNote}` : message;
         try {
             let ingredientId: number;
             if (payload.ingredient.kind === 'existing') {
@@ -317,10 +334,12 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 // Save edited density/units before the product POST; if this
                 // fails, nothing else has been created and the user can retry.
                 if (payload.ingredient.update) {
+                    failedStep = 'Could not update ingredient';
                     const updatedIngredient = await ingredientsAPI.updateIngredient(
                         ingredientId,
                         payload.ingredient.update
                     );
+                    savedNote = 'Ingredient changes were saved.';
                     setIngredients(previous =>
                         previous.map(ingredient =>
                             ingredient.id === updatedIngredient.id ? updatedIngredient : ingredient
@@ -330,11 +349,16 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
             } else {
                 // A "new" ingredient that already exists by (name, qualifiers) is
                 // reused rather than duplicated.
+                failedStep = 'Could not look up ingredient';
                 ingredientId = await checkDBForIngredient(payload.ingredient.ingredient);
                 if (!ingredientId) {
+                    failedStep = 'Could not create ingredient';
                     const createdIngredient = await ingredientsAPI.createIngredient(
                         payload.ingredient.ingredient
                     );
+                    // A retry finds this ingredient by (name, qualifiers) and
+                    // reuses it, so say it exists rather than implying a redo.
+                    savedNote = 'Ingredient was created.';
                     ingredientId = createdIngredient.id;
                     // Keep the picker current: a later "Scan another" create form
                     // should offer ingredients created during this session.
@@ -342,6 +366,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 }
             }
 
+            failedStep = 'Could not create product';
             let createdProduct: Product;
             try {
                 // Manual mode (no detection) creates a barcode-less product.
@@ -360,15 +385,27 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 // the form would re-409 forever, so look the product up and drop
                 // into list mode instead of stranding the user on the create form.
                 if (detected && err instanceof APIError && err.status === 409) {
+                    // Log the original conflict: the recovery below replaces it
+                    // with a friendlier message.
+                    console.warn(
+                        'Product create conflicted (409) for barcode',
+                        detected.value,
+                        '— loading the existing product:',
+                        err.message
+                    );
+                    failedStep = 'Could not load the existing product';
                     const existing = await productsAPI.getProductByBarcode(detected.value);
                     if (existing) {
                         await refetchInstances(existing.id);
                         setProduct(existing);
                         setApiError(
-                            'This barcode was just added elsewhere — showing the existing product.'
+                            withSavedNote(
+                                'This barcode was just added elsewhere — showing the existing product.'
+                            )
                         );
                         return;
                     }
+                    failedStep = 'Could not create product';
                 }
                 throw err;
             }
@@ -393,16 +430,18 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 setProduct(createdProduct);
                 setJustSaved(true);
             } catch (err) {
-                const reason = err instanceof Error ? err.message : String(err);
+                const reason = errorReason(err);
                 console.error('Failed to create pantry item for product', createdProduct.id, reason);
                 await refetchInstances(createdProduct.id);
                 setProduct(createdProduct);
                 setApiError(
-                    'Product saved, but the pantry entry failed — use "Add another" to retry.'
+                    withSavedNote(
+                        `Could not add to pantry: ${asSentence(reason)} The product was saved — use "Add another" to retry.`
+                    )
                 );
             }
         } catch (err) {
-            setApiError(err instanceof Error ? err.message : 'Failed to save product');
+            setApiError(withSavedNote(`${failedStep}: ${asSentence(errorReason(err))}`));
         } finally {
             setSaving(false);
         }
