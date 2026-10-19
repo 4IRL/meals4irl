@@ -27,10 +27,12 @@ import {
 } from '@/lib/ingredients';
 import { findSameNamedProducts, productLabel } from '@/lib/products';
 
-// Unknown-barcode "create form": product fields + a required ingredient link
-// (pick an existing Ingredient, or create one with its full fields) + the
-// first pantry-instance fields. The parent owns the POST sequence
-// (ingredient → product → pantry item, each awaited in order).
+// New-product "create form", shown for an unknown barcode (scan mode) or
+// "New product" (manual mode, barcode-less): product fields + a required
+// ingredient link (pick an existing Ingredient, or create one with its full
+// fields) + the first pantry-instance fields. In manual mode it also warns
+// when the typed name matches an existing product. The parent owns the POST
+// sequence (ingredient → product → pantry item, each awaited in order).
 
 // Ingredient select value for creating a new ingredient inline.
 const NEW_INGREDIENT = 'new';

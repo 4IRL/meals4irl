@@ -54,7 +54,17 @@ const errorReason = (err: unknown): string =>
 // End a message with a full stop so a follow-on sentence can be appended.
 const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry }: ScanModalProps) => {
+// One confirm for both modes: the archived row moves to "Previously removed"
+// right away and is listed there whenever this product is reopened.
+const ARCHIVE_CONFIRM_MESSAGE =
+    'Quantity is 0 — archive this item? It moves to "Previously removed", where it can be restored.';
+
+const ScanModal = ({
+    mode = 'scan',
+    onClose,
+    checkDBForIngredient,
+    refreshPantry
+}: ScanModalProps) => {
     const manual = mode === 'manual';
     const { cameraActive, supported, cameraError, videoRef, detectorRef, startCamera, stopCamera } =
         useCamera();
@@ -94,10 +104,10 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     }, [manual, startCamera]);
 
     // Reference data for the room and ingredient pickers (and, in manual mode,
-    // the product picker). Failures
-    // are non-fatal to the flow (the pickers just render their empty/default
-    // options), but are logged and surfaced as a non-blocking notice so a
-    // failed fetch isn't indistinguishable from "no rooms/ingredients exist".
+    // the product picker). Failures are non-fatal to the flow (the pickers just
+    // render their empty/default options), but are logged and surfaced as a
+    // non-blocking notice so a failed fetch isn't indistinguishable from "no
+    // rooms/ingredients exist".
     useEffect(() => {
         let cancelled = false;
         void Promise.allSettled([
@@ -279,16 +289,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     // archive — confirmed with the user, then soft-deleted via listed:false.
     const commitQty = async (item: PantryItem, qty: number) => {
         const archive = !Number.isFinite(qty) || qty <= 0;
-        if (
-            archive &&
-            !window.confirm(
-                manual
-                    ? 'Quantity is 0 — archive this item? It can be restored by choosing this product again.'
-                    : 'Quantity is 0 — archive this item? It can be restored by re-scanning.'
-            )
-        ) {
-            return;
-        }
+        if (archive && !window.confirm(ARCHIVE_CONFIRM_MESSAGE)) return;
         setSaving(true);
         setApiError(null);
         try {

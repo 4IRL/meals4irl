@@ -200,7 +200,10 @@ describe('ScanModal archive-at-zero', () => {
         await waitFor(() =>
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0, listed: false })
         );
-        expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/archive/i));
+        // One message for both modes, pointing at the archived section's label.
+        expect(confirmSpy).toHaveBeenCalledWith(
+            expect.stringMatching(/archive this item\?.*"Previously removed"/)
+        );
     });
 
     it('clamps a directly-typed negative quantity to 0 before committing', async () => {
