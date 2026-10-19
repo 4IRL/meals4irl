@@ -1,0 +1,2 @@
+> **STATUS: Merged `19cebca` (#34).** Frozen — historical record, do not edit.
+> **Outcome:** Unified Scan Item and Add Item into one pantry modal (shared list view and New Product form; Add Item uses a product picker and allows no-barcode products), fixed ingredient qualifier/density handling and made the ingredient picker a searchable, alphabetized combobox. No plan file was written; the push review in `reviews/` is the record.
