@@ -513,6 +513,78 @@ describe('ProductCreateForm ingredient search', () => {
         await chooseIngredient('new', '+ New ingredient');
         expect(screen.getByLabelText(/Ingredient Name/i)).toBeInTheDocument();
     });
+
+    it('reopens on the full list after a pick, with the picked ingredient selected', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        await chooseIngredient('straw', 'strawberries');
+        const input = screen.getByLabelText(/^Ingredient$/i);
+        expect(input).toHaveValue('strawberries');
+
+        // The input still shows the picked label; reopening must not filter by it.
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual([
+                '+ New ingredient',
+                'apples (gala)',
+                'butter (salted)',
+                'butter (unsalted)',
+                'strawberries'
+            ])
+        );
+        expect(screen.getByRole('option', { name: 'strawberries' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('matches a qualifier search, ignoring surrounding spaces and case', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        typeIngredientSearch('  Gala  ');
+        await waitFor(async () => expect(await optionNames()).toEqual(['+ New ingredient', 'apples (gala)']));
+    });
+
+    it('sorts mixed-case ingredient names case-insensitively', async () => {
+        mockedIngredients.getIngredients.mockResolvedValue([
+            { id: 1, name: 'banana' },
+            { id: 2, name: 'Date' },
+            { id: 3, name: 'cherry' },
+            { id: 4, name: 'Apple' }
+        ]);
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        await waitFor(() => expect(mockedIngredients.getIngredients).toHaveBeenCalled());
+
+        fireEvent.keyDown(screen.getByLabelText(/^Ingredient$/i), { key: 'ArrowDown' });
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual(['+ New ingredient', 'Apple', 'banana', 'cherry', 'Date'])
+        );
+    });
+
+    it('picks an ingredient with the keyboard', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        typeIngredientSearch('butter');
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual([
+                '+ New ingredient',
+                'butter (salted)',
+                'butter (unsalted)'
+            ])
+        );
+        const input = screen.getByLabelText(/^Ingredient$/i);
+        // The open popup highlights the current value ("+ New ingredient"),
+        // so two ArrowDowns walk to "butter (unsalted)".
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(screen.getByRole('option', { name: 'butter (unsalted)' })).toHaveClass('Mui-focused');
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        expect(input).toHaveValue('butter (unsalted)');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+    });
 });
 
 describe('ProductCreateForm ingredient options and props', () => {
