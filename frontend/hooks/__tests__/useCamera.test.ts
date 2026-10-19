@@ -1,5 +1,6 @@
 import { renderHook, act } from '@testing-library/react';
 import { vi } from 'vitest';
+import type { Mock } from 'vitest';
 
 import { useCamera } from '@/hooks/useCamera';
 
@@ -11,7 +12,7 @@ vi.mock('@/lib/barcodeDetector', () => ({
 }));
 
 interface FakeTrack {
-    stop: ReturnType<typeof vi.fn>;
+    stop: Mock<MediaStreamTrack['stop']>;
 }
 
 // A MediaStream stand-in exposing two spyable tracks.
@@ -20,7 +21,7 @@ function makeStream(): { tracks: FakeTrack[]; stream: MediaStream } {
     return { tracks, stream: { getTracks: () => tracks } as unknown as MediaStream };
 }
 
-type FakeVideo = HTMLVideoElement & { play: ReturnType<typeof vi.fn> };
+type FakeVideo = HTMLVideoElement & { play: Mock<HTMLVideoElement['play']> };
 
 // A <video> element stand-in for videoRef; play() resolves unless overridden.
 function makeVideo(play = vi.fn().mockResolvedValue(undefined)): FakeVideo {
@@ -39,8 +40,8 @@ function deferred<Value>() {
     return { promise, resolve, reject };
 }
 
-let getUserMedia: ReturnType<typeof vi.fn>;
-let detectorCtor: ReturnType<typeof vi.fn>;
+let getUserMedia: Mock<MediaDevices['getUserMedia']>;
+let detectorCtor: Mock<(...args: ConstructorParameters<NonNullable<typeof window.BarcodeDetector>>) => void>;
 let originalMediaDevicesDescriptor: PropertyDescriptor | undefined;
 
 beforeEach(() => {

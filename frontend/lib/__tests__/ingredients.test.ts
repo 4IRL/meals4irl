@@ -5,6 +5,7 @@ import {
     findMatchingIngredient,
     ingredientValuesUpdate,
     isValidDensity,
+    parseDensity,
     parseQualifiers,
     toIngredientCreate,
     toIngredientValuesForm
@@ -73,6 +74,25 @@ describe('findMatchingIngredient', () => {
     });
 });
 
+describe('parseDensity', () => {
+    it('parses numeric text, trimming whitespace', () => {
+        expect(parseDensity('0.9')).toBe(0.9);
+        expect(parseDensity(' 1.25 ')).toBe(1.25);
+        expect(parseDensity('0')).toBe(0);
+        expect(parseDensity('-1')).toBe(-1);
+    });
+
+    it('returns undefined for blank text', () => {
+        expect(parseDensity('')).toBeUndefined();
+        expect(parseDensity('   ')).toBeUndefined();
+    });
+
+    it('returns NaN for non-numeric text, which isValidDensity rejects', () => {
+        expect(parseDensity('abc')).toBeNaN();
+        expect(isValidDensity(parseDensity('abc'))).toBe(false);
+    });
+});
+
 describe('isValidDensity', () => {
     it('accepts no density or a positive number', () => {
         expect(isValidDensity(undefined)).toBe(true);
@@ -99,6 +119,12 @@ describe('ingredientValuesUpdate', () => {
         expect(ingredientValuesUpdate(butter, { density: '', massUnit: 'g', volumeUnit: 'tbsp' })).toEqual({
             density: null,
             volumeUnit: 'tbsp'
+        });
+    });
+
+    it('sends null for a cleared mass unit', () => {
+        expect(ingredientValuesUpdate(butter, { density: '0.9', massUnit: undefined, volumeUnit: undefined })).toEqual({
+            massUnit: null
         });
     });
 });

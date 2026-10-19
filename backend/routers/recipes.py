@@ -19,13 +19,24 @@ from models.recipe import (
 from models.recipe_ingredient import RecipeIngredientLink
 from models.recipe_instruction import RecipeInstruction, RecipeInstructionPublic
 from models.recipe_instruction_segments import RefSegmentCreate
-from routers._utils import apply_update
+from routers._utils import apply_update, is_fk_violation
 from services.canonical_recipe import render_canonical
 from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, parse_recipe_draft
 
 logger = logging.getLogger("uvicorn")
 
 router = APIRouter(tags=["recipes"])
+
+def _integrity_detail(exc: IntegrityError, fk_detail: str) -> str:
+    # Inspect the driver message to tell an orphan FK (SQLite does not say which
+    # column) from a duplicate title (UNIQUE on recipe.title). Anything else, such
+    # as a NOT NULL failure or the junction's uq_recipe_ingredient_order, gets a
+    # generic detail rather than being misreported as a duplicate title.
+    if is_fk_violation(exc):
+        return fk_detail
+    if "UNIQUE constraint failed: recipe.title" in str(exc.orig):
+        return "Recipe already exists."
+    return "Recipe violates a database constraint."
 
 
 def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePublicFull:
@@ -126,9 +137,12 @@ def create_recipe(*, session: Session = Depends(get_session), recipe: RecipeCrea
         session.commit()
         session.refresh(db_recipe)
         return _build_recipe_public_full(session, db_recipe)
-    except IntegrityError:
+    except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Recipe already exists.")
+        raise HTTPException(
+            status_code=409,
+            detail=_integrity_detail(exc, "Referenced recipe kind or ingredient does not exist."),
+        )
 
 
 @router.get("/recipes/", response_model=list[RecipePublic])
@@ -185,9 +199,12 @@ def update_recipe(
         session.commit()
         session.refresh(recipe)
         return _build_recipe_public_full(session, recipe)
-    except IntegrityError:
+    except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail="Recipe already exists.")
+        raise HTTPException(
+            status_code=409,
+            detail=_integrity_detail(exc, "Referenced recipe kind does not exist."),
+        )
 
 
 @router.delete("/recipe/{recipe_id}", response_model=RecipePublic)

@@ -51,6 +51,8 @@ export const handleCellClick = (
             .getRecipe(recipe.id)
             .then((fullRecipe) => setSelectedRecipe(fullRecipe))
             .catch((err) => {
+                // BaseAPI.request already logs every non-404 failure in all builds,
+                // so this DEV-only log adds context without a duplicate in production.
                 if (import.meta.env.DEV) {
                     console.error("Failed to load recipe details:", err);
                 }

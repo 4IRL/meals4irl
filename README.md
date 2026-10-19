@@ -13,7 +13,6 @@ A household food-management web app: recipes with structured, ingredient-linked 
 | `shared/` | TypeScript project references (`tsconfig.app.json`, `tsconfig.node.json`). The `@/` import alias maps to `frontend/` and is declared in both `shared/tsconfig.app.json` and `vite.config.ts` — keep the two in sync. |
 | `plans/` | `ROADMAP.md` (intent), `META-PLAN.md` (feature backlog), per-feature plan files, and `reviews/` push-review records. |
 | `requirements/` | Backend Python dependencies. |
-| `docker/` | Placeholder Dockerfile copied from a sibling Flask project; not yet usable (roadmap Phase 4). |
 
 ## Running locally
 
@@ -27,12 +26,14 @@ python -m venv .venv && .venv/bin/pip install -r ../requirements/requirements.tx
 
 On startup the app runs `SQLModel.metadata.create_all` and seeds a fresh database if the file is empty. The only environment variable is the developer-only `SQL_ECHO` — see `backend/env.example`.
 
-Frontend (serves on `http://localhost:5173`):
+Frontend (serves on `http://localhost:5173`; needs Node `^20.19.0 || ^22.13.0 || >=24`, per `engines` in `package.json`):
 
 ```sh
 npm install          # first time only
 npm run dev
 ```
+
+After pulling commits that touch `package-lock.json` or `requirements/requirements.txt`, reinstall from the repo root (after the first-time setup above): `npm install` and `backend/.venv/bin/pip install -r requirements/requirements.txt`.
 
 The frontend calls the backend same-origin at `/api/...` (`frontend/api/baseAPI.ts`), which the Vite dev/preview proxy in `vite.config.ts` forwards to `:8000` with the `/api` prefix stripped. `VITE_API_BASE_URL` overrides the base at build time (e.g. `VITE_API_BASE_URL=http://localhost:8000 npm run dev` to bypass the proxy) — for plain `npm run dev` only: under `npm run dev:lan` a phone's `localhost` is the phone itself, and a non-localhost `http://` backend URL is mixed content on an `https://` page. Any absolute override also re-enables CORS (the backend allowlist in `backend/app.py` names only `localhost` origins).
 
@@ -46,7 +47,7 @@ npm run dev:lan                                     # terminal 2; note the "Netw
 curl -sk https://localhost:5173/api/healthz         # quick check: healthz JSON through the proxy
 ```
 
-On the phone (same Wi-Fi) open `https://<LAN-IP>:5173` and get past the self-signed interstitial once — iOS Safari: "Show Details" → "visit this website"; Android Chrome: "Advanced" → "Proceed to <LAN-IP> (unsafe)". The bypass is the supported path on both platforms: the plugin's cert names only `localhost`/`127.0.0.1` and is not a CA, so it cannot be installed or trusted for a LAN IP; a trusted-CA cert (mkcert) is roadmap Phase 4. The cert lives at `node_modules/.vite/basic-ssl/_cert.pem` (key + cert), is valid for 30 days and is regenerated on the next `dev:lan` start after expiry — expect the interstitial to come back monthly; delete the file to regenerate early. The barcode ponyfill (iOS Safari has no native `BarcodeDetector`) fetches its zxing wasm from jsDelivr, so the phone also needs internet access, not just the LAN.
+On the phone (same Wi-Fi) open `https://<LAN-IP>:5173` and get past the self-signed interstitial once — iOS Safari: "Show Details" → "visit this website"; Android Chrome: "Advanced" → "Proceed to <LAN-IP> (unsafe)". The bypass is the supported path on both platforms: the plugin's cert names only `localhost`/`127.0.0.1` and is not a CA, so it cannot be installed or trusted for a LAN IP; a trusted-CA cert (mkcert) is ROADMAP Phase 4. The cert lives at `node_modules/.vite/basic-ssl/_cert.pem` (key + cert), is valid for 30 days and is regenerated on the next `dev:lan` start after expiry — expect the interstitial to come back monthly; delete the file to regenerate early. The barcode ponyfill (iOS Safari has no native `BarcodeDetector`) fetches its zxing wasm from jsDelivr, so the phone also needs internet access, not just the LAN.
 
 > **Only Vite is exposed to the LAN.** The backend stays on `127.0.0.1:8000`; the phone reaches it only through Vite's `/api` proxy. Do not bind uvicorn to `0.0.0.0`. This is about a single ingress (one port to open, one origin for the browser), not access control — everything the API can do is reachable through the proxy from any device on the network.
 
@@ -79,7 +80,7 @@ On the phone (same Wi-Fi) open `https://<LAN-IP>:5173` and get past the self-sig
 
 > **`HTTP error! status: 500` in the UI and `http proxy error: /pantry_items/` (or any other un-prefixed backend path) in the Vite terminal** means the backend on `:8000` is not running. The log shows the path after the `/api` rewrite, so the missing prefix there is expected.
 
-> **`npm run build` output assumes an `/api` reverse proxy in front of it** (roadmap Phase 4). `npm run build && npm run preview` (preview serves `dist/`, so build first) also proxies `/api` — the same `apiProxy` is set on `preview.proxy`. LAN/HTTPS preview is also supported: `npm run preview -- --mode lan` binds every interface and serves HTTPS the same way `dev:lan` does.
+> **`npm run build` output assumes an `/api` reverse proxy in front of it** (ROADMAP Phase 4). `npm run build && npm run preview` (preview serves `dist/`, so build first) also proxies `/api` — the same `apiProxy` is set on `preview.proxy`. LAN/HTTPS preview is also supported: `npm run preview -- --mode lan` binds every interface and serves HTTPS the same way `dev:lan` does.
 
 ## Quality gates
 

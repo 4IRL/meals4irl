@@ -8,7 +8,7 @@ FastAPI + SQLModel service backing the meals4irl frontend. Data lives in the SQL
 .venv/bin/uvicorn app:app --reload    # http://localhost:8000
 ```
 
-The lifespan hook runs `SQLModel.metadata.create_all` and seeds an empty database. `GET /healthz` reports process uptime and database reachability.
+The lifespan hook runs `SQLModel.metadata.create_all` and seeds an empty database. `GET /healthz` reports process uptime and database reachability: 200 when every dependency is `"ok"`, 503 with the same body otherwise (a failed database probe reads `"error: database check failed"`; the traceback goes to the server log only).
 
 ## Environment
 

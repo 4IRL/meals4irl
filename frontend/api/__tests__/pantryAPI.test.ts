@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { pantryAPI } from '@/api/pantryAPI';
 
 // Minimal fetch Response stub (same pattern as productsAPI.test.ts).
@@ -11,7 +12,7 @@ function fetchResponse(status: number, body: object) {
 }
 
 describe('pantryAPI.getPantryItems filters', () => {
-    let fetchMock: ReturnType<typeof vi.fn>;
+    let fetchMock: Mock<typeof fetch>;
 
     beforeEach(() => {
         fetchMock = vi.fn().mockResolvedValue(fetchResponse(200, []));

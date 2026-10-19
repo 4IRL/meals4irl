@@ -1,7 +1,10 @@
-import { massUnits, volumeUnits, containerUnitOptions } from '@/assets/constants';
+import { massUnits, massUnitsWithoutX, volumeUnits, containerUnitOptions } from '@/assets/constants';
 
 type MassUnit = typeof massUnits[number];
-type VolumeUnit = typeof volumeUnits[number];
+export type VolumeUnit = typeof volumeUnits[number];
+// Ingredient.massUnit vocabulary: mirrors backend massUnitsEnum, so it excludes
+// the display-only 'x' that MassUnit carries.
+export type IngredientMassUnit = typeof massUnitsWithoutX[number];
 export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 // Closed containerUnit vocabulary, derived from containerUnitOptions (mass +
 // volume + packaging units, minus the display-only 'x') — mirrors the backend's
@@ -32,8 +35,8 @@ interface IngredientBase {
   name: string;
   qualifiers?: string[]; // e.g. red (bell pepper), unsalted (butter)
   density?: number;
-  massUnit?: string;
-  volumeUnit?: string;
+  massUnit?: IngredientMassUnit;
+  volumeUnit?: VolumeUnit;
 }
 
 export interface Ingredient extends IngredientBase {
@@ -48,8 +51,8 @@ export interface IngredientUpdate {
   name?: string;
   qualifiers?: string[] | null;
   density?: number | null;
-  massUnit?: string | null;
-  volumeUnit?: string | null;
+  massUnit?: IngredientMassUnit | null;
+  volumeUnit?: VolumeUnit | null;
 }
 
 // Wire mirror of backend `IngredientConversionResult` (backend/models/ingredient.py),
@@ -240,7 +243,10 @@ export type PantryItemCreate = PantryItemBase;
 // an exclude_unset partial update: omitted fields keep their stored value,
 // while an explicit null clears the nullable fields (expiryDate/room_id).
 // `qty`, `lastStocked`, `listed` and `product_id` may be omitted but never
-// null — the backend rejects null.
+// null — the backend rejects null. `qty` counts packages of the linked Product,
+// so changing `product_id` alone reinterprets the stored qty against the new
+// Product's package size (no conversion happens). Send `qty` alongside to keep
+// the stock amount.
 export interface PantryItemUpdate {
   qty?: number;
   lastStocked?: string;

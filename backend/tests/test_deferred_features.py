@@ -103,6 +103,19 @@ def test_pantry_seed_rows_reference_products(session: Session):
         assert item.product is not None
         assert item.product.containerUnit in valid_values
 
+    # Pin each seed row to its intended Product (not just "some Product"), and the
+    # worked-example Ragu row to the Pantry room. The other two rows are pinned as
+    # unroomed on purpose: this is the seed's contract, so a change should fail here.
+    pantry_room_id = rooms["Pantry"].id
+    # Guard: a None id would let an unroomed Ragu row match the expected dict.
+    assert pantry_room_id is not None
+    room_id_by_product_name = {item.product.name: item.room_id for item in pantry_items}
+    assert room_id_by_product_name == {
+        "Strawberries": None,
+        "Old World Style Traditional Spaghetti Sauce": pantry_room_id,
+        "Kerrygold butter": None,
+    }
+
 
 def test_density_units_enum_is_cartesian_product():
     members = list(densityUnitsEnum)

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
 
 from database import get_session
@@ -41,7 +42,8 @@ def read_pantry_items(
     barcode: str | None = None,
     include_unlisted: bool = False,
 ):
-    query = select(PantryItem)
+    # Load every embedded product in one extra SELECT instead of one per item.
+    query = select(PantryItem).options(selectinload(PantryItem.product))
     if product_id is not None:
         query = query.where(PantryItem.product_id == product_id)
     if barcode is not None:

@@ -1,16 +1,18 @@
 """One-time, idempotent table rebuild giving the live ``product`` table its F18 shape.
 
-It creates the ``store`` table (if missing) and rebuilds ``product`` with a nullable
-``ingredient_id``, a nullable ``store_id`` (FK ``store.id``) and a nullable float
-``storeOrder``, keeping every row and its id. ``create_all`` cannot do this: it never alters an
-existing table. This is the template for later table-rebuild scripts.
+It creates the ``store`` table (if missing; an existing one must match its frozen columns and
+indexes, or the run rolls back) and rebuilds ``product`` with a nullable ``ingredient_id``, a
+nullable ``store_id`` (FK ``store.id``) and a nullable float ``storeOrder``, keeping every row
+and its id. ``create_all`` cannot do this: it never alters an existing table. This is the
+template for later table-rebuild scripts.
 
 Operator checklist:
 
   1. Back up per README.md's "Backups" section (SQLite online backup to
-     ``backend/M4I.db.bak``). This is enforced: the script refuses to change the
-     database unless ``M4I.db.bak`` exists, is newer than ``M4I.db`` and opens as a
-     SQLite database holding at least one table (``assert_recent_backup``).
+     ``backend/M4I.db.bak``). This is enforced inside ``rebuild_product_table`` itself, so
+     a direct caller gets it too: before its first write it refuses to change the database
+     unless ``<db_path>.bak`` exists, is newer than ``db_path`` and opens as a SQLite
+     database holding at least one table (``assert_recent_backup``).
   2. Run from ``backend/`` as a module, **before** starting the backend:
 
          .venv/bin/python -m scripts.rebuild_product_table
@@ -18,7 +20,8 @@ Operator checklist:
      The file form (``python scripts/rebuild_product_table.py``) fails with
      ``ModuleNotFoundError: No module named 'scripts'`` on the ``scripts.`` import.
   3. It is idempotent: a re-run on a rebuilt database prints "already rebuilt" and
-     needs no fresh backup, because it writes nothing.
+     needs no fresh backup, because it writes nothing. A database with no product table
+     yet prints "no product table yet; ..." and exits 0, also without a backup.
 
 The whole rebuild runs in one transaction with ``foreign_keys`` OFF (set before ``BEGIN``,
 since SQLite ignores the pragma inside a transaction); ``PRAGMA foreign_key_check`` and a row
@@ -30,8 +33,8 @@ table, so the order is: create ``product_new``, copy, ``DROP TABLE product``, th
 ``product_new`` to ``product``. ``pantryitem``'s FK names ``product`` throughout.
 
 The DDL below is hand-written and frozen: a migration must not follow later model edits.
-
-Once Step 6 has migrated M4I.db, the product/store DDL and the Product/Store model columns are frozen for this PR; changing them needs the Rollback plus a re-run of Step 6.
+Once this script has run against a live database, the product/store DDL and the
+Product/Store model columns are frozen; changing them needs a new rebuild script.
 """
 import os
 import sqlite3
@@ -63,17 +66,34 @@ COPIED_COLUMNS = (
     "containerSize", "containerUnit", "ingredient_id", "id",
 )
 NEW_COLUMNS = {"store_id", "storeOrder"}
+# What STORE_DDL produces: (name, type, notnull, pk) per column in order (PRAGMA table_info),
+# and (name, unique, origin, columns) per index (PRAGMA index_list/index_info), with no
+# triggers. A store table that already exists must match both, since IF NOT EXISTS would
+# silently keep a different shape.
+STORE_COLUMNS: list[tuple[str, str, int, int]] = [
+    ("name", "VARCHAR", 1, 0),
+    ("color", "VARCHAR", 1, 0),
+    ("id", "INTEGER", 1, 1),
+]
+STORE_INDEXES: list[tuple[str, int, str, tuple[str, ...]]] = [
+    ("sqlite_autoindex_store_1", 1, "u", ("name",)),
+]
 
 
-def product_rebuild_state(db_path: str) -> Literal["legacy", "rebuilt", "partial"]:
-    """Read (never write) which shape the product table has.
+def _product_column_names(db_path: str) -> set[str]:
+    """Read (never write) the product table's column names; empty if there is no table.
 
     Opened read-only through a URI so a missing file is never created.
     """
     with closing(
         sqlite3.connect(f"file:{quote(os.path.abspath(db_path))}?mode=ro", uri=True)
     ) as connection:
-        column_names = {row[1] for row in connection.execute("PRAGMA table_info(product)")}
+        return {row[1] for row in connection.execute("PRAGMA table_info(product)")}
+
+
+def product_rebuild_state(db_path: str) -> Literal["legacy", "rebuilt", "partial"]:
+    """Read (never write) which shape the product table has; raise if there is none."""
+    column_names = _product_column_names(db_path)
     if not column_names:
         raise RuntimeError(f"{db_path} has no product table; nothing to rebuild")
     present = column_names & NEW_COLUMNS
@@ -85,7 +105,11 @@ def product_rebuild_state(db_path: str) -> Literal["legacy", "rebuilt", "partial
 
 
 def rebuild_product_table(db_path: str) -> bool:
-    """Rebuild product into its F18 shape. Returns True if it rebuilt, False if already done."""
+    """Rebuild product into its F18 shape. Returns True if it rebuilt, False if already done.
+
+    Before any write it exits (SystemExit, via ``assert_recent_backup``) unless a fresh
+    ``<db_path>.bak`` exists; the no-op and the read-only refusals need no backup.
+    """
     state = product_rebuild_state(db_path)
     if state == "rebuilt":
         print("product: already rebuilt, nothing to do")
@@ -94,6 +118,9 @@ def rebuild_product_table(db_path: str) -> bool:
         raise RuntimeError(
             "product is in a partial state (only one of store_id/storeOrder); restore M4I.db.bak"
         )
+    # The gate lives here, not only in main(), so a direct caller cannot skip it; a no-op
+    # (above) writes nothing and needs no fresh backup.
+    assert_recent_backup(db_path, f"{db_path}.bak")
 
     # Autocommit mode, so the PRAGMA below runs outside any transaction and BEGIN is explicit.
     connection = sqlite3.connect(db_path, isolation_level=None)
@@ -122,6 +149,38 @@ def rebuild_product_table(db_path: str) -> bool:
             raise RuntimeError(
                 f"product has unexpected indexes or triggers {product_objects_sql}; rolled back"
             )
+        store_columns = [
+            (row[1], row[2], row[3], row[5])
+            for row in connection.execute("PRAGMA table_info(store)")
+        ]
+        if store_columns:
+            if store_columns != STORE_COLUMNS:
+                raise RuntimeError(
+                    f"existing store columns {store_columns} differ from the expected "
+                    f"{STORE_COLUMNS}; rolled back"
+                )
+            store_indexes = [
+                (
+                    row[1],
+                    row[2],
+                    row[3],
+                    tuple(
+                        info[0]
+                        for info in connection.execute(
+                            "SELECT name FROM pragma_index_info(?) ORDER BY seqno", (row[1],)
+                        )
+                    ),
+                )
+                for row in connection.execute("PRAGMA index_list(store)")
+            ]
+            store_trigger_count = connection.execute(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'store'"
+            ).fetchone()[0]
+            if store_indexes != STORE_INDEXES or store_trigger_count:
+                raise RuntimeError(
+                    f"existing store indexes {store_indexes} (and {store_trigger_count} "
+                    f"triggers) differ from the expected {STORE_INDEXES}; rolled back"
+                )
         quoted_columns = ", ".join(f'"{column}"' for column in COPIED_COLUMNS)
         connection.execute(STORE_DDL)
         connection.execute(PRODUCT_NEW_DDL)
@@ -158,17 +217,17 @@ def rebuild_product_table(db_path: str) -> bool:
 
 
 def main() -> None:
-    """Every check runs before the first write: DB present, state, then the backup gate."""
+    """Check DB present and table present; rebuild_product_table owns the state and backup gate."""
     if not os.path.exists("M4I.db"):
         sys.exit(
             "M4I.db not found in the current directory. Run from backend/ as "
             ".venv/bin/python -m scripts.rebuild_product_table."
         )
-    # A no-op writes nothing, so it needs no fresh backup.
-    if product_rebuild_state("M4I.db") == "rebuilt":
-        print("product: already rebuilt, nothing to do")
+    # A database the backend has never started on has no product table; there is nothing to
+    # migrate, so this is a clean exit 0, not an error.
+    if not _product_column_names("M4I.db"):
+        print("no product table yet; create_all will build the F18 shape")
         return
-    assert_recent_backup()
     rebuild_product_table("M4I.db")
 
 

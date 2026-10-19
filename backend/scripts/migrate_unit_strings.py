@@ -24,9 +24,13 @@ statement's ``WHERE column = '<old-value>'`` clause only matches rows still
 carrying the literal old value; rows a prior run already migrated no longer
 match and are simply skipped as no-ops, making the script idempotent end to end.
 
-A statement whose ``table.column`` no longer exists is skipped (0 rows, with a
-"skipped" line) instead of failing. After F7 the pantryitem statement is such a
-no-op skip, since ``pantryitem.containerUnit`` moved to the Product.
+A statement whose table or column no longer exists is skipped (0 rows, with a
+"skipped (no <table> table)" or "skipped (no <table>.<column> column)" line)
+instead of failing. After F7 the pantryitem statement is such a no-op skip, since
+``pantryitem.containerUnit`` moved to the Product. It stays because a pre-F18
+database runs this script before ``scripts.rebuild_pantryitem_table``, whose
+recorded fixes expect the strawberries row's ``'oz'`` already normalized to
+``'ozm'``.
 
 Run from ``backend/`` (matching the lifespan's DB path convention):
 
@@ -36,25 +40,42 @@ import os
 import sqlite3
 import sys
 from contextlib import closing
+from typing import NamedTuple
 from urllib.parse import quote
 
 from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 from sqlmodel import create_engine
 
-# (label, SQL) pairs. Old-value literals must match the live rows byte for byte
+
+class MigrationStatement(NamedTuple):
+    """One UPDATE, with the ``table``/``column`` it targets named explicitly.
+
+    ``table`` and ``column`` decide whether the statement is skipped; ``label`` is
+    only the human-readable key for the printed line and the returned counts.
+    """
+
+    table: str
+    column: str
+    label: str
+    sql: str
+
+
+# Old-value literals must match the live rows byte for byte
 # ('cm³' is the unicode superscript-3 form from enums.volumeUnitsEnum.CUBIC_CENTIMETERS).
 # Raw text() execution is safe only because every value stays an in-file string
 # literal; any future extension that takes values from data (config, CLI args,
 # DB reads) must switch to text(...).bindparams(...) instead of interpolating.
-# Every label must start with ``table.column``: run_migration parses it to skip a
-# statement whose column no longer exists.
-MIGRATION_STATEMENTS: list[tuple[str, str]] = [
-    (
+MIGRATION_STATEMENTS: list[MigrationStatement] = [
+    MigrationStatement(
+        "ingredient",
+        "volumeUnit",
         "ingredient.volumeUnit 'cm^3' -> 'cm³'",
         "UPDATE ingredient SET volumeUnit = 'cm³' WHERE volumeUnit = 'cm^3'",
     ),
-    (
+    MigrationStatement(
+        "ingredient",
+        "volumeUnit",
         "ingredient.volumeUnit 'ea' -> NULL",
         "UPDATE ingredient SET volumeUnit = NULL WHERE volumeUnit = 'ea'",
     ),
@@ -62,14 +83,19 @@ MIGRATION_STATEMENTS: list[tuple[str, str]] = [
     # ambiguous 'oz' maps to massUnitsEnum.OUNCES ('ozm'), not 'fl oz'. The live
     # DISTINCT queries (2026-08-27) found no other non-enum containerUnit value on
     # pantryitem ('fl oz', 'tbsp' otherwise) and none at all on product ('fl oz').
-    (
+    # Kept after F7; the module docstring says why.
+    MigrationStatement(
+        "pantryitem",
+        "containerUnit",
         "pantryitem.containerUnit 'oz' -> 'ozm'",
         "UPDATE pantryitem SET containerUnit = 'ozm' WHERE containerUnit = 'oz'",
     ),
     # Defensive: the old ProductCreate default was the never-valid 'each'. The
     # 2026-08-27 DISTINCT check found no such product row, but this statement
     # makes that guarantee mechanical instead of point-in-time.
-    (
+    MigrationStatement(
+        "product",
+        "containerUnit",
         "product.containerUnit 'each' -> 'ea'",
         "UPDATE product SET containerUnit = 'ea' WHERE containerUnit = 'each'",
     ),
@@ -135,33 +161,39 @@ def assert_recent_backup(db_path: str = "M4I.db", backup_path: str = "M4I.db.bak
         )
 
 
-def _column_exists(connection: Connection, table: str, column: str) -> bool:
-    """True if ``table`` has a column named ``column`` (case-insensitive, like SQLite).
+def _table_columns(connection: Connection, table: str) -> set[str]:
+    """Lower-cased column names of ``table``; empty if the table does not exist.
 
     ``table`` is interpolated into the PRAGMA, which takes no bind parameters; it is
-    safe only because it always comes from the in-file MIGRATION_STATEMENTS labels.
+    safe only because it always comes from the in-file MIGRATION_STATEMENTS entries.
     """
     table_columns = connection.execute(text(f"PRAGMA table_info({table})")).all()
-    return any(table_column[1].lower() == column.lower() for table_column in table_columns)
+    return {table_column[1].lower() for table_column in table_columns}
 
 
 def run_migration(engine: Engine) -> dict[str, int]:
     """Run every migration statement, committing each independently.
 
-    A statement whose column no longer exists is skipped and recorded as 0 rows.
-    Returns a mapping of statement label -> rows affected, and prints the same.
+    A statement whose table or column no longer exists is skipped and recorded as
+    0 rows. Returns a mapping of statement label -> rows affected, and prints the same.
     """
     rows_affected: dict[str, int] = {}
-    for label, statement in MIGRATION_STATEMENTS:
-        table, column = label.split(" ", 1)[0].split(".")
+    for statement in MIGRATION_STATEMENTS:
         with engine.begin() as connection:
-            if not _column_exists(connection, table, column):
-                rows_affected[label] = 0
-                print(f"{label}: skipped (no {table}.{column} column)")
+            table_columns = _table_columns(connection, statement.table)
+            if not table_columns:
+                skip_reason = f"no {statement.table} table"
+            elif statement.column.lower() not in table_columns:
+                skip_reason = f"no {statement.table}.{statement.column} column"
+            else:
+                skip_reason = None
+            if skip_reason is not None:
+                rows_affected[statement.label] = 0
+                print(f"{statement.label}: skipped ({skip_reason})")
                 continue
-            result = connection.execute(text(statement))
-            rows_affected[label] = result.rowcount
-        print(f"{label}: {rows_affected[label]} row(s) affected")
+            result = connection.execute(text(statement.sql))
+            rows_affected[statement.label] = result.rowcount
+        print(f"{statement.label}: {rows_affected[statement.label]} row(s) affected")
     return rows_affected
 
 

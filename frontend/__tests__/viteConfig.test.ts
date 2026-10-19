@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
-import type { ConfigEnv, PluginOption, ProxyOptions } from 'vite';
-import config from '../../vite.config';
+import { describe, expect, it, vi } from 'vitest';
+import type { ConfigEnv, Plugin, PluginOption, ProxyOptions, ViteDevServer } from 'vite';
+import config, { LAN_EXPOSURE_WARNING } from '../../vite.config';
 import pkg from '../../package.json';
 
 // vite.config.ts exports the function form, so each command/mode pair can be
@@ -22,17 +22,27 @@ function apiProxyEntry(mode: string): ProxyOptions {
 
 // `plugins` is typed PluginOption[] (nested arrays and thenables allowed), so
 // walk it recursively and narrow before reading `name`.
-function pluginNames(mode: string, command: ConfigEnv['command'] = 'serve'): string[] {
-    const names: string[] = [];
+function resolvedPlugins(mode: string, command: ConfigEnv['command'] = 'serve'): Plugin[] {
+    const plugins: Plugin[] = [];
     const walk = (option: PluginOption): void => {
         if (Array.isArray(option)) {
             option.forEach(walk);
         } else if (option && typeof option === 'object' && 'name' in option) {
-            names.push(String(option.name));
+            plugins.push(option);
         }
     };
     (resolve(mode, command).plugins ?? []).forEach(walk);
-    return names;
+    return plugins;
+}
+
+function pluginNames(mode: string, command: ConfigEnv['command'] = 'serve'): string[] {
+    return resolvedPlugins(mode, command).map((plugin) => String(plugin.name));
+}
+
+const LAN_WARNING_PLUGIN = 'm4i:lan-exposure-warning';
+
+function lanWarningPlugin(): Plugin | undefined {
+    return resolvedPlugins('lan').find((candidate) => candidate.name === LAN_WARNING_PLUGIN);
 }
 
 describe('vite.config.ts', () => {
@@ -74,6 +84,28 @@ describe('vite.config.ts', () => {
         expect(pluginNames('lan', 'build')).not.toContain('vite:basic-ssl');
         expect(pluginNames('production', 'build')).not.toContain('vite:basic-ssl');
         expect(resolve('lan', 'build').server?.host).toBeUndefined();
+    });
+
+    it('warns at dev-server start in lan mode that the API is LAN-reachable', async () => {
+        const plugin = lanWarningPlugin();
+        const hook = plugin?.configureServer;
+        if (!hook) throw new Error('lan mode must register a configureServer warning hook');
+        const warn = vi.fn();
+        const server = { config: { logger: { warn } } } as unknown as ViteDevServer;
+        await (typeof hook === 'function' ? hook : hook.handler).call({} as never, server);
+        expect(warn).toHaveBeenCalledExactlyOnceWith(LAN_EXPOSURE_WARNING);
+        expect(LAN_EXPOSURE_WARNING).toMatch(/unauthenticated API.*every device/);
+    });
+
+    it('never registers the lan warning outside `vite --mode lan` dev, nor for preview', () => {
+        expect(pluginNames('development')).not.toContain(LAN_WARNING_PLUGIN);
+        expect(pluginNames('test')).not.toContain(LAN_WARNING_PLUGIN);
+        expect(pluginNames('production', 'build')).not.toContain(LAN_WARNING_PLUGIN);
+        expect(pluginNames('lan', 'build')).not.toContain(LAN_WARNING_PLUGIN);
+        // `vite preview --mode lan` resolves as serve+lan, but Vite calls only
+        // configurePreviewServer there, so the warning must not hook it.
+        const plugin = lanWarningPlugin();
+        expect(plugin?.configurePreviewServer).toBeUndefined();
     });
 
     it('wires dev:lan to vite --mode lan', () => {

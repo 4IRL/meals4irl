@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
@@ -15,20 +15,24 @@ import {
 import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
 import {
     emptyIngredientForm,
+    emptyIngredientValuesForm,
     findMatchingIngredient,
     IngredientFormData,
     ingredientValuesUpdate,
     IngredientValuesForm,
     isValidDensity,
+    parseDensity,
     toIngredientCreate,
     toIngredientValuesForm
 } from '@/lib/ingredients';
 import { findSameNamedProducts, productLabel } from '@/lib/products';
 
-// Unknown-barcode "create form": product fields + a required ingredient link
-// (pick an existing Ingredient, or create one with its full fields) + the
-// first pantry-instance fields. The parent owns the POST sequence
-// (ingredient → product → pantry item, each awaited in order).
+// New-product "create form", shown for an unknown barcode (scan mode) or
+// "New product" (manual mode, barcode-less): product fields + a required
+// ingredient link (pick an existing Ingredient, or create one with its full
+// fields) + the first pantry-instance fields. In manual mode it also warns
+// when the typed name matches an existing product. The parent owns the POST
+// sequence (ingredient → product → pantry item, each awaited in order).
 
 // Ingredient select value for creating a new ingredient inline.
 const NEW_INGREDIENT = 'new';
@@ -40,6 +44,10 @@ export type IngredientLink =
     | { kind: 'new'; ingredient: IngredientCreate };
 
 const DENSITY_ERROR = 'Ingredient density must be greater than 0.';
+const DENSITY_UNPARSEABLE_ERROR = 'Ingredient density must be a number.';
+// Shown under the density input itself; DENSITY_UNPARSEABLE_ERROR is the
+// matching submit-time form error.
+const DENSITY_UNPARSEABLE_HINT = 'Density must be a number.';
 
 const ingredientOptionLabel = (ingredient: Ingredient): string =>
     ingredient.qualifiers?.length
@@ -50,38 +58,46 @@ const NEW_INGREDIENT_LABEL = '+ New ingredient';
 
 // Dark-theme overrides so the MUI combobox matches the Tailwind inputs
 // (bg-gray-700 / border-gray-600 / indigo focus) and the gray-800 cards.
+// Each hex is the named token's Tailwind v3 value; v4 defines the palette in
+// oklch, so the match with the Tailwind classes is near, not exact.
 const comboboxInputSx = {
     '& .MuiOutlinedInput-root': {
         color: 'white',
-        backgroundColor: '#374151',
+        backgroundColor: '#374151', // gray-700
         borderRadius: '0.5rem',
-        '& fieldset': { borderColor: '#4b5563' },
-        '&:hover fieldset': { borderColor: '#6b7280' },
-        '&.Mui-focused fieldset': { borderColor: '#6366f1' }
+        '& fieldset': { borderColor: '#4b5563' }, // gray-600
+        '&:hover fieldset': { borderColor: '#6b7280' }, // gray-500
+        '&.Mui-focused fieldset': { borderColor: '#6366f1' } // indigo-500
     },
-    '& .MuiSvgIcon-root': { color: '#d1d5db' }
+    '& .MuiSvgIcon-root': { color: '#d1d5db' } // gray-300
 };
 const comboboxPaperSx = {
-    backgroundColor: '#1f2937',
+    backgroundColor: '#1f2937', // gray-800
     color: 'white',
-    border: '1px solid #4b5563',
-    '& .MuiAutocomplete-option.Mui-focused': { backgroundColor: '#374151' },
-    '& .MuiAutocomplete-option[aria-selected="true"]': { backgroundColor: '#312e81' }
+    border: '1px solid #4b5563', // gray-600
+    '& .MuiAutocomplete-option.Mui-focused': { backgroundColor: '#374151' }, // gray-700
+    '& .MuiAutocomplete-option[aria-selected="true"]': { backgroundColor: '#312e81' } // indigo-900
 };
-
-const parseDensity = (raw: string): number | undefined =>
-    raw.trim() === '' ? undefined : Number(raw);
 
 const unitSelectClasses = 'w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white';
 
 // Density + mass/volume unit inputs, shared by the new-ingredient fields and
 // the existing-ingredient edit fields (only one set renders at a time).
+// A number input reports unparseable text (e.g. "1e") as value '' with
+// validity.badInput set, so `densityUnparseable` flags it instead of the
+// value silently reading as blank. It is read in onInput, not onChange:
+// React skips onChange while the value stays '' (e.g. typing "e" into an
+// empty field), but fires onInput for every native input event.
 const IngredientValueFields = ({
     values,
-    onChange
+    onChange,
+    densityUnparseable,
+    onDensityUnparseableChange
 }: {
     values: IngredientValuesForm;
     onChange: (values: IngredientValuesForm) => void;
+    densityUnparseable: boolean;
+    onDensityUnparseableChange: (unparseable: boolean) => void;
 }) => (
     <div className="flex flex-wrap gap-4">
         <div>
@@ -96,8 +112,16 @@ const IngredientValueFields = ({
                 className="w-28 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                 placeholder="optional"
                 value={values.density}
+                aria-invalid={densityUnparseable}
+                aria-describedby={densityUnparseable ? 'ingredient-density-error' : undefined}
+                onInput={event => onDensityUnparseableChange(event.currentTarget.validity.badInput)}
                 onChange={event => onChange({ ...values, density: event.target.value })}
             />
+            {densityUnparseable && (
+                <p id="ingredient-density-error" className="text-red-500 text-xs mt-1">
+                    {DENSITY_UNPARSEABLE_HINT}
+                </p>
+            )}
         </div>
         <div>
             <label htmlFor="ingredient-mass-unit" className={labelClasses}>
@@ -107,7 +131,8 @@ const IngredientValueFields = ({
                 id="ingredient-mass-unit"
                 className={unitSelectClasses}
                 value={values.massUnit ?? ''}
-                onChange={event => onChange({ ...values, massUnit: event.target.value || undefined })}
+                // The DOM types the value as string, but the select only offers massUnitsWithoutX.
+                onChange={event => onChange({ ...values, massUnit: (event.target.value || undefined) as IngredientValuesForm['massUnit'] })}
             >
                 <option value="">—</option>
                 {massUnitsWithoutX.map(unit => (
@@ -125,7 +150,8 @@ const IngredientValueFields = ({
                 id="ingredient-volume-unit"
                 className={unitSelectClasses}
                 value={values.volumeUnit ?? ''}
-                onChange={event => onChange({ ...values, volumeUnit: event.target.value || undefined })}
+                // The DOM types the value as string, but the select only offers volumeUnits.
+                onChange={event => onChange({ ...values, volumeUnit: (event.target.value || undefined) as IngredientValuesForm['volumeUnit'] })}
             >
                 <option value="">—</option>
                 {volumeUnits.map(unit => (
@@ -155,8 +181,11 @@ type ProductCreateFormProps = {
     ingredients: Ingredient[];
     // Manual (barcode-less) mode only: existing products to warn about when the
     // typed name matches one, and the handler that switches to it instead.
-    existingProducts?: Product[];
-    onUseExisting?: (product: Product) => void;
+    // Omitted (scan mode), the same-name check is off.
+    sameNameMatch?: {
+        products: Product[];
+        onUse: (product: Product) => void;
+    };
     saving: boolean;
     onSubmit: (payload: ProductCreatePayload) => void;
     onCancel: () => void;
@@ -165,8 +194,7 @@ type ProductCreateFormProps = {
 const ProductCreateForm = ({
     rooms,
     ingredients,
-    existingProducts = [],
-    onUseExisting,
+    sameNameMatch,
     saving,
     onSubmit,
     onCancel
@@ -179,42 +207,68 @@ const ProductCreateForm = ({
     // containerUnitOptions, so the compiler enforces the vocabulary end-to-end
     // — unlike EditPantryItemModal, no legacy out-of-list unit can enter here.
     const [containerUnit, setContainerUnit] = useState<ProductCreate['containerUnit']>('ea');
+    // "+ New ingredient" is the one option always present (even with no ingredients loaded).
     const [ingredientChoice, setIngredientChoice] = useState<string>(NEW_INGREDIENT);
     const [newIngredient, setNewIngredient] = useState<IngredientFormData>(emptyIngredientForm);
     // Edits to the picked existing ingredient's density/units.
-    const [existingEdits, setExistingEdits] = useState<IngredientValuesForm>(emptyIngredientForm);
+    const [existingEdits, setExistingEdits] = useState<IngredientValuesForm>(emptyIngredientValuesForm);
+    // The visible density input holds text that is not a number.
+    const [densityUnparseable, setDensityUnparseable] = useState<boolean>(false);
     const [qty, setQty] = useState<string>('1');
     const [roomId, setRoomId] = useState<string>('');
     const [lastStocked, setLastStocked] = useState<string>(dayjs().format('YYYY-MM-DD'));
     const [formError, setFormError] = useState<string | null>(null);
 
-    const sameNamedProducts = findSameNamedProducts(existingProducts, name);
+    const updateNewIngredient = <Field extends keyof IngredientFormData>(
+        field: Field,
+        value: IngredientFormData[Field]
+    ): void => setNewIngredient(previous => ({ ...previous, [field]: value }));
 
-    // Combobox options are select values: NEW_INGREDIENT pinned first, then
-    // ingredient ids sorted by their display label.
-    const labelsById = new Map(
-        ingredients.map(ingredient => [String(ingredient.id), ingredientOptionLabel(ingredient)])
-    );
-    const ingredientOptions = [
-        NEW_INGREDIENT,
-        ...[...labelsById.keys()].sort((first, second) =>
-            (labelsById.get(first) ?? '').localeCompare(labelsById.get(second) ?? '')
-        )
-    ];
+    const sameNamedProducts = sameNameMatch
+        ? findSameNamedProducts(sameNameMatch.products, name)
+        : [];
+
+    // Combobox options are ingredientChoice values (stringified ingredient ids,
+    // or NEW_INGREDIENT): NEW_INGREDIENT pinned first, then ids sorted by their
+    // display label.
+    const { labelsById, ingredientOptions } = useMemo(() => {
+        const labels = new Map(
+            ingredients.map(ingredient => [String(ingredient.id), ingredientOptionLabel(ingredient)])
+        );
+        const options = [
+            NEW_INGREDIENT,
+            ...[...labels.keys()].sort((first, second) =>
+                (labels.get(first) ?? '').localeCompare(labels.get(second) ?? '')
+            )
+        ];
+        return { labelsById: labels, ingredientOptions: options };
+    }, [ingredients]);
+    // The picked ingredient left `ingredients` (the parent replaced the list):
+    // fall back to "+ New ingredient" during render (React's adjust-state-on-
+    // prop-change pattern, no effect) rather than leave the combobox holding a
+    // value outside its options. Its density input unmounts with it, so any
+    // unparseable flag goes too; existingEdits is reseeded on the next pick.
+    if (ingredientChoice !== NEW_INGREDIENT && !labelsById.has(ingredientChoice)) {
+        setIngredientChoice(NEW_INGREDIENT);
+        setDensityUnparseable(false);
+    }
     const choiceLabel = (choice: string): string =>
         choice === NEW_INGREDIENT ? NEW_INGREDIENT_LABEL : (labelsById.get(choice) ?? '');
     // Substring match on the label; "+ New ingredient" always stays available.
-    const filterIngredientOptions = (options: string[], inputValue: string): string[] => {
+    const filterIngredientOptions = (
+        options: string[],
+        { inputValue }: { inputValue: string }
+    ): string[] => {
         const search = inputValue.trim().toLowerCase();
         return options.filter(
             option => option === NEW_INGREDIENT || choiceLabel(option).toLowerCase().includes(search)
         );
     };
 
+    const findIngredientById = (choice: string): Ingredient | undefined =>
+        ingredients.find(ingredient => String(ingredient.id) === choice);
     const selectedIngredient =
-        ingredientChoice === NEW_INGREDIENT
-            ? undefined
-            : ingredients.find(ingredient => String(ingredient.id) === ingredientChoice);
+        ingredientChoice === NEW_INGREDIENT ? undefined : findIngredientById(ingredientChoice);
     // A "new" ingredient whose (name, qualifiers) already exists would be
     // linked to that ingredient on save, so warn and offer to edit it instead.
     const matchingIngredient =
@@ -225,9 +279,12 @@ const ProductCreateForm = ({
               )
             : undefined;
 
+    // Switching ingredients remounts the density input (its fields are keyed), so
+    // any unparseable text it held is gone.
     const selectIngredient = (choice: string) => {
         setIngredientChoice(choice);
-        const picked = ingredients.find(ingredient => String(ingredient.id) === choice);
+        setDensityUnparseable(false);
+        const picked = findIngredientById(choice);
         if (picked) setExistingEdits(toIngredientValuesForm(picked));
     };
 
@@ -236,6 +293,7 @@ const ProductCreateForm = ({
     const editMatchingIngredient = (match: Ingredient) => {
         const stored = toIngredientValuesForm(match);
         setIngredientChoice(String(match.id));
+        setDensityUnparseable(false);
         setExistingEdits({
             density: newIngredient.density.trim() === '' ? stored.density : newIngredient.density,
             massUnit: newIngredient.massUnit ?? stored.massUnit,
@@ -254,6 +312,10 @@ const ProductCreateForm = ({
         }
         if (!Number.isFinite(parsedContainerSize) || parsedContainerSize <= 0) {
             setFormError('Container size must be greater than 0.');
+            return;
+        }
+        if (densityUnparseable) {
+            setFormError(DENSITY_UNPARSEABLE_ERROR);
             return;
         }
         let ingredientLink: IngredientLink;
@@ -334,7 +396,7 @@ const ProductCreateForm = ({
                                     key={product.id}
                                     type="button"
                                     className="bg-yellow-700 text-white px-3 py-1 rounded-lg hover:bg-yellow-600 transition-colors"
-                                    onClick={() => onUseExisting?.(product)}
+                                    onClick={() => sameNameMatch?.onUse(product)}
                                 >
                                     Use {productLabel(product)}
                                 </button>
@@ -426,7 +488,9 @@ const ProductCreateForm = ({
                         value={ingredientChoice}
                         onChange={(_event, choice) => selectIngredient(choice)}
                         getOptionLabel={choiceLabel}
-                        filterOptions={(options, state) => filterIngredientOptions(options, state.inputValue)}
+                        // Key by id: two ingredients can share a label.
+                        getOptionKey={choice => choice}
+                        filterOptions={filterIngredientOptions}
                         slotProps={{ paper: { sx: comboboxPaperSx } }}
                         renderInput={params => (
                             <TextField {...params} placeholder="Type to search" sx={comboboxInputSx} />
@@ -438,7 +502,13 @@ const ProductCreateForm = ({
                         <p className="text-sm text-gray-400 mb-3">
                             Changes to these values update this ingredient everywhere it is used.
                         </p>
-                        <IngredientValueFields values={existingEdits} onChange={setExistingEdits} />
+                        <IngredientValueFields
+                            key={ingredientChoice}
+                            values={existingEdits}
+                            onChange={setExistingEdits}
+                            densityUnparseable={densityUnparseable}
+                            onDensityUnparseableChange={setDensityUnparseable}
+                        />
                     </>
                 ) : (
                     <>
@@ -453,9 +523,7 @@ const ProductCreateForm = ({
                                     className={inputClasses}
                                     placeholder="e.g. sauce"
                                     value={newIngredient.name}
-                                    onChange={event =>
-                                        setNewIngredient(previous => ({ ...previous, name: event.target.value }))
-                                    }
+                                    onChange={event => updateNewIngredient('name', event.target.value)}
                                 />
                             </div>
                             <div className="flex-1 min-w-40">
@@ -468,9 +536,7 @@ const ProductCreateForm = ({
                                     className={inputClasses}
                                     placeholder="comma-separated, e.g. pasta, tomato"
                                     value={newIngredient.qualifiers}
-                                    onChange={event =>
-                                        setNewIngredient(previous => ({ ...previous, qualifiers: event.target.value }))
-                                    }
+                                    onChange={event => updateNewIngredient('qualifiers', event.target.value)}
                                 />
                             </div>
                         </div>
@@ -493,8 +559,11 @@ const ProductCreateForm = ({
                             </div>
                         )}
                         <IngredientValueFields
+                            key={NEW_INGREDIENT}
                             values={newIngredient}
                             onChange={values => setNewIngredient(previous => ({ ...previous, ...values }))}
+                            densityUnparseable={densityUnparseable}
+                            onDensityUnparseableChange={setDensityUnparseable}
                         />
                     </>
                 )}

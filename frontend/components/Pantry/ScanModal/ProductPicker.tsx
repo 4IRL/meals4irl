@@ -11,6 +11,9 @@ import { productLabel } from '@/lib/products';
 
 type ProductPickerProps = {
     products: Product[];
+    // The product list failed to load, so an empty list says nothing about
+    // whether products exist.
+    loadFailed?: boolean;
     onPick: (product: Product) => void;
     onNew: () => void;
 };
@@ -21,7 +24,7 @@ const matchesSearch = (product: Product, search: string): boolean =>
         field?.toLowerCase().includes(search)
     );
 
-const ProductPicker = ({ products, onPick, onNew }: ProductPickerProps) => {
+const ProductPicker = ({ products, loadFailed = false, onPick, onNew }: ProductPickerProps) => {
     const [search, setSearch] = useState<string>('');
     const normalizedSearch = search.trim().toLowerCase();
     const shown = products
@@ -43,7 +46,11 @@ const ProductPicker = ({ products, onPick, onNew }: ProductPickerProps) => {
             />
             {shown.length === 0 ? (
                 <p className="text-sm text-gray-400">
-                    {products.length === 0 ? 'No products yet.' : 'No products match.'}
+                    {products.length > 0
+                        ? 'No products match.'
+                        : loadFailed
+                          ? "Couldn't load products."
+                          : 'No products yet.'}
                 </p>
             ) : (
                 <ul className="divide-y divide-gray-700">

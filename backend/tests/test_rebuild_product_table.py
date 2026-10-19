@@ -13,7 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from scripts.rebuild_product_table import main, product_rebuild_state, rebuild_product_table
+from scripts.rebuild_product_table import (
+    STORE_COLUMNS,
+    main,
+    product_rebuild_state,
+    rebuild_product_table,
+)
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -97,8 +102,14 @@ def _online_copy(source: str, destination: Path) -> None:
         source_conn.backup(copy_conn)
 
 
+def _backed_up_rebuild(db_path: str) -> bool:
+    """Take a fresh ``<db_path>.bak`` (the gate rebuild_product_table enforces), then rebuild."""
+    _online_copy(db_path, Path(f"{db_path}.bak"))
+    return rebuild_product_table(db_path)
+
+
 def test_rebuild_adds_store_columns_and_nullable_ingredient(legacy_db: str):
-    assert rebuild_product_table(legacy_db) is True
+    assert _backed_up_rebuild(legacy_db) is True
 
     columns = {row[1]: row for row in _query(legacy_db, "PRAGMA table_info(product)")}
     assert list(columns) == [
@@ -113,10 +124,31 @@ def test_rebuild_adds_store_columns_and_nullable_ingredient(legacy_db: str):
     assert foreign_keys == {("ingredient_id", "ingredient", "id"), ("store_id", "store", "id")}
 
 
+def test_rebuild_allows_null_ingredient_and_enforces_store_fk(legacy_db: str):
+    _backed_up_rebuild(legacy_db)
+
+    with closing(sqlite3.connect(legacy_db)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("INSERT INTO store (name, color, id) VALUES ('Costco', '#2e7d32', 1)")
+        conn.execute(
+            "INSERT INTO product (name, \"containerSize\", \"containerUnit\", ingredient_id, store_id, id) "
+            "VALUES ('Paper towels', 12, 'ea', NULL, 1, 50)"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO product (name, \"containerSize\", \"containerUnit\", store_id, id) "
+                "VALUES ('Orphan', 1, 'ea', 99, 51)"
+            )
+        conn.commit()
+
+    assert _query(legacy_db, "SELECT ingredient_id, store_id FROM product WHERE id = 50") == [(None, 1)]
+    assert _query(legacy_db, "PRAGMA foreign_key_check") == []
+
+
 def test_rebuild_preserves_rows_and_ids(legacy_db: str):
     before = _old_product_rows(legacy_db)
 
-    rebuild_product_table(legacy_db)
+    _backed_up_rebuild(legacy_db)
 
     after = _old_product_rows(legacy_db)
     assert [row[-1] for row in after] == [2, 4, 7]
@@ -125,7 +157,7 @@ def test_rebuild_preserves_rows_and_ids(legacy_db: str):
 
 
 def test_rebuild_recreates_barcode_unique_index(legacy_db: str):
-    rebuild_product_table(legacy_db)
+    _backed_up_rebuild(legacy_db)
 
     indexes = {row[1]: row[2] for row in _query(legacy_db, "PRAGMA index_list(product)")}
     assert indexes["ix_product_barcode"] == 1
@@ -137,7 +169,7 @@ def test_rebuild_recreates_barcode_unique_index(legacy_db: str):
 
 
 def test_rebuild_keeps_pantryitem_fk_pointing_at_product(legacy_db: str):
-    rebuild_product_table(legacy_db)
+    _backed_up_rebuild(legacy_db)
 
     product_fk_targets = [row[2] for row in _query(legacy_db, "PRAGMA foreign_key_list(pantryitem)") if row[3] == "product_id"]
     assert product_fk_targets == ["product"]
@@ -146,10 +178,11 @@ def test_rebuild_keeps_pantryitem_fk_pointing_at_product(legacy_db: str):
 
 
 def test_rebuild_creates_store_table(legacy_db: str):
-    rebuild_product_table(legacy_db)
+    _backed_up_rebuild(legacy_db)
 
     assert _query(legacy_db, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'store'") == [("store",)]
-    assert [row[1] for row in _query(legacy_db, "PRAGMA table_info(store)")] == ["name", "color", "id"]
+    store_info = _query(legacy_db, "PRAGMA table_info(store)")
+    assert [(row[1], row[2], row[3], row[5]) for row in store_info] == STORE_COLUMNS
     with closing(sqlite3.connect(legacy_db)) as conn:
         conn.execute("INSERT INTO store (name, color) VALUES ('Costco', '#2e7d32')")
         with pytest.raises(sqlite3.IntegrityError):
@@ -157,7 +190,7 @@ def test_rebuild_creates_store_table(legacy_db: str):
 
 
 def test_rebuild_frozen_indexes(legacy_db: str):
-    rebuild_product_table(legacy_db)
+    _backed_up_rebuild(legacy_db)
 
     with closing(sqlite3.connect(legacy_db)) as conn:
         def index_list(table: str) -> list[tuple]:
@@ -178,15 +211,101 @@ def test_rebuild_tolerates_existing_store_table(legacy_db: str):
         "INSERT INTO store (name, color, id) VALUES ('Costco', '#2e7d32', 1)",
     )
 
-    assert rebuild_product_table(legacy_db) is True
+    assert _backed_up_rebuild(legacy_db) is True
 
     assert _query(legacy_db, "SELECT name, color, id FROM store") == [("Costco", "#2e7d32", 1)]
     assert _query(legacy_db, "PRAGMA foreign_key_check") == []
 
 
-def test_rebuild_second_run_is_noop(legacy_db: str):
-    rebuild_product_table(legacy_db)
+@pytest.mark.parametrize(
+    ("store_statements", "message"),
+    [
+        (
+            ["CREATE TABLE store (name VARCHAR NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (id))"],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color VARCHAR, "
+                "id INTEGER NOT NULL, PRIMARY KEY (id), UNIQUE (name))"
+            ],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color TEXT NOT NULL, "
+                "id INTEGER NOT NULL, PRIMARY KEY (id), UNIQUE (name))"
+            ],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (id INTEGER NOT NULL, name VARCHAR NOT NULL, "
+                "color VARCHAR NOT NULL, PRIMARY KEY (id), UNIQUE (name))"
+            ],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color VARCHAR NOT NULL, "
+                "id INTEGER NOT NULL, extra TEXT, PRIMARY KEY (id), UNIQUE (name))"
+            ],
+            "existing store columns",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color VARCHAR NOT NULL, "
+                "id INTEGER NOT NULL, PRIMARY KEY (id))"
+            ],
+            "existing store indexes",
+        ),
+        (
+            [
+                "CREATE TABLE store (name VARCHAR NOT NULL, color VARCHAR NOT NULL, "
+                "id INTEGER NOT NULL, PRIMARY KEY (id), UNIQUE (color))"
+            ],
+            "existing store indexes",
+        ),
+        (
+            [EXISTING_STORE_DDL, "CREATE INDEX ix_store_color ON store (color)"],
+            "existing store indexes",
+        ),
+        (
+            [
+                EXISTING_STORE_DDL,
+                "CREATE TRIGGER store_noop AFTER INSERT ON store BEGIN SELECT 1; END",
+            ],
+            "existing store indexes",
+        ),
+    ],
+    ids=[
+        "missing_column",
+        "nullable_color",
+        "wrong_type",
+        "reordered_columns",
+        "extra_column",
+        "missing_unique",
+        "unique_on_wrong_column",
+        "extra_index",
+        "trigger",
+    ],
+)
+def test_rebuild_refuses_mismatched_existing_store_table(
+    legacy_db: str, store_statements: list[str], message: str
+):
+    _execute_with_foreign_keys_off(legacy_db, *store_statements)
+    before = _snapshot(legacy_db)
+
+    with pytest.raises(RuntimeError, match=message):
+        _backed_up_rebuild(legacy_db)
+
+    assert _snapshot(legacy_db) == before
+
+
+def test_rebuild_second_run_is_noop_and_needs_no_backup(legacy_db: str):
+    _backed_up_rebuild(legacy_db)
     after_first_run = _snapshot(legacy_db)
+    os.remove(f"{legacy_db}.bak")
 
     assert rebuild_product_table(legacy_db) is False
 
@@ -202,7 +321,7 @@ def test_rebuild_aborts_and_rolls_back_on_fk_violation(legacy_db: str):
     before = _snapshot(legacy_db)
 
     with pytest.raises(RuntimeError, match="foreign_key_check"):
-        rebuild_product_table(legacy_db)
+        _backed_up_rebuild(legacy_db)
 
     assert "store_id" not in _product_column_names(legacy_db)
     assert _snapshot(legacy_db) == before
@@ -221,7 +340,7 @@ def test_rebuild_refuses_unexpected_extra_column(legacy_db: str):
     before = _snapshot(legacy_db)
 
     with pytest.raises(RuntimeError, match="differ from the expected"):
-        rebuild_product_table(legacy_db)
+        _backed_up_rebuild(legacy_db)
 
     assert _snapshot(legacy_db) == before
 
@@ -231,7 +350,7 @@ def test_rebuild_refuses_unexpected_index(legacy_db: str):
     before = _snapshot(legacy_db)
 
     with pytest.raises(RuntimeError, match="unexpected indexes or triggers"):
-        rebuild_product_table(legacy_db)
+        _backed_up_rebuild(legacy_db)
 
     assert _snapshot(legacy_db) == before
 
@@ -246,13 +365,34 @@ def test_rebuild_raises_when_product_table_missing(tmp_path: Path):
         product_rebuild_state(path)
 
 
+def test_rebuild_exits_without_backup_and_leaves_db_unchanged(legacy_db: str):
+    before = _snapshot(legacy_db)
+
+    with pytest.raises(SystemExit, match=r"legacy\.db\.bak not found"):
+        rebuild_product_table(legacy_db)
+
+    assert _snapshot(legacy_db) == before
+
+
+def test_rebuild_exits_with_stale_backup_and_leaves_db_unchanged(legacy_db: str):
+    _online_copy(legacy_db, Path(f"{legacy_db}.bak"))
+    backup_mtime = os.path.getmtime(f"{legacy_db}.bak")
+    os.utime(legacy_db, (backup_mtime + 10, backup_mtime + 10))
+    before = _snapshot(legacy_db)
+
+    with pytest.raises(SystemExit, match="is older than"):
+        rebuild_product_table(legacy_db)
+
+    assert _snapshot(legacy_db) == before
+
+
 def test_product_rebuild_state(legacy_db: str, tmp_path: Path):
     partial_db = tmp_path / "partial.db"
     _online_copy(legacy_db, partial_db)
     _execute_with_foreign_keys_off(str(partial_db), ADD_ONLY_STORE_ID)
 
     assert product_rebuild_state(legacy_db) == "legacy"
-    rebuild_product_table(legacy_db)
+    _backed_up_rebuild(legacy_db)
     assert product_rebuild_state(legacy_db) == "rebuilt"
     assert product_rebuild_state(str(partial_db)) == "partial"
 
@@ -286,12 +426,30 @@ def test_main_exits_without_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def test_main_noop_when_already_rebuilt_needs_no_backup(run_dir: Path, capsys: pytest.CaptureFixture[str]):
-    rebuild_product_table(str(run_dir / "M4I.db"))
+    _backed_up_rebuild(str(run_dir / "M4I.db"))
+    os.remove(run_dir / "M4I.db.bak")
     capsys.readouterr()
 
     main()
 
-    assert "already rebuilt" in capsys.readouterr().out
+    assert capsys.readouterr().out.count("already rebuilt") == 1
+    assert not (run_dir / "M4I.db.bak").exists()
+
+
+def test_main_exits_cleanly_when_product_table_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    run_dir = tmp_path / "fresh"
+    run_dir.mkdir()
+    _execute_with_foreign_keys_off(str(run_dir / "M4I.db"), "CREATE TABLE t (x)")
+    monkeypatch.chdir(run_dir)
+    schema_sql = "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+    before = _query(str(run_dir / "M4I.db"), schema_sql)
+
+    main()
+
+    assert capsys.readouterr().out == "no product table yet; create_all will build the F18 shape\n"
+    assert _query(str(run_dir / "M4I.db"), schema_sql) == before
     assert not (run_dir / "M4I.db.bak").exists()
 
 
@@ -309,4 +467,4 @@ def test_script_runs_as_module_cli(run_dir: Path):
     second_run = subprocess.run(command, cwd=run_dir, env=environment, capture_output=True, text=True)
 
     assert second_run.returncode == 0, second_run.stderr
-    assert "already rebuilt" in second_run.stdout
+    assert second_run.stdout.count("already rebuilt") == 1

@@ -33,7 +33,14 @@ def test_healthz_database_ok_when_reachable(client):
     assert deps["database"] == "ok"
 
 
-def test_healthz_does_not_break_root_route(client):
-    # Adding /healthz must not regress the existing root route.
-    assert client.get("/").status_code == 200
-    assert client.get("/").json() == {"Hello": "World"}
+def test_healthz_returns_503_with_same_body_shape_when_database_unhealthy(client, monkeypatch):
+    from routers import health
+
+    monkeypatch.setattr(health, "check_database", lambda session: health.DATABASE_CHECK_FAILED)
+    response = client.get("/healthz")
+    assert response.status_code == 503
+    body = response.json()
+    assert set(body) == {"uptime", "version", "dependencies"}
+    assert body["dependencies"] == {"database": health.DATABASE_CHECK_FAILED}
+    assert isinstance(body["uptime"], (int, float))
+    assert body["version"] == health.VERSION

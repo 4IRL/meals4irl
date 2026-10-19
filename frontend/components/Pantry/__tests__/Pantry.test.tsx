@@ -491,6 +491,12 @@ describe('Edit modal validation and failure paths', () => {
         fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 
         expect(await screen.findByText('Server exploded')).toBeInTheDocument();
+        expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
+            qty: 0.5,
+            room_id: 2,
+            lastStocked: '2026-07-01',
+            expiryDate: null
+        });
         expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
     });
 });

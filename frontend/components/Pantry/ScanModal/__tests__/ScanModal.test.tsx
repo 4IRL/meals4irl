@@ -2,12 +2,13 @@ import { act, render, screen, fireEvent, waitFor, within } from '@testing-librar
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import ScanModal, { PantryItemModalMode } from '@/components/Pantry/ScanModal/_ScanModal';
+import ProductCreateForm from '@/components/Pantry/ScanModal/ProductCreateForm';
 import { APIError } from '@/api/baseAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
 import { roomsAPI } from '@/api/roomsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
-import { PantryItem, Product } from '@/types/MealPlanTypes';
+import { Ingredient, PantryItem, Product } from '@/types/MealPlanTypes';
 
 // The camera/scan-loop hooks are device-bound; tests drive the modal's modes by
 // controlling what useScanLoop reports as detected (modeled on barcode-scanner's
@@ -77,8 +78,8 @@ function renderModal(mode?: PantryItemModalMode) {
         checkDBForIngredient: vi.fn().mockResolvedValue(0),
         refreshPantry: vi.fn()
     };
-    render(<ScanModal mode={mode} {...props} />);
-    return props;
+    const { unmount } = render(<ScanModal mode={mode} {...props} />);
+    return { ...props, unmount };
 }
 
 // Type into the searchable Ingredient combobox, then pick the matching option
@@ -94,6 +95,41 @@ function typeIngredientSearch(search: string) {
 async function chooseIngredient(search: string, optionName: string) {
     typeIngredientSearch(search);
     fireEvent.click(await screen.findByRole('option', { name: optionName }));
+}
+
+// Simulate typing into the Density number input. jsdom never sets
+// validity.badInput, so stub it: unparseable text (e.g. "1e") reads as value ''
+// with badInput true in a real browser.
+function inputDensity(value: string, { badInput = false }: { badInput?: boolean } = {}) {
+    const input = screen.getByLabelText(/^Density$/i);
+    Object.defineProperty(input, 'validity', {
+        configurable: true,
+        value: { badInput }
+    });
+    fireEvent.input(input, { target: { value } });
+}
+
+// Fill the create form's product name and new-ingredient name.
+function fillNewProduct(name: string) {
+    fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+        target: { value: name.toLowerCase() }
+    });
+}
+
+// Click Save the way a user would. For a value under an input's `min`, native
+// constraint validation blocks that click (jsdom enforces it, as browsers do):
+// pin that handleSubmit never ran, then submit the form directly so its own
+// guard is exercised too. The density input's min="0" stops -1 natively; 0
+// passes it, so the guard is the only check for 0.
+function saveCreateForm({ blockedNatively }: { blockedNatively: boolean }) {
+    const saveButton = screen.getByRole('button', { name: /^Save$/i });
+    fireEvent.click(saveButton);
+    if (!blockedNatively) return;
+    expect(screen.queryByText(/must be greater than 0/i)).not.toBeInTheDocument();
+    const form = saveButton.closest('form');
+    if (!form) throw new Error('Save button is not inside a form');
+    fireEvent.submit(form);
 }
 
 beforeEach(() => {
@@ -164,7 +200,10 @@ describe('ScanModal archive-at-zero', () => {
         await waitFor(() =>
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0, listed: false })
         );
-        expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/archive/i));
+        // One message for both modes, pointing at the archived section's label.
+        expect(confirmSpy).toHaveBeenCalledWith(
+            expect.stringMatching(/archive this item\?.*"Previously removed"/)
+        );
     });
 
     it('clamps a directly-typed negative quantity to 0 before committing', async () => {
@@ -477,10 +516,123 @@ describe('ProductCreateForm ingredient search', () => {
         await chooseIngredient('new', '+ New ingredient');
         expect(screen.getByLabelText(/Ingredient Name/i)).toBeInTheDocument();
     });
+
+    it('reopens on the full list after a pick, with the picked ingredient selected', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        await chooseIngredient('straw', 'strawberries');
+        const input = screen.getByLabelText(/^Ingredient$/i);
+        expect(input).toHaveValue('strawberries');
+
+        // The input still shows the picked label; reopening must not filter by it.
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual([
+                '+ New ingredient',
+                'apples (gala)',
+                'butter (salted)',
+                'butter (unsalted)',
+                'strawberries'
+            ])
+        );
+        expect(screen.getByRole('option', { name: 'strawberries' })).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('matches a qualifier search, ignoring surrounding spaces and case', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        typeIngredientSearch('  Gala  ');
+        await waitFor(async () => expect(await optionNames()).toEqual(['+ New ingredient', 'apples (gala)']));
+    });
+
+    it('sorts mixed-case ingredient names case-insensitively', async () => {
+        mockedIngredients.getIngredients.mockResolvedValue([
+            { id: 1, name: 'banana' },
+            { id: 2, name: 'Date' },
+            { id: 3, name: 'cherry' },
+            { id: 4, name: 'Apple' }
+        ]);
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        await waitFor(() => expect(mockedIngredients.getIngredients).toHaveBeenCalled());
+
+        fireEvent.keyDown(screen.getByLabelText(/^Ingredient$/i), { key: 'ArrowDown' });
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual(['+ New ingredient', 'Apple', 'banana', 'cherry', 'Date'])
+        );
+    });
+
+    it('picks an ingredient with the keyboard', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        typeIngredientSearch('butter');
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual([
+                '+ New ingredient',
+                'butter (salted)',
+                'butter (unsalted)'
+            ])
+        );
+        const input = screen.getByLabelText(/^Ingredient$/i);
+        // The open popup highlights the current value ("+ New ingredient"),
+        // so two ArrowDowns walk to "butter (unsalted)".
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(screen.getByRole('option', { name: 'butter (unsalted)' })).toHaveClass('Mui-focused');
+        fireEvent.keyDown(input, { key: 'Enter' });
+
+        expect(input).toHaveValue('butter (unsalted)');
+        expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+    });
+});
+
+describe('ProductCreateForm ingredient options and props', () => {
+    const formProps = { rooms: [], saving: false, onSubmit: vi.fn(), onCancel: vi.fn() };
+
+    it('keys options by id, so two same-label ingredients render without a duplicate-key warning', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const twins: Ingredient[] = [
+            { id: 3, name: 'flour' },
+            { id: 4, name: 'flour' }
+        ];
+        render(<ProductCreateForm {...formProps} ingredients={twins} />);
+
+        fireEvent.keyDown(screen.getByLabelText(/^Ingredient$/i), { key: 'ArrowDown' });
+        const listbox = await screen.findByRole('listbox');
+        expect(within(listbox).getAllByRole('option', { name: 'flour' })).toHaveLength(2);
+        const keyWarnings = consoleErrorSpy.mock.calls.filter(call =>
+            call.some(argument => String(argument).includes('same key'))
+        );
+        expect(keyWarnings).toEqual([]);
+    });
+
+    it('falls back to "+ New ingredient" when the picked ingredient leaves the list', async () => {
+        const ingredients: Ingredient[] = [
+            { id: 3, name: 'strawberries' },
+            { id: 5, name: 'butter' }
+        ];
+        const { rerender } = render(<ProductCreateForm {...formProps} ingredients={ingredients} />);
+
+        await chooseIngredient('straw', 'strawberries');
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+
+        rerender(<ProductCreateForm {...formProps} ingredients={[ingredients[1]]} />);
+
+        expect(screen.getByLabelText(/^Ingredient$/i)).toHaveValue('+ New ingredient');
+        expect(screen.getByLabelText(/Ingredient Name/i)).toBeInTheDocument();
+        // The removed ingredient's density input took its unparseable flag with it.
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+    });
 });
 
 describe('ScanModal existing-ingredient match and edit', () => {
-    const butter = {
+    const butter: Ingredient = {
         id: 5,
         name: 'butter',
         qualifiers: ['salted'],
@@ -569,18 +721,136 @@ describe('ScanModal existing-ingredient match and edit', () => {
         expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { density: null });
     });
 
-    it('rejects an invalid edited density without calling the API', async () => {
+    it('carries typed units over to the matching ingredient and sends them in the update', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'butter' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'salted' }
+        });
+        fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: 'kg' } });
+        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        fireEvent.click(screen.getByRole('button', { name: /Edit existing ingredient/i }));
+
+        // Typed units carried over; the untouched density keeps the stored value.
+        expect(screen.getByLabelText(/Mass Unit/i)).toHaveValue('kg');
+        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('tbsp');
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.9);
+
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, massUnit: 'kg', volumeUnit: 'tbsp' });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, {
+            massUnit: 'kg',
+            volumeUnit: 'tbsp'
+        });
+    });
+
+    it('sends null for a cleared mass unit', async () => {
         await openFormWithButter();
 
         await chooseIngredient('butt', 'butter (salted)');
-        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0' } });
+        expect(screen.getByLabelText(/Mass Unit/i)).toHaveValue('g');
+
+        fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: '' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, massUnit: undefined });
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { massUnit: null });
+    });
+
+    it('shows the updated values when the ingredient is re-picked after a saved update', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1, volumeUnit: 'tbsp' });
+        // The product write fails, so the form stays open with the update saved.
+        mockedProducts.createProduct.mockRejectedValueOnce(new Error('product write failed'));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        await screen.findByText(/Ingredient changes were saved\./);
+
+        await chooseIngredient('new', '+ New ingredient');
+        await chooseIngredient('butt', 'butter (salted)');
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(1.1);
+        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('tbsp');
+
+        // The refreshed ingredient is the new baseline: retrying sends no second update.
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { density: '0', blockedNatively: false },
+        { density: '-1', blockedNatively: true }
+    ])('rejects an edited density of $density without calling the API', async ({ density, blockedNatively }) => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: density } });
+        saveCreateForm({ blockedNatively });
 
         expect(
             await screen.findByText('Ingredient density must be greater than 0.')
         ).toBeInTheDocument();
         expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
         expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('flags unparseable edited density text and blocks the save until it is fixed', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+        expect(screen.getByLabelText(/^Density$/i)).toHaveAttribute('aria-invalid', 'true');
+
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        expect(
+            await screen.findByText('Ingredient density must be a number.')
+        ).toBeInTheDocument();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+
+        inputDensity('1.1');
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1 });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { density: 1.1 });
+    });
+
+    it('clears the unparseable-density flag when another ingredient is picked', async () => {
+        await openFormWithButter();
+
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+        expect(screen.getByLabelText(/^Density$/i)).toHaveAttribute('aria-invalid', 'false');
+    });
+
+    it('clears the unparseable-density flag on "Edit existing ingredient"', async () => {
+        await openFormWithButter();
+
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'butter' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Qualifiers/i), {
+            target: { value: 'salted' }
+        });
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Edit existing ingredient/i }));
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+        // The unparseable text read as blank, so the stored density carries over.
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.9);
+        expect(screen.getByLabelText(/^Density$/i)).toHaveAttribute('aria-invalid', 'false');
     });
 
     it('surfaces an ingredient update failure and creates nothing else', async () => {
@@ -591,9 +861,94 @@ describe('ScanModal existing-ingredient match and edit', () => {
         mockedIngredients.updateIngredient.mockRejectedValue(new Error('Ingredient not found.'));
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
-        expect(await screen.findByText('Ingredient not found.')).toBeInTheDocument();
+        // Nothing was written, so there is no saved-changes note.
+        expect(
+            await screen.findByText('Could not update ingredient: Ingredient not found.')
+        ).toBeInTheDocument();
         expect(mockedProducts.createProduct).not.toHaveBeenCalled();
         expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    });
+
+    it('says the ingredient changes were saved when the product create then fails', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1 });
+        mockedProducts.createProduct.mockRejectedValue(new Error('product write failed'));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not create product: product write failed. Ingredient changes were saved.'
+            )
+        ).toBeInTheDocument();
+        expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+    });
+
+    it('says the ingredient changes were saved when the pantry entry then fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1 });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 5 });
+        mockedPantry.createPantryItem.mockRejectedValue(new Error('pantry write failed'));
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not add to pantry: pantry write failed. The product was saved — use "Add another" to retry. Ingredient changes were saved.'
+            )
+        ).toBeInTheDocument();
+    });
+
+    it('says the ingredient changes were saved on the 409 recovery notice', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1 });
+        mockedProducts.createProduct.mockRejectedValue(
+            new APIError('Barcode already exists.', 409)
+        );
+        mockedProducts.getProductByBarcode.mockResolvedValue(ragu);
+        mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'This barcode was just added elsewhere — showing the existing product. Ingredient changes were saved.'
+            )
+        ).toBeInTheDocument();
+    });
+
+    it('falls back to "Unknown error" when the failing step has a blank reason', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        mockedProducts.createProduct.mockRejectedValue(new APIError('', 500));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Could not create product: Unknown error.')
+        ).toBeInTheDocument();
+    });
+
+    it('adds no saved note when an unedited existing ingredient is linked and the product create fails', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        mockedProducts.createProduct.mockRejectedValue(new Error('product write failed'));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Could not create product: product write failed.')
+        ).toBeInTheDocument();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
     });
 });
 
@@ -688,7 +1043,10 @@ describe('ProductCreateForm validation', () => {
         expectNoCreateCalls();
     });
 
-    it('rejects a zero ingredient density without calling the API', async () => {
+    it.each([
+        { density: '0', blockedNatively: false },
+        { density: '-1', blockedNatively: true }
+    ])('rejects an ingredient density of $density without calling the API', async ({ density, blockedNatively }) => {
         await openCreateForm();
 
         fireEvent.change(screen.getByLabelText(/Product Name/i), {
@@ -697,13 +1055,44 @@ describe('ProductCreateForm validation', () => {
         fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
             target: { value: 'sauce' }
         });
-        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0' } });
-        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: density } });
+        saveCreateForm({ blockedNatively });
 
         expect(
             await screen.findByText('Ingredient density must be greater than 0.')
         ).toBeInTheDocument();
         expectNoCreateCalls();
+    });
+
+    it('flags unparseable new-ingredient density text instead of dropping it', async () => {
+        await openCreateForm();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        inputDensity('', { badInput: true });
+        expect(screen.getByText('Density must be a number.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Ingredient density must be a number.')
+        ).toBeInTheDocument();
+        expectNoCreateCalls();
+
+        inputDensity('0.9');
+        expect(screen.queryByText('Density must be a number.')).not.toBeInTheDocument();
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 23 });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.createIngredient).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'sauce', density: 0.9 })
+        );
     });
 
     it('offers mass units without the display-only x', async () => {
@@ -820,6 +1209,36 @@ describe('ScanModal scan-another', () => {
         // Once on mount (auto-start) + once from "Scan another".
         expect(startCamera).toHaveBeenCalledTimes(2);
     });
+
+    it('offers an ingredient created this session on the next scanned create form', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 21, product_id: 9 });
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        expect(await screen.findByText(/added to the pantry/i)).toBeInTheDocument();
+
+        // The next scan is another unknown barcode; the re-render from
+        // "Scan another" picks up the new detection.
+        scanState.detected = { value: '012345678905', format: 'upc_a' };
+        fireEvent.click(screen.getByRole('button', { name: /Scan another/i }));
+        await screen.findByLabelText(/Product Name/i);
+        expect(mockedProducts.getProductByBarcode).toHaveBeenLastCalledWith('012345678905');
+
+        // Offered from local state: the reference data is not refetched.
+        typeIngredientSearch('sau');
+        expect(await screen.findByRole('option', { name: 'sauce' })).toBeInTheDocument();
+        expect(mockedIngredients.getIngredients).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('ScanModal sad paths', () => {
@@ -836,6 +1255,8 @@ describe('ScanModal sad paths', () => {
             await screen.findByText(/Failed to load rooms — pickers may be empty/i)
         ).toBeInTheDocument();
         expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load rooms:', 'rooms down');
+        // Products loaded fine, so the duplicate check isn't reported as off.
+        expect(screen.queryByText(/same-name product check is off/i)).not.toBeInTheDocument();
     });
 
     it('shows the lookup error and offers Scan another when the barcode lookup fails', async () => {
@@ -876,7 +1297,44 @@ describe('ScanModal sad paths', () => {
         expect(await screen.findByText('Failed to restore item')).toBeInTheDocument();
     });
 
+    it('scrolls the save error into view when the product save fails', async () => {
+        const scrollIntoViewSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockRejectedValue(new Error('product write failed'));
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        const error = await screen.findByText(
+            'Could not create product: product write failed. Ingredient was created.'
+        );
+        // The user stays on the create form (Save is still there to retry).
+        expect(screen.getByRole('button', { name: /^Save$/i })).toBeInTheDocument();
+        expect(scrollIntoViewSpy).toHaveBeenCalledTimes(1);
+        expect(scrollIntoViewSpy.mock.contexts[0]).toBe(error);
+        expect(scrollIntoViewSpy).toHaveBeenCalledWith({ block: 'nearest' });
+
+        // A retry that fails the same way clears and re-sets the error, so it
+        // scrolls into view again.
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        await waitFor(() => expect(scrollIntoViewSpy).toHaveBeenCalledTimes(2));
+        expect(scrollIntoViewSpy.mock.contexts[1]).toBe(
+            screen.getByText('Could not create product: product write failed. Ingredient was created.')
+        );
+    });
+
     it('recovers from a concurrent-create 409 by showing the existing product', async () => {
+        const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         mockedProducts.getProductByBarcode
             .mockResolvedValueOnce(null) // initial lookup: unknown → create form
             .mockResolvedValueOnce(ragu); // re-lookup after the 409
@@ -902,8 +1360,117 @@ describe('ScanModal sad paths', () => {
         expect(
             await screen.findByRole('button', { name: /Add another/i })
         ).toBeInTheDocument();
-        expect(screen.getByText(/just added elsewhere/i)).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'This barcode was just added elsewhere — showing the existing product. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
         expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
+        // The original conflict is logged before the recovery replaces it.
+        expect(consoleWarnSpy).toHaveBeenCalledWith(
+            'Product create conflicted (409) for barcode',
+            '036200002506',
+            '— loading the existing product:',
+            'Barcode already exists.'
+        );
+    });
+
+    it('names the product step when a 409 re-lookup finds nothing', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockRejectedValue(
+            new APIError('Barcode already exists.', 409)
+        );
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not create product: Barcode already exists. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Save$/i })).toBeInTheDocument();
+    });
+
+    it('names the existing-product lookup when the 409 re-lookup fails', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        mockedProducts.getProductByBarcode
+            .mockResolvedValueOnce(null)
+            .mockRejectedValueOnce(new Error('lookup down'));
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockRejectedValue(
+            new APIError('Barcode already exists.', 409)
+        );
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not load the existing product: lookup down. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
+    });
+
+    it('names the ingredient step when creating the new ingredient fails', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockRejectedValue(new Error('ingredient write failed'));
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Could not create ingredient: ingredient write failed.')
+        ).toBeInTheDocument();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('names the lookup step when checking for an existing ingredient fails', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        render(
+            <ScanModal
+                onClose={vi.fn()}
+                checkDBForIngredient={vi.fn().mockRejectedValue(new Error('ingredients down'))}
+                refreshPantry={vi.fn()}
+            />
+        );
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText('Could not look up ingredient: ingredients down.')
+        ).toBeInTheDocument();
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
     });
 
     it('lands in list mode with a retry hint when the product saves but the pantry entry fails', async () => {
@@ -931,7 +1498,11 @@ describe('ScanModal sad paths', () => {
         expect(
             await screen.findByRole('button', { name: /Add another/i })
         ).toBeInTheDocument();
-        expect(screen.getByText(/pantry entry failed/i)).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'Could not add to pantry: pantry write failed. The product was saved — use "Add another" to retry. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
         expect(consoleErrorSpy).toHaveBeenCalledWith(
             'Failed to create pantry item for product',
             9,
@@ -949,6 +1520,14 @@ describe('ScanModal manual mode (Add Item)', () => {
         containerSize: 8,
         containerUnit: 'ozm',
         ingredient_id: 3
+    };
+    const blueberries: Product = {
+        id: 9,
+        barcode: null,
+        name: 'Blueberries',
+        containerSize: 6,
+        containerUnit: 'ozm',
+        ingredient_id: 42
     };
 
     beforeEach(() => {
@@ -995,36 +1574,57 @@ describe('ScanModal manual mode (Add Item)', () => {
         expect(screen.getByLabelText(/Find a product/i)).toBeInTheDocument();
     });
 
-    it('surfaces a failed instance load and offers Choose another', async () => {
+    it('names the product in a failed instance load, logs it and offers Choose another', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         mockedPantry.getPantryItems.mockRejectedValue(new Error('pantry fetch failed'));
         renderModal('manual');
 
         fireEvent.click(await screen.findByRole('button', { name: /Strawberries/ }));
 
-        expect(await screen.findByText('pantry fetch failed')).toBeInTheDocument();
+        expect(
+            await screen.findByText('Could not load pantry items for Strawberries: pantry fetch failed.')
+        ).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+            'Failed to load pantry items for product',
+            4,
+            'pantry fetch failed'
+        );
         expect(screen.getByRole('button', { name: /Choose another/i })).toBeInTheDocument();
+    });
+
+    it('drops a pick response that arrives after the modal closed', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        let rejectPick: (err: Error) => void = () => {};
+        mockedPantry.getPantryItems.mockReturnValue(
+            new Promise((_resolve, reject) => {
+                rejectPick = reject;
+            })
+        );
+        const { unmount } = renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /Strawberries/ }));
+        expect(screen.getByText('Loading pantry items…')).toBeInTheDocument();
+        unmount();
+        await act(async () => {
+            rejectPick(new Error('late failure'));
+        });
+
+        expect(consoleErrorSpy).not.toHaveBeenCalledWith(
+            'Failed to load pantry items for product',
+            expect.anything(),
+            expect.anything()
+        );
     });
 
     it('creates a new product without a barcode and offers it on Choose another', async () => {
         mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
-        const blueberries: Product = {
-            id: 9,
-            barcode: null,
-            name: 'Blueberries',
-            containerSize: 6,
-            containerUnit: 'ozm',
-            ingredient_id: 42
-        };
         mockedProducts.createProduct.mockResolvedValue(blueberries);
         mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 31, product_id: 9 });
         renderModal('manual');
 
         fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
         expect(screen.getByRole('heading', { level: 2, name: 'New Product' })).toBeInTheDocument();
-        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'Blueberries' } });
-        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
-            target: { value: 'blueberries' }
-        });
+        fillNewProduct('Blueberries');
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
         expect(await screen.findByText(/Blueberries added to the pantry/i)).toBeInTheDocument();
@@ -1035,6 +1635,147 @@ describe('ScanModal manual mode (Add Item)', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Choose another/i }));
         expect(screen.getByRole('button', { name: /Blueberries/ })).toBeInTheDocument();
+    });
+
+    it('retries a failed pantry entry with "Add another" without re-creating the barcode-less product', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
+        mockedProducts.createProduct.mockResolvedValue(blueberries);
+        mockedPantry.createPantryItem
+            .mockRejectedValueOnce(new Error('pantry write failed'))
+            .mockResolvedValueOnce({ ...raguInstance, id: 31, product_id: 9 });
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        fillNewProduct('Blueberries');
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        expect(
+            await screen.findByText(
+                'Could not add to pantry: pantry write failed. The product was saved — use "Add another" to retry. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'In Pantry' })).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith(
+            'Failed to create pantry item for product',
+            9,
+            'pantry write failed'
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Add another/i }));
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalledTimes(2));
+        expect(mockedPantry.createPantryItem).toHaveBeenLastCalledWith(
+            expect.objectContaining({ product_id: 9 })
+        );
+        expect(mockedProducts.createProduct).toHaveBeenCalledTimes(1);
+
+        // The created product is in the picker even though its first pantry
+        // entry failed.
+        fireEvent.click(await screen.findByRole('button', { name: /Choose another/i }));
+        expect(screen.getByRole('button', { name: /Blueberries/ })).toBeInTheDocument();
+    });
+
+    it('returns to the product picker on Cancel without creating anything', async () => {
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        expect(screen.getByRole('heading', { level: 2, name: 'New Product' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.getByRole('heading', { level: 2, name: 'Add Item' })).toBeInTheDocument();
+        expect(screen.getByLabelText(/Find a product/i)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Strawberries/ })).toBeInTheDocument();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('shows "Saving…" on a disabled Save while saving, and re-enables Save after a failure', async () => {
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
+        let rejectCreate: (err: Error) => void = () => {};
+        mockedProducts.createProduct.mockReturnValueOnce(
+            new Promise((_resolve, reject) => {
+                rejectCreate = reject;
+            })
+        );
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        fillNewProduct('Blueberries');
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        const savingButton = await screen.findByRole('button', { name: 'Saving…' });
+        expect(savingButton).toBeDisabled();
+        await act(async () => {
+            rejectCreate(new Error('products down'));
+        });
+
+        expect(
+            await screen.findByText('Could not create product: products down. Ingredient was created.')
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /^Save$/i })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Saving…' })).not.toBeInTheDocument();
+    });
+
+    it('falls back to today when "Stocked on" is cleared', async () => {
+        // Fake only Date, so the testing-library waits keep real timers.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date(2026, 9, 18, 12));
+            mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'blueberries' });
+            mockedProducts.createProduct.mockResolvedValue(blueberries);
+            mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 31, product_id: 9 });
+            renderModal('manual');
+
+            fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+            fillNewProduct('Blueberries');
+            const stockedOn = screen.getByLabelText(/Stocked on/i);
+            expect(stockedOn).toHaveValue('2026-10-18');
+            fireEvent.change(stockedOn, { target: { value: '' } });
+            // "Today" is read at submit time, not when the form opened.
+            vi.setSystemTime(new Date(2026, 9, 19, 12));
+            fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+            await waitFor(() =>
+                expect(mockedPantry.createPantryItem).toHaveBeenCalledWith(
+                    expect.objectContaining({ lastStocked: '2026-10-19' })
+                )
+            );
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('offers one Use button per same-named product and opens the one chosen', async () => {
+        const otherStrawberries: Product = {
+            ...strawberries,
+            id: 5,
+            brand: 'Naturipe',
+            containerSize: 16
+        };
+        mockedProducts.getProducts.mockResolvedValue([ragu, strawberries, otherStrawberries]);
+        mockedPantry.getPantryItems.mockResolvedValue([]);
+        renderModal('manual');
+
+        fireEvent.click(await screen.findByRole('button', { name: /New product/i }));
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Strawberries' }
+        });
+
+        const useButtons = within(screen.getByRole('alert')).getAllByRole('button', { name: /^Use / });
+        expect(useButtons.map(button => button.textContent)).toEqual([
+            'Use Strawberries · Driscoll (8 ozm)',
+            'Use Strawberries · Naturipe (16 ozm)'
+        ]);
+        fireEvent.click(useButtons[1]);
+
+        expect(await screen.findByRole('heading', { name: 'In Pantry' })).toBeInTheDocument();
+        expect(mockedPantry.getPantryItems).toHaveBeenCalledWith({
+            product_id: 5,
+            include_unlisted: true
+        });
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
     });
 
     it('puts the search box above the New product button', async () => {
@@ -1076,11 +1817,32 @@ describe('ScanModal manual mode (Add Item)', () => {
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         renderModal('manual');
 
-        expect(
-            await screen.findByText('Failed to load products — pickers may be empty')
-        ).toBeInTheDocument();
+        const warning = 'Failed to load products — pickers may be empty; the same-name product check is off';
+        expect(await screen.findByText(warning)).toBeInTheDocument();
         expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load products:', 'products down');
+        // A failed load is not reported as an empty catalog.
+        expect(screen.getByText("Couldn't load products.")).toBeInTheDocument();
+        expect(screen.queryByText('No products yet.')).not.toBeInTheDocument();
+
+        // The create form still opens, and the notice that the duplicate check
+        // is off stays visible above it.
+        fireEvent.click(screen.getByRole('button', { name: /New product/i }));
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Strawberries' }
+        });
+        expect(screen.getByText(warning)).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('says "No products yet." when the product list loads empty', async () => {
+        mockedProducts.getProducts.mockResolvedValue([]);
+        renderModal('manual');
+        // Flush the mount-time reference fetch so the assertions see its result.
+        await act(async () => {});
+
+        expect(mockedProducts.getProducts).toHaveBeenCalled();
         expect(screen.getByText('No products yet.')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /New product/i })).toBeInTheDocument();
+        expect(screen.queryByText("Couldn't load products.")).not.toBeInTheDocument();
+        expect(screen.queryByText(/Failed to load/i)).not.toBeInTheDocument();
     });
 });

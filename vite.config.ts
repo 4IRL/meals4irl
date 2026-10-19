@@ -2,21 +2,31 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from "@tailwindcss/vite";
 import basicSsl from '@vitejs/plugin-basic-ssl'
+import type { Plugin } from 'vite'
 
 // Same-origin API access: the app calls `/api/...` (frontend/api/baseAPI.ts)
-// and the dev/preview server forwards it to the backend, which has no path
-// prefix (`/api/pantry_items/` -> `/pantry_items/`). `127.0.0.1` rather than
-// `localhost` because uvicorn binds IPv4 only and Node may resolve `localhost`
-// to `::1`. Deliberately no `changeOrigin`: the backend never inspects Host,
-// and forwarding the browser's Host keeps any Starlette 307 `Location` on
-// this host instead of `localhost:8000` (the redirect would still lose the
-// `/api` prefix and, under `dev:lan`, the `https` scheme — uvicorn sees plain
-// http — so endpoint literals must match the backend's slash form: no 307
-// may ever fire).
+// and the dev/preview server forwards it to the backend with the prefix
+// stripped (`/api/pantry_items/` -> `/pantry_items/`). `127.0.0.1`, not
+// `localhost`: uvicorn binds IPv4 only and Node may resolve `localhost` to
+// `::1`. No `changeOrigin`: the backend never inspects Host.
 const apiProxy = {
   '/api': {
     target: 'http://127.0.0.1:8000',
     rewrite: (path: string) => path.replace(/^\/api/, ''),
+  },
+}
+
+// `dev:lan` puts the whole unauthenticated API on the LAN (via the proxy), so
+// say so at startup. `configureServer` runs only for the dev server, never for
+// `vite build` or `vite preview`.
+export const LAN_EXPOSURE_WARNING =
+  'lan mode: the unauthenticated API is reachable from every device on this LAN ' +
+  '(via the /api proxy). Run it only on the household network.'
+
+const lanExposureWarning: Plugin = {
+  name: 'm4i:lan-exposure-warning',
+  configureServer(server) {
+    server.config.logger.warn(LAN_EXPOSURE_WARNING)
   },
 }
 
@@ -31,7 +41,7 @@ export default defineConfig(({ command, mode }) => {
   const lan = command === 'serve' && mode === 'lan'
   return {
     base: '/',
-    plugins: [react(), tailwindcss(), ...(lan ? [basicSsl()] : [])],
+    plugins: [react(), tailwindcss(), ...(lan ? [basicSsl(), lanExposureWarning] : [])],
     resolve: {
       // Root-relative on purpose: Vite resolves a leading '/' against `root` (this
       // directory), so no Node path APIs -- and therefore no @types/node -- are

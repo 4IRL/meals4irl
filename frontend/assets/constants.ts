@@ -12,7 +12,8 @@ export const volumeUnits = ['gal', 'cup', 'fl oz', 'tbsp', 'tsp', 'cm³', 'mL', 
 // Non-measurement packaging descriptors — mirrors backend eachUnitsEnum.
 export const packagingUnits = ['ea', 'jar', 'box', 'bag', 'can', 'bottle', 'carton', 'pkg'] as const;
 // massUnits minus the display-only 'x': the measurement-only mass vocabulary,
-// shared by containerUnitOptions and IngredientUnitConverter's target list.
+// shared by containerUnitOptions, IngredientUnitConverter's target list and
+// MealPlanTypes' IngredientMassUnit (the Ingredient.massUnit vocabulary).
 // The explicit type-predicate filter (not a plain boolean callback) keeps the
 // 'x'-exclusion part of the derived literal-union type — a plain callback's
 // inferred predicate could silently regress under compiler changes.

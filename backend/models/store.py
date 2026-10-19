@@ -21,7 +21,7 @@ class StoreBase(SQLModel):
     validate_color = field_validator("color", mode="after")(_validate_hex_color)
 
 
-# No store router yet: the CRUD endpoints and UI arrive with F19.
+# No store router yet: the CRUD endpoints and UI arrive with the store-manager feature.
 class Store(StoreBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
 

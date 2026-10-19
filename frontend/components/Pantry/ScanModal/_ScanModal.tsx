@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, PackagePlus, RotateCcw, ScanLine, X } from 'lucide-react';
 
 import ScannerView from './ScannerView';
@@ -46,7 +46,25 @@ type ScanModalProps = {
     refreshPantry: () => void;
 };
 
-const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry }: ScanModalProps) => {
+// Error text for messages and logs; a blank reason (e.g. an empty server
+// detail) would otherwise leave "Could not …: ." with nothing after it.
+const errorReason = (err: unknown): string =>
+    (err instanceof Error ? err.message : String(err)).trim() || 'Unknown error';
+
+// End a message with a full stop so a follow-on sentence can be appended.
+const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+// One confirm for both modes: the archived row moves to "Previously removed"
+// right away and is listed there whenever this product is reopened.
+const ARCHIVE_CONFIRM_MESSAGE =
+    'Quantity is 0 — archive this item? It moves to "Previously removed", where it can be restored.';
+
+const ScanModal = ({
+    mode = 'scan',
+    onClose,
+    checkDBForIngredient,
+    refreshPantry
+}: ScanModalProps) => {
     const manual = mode === 'manual';
     const { cameraActive, supported, cameraError, videoRef, detectorRef, startCamera, stopCamera } =
         useCamera();
@@ -67,6 +85,17 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     const [apiError, setApiError] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState<boolean>(false);
     const [refDataWarning, setRefDataWarning] = useState<string | null>(null);
+    // Manual mode's product list failed to load: the picker can't tell this
+    // from "no products exist", and the same-name duplicate check is off.
+    const [productsLoadFailed, setProductsLoadFailed] = useState<boolean>(false);
+    const apiErrorRef = useRef<HTMLParagraphElement>(null);
+
+    // The error renders at the top of the scrolling body, but Save sits at the
+    // bottom of a long create form: on a phone the user would otherwise see
+    // nothing happen. Bring each new error into view.
+    useEffect(() => {
+        if (apiError) apiErrorRef.current?.scrollIntoView({ block: 'nearest' });
+    }, [apiError]);
 
     // Auto-start the camera on open: the "Scan Item" click is the user gesture,
     // and startCamera no-ops when unsupported or already running.
@@ -75,10 +104,10 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     }, [manual, startCamera]);
 
     // Reference data for the room and ingredient pickers (and, in manual mode,
-    // the product picker). Failures
-    // are non-fatal to the flow (the pickers just render their empty/default
-    // options), but are logged and surfaced as a non-blocking notice so a
-    // failed fetch isn't indistinguishable from "no rooms/ingredients exist".
+    // the product picker). Failures are non-fatal to the flow (the pickers just
+    // render their empty/default options), but are logged and surfaced as a
+    // non-blocking notice so a failed fetch isn't indistinguishable from "no
+    // rooms/ingredients exist".
     useEffect(() => {
         let cancelled = false;
         void Promise.allSettled([
@@ -109,6 +138,8 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                     console.error('Failed to load ingredients:', reason);
                     failed.push('ingredients');
                 }
+                const productsFailed = productsResult.status === 'rejected';
+                setProductsLoadFailed(productsFailed);
                 if (productsResult.status === 'fulfilled') {
                     setProducts(productsResult.value);
                 } else {
@@ -121,8 +152,13 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 }
                 // Non-blocking: a failed fetch here would otherwise be
                 // indistinguishable from "no rooms/ingredients exist yet".
+                // Without the product list, a typed name can't be matched
+                // against existing products, so say the duplicate check is off.
                 setRefDataWarning(
-                    failed.length > 0 ? `Failed to load ${failed.join(', ')} — pickers may be empty` : null
+                    failed.length > 0
+                        ? `Failed to load ${failed.join(', ')} — pickers may be empty` +
+                              (productsFailed ? '; the same-name product check is off' : '')
+                        : null
                 );
             }
         );
@@ -166,24 +202,45 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     }, [detected]);
 
     // Manual mode: a picked product opens its pantry instances (archived
-    // included), exactly like a scanned known product.
+    // included), exactly like a scanned known product. Each pick takes a
+    // request id; a newer pick, "New product", "Choose another" or closing the
+    // modal bumps it, so a stale response is dropped (the barcode lookup gets
+    // the same guard from its effect's `cancelled` flag).
+    const pickRequestRef = useRef(0);
+    useEffect(
+        () => () => {
+            pickRequestRef.current += 1;
+        },
+        []
+    );
+
     const pickProduct = async (picked: Product) => {
+        const requestId = ++pickRequestRef.current;
         setLookupState('loading');
         setApiError(null);
         try {
-            setInstances(
-                await pantryAPI.getPantryItems({ product_id: picked.id, include_unlisted: true })
-            );
+            const items = await pantryAPI.getPantryItems({
+                product_id: picked.id,
+                include_unlisted: true
+            });
+            if (requestId !== pickRequestRef.current) return;
+            setInstances(items);
             setProduct(picked);
             setLookupState('done');
         } catch (err) {
-            setApiError(err instanceof Error ? err.message : 'Failed to load pantry items');
+            if (requestId !== pickRequestRef.current) return;
+            // Logged in every build, like the reference-data failures above; a
+            // superseded pick's failure is dropped silently instead.
+            const reason = errorReason(err);
+            console.error('Failed to load pantry items for product', picked.id, reason);
+            setApiError(`Could not load pantry items for ${picked.name}: ${asSentence(reason)}`);
             setLookupState('error');
         }
     };
 
     // Manual mode: "New product" opens the create form, like an unknown barcode.
     const startNewProduct = () => {
+        pickRequestRef.current += 1;
         setProduct(null);
         setInstances([]);
         setApiError(null);
@@ -194,6 +251,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     // mode clearDetected() resets the dedupe ref so the same code re-triggers,
     // then the camera restarts.
     const startOver = () => {
+        pickRequestRef.current += 1;
         setProduct(null);
         setInstances([]);
         setLookupState('idle');
@@ -222,7 +280,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
             // Best-effort refetch — keep whatever list is already shown, but
             // still log unconditionally (mirroring the rooms/ingredients
             // failures above) so a persistent production failure isn't invisible.
-            const reason = err instanceof Error ? err.message : String(err);
+            const reason = errorReason(err);
             console.error('Failed to refresh instances for product', productId, reason);
         }
     };
@@ -231,16 +289,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     // archive — confirmed with the user, then soft-deleted via listed:false.
     const commitQty = async (item: PantryItem, qty: number) => {
         const archive = !Number.isFinite(qty) || qty <= 0;
-        if (
-            archive &&
-            !window.confirm(
-                manual
-                    ? 'Quantity is 0 — archive this item? It can be restored by choosing this product again.'
-                    : 'Quantity is 0 — archive this item? It can be restored by re-scanning.'
-            )
-        ) {
-            return;
-        }
+        if (archive && !window.confirm(ARCHIVE_CONFIRM_MESSAGE)) return;
         setSaving(true);
         setApiError(null);
         try {
@@ -302,6 +351,15 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     const createProductAndInstance = async (payload: ProductCreatePayload) => {
         setSaving(true);
         setApiError(null);
+        // Every save error names the step that failed ("Could not <step>: …")
+        // and says what an earlier step already wrote, so a failure after the
+        // ingredient write doesn't read as "nothing was saved".
+        // Each step overwrites this before its first await; the initial value
+        // is only a defensive default.
+        let failedStep = 'Could not save product';
+        let savedNote: string | null = null;
+        const withSavedNote = (message: string) =>
+            savedNote ? `${message} ${savedNote}` : message;
         try {
             let ingredientId: number;
             if (payload.ingredient.kind === 'existing') {
@@ -309,10 +367,12 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 // Save edited density/units before the product POST; if this
                 // fails, nothing else has been created and the user can retry.
                 if (payload.ingredient.update) {
+                    failedStep = 'Could not update ingredient';
                     const updatedIngredient = await ingredientsAPI.updateIngredient(
                         ingredientId,
                         payload.ingredient.update
                     );
+                    savedNote = 'Ingredient changes were saved.';
                     setIngredients(previous =>
                         previous.map(ingredient =>
                             ingredient.id === updatedIngredient.id ? updatedIngredient : ingredient
@@ -322,11 +382,16 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
             } else {
                 // A "new" ingredient that already exists by (name, qualifiers) is
                 // reused rather than duplicated.
+                failedStep = 'Could not look up ingredient';
                 ingredientId = await checkDBForIngredient(payload.ingredient.ingredient);
                 if (!ingredientId) {
+                    failedStep = 'Could not create ingredient';
                     const createdIngredient = await ingredientsAPI.createIngredient(
                         payload.ingredient.ingredient
                     );
+                    // A retry finds this ingredient by (name, qualifiers) and
+                    // reuses it, so say it exists rather than implying a redo.
+                    savedNote = 'Ingredient was created.';
                     ingredientId = createdIngredient.id;
                     // Keep the picker current: a later "Scan another" create form
                     // should offer ingredients created during this session.
@@ -334,6 +399,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 }
             }
 
+            failedStep = 'Could not create product';
             let createdProduct: Product;
             try {
                 // Manual mode (no detection) creates a barcode-less product.
@@ -352,15 +418,27 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 // the form would re-409 forever, so look the product up and drop
                 // into list mode instead of stranding the user on the create form.
                 if (detected && err instanceof APIError && err.status === 409) {
+                    // Log the original conflict: the recovery below replaces it
+                    // with a friendlier message.
+                    console.warn(
+                        'Product create conflicted (409) for barcode',
+                        detected.value,
+                        '— loading the existing product:',
+                        err.message
+                    );
+                    failedStep = 'Could not load the existing product';
                     const existing = await productsAPI.getProductByBarcode(detected.value);
                     if (existing) {
                         await refetchInstances(existing.id);
                         setProduct(existing);
                         setApiError(
-                            'This barcode was just added elsewhere — showing the existing product.'
+                            withSavedNote(
+                                'This barcode was just added elsewhere — showing the existing product.'
+                            )
                         );
                         return;
                     }
+                    failedStep = 'Could not create product';
                 }
                 throw err;
             }
@@ -385,16 +463,18 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 setProduct(createdProduct);
                 setJustSaved(true);
             } catch (err) {
-                const reason = err instanceof Error ? err.message : String(err);
+                const reason = errorReason(err);
                 console.error('Failed to create pantry item for product', createdProduct.id, reason);
                 await refetchInstances(createdProduct.id);
                 setProduct(createdProduct);
                 setApiError(
-                    'Product saved, but the pantry entry failed — use "Add another" to retry.'
+                    withSavedNote(
+                        `Could not add to pantry: ${asSentence(reason)} The product was saved — use "Add another" to retry.`
+                    )
                 );
             }
         } catch (err) {
-            setApiError(err instanceof Error ? err.message : 'Failed to save product');
+            setApiError(withSavedNote(`${failedStep}: ${asSentence(errorReason(err))}`));
         } finally {
             setSaving(false);
         }
@@ -447,7 +527,11 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
 
             {/* Body */}
             <div className="flex-grow overflow-y-auto p-4 w-full max-w-2xl mx-auto">
-                {apiError && <p className="text-red-500 mb-4">{apiError}</p>}
+                {apiError && (
+                    <p ref={apiErrorRef} className="text-red-500 mb-4">
+                        {apiError}
+                    </p>
+                )}
                 {refDataWarning && <p className="text-yellow-500 mb-4">{refDataWarning}</p>}
 
                 {justSaved && product ? (
@@ -468,6 +552,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                     manual ? (
                         <ProductPicker
                             products={products}
+                            loadFailed={productsLoadFailed}
                             onPick={picked => void pickProduct(picked)}
                             onNew={startNewProduct}
                         />
@@ -512,8 +597,11 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                                 ingredients={ingredients}
                                 // Without a barcode, a same-named product is the
                                 // only duplicate signal; scan mode skips it.
-                                existingProducts={manual ? products : undefined}
-                                onUseExisting={picked => void pickProduct(picked)}
+                                sameNameMatch={
+                                    manual
+                                        ? { products, onUse: picked => void pickProduct(picked) }
+                                        : undefined
+                                }
                                 saving={saving}
                                 onSubmit={payload => void createProductAndInstance(payload)}
                                 onCancel={startOver}

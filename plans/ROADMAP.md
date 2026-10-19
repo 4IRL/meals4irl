@@ -118,23 +118,21 @@ phones reach it through a household VPN, with no public exposure.
 **Goal.** Generating for the planner's visible week produces a correct, shoppable,
 store-ordered list. **Advances capabilities:** 3, 1 (product-linking UX).
 
-- A catalog reshape first: stores with a per-product store order, and pantry rows tied
-  to store products. It is the first change to existing tables, so it relaxes the
-  additive-only principle to allow backup-gated table rebuilds.
-- One standing list, not one per week, generated as capability 3 describes. Shared meals
-  count once, leftover meals and "to taste" ingredients add nothing, and regenerating adds
-  only the remaining shortfall, never changing a line the user set.
+- First, a catalog reshape: stores with a per-product store order, and pantry rows tied
+  to store products (the first backup-gated table rebuilds).
+- One standing list, generated as capability 3 describes: shared meals count once,
+  leftover meals and "to taste" ingredients add nothing, and regenerating never changes
+  a line the user set.
 - No linked product → an ingredient line with its amount; several → the most recently
   stocked.
 - A real Groceries tab (store order, store filter, check-off, manual add), the pantry's
   "add to grocery list", and a generate action in the planner.
-- Check-off restocks the pantry automatically (the purchase half of the accuracy loop):
-  a product returns to its last room, and one never stocked arrives without a room.
+- Check-off restocks a product into its last room, or with no room if never stocked.
 
-**Exit criteria.** The capability 3 example, a three-person shared dinner counted once, a
-zero-product line, a two-product default, and regenerating with the plan and pantry
-unchanged adding nothing all hold against real data; check-off works one-handed in a real
-mobile browser; the generate action is legible on the kiosk viewport.
+**Exit criteria.** Against real data: the capability 3 example, a three-person shared
+dinner counted once, a zero-product line, a two-product default, and a no-op regenerate
+on an unchanged plan and pantry; one-handed check-off in a real mobile browser; a
+generate action legible on the kiosk viewport.
 
 **Why here.** Hard-depends on Phases 1 and 2, and it is the app's core promise.
 
@@ -143,18 +141,16 @@ mobile browser; the generate action is legible on the kiosk viewport.
 **Goal.** The app runs on the household server, on the kiosk and as a mobile PWA reachable
 from the store. **Advances capabilities:** 2, 4, and in-store use of 3.
 
-- One-origin deployment behind a reverse proxy with HTTPS (LAN hostname and VPN identity),
-  superseding Phase 2.5's interim certificate; a household VPN for in-store use.
-- Kiosk mode, a large-format planner and cook mode whose "mark cooked" decrements pantry
-  stock (clamped at zero, flagging shortfalls); optional handheld-scanner support (product
-  barcodes and shelf QR labels).
+- One-origin HTTPS deployment (LAN and VPN), superseding Phase 2.5's interim
+  certificate; a household VPN for in-store use.
+- Kiosk mode, a large-format planner, cook mode whose "mark cooked" decrements pantry
+  stock, and optional handheld scanning (product barcodes, shelf QR labels).
 - Installable PWA on both platforms and an all-functions-on-mobile audit.
 - Scheduled database backups; consider a migration tool once schemas stabilize.
 
 **Exit criteria.** On real hardware: camera scanning on iOS Safari and Android Chrome,
 kiosk mode and wake lock on the wall device, PWA install on both platforms, handheld scans
-(if adopted), and in-store access over the VPN. Expect about three features: deployment +
-HTTPS + VPN, kiosk experience, mobile PWA + backups.
+(if adopted), and in-store access over the VPN.
 
 **Why here.** The loop must work end to end on a dev box first; a deployed app generating
 real lists beats a fancier one stuck on localhost.
@@ -171,7 +167,9 @@ and Android Chrome share-sheet), suites green.
 
 **Why here.** A quality-of-life multiplier, ordered after the deployed core loop.
 
-### Phase 6: Hosting hardening & multi-user polish · planned (as needed)
+### Phase 6: Hosting hardening & multi-user polish · planned
+
+Taken up as needed.
 
 - Auth, CORS/env cleanup, CI, and public hosting if the app leaves the household boundary.
 - Per-day meal-plan notes and accumulated meal-planner UX debt.
@@ -179,12 +177,11 @@ and Android Chrome share-sheet), suites green.
 ## Sequencing rationale
 
 The true shape is `{1, 2} → 2.5 → 3 → 4 → {5, 6}`. Grocery (3) hard-depends on Pantry (1)
-and Units (2), which are mutually independent; 1 before 2 was a preference (retire the
-sibling repo first). Phase 2.5 has no dependency on 2; it is inserted before 3 because
-3's grocery list is mobile-primary and would hit the same LAN blocker. Deployment (4)
-follows a working end-to-end loop on a dev box but precedes enrichment (5), and Phase 6's
-auth becomes a hard prerequisite only if the app leaves the household boundary. 5 and 6
-are ordered by household impact, not dependency.
+and Units (2), which are mutually independent. Phase 2.5 has no dependency on 2; it is
+inserted before 3 because 3's grocery list is mobile-primary and would hit the same LAN
+blocker. Deployment (4) follows a working end-to-end loop on a dev box but precedes
+enrichment (5), and Phase 6's auth becomes a hard prerequisite only if the app leaves the
+household boundary. 5 and 6 are ordered by household impact, not dependency.
 
 ## Maintaining this file
 

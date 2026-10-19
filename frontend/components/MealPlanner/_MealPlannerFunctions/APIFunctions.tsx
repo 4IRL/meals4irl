@@ -2,23 +2,25 @@ import { Dispatch, SetStateAction } from "react";
 import { recipesAPI } from "@/api/recipesAPI";
 import { mealPlanAPI } from "@/api/mealPlanAPI";
 import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
+import type { ErrorSetter, LoadingSetter } from "@/types/SetterTypes";
 import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
 // setError is required: the planner renders both recipe and meal-plan failures,
 // so every caller must report them. setLoading stays optional because some
 // refetches (the post-create recipe reload, the meal-select refetch) deliberately
 // leave the current content in place rather than swapping in a placeholder.
-type BaseSetters = {
-    setLoading?: Dispatch<SetStateAction<boolean>>;
-    setError: Dispatch<SetStateAction<string | null>>;
+type PlannerStatusSetters = {
+    setLoading?: LoadingSetter;
+    setError: ErrorSetter;
 };
 
-type FetchRecipesSetters = BaseSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
-type FetchMealPlansSetters = BaseSetters & {
+type FetchRecipesSetters = PlannerStatusSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
+type FetchMealPlansSetters = PlannerStatusSetters & {
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
     dateWeekStartsWith: Date;
 };
-type HandleMealSelectArgs = FetchMealPlansSetters & PanelSetters & {
+type HandleMealSelectArgs = FetchMealPlansSetters & {
+    panelSetters: PanelSetters;
     selectedCell: MealPlan | MealPlanCellSelection | null;
     users: User[];
 };
@@ -34,7 +36,12 @@ export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRe
         setRecipes(recipes);
     } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load recipes');
-        console.error('Load recipes error:', err);
+        // BaseAPI.request already logs every non-404 failure in all builds and the
+        // message reaches the UI through setError, so this DEV-only log adds context
+        // without a duplicate in production.
+        if (import.meta.env.DEV) {
+            console.error('Load recipes error:', err);
+        }
         return null;
     } finally {
         setLoading?.(false);
@@ -52,7 +59,10 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
         setMealPlans(mealPlans);
     } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load meal plan');
-        console.error('Load meal plan error:', err);
+        // DEV-only for the same reason as in fetchRecipes.
+        if (import.meta.env.DEV) {
+            console.error('Load meal plan error:', err);
+        }
         return null;
     } finally {
         setLoading?.(false);
@@ -60,13 +70,11 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
 };
 
 export const handleMealSelect = async (
-    { selectedCell, users, setMealPlans, setLoading, setError, dateWeekStartsWith, setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }: HandleMealSelectArgs,
+    { selectedCell, users, setMealPlans, setLoading, setError, dateWeekStartsWith, panelSetters }: HandleMealSelectArgs,
     recipe_id: number,
     user_id?: number
 ): Promise<void> => {
     if (!selectedCell) return;
-
-    const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
 
     try {
         if (user_id !== undefined) {
@@ -77,18 +85,20 @@ export const handleMealSelect = async (
                 user_id,
             });
         } else {
-            await Promise.all(users.map(async (user: User) => {
-                await mealPlanAPI.createMealPlan({
+            await Promise.all(users.map((user: User) =>
+                mealPlanAPI.createMealPlan({
                     date: selectedCell.date,
                     mealOfDay: selectedCell.mealOfDay,
                     recipe_id,
                     user_id: user.id,
-                });
-            }));
+                })
+            ));
         }
         await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
         closeAllPanels(panelSetters);
     } catch (error) {
+        // Logged in every build: this catch also sees non-API failures that BaseAPI
+        // never logs, and nothing else surfaces them.
         console.error('Error handling meal plan item:', error);
     }
 };
