@@ -46,3 +46,5 @@ tmp/
 /.vscode
 /.zprofile
 /.zshrc
+# Regenerable plan scratch (plan-reviewer / push-review dimension files)
+plans/**/tmp/
