@@ -3,12 +3,12 @@ import type { Mock } from 'vitest';
 import type { Dispatch, SetStateAction } from 'react';
 
 import type { MealPlan, Recipe } from '@/types/MealPlanTypes';
-import { fetchMealPlans, fetchRecipes } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+import { fetchMealPlans, fetchRecipes, handleMealSelect } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 
 vi.mock('@/api/mealPlanAPI', () => ({
-    mealPlanAPI: { getMealPlansDateBounded: vi.fn() },
+    mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn() },
 }));
 vi.mock('@/api/recipesAPI', () => ({
     recipesAPI: { getRecipes: vi.fn() },
@@ -151,5 +151,35 @@ describe('fetchRecipes status reporting', () => {
         await expect(fetchRecipes({ setRecipes, setError })).resolves.toBeNull();
         expect(setError).toHaveBeenCalledWith('Network request failed');
         expect(setRecipes).not.toHaveBeenCalled();
+    });
+});
+
+describe('handleMealSelect', () => {
+    it('closes every panel through the grouped panelSetters after a successful select', async () => {
+        vi.mocked(mealPlanAPI.createMealPlan).mockResolvedValue({} as MealPlan);
+        getMealPlansDateBounded.mockResolvedValue([]);
+        const panelSetters = {
+            setShowMealSelectionPanel: vi.fn(),
+            setShowRecipePanel: vi.fn(),
+            setShowCreateRecipeModal: vi.fn(),
+        };
+
+        await handleMealSelect(
+            {
+                selectedCell: { date: WEEK_START, mealOfDay: 'dinner' },
+                users: [],
+                setMealPlans,
+                setError,
+                dateWeekStartsWith: WEEK_START,
+                panelSetters,
+            },
+            1,
+            2,
+        );
+
+        expect(mealPlanAPI.createMealPlan).toHaveBeenCalledTimes(1);
+        expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+        expect(panelSetters.setShowRecipePanel).toHaveBeenCalledWith(false);
+        expect(panelSetters.setShowCreateRecipeModal).toHaveBeenCalledWith(false);
     });
 });

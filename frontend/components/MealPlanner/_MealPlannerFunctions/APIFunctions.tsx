@@ -19,7 +19,8 @@ type FetchMealPlansSetters = PlannerStatusSetters & {
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
     dateWeekStartsWith: Date;
 };
-type HandleMealSelectArgs = FetchMealPlansSetters & PanelSetters & {
+type HandleMealSelectArgs = FetchMealPlansSetters & {
+    panelSetters: PanelSetters;
     selectedCell: MealPlan | MealPlanCellSelection | null;
     users: User[];
 };
@@ -61,13 +62,11 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
 };
 
 export const handleMealSelect = async (
-    { selectedCell, users, setMealPlans, setLoading, setError, dateWeekStartsWith, setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }: HandleMealSelectArgs,
+    { selectedCell, users, setMealPlans, setLoading, setError, dateWeekStartsWith, panelSetters }: HandleMealSelectArgs,
     recipe_id: number,
     user_id?: number
 ): Promise<void> => {
     if (!selectedCell) return;
-
-    const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
 
     try {
         if (user_id !== undefined) {

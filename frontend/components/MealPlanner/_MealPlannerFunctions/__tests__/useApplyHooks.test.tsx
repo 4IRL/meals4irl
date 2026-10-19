@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Mock } from 'vitest';
 import type { Dispatch, SetStateAction } from 'react';
 import { renderHook } from '@testing-library/react';
@@ -6,6 +6,7 @@ import { renderHook } from '@testing-library/react';
 import type { MealPlan, Recipe } from '@/types/MealPlanTypes';
 import { useApplyHooks } from '@/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions';
 import { fetchMealPlans, fetchRecipes } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+import type { PanelSetters } from '@/components/MealPlanner/_MealPlannerFunctions/UIFunctions';
 
 // Mock the fetchers so the effects are observable without touching the network.
 vi.mock('@/components/MealPlanner/_MealPlannerFunctions/APIFunctions', () => ({
@@ -30,9 +31,7 @@ function makeProps(dateWeekStartsWith: Date) {
         setMealPlansLoading: setMealPlansLoading,
         setMealPlansError: setMealPlansError,
         dateWeekStartsWith,
-        setShowMealSelectionPanel: setShowMealSelectionPanel,
-        setShowRecipePanel: setShowRecipePanel,
-        setShowCreateRecipeModal: setShowCreateRecipeModal,
+        panelSetters: panelSetters,
     };
 }
 
@@ -45,6 +44,7 @@ let setMealPlansError: Mock<Dispatch<SetStateAction<string | null>>>;
 let setShowMealSelectionPanel: Mock<Dispatch<SetStateAction<boolean>>>;
 let setShowRecipePanel: Mock<Dispatch<SetStateAction<boolean>>>;
 let setShowCreateRecipeModal: Mock<Dispatch<SetStateAction<boolean>>>;
+let panelSetters: PanelSetters;
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -57,6 +57,11 @@ beforeEach(() => {
     setShowMealSelectionPanel = vi.fn();
     setShowRecipePanel = vi.fn();
     setShowCreateRecipeModal = vi.fn();
+    panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
+});
+
+afterEach(() => {
+    vi.restoreAllMocks();
 });
 
 describe('useApplyHooks data loading', () => {
@@ -126,5 +131,45 @@ describe('useApplyHooks data loading', () => {
         expect(fetchRecipes).toHaveBeenCalledWith(
             expect.objectContaining({ setError: setRecipesError }),
         );
+    });
+});
+
+describe('useApplyHooks panel listeners', () => {
+    it('closes every panel through the grouped panelSetters on Escape', () => {
+        renderHook((props) => useApplyHooks(props), { initialProps: makeProps(WEEK_ONE) });
+
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+        expect(setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+        expect(setShowRecipePanel).toHaveBeenCalledWith(false);
+        expect(setShowCreateRecipeModal).toHaveBeenCalledWith(false);
+    });
+
+    // The listener effects depend on the panelSetters object, so a stable
+    // (memoised) object must not re-subscribe them on an unrelated rerender.
+    it('does not re-subscribe the window listeners when panelSetters keeps its identity', () => {
+        const addListenerSpy = vi.spyOn(window, 'addEventListener');
+        const { rerender } = renderHook((props) => useApplyHooks(props), {
+            initialProps: makeProps(WEEK_ONE),
+        });
+        const subscriptionsAfterMount = addListenerSpy.mock.calls.length;
+
+        rerender(makeProps(WEEK_TWO));
+
+        expect(addListenerSpy.mock.calls.length).toBe(subscriptionsAfterMount);
+    });
+
+    // Counter-case: the effects key on the object's identity, which is why the
+    // caller (_MealPlanner.tsx) must memoise panelSetters.
+    it('re-subscribes the window listeners when panelSetters gets a new identity', () => {
+        const addListenerSpy = vi.spyOn(window, 'addEventListener');
+        const { rerender } = renderHook((props) => useApplyHooks(props), {
+            initialProps: makeProps(WEEK_ONE),
+        });
+        const subscriptionsAfterMount = addListenerSpy.mock.calls.length;
+
+        rerender({ ...makeProps(WEEK_ONE), panelSetters: { ...panelSetters } });
+
+        expect(addListenerSpy.mock.calls.length).toBe(subscriptionsAfterMount + 2);
     });
 });

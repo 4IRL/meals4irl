@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
 
@@ -32,7 +33,12 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         dateWeekStartsWith,
     } = MealPlannerStates();
 
-    const panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
+    // Memoised so useApplyHooks can list it in its listener effects' deps without
+    // re-subscribing every render (the setters inside are already stable).
+    const panelSetters = useMemo(
+        () => ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }),
+        [setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal],
+    );
 
     useApplyHooks({
         setCellClickBool,
@@ -45,7 +51,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         setMealPlansLoading,
         setMealPlansError,
         dateWeekStartsWith,
-        ...panelSetters,
+        panelSetters,
     });
 
     // Every meal-plan fetch reports failure; only the paths that replace the cells
@@ -58,7 +64,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     const boundGetRecipeKindColor = (recipe: Recipe) => getRecipeKindColorFromRecipe(recipeKinds, recipe);
     const boundHandleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) =>
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
-    const boundHandleChangeMeal = () => handleChangeMeal({ setShowMealSelectionPanel, setShowRecipePanel });
+    const boundHandleChangeMeal = () => handleChangeMeal(panelSetters);
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
     const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchWithLoading);
 
@@ -69,7 +75,7 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
     // surfaces through setError, since the cells really are stale at that point.
     const boundSelectMeal = (recipe_id: number, user_id?: number) =>
         handleMealSelect(
-            { selectedCell, users, ...mealPlanFetchSetters, ...panelSetters },
+            { selectedCell, users, ...mealPlanFetchSetters, panelSetters },
             recipe_id,
             user_id
         );

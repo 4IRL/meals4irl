@@ -2,7 +2,7 @@ import { Dispatch, SetStateAction, useEffect } from "react";
 import { MealPlan, Recipe } from "@/types/MealPlanTypes";
 
 import { fetchMealPlans, fetchRecipes } from "./APIFunctions";
-import { closeAllPanels } from "./UIFunctions";
+import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
 type ApplyHooksProps = {
     setCellClickBool: Dispatch<SetStateAction<boolean>>;
@@ -16,10 +16,8 @@ type ApplyHooksProps = {
     setMealPlansLoading: Dispatch<SetStateAction<boolean>>;
     setMealPlansError: Dispatch<SetStateAction<string | null>>;
     dateWeekStartsWith: Date;
-    // Setters for closing panels
-    setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
-    setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
-    setShowCreateRecipeModal: Dispatch<SetStateAction<boolean>>;
+    // Setters for closing panels; callers memoise the object so its identity is stable
+    panelSetters: PanelSetters;
 };
 
 export const useApplyHooks = ({
@@ -33,21 +31,19 @@ export const useApplyHooks = ({
     setMealPlansLoading,
     setMealPlansError,
     dateWeekStartsWith,
-    setShowMealSelectionPanel,
-    setShowRecipePanel,
-    setShowCreateRecipeModal,
+    panelSetters,
 }: ApplyHooksProps) => {
-    // React guarantees useState setter identities are stable, so the effects can
-    // depend on the setters directly rather than on a memoised object.
+    // panelSetters must be identity-stable (the caller memoises it); the other
+    // setters are useState setters, which React keeps stable.
     useEffect(() => {
         const handleEsc = (event: { key: string }): void => {
             if (event.key === 'Escape') {
-                closeAllPanels({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal });
+                closeAllPanels(panelSetters);
             }
         };
         window.addEventListener('keydown', handleEsc);
         return () => window.removeEventListener('keydown', handleEsc);
-    }, [setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal]);
+    }, [panelSetters]);
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -56,12 +52,12 @@ export const useApplyHooks = ({
 
             if (mealSelectionPanel && !mealSelectionPanel.contains(event.target as Node) &&
                 recipePanel && !recipePanel.contains(event.target as Node)) {
-                closeAllPanels({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal });
+                closeAllPanels(panelSetters);
             }
         };
         window.addEventListener('click', handleClickOutside);
         return () => window.removeEventListener('click', handleClickOutside);
-    }, [setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal]);
+    }, [panelSetters]);
 
     // Recipes are not date-bounded, so this stays a one-shot load.
     useEffect(() => {
