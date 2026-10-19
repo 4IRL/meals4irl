@@ -4,15 +4,10 @@ import tailwindcss from "@tailwindcss/vite";
 import basicSsl from '@vitejs/plugin-basic-ssl'
 
 // Same-origin API access: the app calls `/api/...` (frontend/api/baseAPI.ts)
-// and the dev/preview server forwards it to the backend, which has no path
-// prefix (`/api/pantry_items/` -> `/pantry_items/`). `127.0.0.1` rather than
-// `localhost` because uvicorn binds IPv4 only and Node may resolve `localhost`
-// to `::1`. Deliberately no `changeOrigin`: the backend never inspects Host,
-// and forwarding the browser's Host keeps any Starlette 307 `Location` on
-// this host instead of `localhost:8000` (the redirect would still lose the
-// `/api` prefix and, under `dev:lan`, the `https` scheme — uvicorn sees plain
-// http — so endpoint literals must match the backend's slash form: no 307
-// may ever fire).
+// and the dev/preview server forwards it to the backend with the prefix
+// stripped (`/api/pantry_items/` -> `/pantry_items/`). `127.0.0.1`, not
+// `localhost`: uvicorn binds IPv4 only and Node may resolve `localhost` to
+// `::1`. No `changeOrigin`: the backend never inspects Host.
 const apiProxy = {
   '/api': {
     target: 'http://127.0.0.1:8000',
