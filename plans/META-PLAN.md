@@ -53,8 +53,8 @@ stores the grocery list sorts and filters by, and F8–F10 alongside. Phase 4's 
 deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
 Phase 3 closing (F14) and on the external `homelab` step 1 (Pi 5 bootstrap). Phase 4's
 kiosk and PWA work, and Phases 5–6, get F-IDs through `/new-feature` when they come up;
-F15 (Phase 6 per-day notes) already has one and is free-floating, runnable whenever the
-owner picks it up.
+F15, F21 and F22 (Phase 6: per-day notes, planner outside-click, permanent founding user)
+already have one and are free-floating, runnable whenever the owner picks them up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -77,7 +77,7 @@ must both land before F13, and F9 before F12.
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F21`
+**Next F-ID:** `F23`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -96,6 +96,8 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 - [ ] **F17** (added 2026-10-14): Deploy-on-merge for meals4irl, split from F16: a GitHub Actions test job, and the per-app deploy script the `homelab` poller runs (pre-deploy online backup, migrations, `/api/healthz` check, roll back to the previous image), per the rollout record §3.
 - [ ] **F19** (added 2026-10-15): Store manager (split from F6): GET /stores/, POST /store, GET|PUT|DELETE /store/{id} (409 on delete while a Product references it, preferably via an explicit pre-check), storesAPI.ts, and a StoreManager in Utils after RoomManager (Tailwind + lucide like RoomManager, no MUI).
 - [ ] **F20** (added 2026-10-15): Product form: no ingredient + store picker (split from F6): ProductCreateForm makes the ingredient optional and adds an optional store select; the scan flow skips ingredient resolve/create when the ingredient is blank.
+- [ ] **F21** (added 2026-10-19): DOM-ID-based outside-click detection. (intake decisions 2026-10-19: replace the `getElementById` lookups with React refs so a click outside an open planner panel actually closes it, which it never does today; remove the copied handler in `Utils/_Utils.tsx`.)
+- [ ] **F22** (added 2026-10-19): empty-state UI for users. (intake decisions 2026-10-19: zero users must not be possible, so no empty-state UI; the household's initial user is permanent and cannot be deleted unless the whole account and household is closed; an explicit founder flag on `User` via a user-table rebuild script marks it, Rehan on the live DB, and `DELETE /user/{id}` refuses it with 409; closing a household is out of scope, since no account or household model exists.)
 
 ---
 
@@ -115,8 +117,10 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 | 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
 | 11 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
 | 12 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 13 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 14 | **F22** — Permanent founding user | M | — | 6 |
 
-**Effort tally (remaining).** 25 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 28 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -148,6 +152,8 @@ not on every reconcile.
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |
 | **F17 — Deploy-on-merge** | pending | `feature/deploy-on-merge` | — |
+| **F21 — Planner outside-click via refs** | pending | `feature/planner-outside-click` | — |
+| **F22 — Permanent founding user** | pending | `feature/founding-user` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -162,7 +168,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #32 / `4dafc85`)
+## Baseline: the codebase as it exists today (`main` at #35 / `b9d17e6`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -221,11 +227,13 @@ origins (5173/8000 × http/https; see invariant 10).
 - `frontend/components/Pantry/`: pantry table (Item = Product name, size/unit from the
   Product; search matches Product name, brand and the linked ingredient's name/qualifiers;
   ingredient-less Product rows stay visible; edit/archive/restore, room filter); the Edit
-  modal edits qty, room, stocked-on and expiry and shows brand/size/unit read-only; the
-  "Add New Ingredient" modal's "Add to Pantry" section picks an existing Product (`GET
-  /products/`) or creates a barcode-less one inline; `ScanModal/` (camera scan via
-  `frontend/hooks/useCamera.ts` + `useScanLoop.ts`) stocks any Product, ingredient-less ones
-  included, with `{product_id, qty, room_id, lastStocked}`. There is still no Product edit UI.
+  modal edits qty, room, stocked-on and expiry and shows brand/size/unit read-only;
+  `ScanModal/` (camera scan via `frontend/hooks/useCamera.ts` + `useScanLoop.ts`) stocks any
+  Product, ingredient-less ones included, with `{product_id, qty, room_id, lastStocked}`.
+  "Add Item" opens the same modal without a barcode: a product picker over `GET /products/`
+  or a barcode-less create form that warns about same-named Products. The create form's
+  searchable, alphabetized ingredient combobox picks an existing ingredient (its density and
+  units editable) or creates one. There is still no Product edit UI.
 - `frontend/components/Utils/`: users, recipe kinds, `RoomManager`.
 - `frontend/api/*API.ts` extend `BaseAPI`; `baseAPI.ts`'s `resolveApiBase` defaults the
   base to same-origin `/api`, overridable at build time by `VITE_API_BASE_URL` (trailing
@@ -252,7 +260,7 @@ origins (5173/8000 × http/https; see invariant 10).
   data, and on the live DB it is now a no-op ("already rebuilt").
 
 **Tests & CI.** Backend 373 passed / 5 skipped (the skips are the deferred DailyNote
-contracts in `backend/tests/test_deferred_features.py`); frontend 30 files / 255 tests;
+contracts in `backend/tests/test_deferred_features.py`); frontend 31 files / 275 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
 
@@ -999,6 +1007,105 @@ becomes a deferred follow-up is a planning decision.
 
 ---
 
+## F21 — Planner outside-click via React refs · Phase 6 · Effort S · (added 2026-10-19)
+
+**Goal.** A click or tap outside an open planner panel (meal selection or recipe) closes it,
+detected through React refs instead of DOM-id lookups ([Feature list](#feature-list-intake-record)).
+Today the handler in `useApplyHooks` needs both `#mealSelectionPanelHeader` and
+`#recipePanelHeader`, and no element has the second id, so it never fires: panels close only
+through Escape or their own buttons. Owner decisions, 2026-10-19: make outside-click work
+(a behaviour change), ref-based, and delete the copied handler in `Utils/_Utils.tsx`, whose
+own panels are modals.
+
+**Rank rationale.** Phase 6 "accumulated meal-planner UX debt"; small and free-floating, so
+it runs in a worktree whenever the owner wants it without moving ★FOCUS.
+
+**Dependencies.** None.
+
+**Sizing.** unscored (intake estimate S); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -rn "getElementById('recipePanelHeader')" frontend/components` hits
+  `_MealPlannerFunctions/useEffectFunctions.tsx` and `Utils/_Utils.tsx`.
+- `grep -rn 'id="recipePanelHeader"' frontend` prints nothing.
+- `_MealSelectionPanel.tsx` already attaches `useOutsideClick`'s ref (`UIFunctions.tsx`),
+  but its callback only `console.log`s; `RecipePanel/` attaches no ref.
+
+**Expected end state** (repo-checkable):
+- No `getElementById` remains in `frontend/components` (the `frontend/main.tsx` root mount
+  is untouched).
+- Both panels attach a ref, through `useOutsideClick` (reused or reshaped, its placeholder
+  `console.log` callback gone) or a single planner-level handler. A click outside every open
+  panel calls `closeAllPanels(panelSetters)`; a click inside either panel does not.
+- The click that opens a panel (a grid cell, a recipe pick) does not close it in the same
+  event, and clicks inside MUI portals the panels open (popovers, menus) count as inside.
+- `Utils/_Utils.tsx` no longer has an outside-click handler; its Escape handler stays.
+- Vitest covers outside-click closing, inside-click staying open, and the opening click not
+  closing; all suites green.
+
+**Test-suite deltas.** Planner Vitest cases for the three click paths above; a `Utils`
+test only if removing the handler changes something observable.
+
+**Open risks / decisions.** (a) `mousedown`/`touchstart` (what `useOutsideClick` listens to)
+versus `click` (what the dead handler used): pick the one that does not swallow the opening
+tap on phones. (b) Whether the meal-selection and recipe panels close independently or
+together (`closeAllPanels` closes both today).
+
+---
+
+## F22 — Permanent founding user · Phase 6 · Effort M · (added 2026-10-19)
+
+**Goal.** A household always has at least one user: the founding user is permanent and the
+API refuses to delete it ([Feature list](#feature-list-intake-record)). This answers the
+deferred "empty users array silent close" finding: with no users, "assign to everyone"
+(invariant 8) would save nothing and close the panel as if it had worked. Owner decisions,
+2026-10-19: no empty-state UI, since zero users must not be possible; an explicit founder
+flag on `User`, not "lowest id" or "last user"; Rehan is the founder on the live DB; only
+closing the whole account and household could remove the founder, and no account or household
+model exists, so that path is out of scope.
+
+**Rank rationale.** Phase 6 "multi-user polish"; free-floating (it touches only `User`),
+runnable in a worktree beside the Phase 3 chain.
+
+**Dependencies.** None.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `backend/models/user.py`: `User` has only `id` and a unique `name`.
+- `backend/routers/users.py`: `DELETE /user/{user_id}` deletes any user, returning 409 only on
+  an FK violation (a user with meal plans).
+- `grep -rn "deleteUser" frontend --include=*.tsx` prints nothing (no delete UI;
+  `usersAPI.deleteUser` exists).
+- `instantiate_db_users` in `backend/app.py` seeds Emily and Rehan with no founder.
+
+**Expected end state** (repo-checkable):
+- `User` gains a founder flag (named at planning time, e.g. `isFounder`, default false),
+  exposed on `UserPublic` and not settable through `UserCreate`/`UserUpdate`.
+- `backend/scripts/rebuild_user_table.py` follows the rebuild template (invariant 2): frozen
+  DDL, backup gate via `assert_recent_backup`, idempotent, sets the flag on the user named
+  Rehan, and aborts unchanged if that user is missing. The live DB runs it before the
+  backend starts (invariant 3); CLAUDE.md and README "Backups" list it in the pre-F22 order.
+- `DELETE /user/{id}` on the founder returns 409 with a distinct detail and deletes nothing;
+  non-founder deletes behave as before.
+- Exactly one founder: the seeder marks Rehan, and nothing in the API can set or clear the
+  flag.
+- The frontend `User` type carries the flag; if a user-management UI shows users, the
+  founder shows no delete control.
+- All suites green.
+
+**Test-suite deltas.** Router tests (founder delete 409 and row kept; non-founder delete
+unchanged; the flag is ignored on create/update); rebuild-script tests mirroring
+`test_rebuild_product_table.py` (fresh, already-rebuilt no-op, missing backup, missing Rehan
+row); a seed test that exactly one founder exists.
+
+**Open risks / decisions.** (a) Whether a fresh database outside seeding (a new household on
+the Pi) needs a first-run "create founding user" step; seeding covers it today. (b) Whether
+renaming the founder is allowed (`PUT` stays open by default). (c) Enforcing "exactly one"
+in the DB (a partial unique index in the rebuild DDL) or in the app only.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
@@ -1008,17 +1115,24 @@ Stores:         F19 ──► F20 ─────────► F13
 Planner:        F9 ─────────────────► F12
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
+Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
+Users:          F22                                  (independent; Phase 6, runnable anytime)
                                       F13 ──► [human gate: one-handed phone check-off + kiosk viewport]
 Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. gate: homelab step 1 live)
                       F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
 ```
 
 - **Hard chains:** F11 → F12 → F13 → F14 → F16 → F17; F9 → F12; F19 → F20 → F13.
-- **Soft preferences:** F10, F8 and F15 are free-floating and can run in a worktree beside
-  the grocery chain.
+- **Soft preferences:** F10, F8, F15, F21 and F22 are free-floating and can run in a
+  worktree beside the grocery chain.
 - **Couplings to honor (planner):** F9 and F15 both edit the planner grid
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
-  second onto the first. F15 lowers invariant 4's expected-skip count to zero.
+  second onto the first. F15 lowers invariant 4's expected-skip count to zero. F21 edits
+  the planner's panel wiring (`_MealPlannerFunctions/`, `MealSelectionPanel/`,
+  `RecipePanel/`); F15's Days-cell editor must count as "inside" if it lands second.
+- **Couplings to honor (users):** F22's user-table rebuild joins the scripts F17's deploy
+  script runs after its pre-deploy backup; if F22 lands after F16, it runs first against the
+  Pi's `M4I.db`. Invariant 8's broadcast relies on F22's "never zero users".
 - **Couplings to honor (catalog):** a pantry row is stock of a Product (invariant 11), so
   F12's stock math, F13's display and F14's restock read size, unit, brand and ingredient
   from the Product. Any later change to an existing table follows the rebuild-script
