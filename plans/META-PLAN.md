@@ -983,12 +983,11 @@ includes F7's Product-only pantry).
 - `_ScanModal.tsx`'s `createProductAndInstance` skips ingredient resolve/create when the
   ingredient is blank and sends `store_id` when one is chosen; neither scan path
   (`addInstance`, `createProductAndInstance`) 500s on an ingredient-less Product.
-- The pantry list still shows rows whose Product has no ingredient (or the plan records
-  why it doesn't).
+- The pantry list still shows rows whose Product has no ingredient.
 - All suites green.
 
 **Test-suite deltas.** `ScanModal.test.tsx` cases for a blank ingredient and a chosen
-store; backend tests for whichever ingredient-less pantry path decision (a) picks.
+store.
 
 **Open risks / decisions.** (a) **Resolved by F7** (#32): `pantryitem` is Product-only (no
 `ingredient_id`), the pantry list renders from the embedded Product, and `addInstance`
