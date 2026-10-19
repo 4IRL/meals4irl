@@ -75,6 +75,9 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
     const [apiError, setApiError] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState<boolean>(false);
     const [refDataWarning, setRefDataWarning] = useState<string | null>(null);
+    // Manual mode's product list failed to load: the picker can't tell this
+    // from "no products exist", and the same-name duplicate check is off.
+    const [productsLoadFailed, setProductsLoadFailed] = useState<boolean>(false);
     const apiErrorRef = useRef<HTMLParagraphElement>(null);
 
     // The error renders at the top of the scrolling body, but Save sits at the
@@ -125,6 +128,8 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                     console.error('Failed to load ingredients:', reason);
                     failed.push('ingredients');
                 }
+                const productsFailed = productsResult.status === 'rejected';
+                setProductsLoadFailed(productsFailed);
                 if (productsResult.status === 'fulfilled') {
                     setProducts(productsResult.value);
                 } else {
@@ -137,8 +142,13 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                 }
                 // Non-blocking: a failed fetch here would otherwise be
                 // indistinguishable from "no rooms/ingredients exist yet".
+                // Without the product list, a typed name can't be matched
+                // against existing products, so say the duplicate check is off.
                 setRefDataWarning(
-                    failed.length > 0 ? `Failed to load ${failed.join(', ')} — pickers may be empty` : null
+                    failed.length > 0
+                        ? `Failed to load ${failed.join(', ')} — pickers may be empty` +
+                              (productsFailed ? '; the same-name product check is off' : '')
+                        : null
                 );
             }
         );
@@ -519,6 +529,7 @@ const ScanModal = ({ mode = 'scan', onClose, checkDBForIngredient, refreshPantry
                     manual ? (
                         <ProductPicker
                             products={products}
+                            loadFailed={productsLoadFailed}
                             onPick={picked => void pickProduct(picked)}
                             onNew={startNewProduct}
                         />

@@ -1130,6 +1130,8 @@ describe('ScanModal sad paths', () => {
             await screen.findByText(/Failed to load rooms — pickers may be empty/i)
         ).toBeInTheDocument();
         expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load rooms:', 'rooms down');
+        // Products loaded fine, so the duplicate check isn't reported as off.
+        expect(screen.queryByText(/same-name product check is off/i)).not.toBeInTheDocument();
     });
 
     it('shows the lookup error and offers Scan another when the barcode lookup fails', async () => {
@@ -1520,11 +1522,32 @@ describe('ScanModal manual mode (Add Item)', () => {
         const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         renderModal('manual');
 
-        expect(
-            await screen.findByText('Failed to load products — pickers may be empty')
-        ).toBeInTheDocument();
+        const warning = 'Failed to load products — pickers may be empty; the same-name product check is off';
+        expect(await screen.findByText(warning)).toBeInTheDocument();
         expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load products:', 'products down');
+        // A failed load is not reported as an empty catalog.
+        expect(screen.getByText("Couldn't load products.")).toBeInTheDocument();
+        expect(screen.queryByText('No products yet.')).not.toBeInTheDocument();
+
+        // The create form still opens, and the notice that the duplicate check
+        // is off stays visible above it.
+        fireEvent.click(screen.getByRole('button', { name: /New product/i }));
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Strawberries' }
+        });
+        expect(screen.getByText(warning)).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('says "No products yet." when the product list loads empty', async () => {
+        mockedProducts.getProducts.mockResolvedValue([]);
+        renderModal('manual');
+        // Flush the mount-time reference fetch so the assertions see its result.
+        await act(async () => {});
+
+        expect(mockedProducts.getProducts).toHaveBeenCalled();
         expect(screen.getByText('No products yet.')).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /New product/i })).toBeInTheDocument();
+        expect(screen.queryByText("Couldn't load products.")).not.toBeInTheDocument();
+        expect(screen.queryByText(/Failed to load/i)).not.toBeInTheDocument();
     });
 });
