@@ -2,19 +2,20 @@ import { Dispatch, SetStateAction } from "react";
 import { recipesAPI } from "@/api/recipesAPI";
 import { mealPlanAPI } from "@/api/mealPlanAPI";
 import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
+import type { ErrorSetter, LoadingSetter } from "@/types/SetterTypes";
 import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
 // setError is required: the planner renders both recipe and meal-plan failures,
 // so every caller must report them. setLoading stays optional because some
 // refetches (the post-create recipe reload, the meal-select refetch) deliberately
 // leave the current content in place rather than swapping in a placeholder.
-type BaseSetters = {
-    setLoading?: Dispatch<SetStateAction<boolean>>;
-    setError: Dispatch<SetStateAction<string | null>>;
+type PlannerStatusSetters = {
+    setLoading?: LoadingSetter;
+    setError: ErrorSetter;
 };
 
-type FetchRecipesSetters = BaseSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
-type FetchMealPlansSetters = BaseSetters & {
+type FetchRecipesSetters = PlannerStatusSetters & { setRecipes: Dispatch<SetStateAction<Recipe[]>> };
+type FetchMealPlansSetters = PlannerStatusSetters & {
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
     dateWeekStartsWith: Date;
 };
