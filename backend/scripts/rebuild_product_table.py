@@ -18,7 +18,8 @@ Operator checklist:
      The file form (``python scripts/rebuild_product_table.py``) fails with
      ``ModuleNotFoundError: No module named 'scripts'`` on the ``scripts.`` import.
   3. It is idempotent: a re-run on a rebuilt database prints "already rebuilt" and
-     needs no fresh backup, because it writes nothing.
+     needs no fresh backup, because it writes nothing. A database with no product table
+     yet prints "no product table yet; ..." and exits 0, also without a backup.
 
 The whole rebuild runs in one transaction with ``foreign_keys`` OFF (set before ``BEGIN``,
 since SQLite ignores the pragma inside a transaction); ``PRAGMA foreign_key_check`` and a row
@@ -65,15 +66,20 @@ COPIED_COLUMNS = (
 NEW_COLUMNS = {"store_id", "storeOrder"}
 
 
-def product_rebuild_state(db_path: str) -> Literal["legacy", "rebuilt", "partial"]:
-    """Read (never write) which shape the product table has.
+def _product_column_names(db_path: str) -> set[str]:
+    """Read (never write) the product table's column names; empty if there is no table.
 
     Opened read-only through a URI so a missing file is never created.
     """
     with closing(
         sqlite3.connect(f"file:{quote(os.path.abspath(db_path))}?mode=ro", uri=True)
     ) as connection:
-        column_names = {row[1] for row in connection.execute("PRAGMA table_info(product)")}
+        return {row[1] for row in connection.execute("PRAGMA table_info(product)")}
+
+
+def product_rebuild_state(db_path: str) -> Literal["legacy", "rebuilt", "partial"]:
+    """Read (never write) which shape the product table has; raise if there is none."""
+    column_names = _product_column_names(db_path)
     if not column_names:
         raise RuntimeError(f"{db_path} has no product table; nothing to rebuild")
     present = column_names & NEW_COLUMNS
@@ -158,12 +164,17 @@ def rebuild_product_table(db_path: str) -> bool:
 
 
 def main() -> None:
-    """Every check runs before the first write: DB present, state, then the backup gate."""
+    """Check DB present, table present, state, then the backup gate, all before any write."""
     if not os.path.exists("M4I.db"):
         sys.exit(
             "M4I.db not found in the current directory. Run from backend/ as "
             ".venv/bin/python -m scripts.rebuild_product_table."
         )
+    # A database the backend has never started on has no product table; there is nothing to
+    # migrate, so this is a clean exit 0, not an error.
+    if not _product_column_names("M4I.db"):
+        print("no product table yet; create_all will build the F18 shape")
+        return
     # A no-op writes nothing, so it needs no fresh backup; rebuild_product_table reports it.
     if product_rebuild_state("M4I.db") != "rebuilt":
         assert_recent_backup()

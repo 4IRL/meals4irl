@@ -295,6 +295,23 @@ def test_main_noop_when_already_rebuilt_needs_no_backup(run_dir: Path, capsys: p
     assert not (run_dir / "M4I.db.bak").exists()
 
 
+def test_main_exits_cleanly_when_product_table_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    run_dir = tmp_path / "fresh"
+    run_dir.mkdir()
+    _execute_with_foreign_keys_off(str(run_dir / "M4I.db"), "CREATE TABLE t (x)")
+    monkeypatch.chdir(run_dir)
+    schema_sql = "SELECT type, name, sql FROM sqlite_master ORDER BY type, name"
+    before = _query(str(run_dir / "M4I.db"), schema_sql)
+
+    main()
+
+    assert capsys.readouterr().out == "no product table yet; create_all will build the F18 shape\n"
+    assert _query(str(run_dir / "M4I.db"), schema_sql) == before
+    assert not (run_dir / "M4I.db.bak").exists()
+
+
 def test_script_runs_as_module_cli(run_dir: Path):
     _online_copy(str(run_dir / "M4I.db"), run_dir / "M4I.db.bak")
     command = [sys.executable, "-m", "scripts.rebuild_product_table"]
