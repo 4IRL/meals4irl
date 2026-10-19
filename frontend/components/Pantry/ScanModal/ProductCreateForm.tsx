@@ -179,8 +179,11 @@ type ProductCreateFormProps = {
     ingredients: Ingredient[];
     // Manual (barcode-less) mode only: existing products to warn about when the
     // typed name matches one, and the handler that switches to it instead.
-    existingProducts?: Product[];
-    onUseExisting?: (product: Product) => void;
+    // Omitted (scan mode), the same-name check is off.
+    sameNameMatch?: {
+        products: Product[];
+        onUse: (product: Product) => void;
+    };
     saving: boolean;
     onSubmit: (payload: ProductCreatePayload) => void;
     onCancel: () => void;
@@ -189,8 +192,7 @@ type ProductCreateFormProps = {
 const ProductCreateForm = ({
     rooms,
     ingredients,
-    existingProducts = [],
-    onUseExisting,
+    sameNameMatch,
     saving,
     onSubmit,
     onCancel
@@ -220,7 +222,9 @@ const ProductCreateForm = ({
         value: IngredientFormData[Field]
     ): void => setNewIngredient(previous => ({ ...previous, [field]: value }));
 
-    const sameNamedProducts = findSameNamedProducts(existingProducts, name);
+    const sameNamedProducts = sameNameMatch
+        ? findSameNamedProducts(sameNameMatch.products, name)
+        : [];
 
     // Combobox options are select values: NEW_INGREDIENT pinned first, then
     // ingredient ids sorted by their display label.
@@ -383,7 +387,7 @@ const ProductCreateForm = ({
                                     key={product.id}
                                     type="button"
                                     className="bg-yellow-700 text-white px-3 py-1 rounded-lg hover:bg-yellow-600 transition-colors"
-                                    onClick={() => onUseExisting?.(product)}
+                                    onClick={() => sameNameMatch?.onUse(product)}
                                 >
                                     Use {productLabel(product)}
                                 </button>

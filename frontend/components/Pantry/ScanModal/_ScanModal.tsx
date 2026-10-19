@@ -597,8 +597,11 @@ const ScanModal = ({
                                 ingredients={ingredients}
                                 // Without a barcode, a same-named product is the
                                 // only duplicate signal; scan mode skips it.
-                                existingProducts={manual ? products : undefined}
-                                onUseExisting={picked => void pickProduct(picked)}
+                                sameNameMatch={
+                                    manual
+                                        ? { products, onUse: picked => void pickProduct(picked) }
+                                        : undefined
+                                }
                                 saving={saving}
                                 onSubmit={payload => void createProductAndInstance(payload)}
                                 onCancel={startOver}
