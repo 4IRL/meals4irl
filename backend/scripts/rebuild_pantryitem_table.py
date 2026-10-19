@@ -37,8 +37,8 @@ and the row count checks run before ``COMMIT``, and any failure rolls back, leav
 database unchanged.
 
 The DDL below is hand-written and frozen: a migration must not follow later model edits.
-
-Once Step 6 has migrated M4I.db, the pantryitem DDL and the PantryItem model columns are frozen for this PR; changing them needs the Rollback plus a re-run of Step 6.
+Once this script has run against a live database, the pantryitem DDL and the PantryItem
+model columns are frozen; changing them needs a new rebuild script.
 """
 import os
 import sqlite3
