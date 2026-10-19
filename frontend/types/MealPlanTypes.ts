@@ -243,7 +243,10 @@ export type PantryItemCreate = PantryItemBase;
 // an exclude_unset partial update: omitted fields keep their stored value,
 // while an explicit null clears the nullable fields (expiryDate/room_id).
 // `qty`, `lastStocked`, `listed` and `product_id` may be omitted but never
-// null — the backend rejects null.
+// null — the backend rejects null. `qty` counts packages of the linked Product,
+// so changing `product_id` alone reinterprets the stored qty against the new
+// Product's package size (no conversion happens). Send `qty` alongside to keep
+// the stock amount.
 export interface PantryItemUpdate {
   qty?: number;
   lastStocked?: string;

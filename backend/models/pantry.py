@@ -48,6 +48,9 @@ class PantryItemUpdate(SQLModel):
     lastStocked: date | None = None
     expiryDate: date | None = None
     listed: bool | None = None
+    # `qty` counts packages of the linked Product, so changing `product_id`
+    # alone reinterprets the stored qty against the new Product's package size
+    # (no conversion happens). Send `qty` alongside to keep the stock amount.
     product_id: int | None = None
     room_id: int | None = None
 
