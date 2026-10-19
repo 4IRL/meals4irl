@@ -108,6 +108,21 @@ function inputDensity(value: string, { badInput = false }: { badInput?: boolean 
     fireEvent.input(input, { target: { value } });
 }
 
+// Click Save the way a user would. For a value under an input's `min`, native
+// constraint validation blocks that click (jsdom enforces it, as browsers do):
+// pin that handleSubmit never ran, then submit the form directly so its own
+// guard is exercised too. The density input's min="0" stops -1 natively; 0
+// passes it, so the guard is the only check for 0.
+function saveCreateForm({ blockedNatively }: { blockedNatively: boolean }) {
+    const saveButton = screen.getByRole('button', { name: /^Save$/i });
+    fireEvent.click(saveButton);
+    if (!blockedNatively) return;
+    expect(screen.queryByText(/must be greater than 0/i)).not.toBeInTheDocument();
+    const form = saveButton.closest('form');
+    if (!form) throw new Error('Save button is not inside a form');
+    fireEvent.submit(form);
+}
+
 beforeEach(() => {
     scanState.detected = { value: '036200002506', format: 'ean_13' };
     mockedRooms.getRooms.mockResolvedValue([{ id: 1, name: 'Pantry', parent_id: null }]);
@@ -581,12 +596,15 @@ describe('ScanModal existing-ingredient match and edit', () => {
         expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(5, { density: null });
     });
 
-    it('rejects an invalid edited density without calling the API', async () => {
+    it.each([
+        { density: '0', blockedNatively: false },
+        { density: '-1', blockedNatively: true }
+    ])('rejects an edited density of $density without calling the API', async ({ density, blockedNatively }) => {
         await openFormWithButter();
 
         await chooseIngredient('butt', 'butter (salted)');
-        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0' } });
-        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: density } });
+        saveCreateForm({ blockedNatively });
 
         expect(
             await screen.findByText('Ingredient density must be greater than 0.')
@@ -752,7 +770,10 @@ describe('ProductCreateForm validation', () => {
         expectNoCreateCalls();
     });
 
-    it('rejects a zero ingredient density without calling the API', async () => {
+    it.each([
+        { density: '0', blockedNatively: false },
+        { density: '-1', blockedNatively: true }
+    ])('rejects an ingredient density of $density without calling the API', async ({ density, blockedNatively }) => {
         await openCreateForm();
 
         fireEvent.change(screen.getByLabelText(/Product Name/i), {
@@ -761,8 +782,8 @@ describe('ProductCreateForm validation', () => {
         fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
             target: { value: 'sauce' }
         });
-        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '0' } });
-        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: density } });
+        saveCreateForm({ blockedNatively });
 
         expect(
             await screen.findByText('Ingredient density must be greater than 0.')
@@ -914,6 +935,36 @@ describe('ScanModal scan-another', () => {
         expect(clearDetected).toHaveBeenCalledTimes(1);
         // Once on mount (auto-start) + once from "Scan another".
         expect(startCamera).toHaveBeenCalledTimes(2);
+    });
+
+    it('offers an ingredient created this session on the next scanned create form', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 42 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 21, product_id: 9 });
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Spaghetti Sauce' }
+        });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), {
+            target: { value: 'sauce' }
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        expect(await screen.findByText(/added to the pantry/i)).toBeInTheDocument();
+
+        // The next scan is another unknown barcode; the re-render from
+        // "Scan another" picks up the new detection.
+        scanState.detected = { value: '012345678905', format: 'upc_a' };
+        fireEvent.click(screen.getByRole('button', { name: /Scan another/i }));
+        await screen.findByLabelText(/Product Name/i);
+        expect(mockedProducts.getProductByBarcode).toHaveBeenLastCalledWith('012345678905');
+
+        // Offered from local state: the reference data is not refetched.
+        typeIngredientSearch('sau');
+        expect(await screen.findByRole('option', { name: 'sauce' })).toBeInTheDocument();
+        expect(mockedIngredients.getIngredients).toHaveBeenCalledTimes(1);
     });
 });
 
