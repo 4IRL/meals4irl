@@ -11,7 +11,7 @@ def test_uptime_increases_across_successive_requests(client):
 def test_dependencies_reflects_failure_when_db_unreachable(client, monkeypatch):
     from routers import health
 
-    def broken_check(_session):
+    def broken_check(session):
         return "error: simulated db failure"
 
     monkeypatch.setattr(health, "check_database", broken_check)
