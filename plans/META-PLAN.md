@@ -52,9 +52,12 @@ Product-only pantry (#32), with F19 (store manager) → F20 (product form) suppl
 stores the grocery list sorts and filters by, and F8–F10 alongside. Phase 4's household
 deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
 Phase 3 closing (F14) and on the external `homelab` step 1 (Pi 5 bootstrap). Phase 4's
-kiosk and PWA work, and Phases 5–6, get F-IDs through `/new-feature` when they come up;
-F15, F21 and F22 (Phase 6: per-day notes, planner outside-click, permanent founding user)
-already have one and are free-floating, runnable whenever the owner picks them up.
+kiosk and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they
+come up. F15, F21 and F22 (Phase 6: per-day notes, planner outside-click, permanent founding
+user) already have one and are free-floating, runnable whenever the owner picks them up.
+Phase 5's recipe ingestion is F23 (the format) → F24 (shared draft review → save flow) →
+F25–F28 (one source each: pasted text, website URLs, cooking videos, photos); F23 has no
+prerequisites but sits after Phase 4 by phase order.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -77,7 +80,7 @@ must both land before F13, and F9 before F12.
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F23`
+**Next F-ID:** `F29`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -98,6 +101,12 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 - [ ] **F20** (added 2026-10-15): Product form: no ingredient + store picker (split from F6): ProductCreateForm makes the ingredient optional and adds an optional store select; the scan flow skips ingredient resolve/create when the ingredient is blank.
 - [ ] **F21** (added 2026-10-19): DOM-ID-based outside-click detection. (intake decisions 2026-10-19: replace the `getElementById` lookups with React refs so a click outside an open planner panel actually closes it, which it never does today; remove the copied handler in `Utils/_Utils.tsx`.)
 - [ ] **F22** (added 2026-10-19): empty-state UI for users. (intake decisions 2026-10-19: zero users must not be possible, so no empty-state UI; the household's initial user is permanent and cannot be deleted unless the whole account and household is closed; an explicit founder flag on `User` via a user-table rebuild script marks it, Rehan on the live DB, and `DELETE /user/{id}` refuses it with 409; closing a household is out of scope, since no account or household model exists.)
+- [ ] **F23** (added 2026-10-19): ingest recipes from various sources, process into standardized, streamlined, structured format that we'll define. (intake decisions 2026-10-19: split into F23–F28; F23 is the format alone, defined first as its own F-ID: a written spec plus the updated draft wire contract and canonical renderer/parser, with no DB change.)
+- [ ] **F24** (added 2026-10-19): Consider leveraging RecipeExtractor Developer API (https://recipeextractor.com/) or sleeper/recipe-extractor repo (https://github.com/sleeper/recipe-extractor) as the ingestion tool, and then transformation into standardized format within meals4irl. (intake decisions 2026-10-19: F24 is the shared, phone-first draft review → save flow and the extractor seam every source plugs into; the extractor choice is made at F24's planning among the RecipeExtractor API, sleeper/recipe-extractor (possibly forked and reconfigured for Anthropic Claude) and an in-house schema.org JSON-LD + Claude extractor; one F-ID per source follows.)
+- [ ] **F25** (added 2026-10-19): Recipe ingestion source: pasted text (split from F23's intake), an LLM-backed parser replacing the deterministic `/recipe/draft` stub.
+- [ ] **F26** (added 2026-10-19): Recipe ingestion source: recipe website URLs (split from F23's intake).
+- [ ] **F27** (added 2026-10-19): Recipe ingestion source: cooking videos such as YouTube, Instagram Reels and TikTok (split from F23's intake).
+- [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
 
 ---
 
@@ -119,8 +128,14 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 | 12 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
 | 13 | **F21** — Planner outside-click via React refs | S | — | 6 |
 | 14 | **F22** — Permanent founding user | M | — | 6 |
+| 15 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 16 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 17 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 18 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 19 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 20 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 28 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 42 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -154,6 +169,12 @@ not on every reconcile.
 | **F17 — Deploy-on-merge** | pending | `feature/deploy-on-merge` | — |
 | **F21 — Planner outside-click via refs** | pending | `feature/planner-outside-click` | — |
 | **F22 — Permanent founding user** | pending | `feature/founding-user` | — |
+| **F23 — Recipe ingest format** | pending | `feature/recipe-format` | — |
+| **F24 — Recipe draft review → save** | pending | `feature/recipe-draft-review` | — |
+| **F25 — Ingest: pasted text** | pending | `feature/ingest-text` | — |
+| **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
+| **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
+| **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -168,7 +189,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #35 / `b9d17e6`)
+## Baseline: the codebase as it exists today (`main` at #37 / `8e8a244`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -209,7 +230,9 @@ data fixes left barcode-less Products "Strawberries", "Ragu" and "Kerrygold butt
 **Interfaces.** One router per resource in `backend/routers/`, no path prefix: singular
 item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a trailing slash
 (`GET /rooms/`), plus `GET /product/by_barcode/{barcode}`, `GET /ingredient/{id}/convert`,
-`POST /recipe/draft` (deterministic stub), `GET /recipe/{id}/canonical`, `GET /healthz`.
+`POST /recipe/draft` (deterministic stub), `GET /recipe/{id}/canonical`, `GET /healthz`
+(503 with the same body when a dependency is unhealthy). Recipe POST/PUT 409s name the cause
+(orphan FK, duplicate title or other).
 FK violations map to 409 via `is_fk_violation()` (SQLite does not name the column, so
 product's 409 reads "Referenced ingredient or store does not exist." and pantry's
 "Referenced product or room does not exist."). Every pantry response (list, get, create,
@@ -242,9 +265,20 @@ origins (5173/8000 × http/https; see invariant 10).
   `({ command, mode })` function. A shared `apiProxy` on both `server.proxy` and
   `preview.proxy` forwards `/api` to `http://127.0.0.1:8000` with the prefix stripped.
   Only `serve` in mode `lan` (`npm run dev:lan`) adds `server.host: true` and the
-  `@vitejs/plugin-basic-ssl` self-signed cert; plain `npm run dev` is
-  `http://localhost:5173`. `frontend/__tests__/viteConfig.test.ts` pins the proxy and the
-  mode gate; README "Mobile dev (LAN + HTTPS)" has the phone workflow.
+  `@vitejs/plugin-basic-ssl` self-signed cert, plus a `lanExposureWarning` plugin that warns
+  at dev-server startup that the unauthenticated API is LAN-reachable; plain `npm run dev`
+  is `http://localhost:5173`. `frontend/__tests__/viteConfig.test.ts` pins the proxy, the
+  mode gate and the warning; README "Mobile dev (LAN + HTTPS)" has the phone workflow.
+  `npm run dev:all` (and `dev:all:lan`) runs `dev:api` (uvicorn) beside Vite through
+  `concurrently`. `package.json` `engines.node` records the Node floor.
+- `backend/services/recipe_draft.py`: the deterministic header-split stub behind
+  `POST /recipe/draft`. `RecipeDraftRequest` takes `raw_text` (50k cap); `RecipeDraftResponse`
+  carries `title`, `notes`, `recipe_kind_id`, `recipe_ingredients` (`qty`, free-text
+  `unit`, `name`, `qualifiers`), `recipe_instructions` (`order`, segment `content`) and
+  `warnings`. `services/canonical_recipe.py` renders a Recipe as the canonical
+  Notes/Ingredients/Instructions text the stub parses back. No frontend calls
+  `/recipe/draft`; recipes are authored in the planner's create-recipe modal. `Recipe` has
+  only `title` (unique), `lastAssigned`, `notes` and `recipe_kind_id`.
 - `backend/scripts/migrate_unit_strings.py`: the template for idempotent value-normalizing
   migrations that refuse to run without a fresh `M4I.db.bak`; it also supplies the shared
   `assert_recent_backup` gate. It skips a statement whose `table.column` (parsed from its
@@ -259,14 +293,14 @@ origins (5173/8000 × http/https; see invariant 10).
   data fixes keyed to the live DB's recorded rows; it aborts unchanged on any other legacy
   data, and on the live DB it is now a no-op ("already rebuilt").
 
-**Tests & CI.** Backend 373 passed / 5 skipped (the skips are the deferred DailyNote
-contracts in `backend/tests/test_deferred_features.py`); frontend 31 files / 275 tests;
+**Tests & CI.** Backend 394 passed / 5 skipped (the skips are the deferred DailyNote
+contracts in `backend/tests/test_deferred_features.py`); frontend 32 files / 346 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
 
 **Deployment.** None. Dev only: uvicorn on `localhost:8000`, Vite on `localhost:5173`
 (`dev:lan` scanning verified on iOS Safari and Android Chrome).
-`docker/Dockerfile` is a non-working copy from a Flask sibling. `backend/database.py`
+No `docker/` directory or Dockerfile exists. `backend/database.py`
 hard-codes the database file as `M4I.db` beside itself (no path override). A database that
 predates F18/F7 needs `scripts.migrate_unit_strings`, `scripts.rebuild_product_table` and
 `scripts.rebuild_pantryitem_table`, in that order, each after a fresh backup, before the
@@ -384,25 +418,14 @@ backup-gated (`rebuild_pantryitem_table.py` is the second).
 
 ## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)
 
-- **F18 push-review minors** *(from #30, `plans/catalog/reviews/push-review-feature-catalog-product.md`)*:
-  reword `rebuild_product_table.py`'s plan-step docstring sentence; print "already rebuilt"
-  once; exit 0 (not a traceback) when `product` does not exist yet; check an existing `store`
-  table's shape; pin the 422 `detail` shape in tests; note the app-wide handler and fix the
-  fastapi import order in `app.py`; drop "F19" from the `store.py` comment; optional tests
-  (post-rebuild NULL-ingredient insert, ingredient-less product card); enforce the backup gate
-  inside `rebuild_product_table()` itself, not only `main()`; optional lifespan log
-  "migration pending" when `product` lacks `store_id` (for F16/F17). S.
-- **F7 push-review minors** *(from #32, `plans/catalog/reviews/push-review-feature-catalog-pantry.md`)*:
-  reword `rebuild_pantryitem_table.py`'s "Step 6 / this PR" docstring sentence as a standing
-  rule and re-wrap it; print "already rebuilt" once; enforce the backup gate inside
-  `rebuild_pantryitem_table()` (as for F18's script); in `migrate_unit_strings.py`, report a
-  missing table distinctly and stop parsing `table.column` out of labels (or drop the now
-  permanently skipped pantryitem statement); `selectinload(PantryItem.product)` on `GET
-  /pantry_items/`; drop the always-null `expiryDate` from the Create modal's form state and
-  consider folding `createdProducts` into `products`; flatten the Edit modal's read-only line;
-  assert seed row → Product links in `test_pantry_seed_rows_reference_products` and the exact
-  Edit-modal PUT payload in every save test; document that changing `product_id` reinterprets
-  `qty`. S.
+- **"Migration pending" lifespan log** *(optional, from #30's push review)*: log at startup
+  when `product` lacks `store_id`, so a skipped rebuild script is visible (for F16/F17). S.
+- **Open push-review minors from #36 and #37** *(`plans/push-review-findings/reviews/push-review-fix-push-review-findings.md`,
+  `plans/dev-all-script/reviews/push-review-chore-dev-all-script.md`)*: e.g. a 404 from the
+  recipe-detail fetch is neither logged nor shown, `vite preview --mode lan` gets no LAN
+  warning, pin `MigrationStatement` fields to their SQL, keep NaN out of `parseDensity`,
+  `strictPort: true`, and optional dev-script wiring tests. Promote what is still wanted
+  through `/new-feature`. S.
 - **Duplicate "Sweet Cream Butter" Product #4** *(from F7 data fix 1, owner decision
   2026-10-18)*: it kept its barcode and ingredient #44 "Butter" (a near-duplicate of #4
   "butter") and now has no pantry rows; merge or delete it once a Product edit/merge path
@@ -410,24 +433,9 @@ backup-gated (`rebuild_pantryitem_table.py` is the second).
 - **`containerSize` accepts +Infinity** *(from F18 Step 3 review)*: `Product`
   `containerSize` (`gt=0`) lets `inf` through, and a stored `inf` 500s every product list
   (the pantry column is gone since F7). Reuse F18's `_reject_non_finite`. S.
-- **Stale delete-and-reseed plan** *(from F18 Step 1 review)*:
-  `plans/backend/recipe-canonical-format-and-seeding.md` (not under `completed/`) still says
-  a schema change requires deleting `M4I.db`; archive it with `/compact-plans` or mark it
-  historical.
 - **Store/storeOrder invariants for F19/F20** *(from #30 type review)*: `Store.name` accepts
   empty/whitespace; `color` case is not normalized; `storeOrder` may be set while `store_id`
   is null; per-FK 409 messages would need `session.get` pre-checks.
-
-- **Dual-failure planner test** *(from #13 push-review, optional)*: a `MealPlanner` test
-  where both the meal-plan and recipe fetches reject. S.
-- **Unchecked push-review minors in older review records** *(from #4–#9, #11 push reviews
-  under `plans/*/reviews/`)*: e.g. `/healthz` returning 503 on an unhealthy dependency,
-  barcode-normalization tests, a stale `docker/Dockerfile`, a Node `engines` floor. Harvest
-  them with `/compact-plans` and promote what is still wanted through `/new-feature`.
-- **F1 push-review minors** *(from #19, `plans/mobile/reviews/push-review-feature-mobile.md`)*:
-  trim the long `resolveApiBase` and `apiProxy` comments; add a `VITE_API_BASE_URL=/`
-  env-stub test; a dev-only `console.warn` when the override is set but blank. (The
-  lan-mode startup warning lapses: F16 removes `dev:lan`.) S.
 - **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: the deployment half
   is now F16 + F17, following the 2026-10-11 and 2026-10-13 hosting decisions (Caddy with
   Let's Encrypt via Cloudflare DNS-01, not `tailscale cert`; rejected earlier:
@@ -835,7 +843,7 @@ Verify:
   `tailscale status` lists `m4i`.
 
 **Expected end state** (repo-checkable, plus the recorded human gate):
-- `docker/Dockerfile` builds the backend (Python 3 slim, `requirements/requirements.txt`,
+- A new `docker/Dockerfile` (the stale Flask copy was deleted in #36) builds the backend (Python 3 slim, `requirements/requirements.txt`,
   uvicorn on `0.0.0.0` inside the container) and is ARM64-buildable; a compose file
   (location left to F16's plan) publishes it on `127.0.0.1` only, with a memory limit,
   `restart: unless-stopped` and a negative `oom_score_adj` (rule 7), and mounts the
@@ -849,7 +857,8 @@ Verify:
   `handle_path /api/*` → the loopback backend, so the bundle uses the same-origin `/api`
   base with no `VITE_API_BASE_URL` (invariant 10). A test pins the `/api` strip and
   loopback upstream, as `viteConfig.test.ts` does for the dev proxy.
-- `dev:lan`, `@vitejs/plugin-basic-ssl`, the `lan` branch of `vite.config.ts`, its tests
+- `dev:lan`, `dev:all:lan`, `@vitejs/plugin-basic-ssl`, the `lan` branch of
+  `vite.config.ts` (with its `lanExposureWarning` plugin), its tests
   in `viteConfig.test.ts` and README's "Mobile dev (LAN + HTTPS)" are gone; README gains
   a "Deployment" section (first deploy from an `origin/main` checkout in `/srv/meals4irl`,
   the documented break-glass path until F17, and the DB move).
@@ -1106,6 +1115,228 @@ in the DB (a partial unique index in the rebuild DDL) or in the app only.
 
 ---
 
+## F23 — Recipe ingest format (spec + draft contract) · Phase 5 · Effort M · (added 2026-10-19)
+
+**Goal.** Define the one standardized, structured recipe format that every ingestion source
+(F25–F28) produces and the review flow (F24) consumes, and land it as the draft wire
+contract ([Feature list](#feature-list-intake-record)). Owner decisions, 2026-10-19: the
+format is its own F-ID ahead of ingestion; it delivers a written spec plus code for the
+draft contract and canonical renderer/parser, and **no DB change**.
+
+**Rank rationale.** The first Phase 5 recipe feature: every ingestion feature targets this
+contract, so it lands before any of them. Phase order puts it after Phase 4.
+
+**Dependencies.** None in the repo. Phase 5 follows Phase 4 by household impact, not by
+dependency (ROADMAP *Sequencing rationale*), so the owner may pull it forward without moving
+★FOCUS.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -n "class RecipeDraftResponse" backend/services/recipe_draft.py` hits.
+- `grep -rn "recipe/draft" frontend` prints nothing.
+
+**Expected end state** (repo-checkable):
+- A format spec (location left to the plan, e.g. `docs/recipe-format.md`) that names every
+  field, its type and whether it is required, its normalization rule, and whether it is
+  persisted today or draft-only. It covers at least: title, notes, recipe kind, servings,
+  times, source (kind + URL or label), ingredient lines (qty incl. fractions and ranges,
+  unit normalized to the `backend/enums.py` vocabulary where possible with the raw text
+  kept, name, qualifiers, modifiers, an optional matched `ingredient_id`, the raw line),
+  instructions as `text`/`ref` segments (refs by ingredient index), and warnings. It also
+  includes a worked example and the rule for content that cannot be normalized (kept and
+  flagged, never dropped).
+- `RecipeDraftResponse` and its nested models implement the spec; `POST /recipe/draft`
+  still runs the deterministic parser, which now emits the new shape. The canonical
+  renderer and parser round-trip it (the sourdough fixture still round-trips).
+- Draft-only fields (e.g. source URL, servings, times) are listed in the spec as candidate
+  `Recipe` columns for a later rebuild script (invariant 2); no table changes here.
+- A TS type mirroring the draft contract in `frontend/types/`.
+- All suites green; invariants 1–3 untouched (no schema change).
+
+**Test-suite deltas.** `recipe_draft` and canonical round-trip tests reworked for the new
+shape; a contract test pinning the response schema.
+
+**Open risks / decisions.** (a) How far to follow schema.org `Recipe` (which most URL
+sources already carry) versus a meals4irl-native shape; recommended: a native shape with a
+documented schema.org mapping table. (b) Whether the draft carries a matched `ingredient_id`
+(matching in the backend) or only names (matching in F24's UI). (c) Whether a draft-only
+field that F24 cannot save (no column yet) is shown read-only or dropped at save with a
+warning.
+
+---
+
+## F24 — Recipe draft review → save flow + extractor seam · Phase 5 · Effort L · (added 2026-10-19)
+
+**Goal.** A phone-first flow that takes any F23 draft, lets the household review and fix it
+(title, kind, each ingredient matched to a catalog Ingredient or created, units, steps),
+and saves it as a real Recipe. Behind it sits one backend extractor interface every source
+plugs into ([Feature list](#feature-list-intake-record)). Owner decisions, 2026-10-19: one
+F-ID per source follows this shared flow, and the extractor choice is made at this
+feature's planning.
+
+**Rank rationale.** Shared by F25–F28; without it no source can save anything.
+
+**Dependencies.** F23 (hard: the draft contract it renders and saves).
+
+**Sizing.** unscored (intake estimate L); split check pending.
+
+**Assumed starting state** = F23's *Expected end state*.
+
+**Expected end state** (repo-checkable):
+- A written extractor decision in the plan (or a decision record), covering per source:
+  the RecipeExtractor Developer API (https://recipeextractor.com/; its public page documents
+  no developer API, pricing, terms or output schema, so these must be verified),
+  sleeper/recipe-extractor (https://github.com/sleeper/recipe-extractor: MIT, Python,
+  CLI/REST/MCP; video only via yt-dlp + Whisper + OpenAI GPT; consider forking it and
+  swapping GPT for Anthropic Claude), and an in-house schema.org JSON-LD + Claude extractor.
+- A backend extractor seam (e.g. `services/ingest/` with one adapter per source kind), all
+  returning the F23 draft; the existing deterministic parser is the first adapter.
+- A frontend draft-review screen (entry point left to the plan, e.g. "Import recipe" beside
+  create-recipe) that edits the draft and saves through the existing recipe POST
+  (`recipeIngredients` naming, invariant 7; ingredient refs resolved by `ingredient_index`).
+  Unmatched ingredients can be matched or created inline, reusing the pantry's
+  ingredient-combobox patterns. Warnings are shown, never silently dropped.
+- Mobile-first layout; the plan's Status records a paste → review → save round trip on a
+  real phone (iOS Safari and Android Chrome).
+- All suites green.
+
+**Test-suite deltas.** Backend tests for the seam and any new route; Vitest for the review
+screen (edit, match, create ingredient, save, save error, duplicate-title 409).
+
+**Open risks / decisions.** (a) The extractor decision above, including cost, terms, rate
+limits and running on the Pi 5 (memory, ARM64). (b) Where an external service runs (a
+backend dependency or a sidecar container beside F16's). (c) Duplicate titles (`title` is
+unique): rename or offer to update the existing recipe. (d) The ROADMAP exit criterion's
+share-sheet entry needs the Phase 4 PWA's share target; until then entry is in-app only.
+
+---
+
+## F25 — Ingest source: pasted text (LLM parser) · Phase 5 · Effort M · (added 2026-10-19)
+
+**Goal.** Pasted or shared free text becomes an F23 draft through an LLM-backed parser,
+replacing the deterministic stub as the default text adapter
+([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** The smallest source and the one the ROADMAP exit criterion names
+(paste-upload); it also brings in the Claude client the other sources reuse.
+
+**Dependencies.** F24 (hard: the seam and review flow). `cond:` an Anthropic API key
+available to the backend from the environment, never committed (verified at planning; a
+missing key falls back to the deterministic parser, per ROADMAP's external-dependency rule).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F24's *Expected end state*.
+
+**Expected end state** (repo-checkable):
+- A Claude-backed text adapter (model and prompt chosen at planning, structured output
+  validated against the F23 contract) behind the seam; invalid model output becomes a
+  warning, never a 500.
+- With no key or on an API failure, `/recipe/draft` falls back to the deterministic parser
+  and says so in `warnings`.
+- The key is read through one env var, parsed explicitly; `CLAUDE.md`'s "only variable is
+  `SQL_ECHO`" line and the Baseline follow. No key or token in the repo.
+- Tests use a stubbed client (no network); a fraction/range fixture parses correctly.
+- All suites green.
+
+**Test-suite deltas.** Adapter tests with a fake client (valid, invalid, timeout, missing
+key); router tests for the fallback.
+
+**Open risks / decisions.** (a) Cost and latency per draft; a per-request input cap
+(the 50k cap stands). (b) Prompt-injection in pasted text: output is only a draft the user
+reviews, so the blast radius is the draft itself.
+
+---
+
+## F26 — Ingest source: recipe website URLs · Phase 5 · Effort M · (added 2026-10-19)
+
+**Goal.** A recipe page URL becomes an F23 draft ([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** The most common household source; most recipe sites carry schema.org
+`Recipe` JSON-LD, so many pages need no LLM.
+
+**Dependencies.** F24 (hard). Soft: F25 (its Claude client for pages without JSON-LD).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F24's *Expected end state* (plus F25's, if it landed first).
+
+**Expected end state** (repo-checkable):
+- A URL adapter chosen by F24's extractor decision: JSON-LD mapped to F23 per its mapping
+  table, with an LLM or third-party fallback for pages without it.
+- Server-side fetching is restricted to `http(s)` with a timeout and size cap, and refuses
+  private/loopback addresses (SSRF), with tests.
+- The draft records the source URL. All suites green.
+
+**Test-suite deltas.** Adapter tests over saved HTML fixtures (JSON-LD, microdata-less,
+malformed); fetch-guard tests.
+
+**Open risks / decisions.** (a) Paywalled or bot-blocked sites: report, don't retry.
+(b) Copyright: recipes are stored for household use only.
+
+---
+
+## F27 — Ingest source: cooking videos · Phase 5 · Effort L · (added 2026-10-19)
+
+**Goal.** A YouTube, Instagram Reels or TikTok link becomes an F23 draft from its caption,
+transcript and audio ([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** High value for social recipes, and the heaviest source (downloads,
+transcription), so it comes after text and URLs.
+
+**Dependencies.** F24 (hard). Soft: F25 (Claude client), if the extractor is a Claude-based
+fork of sleeper/recipe-extractor.
+
+**Sizing.** unscored (intake estimate L); split check pending.
+
+**Assumed starting state** = F24's *Expected end state*.
+
+**Expected end state** (repo-checkable):
+- A video adapter per F24's decision (e.g. a forked sleeper/recipe-extractor reconfigured
+  for Claude, run as a sidecar behind its REST `/extract`), mapped to F23.
+- Long-running extraction does not block a request worker past a stated timeout; the UI
+  shows progress or a retry.
+- All suites green; the plan's Status records one real video per platform.
+
+**Test-suite deltas.** Adapter tests with recorded extractor responses; Vitest for the
+pending/progress state.
+
+**Open risks / decisions.** (a) Transcription: OpenAI Whisper API, local Whisper (Pi 5
+CPU and memory), or captions and transcripts only. (b) yt-dlp breakage and platform terms;
+Instagram and TikTok may need cookies. (c) Fork maintenance versus a thin wrapper.
+
+---
+
+## F28 — Ingest source: photos / screenshots · Phase 5 · Effort M · (added 2026-10-19)
+
+**Goal.** A photo or screenshot of a recipe card, cookbook page or screen becomes an F23
+draft ([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** Covers paper recipes and screenshots that no other source reaches.
+
+**Dependencies.** F24 (hard). Soft: F25 (Claude client; Claude vision reads images).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F24's *Expected end state*.
+
+**Expected end state** (repo-checkable):
+- An image upload route (size and type caps; multiple pages per recipe if the plan keeps
+  it) and an image adapter (vision LLM or OCR per F24's decision) producing an F23 draft.
+- The phone UI takes a camera capture or a library pick. Images are not stored after
+  extraction unless the plan decides otherwise.
+- All suites green; the plan's Status records a real-phone capture on iOS Safari and
+  Android Chrome.
+
+**Test-suite deltas.** Upload-route tests (caps, types); adapter tests with a fake client;
+Vitest for capture and pick.
+
+**Open risks / decisions.** (a) Handwriting accuracy. (b) Whether to keep the image as the
+recipe's picture (needs storage and a column, invariant 2).
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
@@ -1120,11 +1351,26 @@ Users:          F22                                  (independent; Phase 6, runn
                                       F13 ──► [human gate: one-handed phone check-off + kiosk viewport]
 Deployment:   F14 ──► F16 ──► F17                    (Phase 4; ext. gate: homelab step 1 live)
                       F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
+Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API key)   (Phase 5)
+                              ├─► F26 (URLs)    ┐
+                              ├─► F27 (videos)  ├─ soft: F25's Claude client
+                              └─► F28 (photos)  ┘
+                      F24 ──► [human gate: paste → review → save on a real phone]
 ```
 
-- **Hard chains:** F11 → F12 → F13 → F14 → F16 → F17; F9 → F12; F19 → F20 → F13.
+- **Hard chains:** F11 → F12 → F13 → F14 → F16 → F17; F9 → F12; F19 → F20 → F13;
+  F23 → F24 → {F25, F26, F27, F28}.
 - **Soft preferences:** F10, F8, F15, F21 and F22 are free-floating and can run in a
-  worktree beside the grocery chain.
+  worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
+  order; F26–F28 prefer F25 first, for its Claude client.
+- **Couplings to honor (ingestion):** F23's draft contract is the one shape every source
+  adapter returns and F24 saves; a source needing a new field amends F23's spec in its own
+  PR. Saving goes through the existing recipe POST (`recipeIngredients`, invariant 7), and
+  any new `Recipe` column (source URL, servings, times, image) needs a recipe-table rebuild
+  script (invariants 2–3), which F17's deploy script then runs. A sidecar extractor (F27,
+  possibly F26) joins F16's compose file and the Pi's memory budget. Every API key comes
+  from the host environment, never the repo, and missing keys degrade to the deterministic
+  parser or manual entry (ROADMAP *External dependencies*).
 - **Couplings to honor (planner):** F9 and F15 both edit the planner grid
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
   second onto the first. F15 lowers invariant 4's expected-skip count to zero. F21 edits
