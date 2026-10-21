@@ -43,12 +43,13 @@
 
 ## Where the work stands
 
-**★FOCUS: `F11` — Standing grocery list: model + API** (runnable; branch
-`feature/grocery-list-model`). See *Shortest path to the focus feature* below.
+**★FOCUS: `F9` — Recipe abbreviation + meal-plan leftovers** (runnable; branch
+`feature/meal-leftovers`). See *Shortest path to the focus feature* below.
 
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that has landed: F18's schema and rebuild template (#30) and F7's
-Product-only pantry (#32), with F19 (store manager) → F20 (product form) supplying the
+Product-only pantry (#32). F11's list model and API have landed (#39); F12–F14 remain,
+with F19 (store manager) → F20 (product form) supplying the
 stores the grocery list sorts and filters by, and F8–F10 alongside. Phase 4's household
 deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
 Phase 3 closing (F14) and on the external `homelab` step 1 (Pi 5 bootstrap). Phase 4's
@@ -66,11 +67,12 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-Nothing gates F11 in the repo: `main` is green and its only prerequisite, F7, has merged
-(#32: every pantry row is stock of a Product, invariant 11). F11 adds a new table only
-(additive, invariant 2), so it needs no rebuild script. It is the foundation of the grocery
-chain F11 → F12 → F13 → F14. F10, F19, F8 and F9 can run beside it in worktrees; F19 and F20
-must both land before F13, and F9 before F12.
+Nothing gates F9 in the repo: `main` is green and it has no prerequisites. It is the last
+open hard prerequisite of F12 (F11 merged, #39), so the grocery critical path is
+F9 → F12 → F13 → F14. F9 adds columns to existing tables (`recipe`, `mealplan`), so it needs
+an idempotent, backup-gated rebuild script (invariants 2–3, template
+`rebuild_product_table.py`). F10, F19 and F8 can run beside it in worktrees; F19 and F20
+must both land before F13. F9 and F15 both edit the planner grid (see *Couplings*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -90,7 +92,6 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 - [ ] **F8** (added 2026-10-13): Ingredient substitutes: a link table to back the later swap UI.
 - [ ] **F9** (added 2026-10-13): Recipe abbreviation and meal-plan leftovers: recipe.abbreviation, mealplan.leftover, and the offer to fill lunch two days later.
 - [ ] **F10** (added 2026-10-13): Scan to attach a barcode to an existing Product from the pantry list.
-- [ ] **F11** (added 2026-10-13): Standing grocery list (rewrite of F2): data model + list API, one line per Product or Ingredient.
 - [ ] **F12** (added 2026-10-13): Standing grocery list (rewrite of F3): generation engine for the planner's visible week; "to taste" and leftover meals skipped. (amended 2026-10-13: generation always diffs needs against pantry + current list and adds only the shortfall, so regenerating never duplicates; the shortfall function is reusable; `manual` lines, including generated lines the user re-quantified, are counted but never modified.)
 - [ ] **F13** (added 2026-10-13): Standing grocery list (rewrite of F4): Groceries tab, check-off hides a line, sorted by store order with a store filter.
 - [ ] **F14** (added 2026-10-13): Standing grocery list (rewrite of F5): check-off restocks the pantry automatically. (amended 2026-10-13: was an offer, now automatic; restock goes into the latest room for previously stocked Products or no room for new ones; rooms are fixed manually afterwards.)
@@ -114,28 +115,27 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F11** — Standing grocery list: model + API **[FOCUS]** | S | — | 3 |
+| ★ 1 | **F9** — Recipe abbreviation + meal-plan leftovers **[FOCUS]** | M | — | 3 |
 | 2 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
 | 3 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
 | 4 | **F8** — Ingredient substitutes link table | S | — | 3 |
-| 5 | **F9** — Recipe abbreviation + meal-plan leftovers | M | — | 3 |
-| 6 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| 7 | **F12** — Grocery generation engine (visible week) | L | F11, F9 | 3 |
-| 8 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
-| 9 | **F14** — Restock on check-off | M | F13 | 3 |
-| 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 11 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
-| 12 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 13 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 14 | **F22** — Permanent founding user | M | — | 6 |
-| 15 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 16 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 17 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 18 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 19 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 20 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 5 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
+| 6 | **F12** — Grocery generation engine (visible week) | L | F9 | 3 |
+| 7 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
+| 8 | **F14** — Restock on check-off | M | F13 | 3 |
+| 9 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 10 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
+| 11 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 12 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 13 | **F22** — Permanent founding user | M | — | 6 |
+| 14 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 15 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 16 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 17 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 18 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 19 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 41 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 40 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -158,9 +158,8 @@ not on every reconcile.
 | **F19 — Store manager** | pending | `feature/store-manager` | — |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
-| **F9 — Recipe abbreviation + leftovers** | pending | `feature/meal-leftovers` | — |
+| **F9 — Recipe abbreviation + leftovers** ★FOCUS | pending | `feature/meal-leftovers` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
-| **F11 — Standing grocery list: model + API** ★FOCUS | in-review | `feature/grocery-list-model` | [#39](https://github.com/4IRL/meals4irl/pull/39) |
 | **F12 — Grocery generation engine** | pending | `feature/grocery-engine` | — |
 | **F13 — Groceries tab** | pending | `feature/groceries-tab` | — |
 | **F14 — Restock on check-off** | pending | `feature/grocery-restock` | — |
@@ -189,7 +188,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #37 / `8e8a244`)
+## Baseline: the codebase as it exists today (`main` at #39 / `c3ee890`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -218,24 +217,40 @@ UI); `Room` (hierarchical);
 `PantryItem` (stock of a Product: required `product_id` with a `product` relationship,
 nullable `room_id`, float `qty` = number of the Product's containers, `expiryDate`,
 `lastStocked`, soft-delete `listed`; no size, unit, brand, store or ingredient of its own;
-`PantryItemPublic` embeds `product: ProductPublic`). No substitute, `Recipe.abbreviation` or
+`PantryItemPublic` embeds `product: ProductPublic`); `GroceryListItem` (the one standing
+grocery list, F11: exactly one of `product_id`/`ingredient_id`, each unique and
+`ON DELETE CASCADE`; `qty` > 0 finite; `unit` `IngredientLineUnit`, required on ingredient
+lines and null on product lines, both enforced by CHECK constraints; `checked`; server-managed
+`source` `generated` | `manual`; `GroceryListItemPublic` embeds `product` (with
+`store_id`/`storeOrder`) and `ingredient`). No substitute, `Recipe.abbreviation` or
 `MealPlan.leftover` exists yet. The live `M4I.db` has the rebuilt `product`, the `store`
 table and the Product-only `pantryitem` (F18 and F7 migrations, 2026-10-18; rollback
 snapshots `backend/M4I.db.pre-f18-migration` and `backend/M4I.db.pre-f7-migration`). The F7
 data fixes left barcode-less Products "Strawberries", "Ragu" and "Kerrygold butter" (rows
-#1–#3) and a duplicate "Sweet Cream Butter" Product #4 with no pantry rows. Unit columns are enum-typed via
+#1–#3) and a duplicate "Sweet Cream Butter" Product #4 with no pantry rows. `create_all`
+adds the empty `grocerylistitem` table at the backend's first start after #39 (additive, no
+script); from then on its DDL is frozen. Unit columns are enum-typed via
 `backend/enums.py` + `models/_column_types.values_stored_enum` (stored as values, e.g.
-`'fl oz'`); `backend/services/unit_conversion.py` holds the conversion math.
+`'fl oz'`): `ContainerUnit` = mass | volume | `countUnitsEnum` (`ea`) | `packagingUnitsEnum`
+(jar, box, …), and `IngredientLineUnit` = mass | volume | count, never packaging.
+`models/_validators.reject_non_finite` is the shared NaN/Infinity field validator;
+`backend/services/unit_conversion.py` holds the conversion math.
 
 **Interfaces.** One router per resource in `backend/routers/`, no path prefix: singular
 item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a trailing slash
 (`GET /rooms/`), plus `GET /product/by_barcode/{barcode}`, `GET /ingredient/{id}/convert`,
 `POST /recipe/draft` (deterministic stub), `GET /recipe/{id}/canonical`, `GET /healthz`
 (503 with the same body when a dependency is unhealthy). Recipe POST/PUT 409s name the cause
-(orphan FK, duplicate title or other).
+(orphan FK, duplicate title or other). The grocery list has `GET /grocery_items/` (unchecked
+only unless `include_checked=true`), `POST /grocery_item` (an upsert: an existing line for
+that Product/Ingredient is unchecked, gets the posted `qty`/`unit`, never summed, and becomes
+`manual`), and `PUT|DELETE /grocery_item/{id}`, with no single-item GET. A PUT that sets
+`qty` or `unit` makes the line `manual`, but a PUT of `checked` alone leaves `source` as it is.
+A `unit` on a product line is a 422.
 FK violations map to 409 via `is_fk_violation()` (SQLite does not name the column, so
-product's 409 reads "Referenced ingredient or store does not exist." and pantry's
-"Referenced product or room does not exist."). Every pantry response (list, get, create,
+product's 409 reads "Referenced ingredient or store does not exist.", pantry's
+"Referenced product or room does not exist." and the grocery list's "Referenced product or
+ingredient does not exist."). Every pantry response (list, get, create,
 update, delete) embeds the row's Product; `DELETE /pantry_item/{id}` serializes it before
 deleting. An app-wide
 `RequestValidationError` handler in `app.py` stringifies NaN/Infinity so a 422 body stays
@@ -293,7 +308,7 @@ origins (5173/8000 × http/https; see invariant 10).
   data fixes keyed to the live DB's recorded rows; it aborts unchanged on any other legacy
   data, and on the live DB it is now a no-op ("already rebuilt").
 
-**Tests & CI.** Backend 394 passed / 5 skipped (the skips are the deferred DailyNote
+**Tests & CI.** Backend 467 passed / 5 skipped (the skips are the deferred DailyNote
 contracts in `backend/tests/test_deferred_features.py`); frontend 32 files / 346 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
@@ -345,6 +360,9 @@ poller come from the `homelab` repo.
 11. **A pantry row is stock of a Product.** `pantryitem.product_id` is required, and size,
     unit, brand and ingredient come only from the Product: no feature reintroduces them on
     the pantry row (F12's stock math, F13's display and F14's restock included) (F7, #32).
+12. **Rebuilds of `product` or `ingredient` turn foreign keys off before `BEGIN`**, as the
+    rebuild template does. With FKs on, the rebuild's `DROP TABLE` cascades into
+    `grocerylistitem` (`ON DELETE CASCADE`) and silently deletes its lines (F11, #39).
 
 ### Assumptions to revisit at planning time
 
@@ -408,13 +426,27 @@ serial. Monitor between sessions with `gh pr list`, `gh pr checks <n>` and
 > on, edits or must remove. When the last dependent feature ships, delete the entry.
 
 **F18 — Catalog schema: product table rebuild** (#30). Targeted by F19 (the `store` table),
-F20 (ingredient-less Products, `store_id`), F11–F13 (`store_id`/`storeOrder` sort and
+F20 (ingredient-less Products, `store_id`), F12–F13 (`store_id`/`storeOrder` sort and
 filter) and F17 (its deploy script runs the rebuild scripts). The contract: `store(name
 UNIQUE, color #rrggbb, id)`; `product` columns `…, ingredient_id NULL, store_id NULL FK
 store.id, storeOrder FLOAT NULL, id`, with `storeOrder` rejecting NaN/Infinity at the API;
 `ProductUpdate` may clear `ingredient_id`. Rebuild scripts follow `rebuild_product_table.py`
 (Baseline, Key modules), run as `python -m scripts.<name>`, and stay idempotent and
 backup-gated (`rebuild_pantryitem_table.py` is the second).
+
+**F11 — Standing grocery list: model + API** (#39). Targeted by F12 (writes lines), F13
+(renders, checks off and manually adds them) and F14 (restocks on check-off). The contract:
+one `grocerylistitem` row per Product or Ingredient (exactly one target, each unique,
+`ON DELETE CASCADE`). A product line's `qty` counts containers and its `unit` is null. An
+ingredient line's `qty` is an amount in its required `IngredientLineUnit` (mass | volume |
+`ea`). `checked` means bought and hidden from the default list. **`source` records who owns
+the quantity.** `manual` lines (created by `POST /grocery_item`, or any PUT that sets `qty` or
+`unit`) are never written by generation. A PUT of `checked` alone leaves `source` unchanged,
+and the API never writes `source` directly. A manual re-add of an existing line unchecks it and
+sets its `qty`/`unit` to the posted values, never summing. A checked line keeps its
+Product/Ingredient's unique slot. List responses embed the Product (`store_id`, `storeOrder`)
+and the Ingredient. Routes and 409/422 behavior are as in Baseline *Interfaces*; a rebuild of
+`product` or `ingredient` must keep invariant 12.
 
 ## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)
 
@@ -432,7 +464,13 @@ backup-gated (`rebuild_pantryitem_table.py` is the second).
   exists.
 - **`containerSize` accepts +Infinity** *(from F18 Step 3 review)*: `Product`
   `containerSize` (`gt=0`) lets `inf` through, and a stored `inf` 500s every product list
-  (the pantry column is gone since F7). Reuse F18's `_reject_non_finite`. S.
+  (the pantry column is gone since F7). Reuse `models/_validators.reject_non_finite`. S.
+- **Open push-review minors from #39** *(`plans/grocery-list-model/reviews/push-review-feature-grocery-list-model.md`)*:
+  missing tests (an upsert onto a `generated` product line becoming `manual`, an empty-body
+  PUT, a PUT of `qty` + `unit` together, the non-FK UNIQUE-race 409); `raise … from exc` in
+  `grocery_items.py`; a retry-hint 409 detail for the UNIQUE race; renaming the PUT body
+  param to `grocery_item_data`; and comment/docstring tidies. Promote through `/new-feature`
+  or fold into F12, which edits the same router. S.
 - **Store/storeOrder invariants for F19/F20** *(from #30 type review)*: `Store.name` accepts
   empty/whitespace; `color` case is not normalized; `storeOrder` may be set while `store_id`
   is null; per-FK 409 messages would need `session.get` pre-checks.
@@ -494,7 +532,7 @@ rows or is blocked (409). (b) Whether F12 uses substitutes at all before the swa
 
 ---
 
-## F9 — Recipe abbreviation + meal-plan leftovers · Phase 3 · Effort M · (added 2026-10-13)
+## F9 — Recipe abbreviation + meal-plan leftovers · Phase 3 · Effort M · ★FOCUS · (added 2026-10-13)
 
 **Goal.** Recipes get a short planner label (`recipe.abbreviation`, e.g. MMBB) and meal
 plans can mark a slot as leftovers (`mealplan.leftover`); planning a dinner offers to fill
@@ -559,49 +597,6 @@ small and frontend-only.
 
 ---
 
-## F11 — Standing grocery list: model + API · Phase 3 · Effort S · ★FOCUS · (added 2026-10-13)
-
-**Goal.** One standing grocery list (no weeks, no history) persisted as
-`GroceryListItem` rows, one per Product or Ingredient, with manual add, check-off and
-delete ([Feature list](#feature-list-intake-record)).
-
-**Rank rationale.** The foundation F12 writes into and F13 renders.
-
-**Dependencies.** None open (F7 merged, #32: Product-only pantry, invariant 11). F18's
-nullable `product.ingredient_id` and `store_id`/`storeOrder` columns are already in the
-Baseline.
-
-**Sizing.** 3/14 (unknowns 1 — first CHECK/ondelete, via sa_column on SQLModel 0.0.14; data 1 — additive table; coupling 1 — splits eachUnitsEnum behind invariant 6, vocabulary unchanged) → **S**; split check pass.
-
-**Assumed starting state** = **Baseline**. Verify:
-`grep -rln "class GroceryListItem" backend/models` prints nothing.
-
-**Expected end state** (repo-checkable):
-- New `GroceryListItem` table: exactly one of `product_id` / `ingredient_id` set (CHECK
-  constraint), each unique and `ON DELETE CASCADE`; `qty` float NOT NULL (product line =
-  number of containers; ingredient line = amount in `unit`); `unit` typed `IngredientLineUnit` (mass | volume | `ea`, never packaging; required on ingredient
-  lines, null on product lines); `checked` bool default false (= bought, hidden); `source`
-  `generated` | `manual`. No free-text lines.
-- **`source` = who owns the quantity.** `manual` means the user set it, and generation
-  (F12) never writes to such a line. A line becomes `manual` when the user creates it
-  (`POST /grocery_item`) **or** changes its `qty` or `unit` (`PUT /grocery_item/{id}`), so a
-  generated line the user adjusts becomes user-owned. Check-off (a PUT on `checked` alone)
-  leaves `source` unchanged. `source` is server-managed and not writable through the API.
-- Routes per house convention, e.g. `GET /grocery_items/` (unchecked by default),
-  `POST /grocery_item`, `PUT|DELETE /grocery_item/{id}`; check-off is a PUT on `checked`.
-  A manual add for a Product/Ingredient that already has a line updates that line rather
-  than violating uniqueness: it unchecks it, sets `qty`/`unit` to the posted values (never
-  sums) and makes it `manual`. FK violations 409.
-- List responses carry the Product's `store_id`/`storeOrder` (or the store) so F13 can sort
-  and filter without extra calls.
-- All suites green.
-
-**Test-suite deltas.** New `backend/tests/test_grocery_*` files; `test_deferred_features.py` swaps the eachUnitsEnum test for the split-enum tests; comment-only edits in `test_products_router.py` and `frontend/assets/constants.ts`.
-
-**Open risks / decisions.** Resolved at planning (2026-10-21): (a) A manual add for a Product/Ingredient that already has a line unchecks it and sets its qty/unit to the posted values (never sums). (b) Ingredient-line unit is required and enum-typed as massUnitsEnum | volumeUnitsEnum | countUnitsEnum (`IngredientLineUnit` in enums.py), after splitting eachUnitsEnum into countUnitsEnum (EACH) + packagingUnitsEnum; product lines have unit NULL. (c) CASCADE is pinned by tests with FKs on. Any later rebuild of product or ingredient must keep the rebuild template's foreign_keys=OFF before BEGIN: with FKs on, DROP TABLE cascades into grocerylistitem and silently deletes its lines. (d) Once the backend has started against M4I.db, grocerylistitem's DDL is frozen (create_all never alters it); a reverted F11 leaves an inert, unused table, by decision.
-
----
-
 ## F12 — Grocery generation engine (visible week) · Phase 3 · Effort L · (added 2026-10-13)
 
 **Goal.** Generating for the planner's visible week adds that week's shortfall (needs minus
@@ -612,11 +607,12 @@ and never duplicates or drops lines (owner decision, 2026-10-13).
 
 **Rank rationale.** The app's core promise; all of the hard math lives here.
 
-**Dependencies.** F11 (hard: writes `GroceryListItem`), F9 (hard: skips `leftover` meals).
+**Dependencies.** F9 (hard: skips `leftover` meals). F11 merged (#39: writes `GroceryListItem`).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
-**Assumed starting state** = F11's and F9's *Expected end states*.
+**Assumed starting state** = F9's *Expected end state*, plus F11's shipped contract
+(Completed-feature contracts).
 
 **Expected end state** (repo-checkable):
 - A pure service in `backend/services/` and an endpoint taking the week (e.g.
@@ -1336,9 +1332,9 @@ recipe's picture (needs storage and a column, invariant 2).
 
 ```
 Catalog:        F10                                  (independent since F7, #32)
-Grocery:      ★ F11 ──► F12 ──► F13 ──► F14
+Grocery:        F12 ──► F13 ──► F14                    (F11 merged, #39)
 Stores:         F19 ──► F20 ─────────► F13
-Planner:        F9 ─────────────────► F12
+Planner:      ★ F9 ──► F12
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
 Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
@@ -1353,7 +1349,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
                       F24 ──► [human gate: paste → review → save on a real phone]
 ```
 
-- **Hard chains:** F11 → F12 → F13 → F14 → F16 → F17; F9 → F12; F19 → F20 → F13;
+- **Hard chains:** F9 → F12 → F13 → F14 → F16 → F17; F19 → F20 → F13;
   F23 → F24 → {F25, F26, F27, F28}.
 - **Soft preferences:** F10, F8, F15, F21 and F22 are free-floating and can run in a
   worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
