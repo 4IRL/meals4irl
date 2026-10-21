@@ -385,7 +385,7 @@ def test_delete_product_referenced_by_pantry_item_returns_409(client):
 
 
 def test_post_product_invalid_container_unit_returns_422(client):
-    # "sack" is not a member of massUnitsEnum, volumeUnitsEnum, or eachUnitsEnum.
+    # "sack" is not a member of massUnitsEnum, volumeUnitsEnum, countUnitsEnum or packagingUnitsEnum.
     _seed_ingredient(client)
     response = client.post("/product", json={**_full_product_payload(), "containerUnit": "sack"})
     assert response.status_code == 422
@@ -399,7 +399,7 @@ def test_put_product_invalid_container_unit_returns_422(client):
 
 
 def test_post_product_accepts_each_packaging_unit(client):
-    # Every new eachUnitsEnum packaging member must be individually accepted on POST.
+    # Every packagingUnitsEnum member must be individually accepted on POST.
     # No barcode in the payload — barcodes are UNIQUE and NULLs don't collide.
     _seed_ingredient(client)
     for packaging_unit in ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]:
@@ -412,7 +412,7 @@ def test_post_product_accepts_each_packaging_unit(client):
 
 
 def test_put_product_accepts_each_packaging_unit(client):
-    # Every new eachUnitsEnum packaging member must be individually accepted on PUT,
+    # Every packagingUnitsEnum member must be individually accepted on PUT,
     # guarding the update-path typing of ProductUpdate.
     _seed_ingredient(client)
     client.post("/product", json=_full_product_payload())

@@ -46,27 +46,22 @@ def generate_density_enum() -> type[Enum]:
 densityUnitsEnum = generate_density_enum()
 
 
-class eachUnitsEnum(str, Enum):
-    """Units for things counted rather than measured.
+class countUnitsEnum(str, Enum):
+    """Units for individually counted things (eggs, lemons, garlic).
 
-    Covers two related cases:
-    - Individually-counted ingredients (``EACH``): eggs, apples, garlic — where a
-      future conversion to mass/volume units (e.g. 1 ea = 50g = 60mL) may be
-      accomplished via density math; that wiring remains deferred (see
-      test_deferred_features.py) since it is a relatively rare use case.
-    - Non-measurement packaging descriptors for `Product.containerUnit`
-      (``JAR``/``BOX``/``BAG``/``CAN``/``BOTTLE``/``CARTON``/``PKG``): the container a
-      product comes in, when it isn't described by a mass/volume
-      measure.
-
-    Conflating the two is safe only while this enum types container columns.
-    Do NOT wire this enum onto an Ingredient field when 'each'-based conversion
-    lands: that would make packaging descriptors (``'jar'``, ``'box'``, ...)
-    spuriously valid ingredient units. Split it first — a narrow counted-units
-    enum (``EACH`` only) plus a packaging enum — or type the Ingredient-side
-    field against an explicit ``EACH``-only subset (2026-09-03 push review).
+    Safe on ingredient-side fields; each-to-mass/volume conversion stays
+    deferred (test_deferred_features.py).
     """
     EACH = "ea"
+
+
+class packagingUnitsEnum(str, Enum):
+    """Non-measurement packaging descriptors for `Product.containerUnit`.
+
+    The container a product comes in when no mass/volume measure describes it.
+    Never wire onto an Ingredient-side field: 'jar' or 'box' are not ingredient
+    units (split out of the former each-units enum, F11).
+    """
     JAR = "jar"
     BOX = "box"
     BAG = "bag"
@@ -77,11 +72,15 @@ class eachUnitsEnum(str, Enum):
 
 
 # containerUnit vocabulary for Product: a container is described
-# either by a measure (mass/volume) or by a packaging/count descriptor.
+# either by a measure (mass/volume), a count, or a packaging descriptor.
 # PascalCase is intentional — this is a Union type alias, not an Enum class, so it
 # follows the codebase's type-alias precedent (InstructionSegment in
 # models/recipe_instruction_segments.py), not this module's enum-class naming.
-ContainerUnit = massUnitsEnum | volumeUnitsEnum | eachUnitsEnum
+ContainerUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum | packagingUnitsEnum
+
+# Units a grocery ingredient line may carry (F11): measures plus a count, never
+# packaging. PascalCase type alias, like ContainerUnit.
+IngredientLineUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum
 
 
 

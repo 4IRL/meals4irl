@@ -104,12 +104,12 @@ never silently dropped).` with
 - [x] Verify: `grep -n "Sizing.\*\* 3/14" plans/META-PLAN.md` prints one line, and
   `grep -n "IngredientLineUnit" plans/META-PLAN.md` prints lines in the F11, F12 and F13 sections, `grep -c "unique slot" plans/META-PLAN.md` prints `1`, and `grep -c "buy again" plans/META-PLAN.md` prints `1`.
 
-### 2. Split `eachUnitsEnum` into `countUnitsEnum` + `packagingUnitsEnum` (TDD)
+### 2. Split `eachUnitsEnum` into `countUnitsEnum` + `packagingUnitsEnum` (TDD) - COMPLETE (2026-10-21)
 Narrow the counted unit into its own enum so it can type ingredient-side fields; stored strings and
 the container vocabulary stay identical.
 
 **To-do:**
-- [ ] **Red.** In `backend/tests/test_deferred_features.py`, change the `from enums import ContainerUnit, densityUnitsEnum, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum` import to
+- [x] **Red.** In `backend/tests/test_deferred_features.py`, change the `from enums import ContainerUnit, densityUnitsEnum, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum` import to
   `from enums import ContainerUnit, IngredientLineUnit, countUnitsEnum, densityUnitsEnum, massUnitsEnum, packagingUnitsEnum, volumeUnitsEnum`
   and replace `test_each_units_enum_values` with:
   - `test_count_units_enum_values`: `assert [m.value for m in countUnitsEnum] == ["ea"]`.
@@ -118,16 +118,16 @@ the container vocabulary stay identical.
     `get_args(ContainerUnit)` equals `{m.value for m in massUnitsEnum} | {m.value for m in volumeUnitsEnum} | {"ea", "jar", "box", "bag", "can", "bottle", "carton", "pkg"}`.
   - `test_ingredient_line_unit_excludes_packaging`: `get_args(IngredientLineUnit) == (massUnitsEnum, volumeUnitsEnum, countUnitsEnum)`, and no value of `packagingUnitsEnum` appears among its members' values.
   Run `cd backend && .venv/bin/pytest tests/test_deferred_features.py` and confirm it fails at import.
-- [ ] **Green.** In `backend/enums.py`, replace `class eachUnitsEnum` with two classes, keeping the
+- [x] **Green.** In `backend/enums.py`, replace `class eachUnitsEnum` with two classes, keeping the
   existing docstring's content split between them:
   - `class countUnitsEnum(str, Enum)`: docstring "Units for individually counted things (eggs, lemons, garlic). Safe on ingredient-side fields; each-to-mass/volume conversion stays deferred (test_deferred_features.py)." Member `EACH = "ea"`.
   - `class packagingUnitsEnum(str, Enum)`: docstring "Non-measurement packaging descriptors for `Product.containerUnit` (the container a product comes in when no mass/volume measure describes it). Never wire onto an Ingredient-side field: 'jar' or 'box' are not ingredient units (split out of the former each-units enum, F11)." Members `JAR = "jar"`, `BOX = "box"`, `BAG = "bag"`, `CAN = "can"`, `BOTTLE = "bottle"`, `CARTON = "carton"`, `PKG = "pkg"`.
   - Change the alias to `ContainerUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum | packagingUnitsEnum` (update its comment's "packaging/count descriptor" wording if needed).
   - Add, after it, `IngredientLineUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum` with a comment: "Units a grocery ingredient line may carry (F11): measures plus a count, never packaging. PascalCase type alias, like ContainerUnit."
-- [ ] In `backend/models/product.py`: the `from enums import ContainerUnit, eachUnitsEnum` import → `from enums import ContainerUnit, countUnitsEnum`;
+- [x] In `backend/models/product.py`: the `from enums import ContainerUnit, eachUnitsEnum` import → `from enums import ContainerUnit, countUnitsEnum`;
   `default=eachUnitsEnum.EACH` → `default=countUnitsEnum.EACH`; rewrite the whole `containerUnit`
   comment block (it opens with "Union-typed (mass | volume | each)") so it says "mass | volume | count | packaging" and "countUnitsEnum.EACH (\"ea\")".
-- [ ] Update the remaining `eachUnitsEnum` mentions (no behavior change):
+- [x] Update the remaining `eachUnitsEnum` mentions (no behavior change):
   in `tests/test_products_router.py`, the comment in `test_post_product_invalid_container_unit_returns_422` → "massUnitsEnum, volumeUnitsEnum, countUnitsEnum or packagingUnitsEnum";
   the comments in `test_post_product_accepts_each_packaging_unit` and `test_put_product_accepts_each_packaging_unit` → "Every packagingUnitsEnum member";
   in `tests/test_deferred_features.py`, rewrite the whole comment block of
@@ -136,10 +136,12 @@ the container vocabulary stay identical.
   "No Ingredient field is typed against countUnitsEnum yet." (the assertion stays);
   in `frontend/assets/constants.ts`, the "Unit vocabularies mirror backend/enums.py (massUnitsEnum / volumeUnitsEnum / eachUnitsEnum)" comment → "(massUnitsEnum / volumeUnitsEnum / countUnitsEnum + packagingUnitsEnum)" (the parenthetical wraps across two comment lines; edit both as one block) and the "Non-measurement packaging descriptors — mirrors backend eachUnitsEnum." comment above `packagingUnits` →
   "Counted unit + non-measurement packaging descriptors — mirrors backend countUnitsEnum + packagingUnitsEnum." (comments only; the tuple is unchanged).
-- [ ] Verify, from the repo root, `grep -rn "eachUnitsEnum" backend frontend --include=*.py --include=*.ts --include=*.tsx | grep -v node_modules | grep -v .venv` prints nothing (empty output is the pass case; the pipeline exits 1 when nothing matches).
-- [ ] Run `cd backend && .venv/bin/pytest` (all pass; the only skips are the 5 deferred DailyNote
+- [x] Verify, from the repo root, `grep -rn "eachUnitsEnum" backend frontend --include=*.py --include=*.ts --include=*.tsx | grep -v node_modules | grep -v .venv` prints nothing (empty output is the pass case; the pipeline exits 1 when nothing matches).
+- [x] Run `cd backend && .venv/bin/pytest` (all pass; the only skips are the 5 deferred DailyNote
   tests; the four new enum tests pass and `test_each_units_enum_values` is gone) and
   `npm run typecheck && npm run lint` from the repo root; all green.
+  - ✅ Red confirmed (ImportError on `IngredientLineUnit`); Green: pytest 397 passed / 5 skipped (DailyNote), typecheck, lint, vitest 346/346 all clean.
+  - ✅ Review fix: stale "mass|volume|each" in the `values_stored_enum` docstring (`backend/models/_column_types.py`) → "mass|volume|count|packaging".
 
 ### 3. `GroceryListItem` model + DB constraints (TDD)
 Add the table, its CHECK/UNIQUE/CASCADE constraints and the Create/Update/Public models.

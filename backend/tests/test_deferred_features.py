@@ -10,7 +10,7 @@ from app import (
     instantiate_db_rooms,
     instantiate_db_sample_recipe_ingredients,
 )
-from enums import ContainerUnit, densityUnitsEnum, eachUnitsEnum, massUnitsEnum, volumeUnitsEnum
+from enums import ContainerUnit, IngredientLineUnit, countUnitsEnum, densityUnitsEnum, massUnitsEnum, packagingUnitsEnum, volumeUnitsEnum
 from models.ingredient import Ingredient
 from models.pantry import PantryItem
 from services.sample_recipes_fixture import SAMPLE_RECIPE_INGREDIENTS
@@ -61,8 +61,29 @@ def test_volume_units_enum_values():
     assert len(volumeUnitsEnum) == 10
 
 
-def test_each_units_enum_values():
-    assert eachUnitsEnum.EACH.value == "ea"
+def test_count_units_enum_values():
+    assert [member.value for member in countUnitsEnum] == ["ea"]
+
+
+def test_packaging_units_enum_values():
+    assert [member.value for member in packagingUnitsEnum] == ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]
+
+
+def test_container_unit_vocabulary_is_unchanged_by_the_split():
+    container_values = {member.value for enum_class in get_args(ContainerUnit) for member in enum_class}
+    expected_values = (
+        {member.value for member in massUnitsEnum}
+        | {member.value for member in volumeUnitsEnum}
+        | {"ea", "jar", "box", "bag", "can", "bottle", "carton", "pkg"}
+    )
+    assert container_values == expected_values
+
+
+def test_ingredient_line_unit_excludes_packaging():
+    assert get_args(IngredientLineUnit) == (massUnitsEnum, volumeUnitsEnum, countUnitsEnum)
+    line_unit_values = {member.value for enum_class in get_args(IngredientLineUnit) for member in enum_class}
+    packaging_values = {member.value for member in packagingUnitsEnum}
+    assert line_unit_values.isdisjoint(packaging_values)
 
 
 def test_sample_recipe_ingredient_units_are_valid_enum_members():
@@ -135,9 +156,9 @@ def test_post_ingredient_invalid_volume_unit_returns_422(client):
 
 
 def test_ingredient_each_unit_conversion_is_deferred():
-    # Placeholder marking deferred scope, not a bug: eachUnitsEnum-based
+    # Placeholder marking deferred scope, not a bug: countUnitsEnum-based
     # density/conversion math on Ingredient (e.g. "1 egg = 50g = 60mL") is
-    # intentionally not yet implemented — distinct from eachUnitsEnum values
-    # being valid Product.containerUnit entries. No Ingredient field is typed
-    # against eachUnitsEnum yet.
+    # intentionally not yet implemented — distinct from packagingUnitsEnum
+    # values being valid Product.containerUnit entries. No Ingredient field is
+    # typed against countUnitsEnum yet.
     assert "eachUnit" not in Ingredient.model_fields

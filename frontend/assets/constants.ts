@@ -2,14 +2,14 @@ export const daysOfWeek: string[] = ['Sunday', 'Monday', 'Tuesday', 'Wednesday',
 export const mealsOfDay: string[] = ['Breakfast', 'Lunch', 'Dinner'];
 // export const mealKinds: string[] = ['Dairy', 'Meat', 'Vegetable', 'Other'];
 // Unit vocabularies mirror backend/enums.py (massUnitsEnum / volumeUnitsEnum /
-// eachUnitsEnum). No `: string[]` annotations — the `as const` literal tuples
+// countUnitsEnum + packagingUnitsEnum). No `: string[]` annotations — the `as const` literal tuples
 // are what let MealPlanTypes.ts derive closed literal unions from them.
 // 'x' is a display-only pseudo-unit for RecipeIngredientLink.unit rendering; it
 // is not part of the backend vocabulary and is excluded via massUnitsWithoutX
 // below.
 export const massUnits = ['kg', 'g', 'lbm', 'ozm', 'x'] as const;
 export const volumeUnits = ['gal', 'cup', 'fl oz', 'tbsp', 'tsp', 'cm³', 'mL', 'L', 'qt', 'pt'] as const;
-// Non-measurement packaging descriptors — mirrors backend eachUnitsEnum.
+// Counted unit + non-measurement packaging descriptors — mirrors backend countUnitsEnum + packagingUnitsEnum.
 export const packagingUnits = ['ea', 'jar', 'box', 'bag', 'can', 'bottle', 'carton', 'pkg'] as const;
 // massUnits minus the display-only 'x': the measurement-only mass vocabulary,
 // shared by containerUnitOptions, IngredientUnitConverter's target list and

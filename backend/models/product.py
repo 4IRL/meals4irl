@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Optional, get_args
 from pydantic import ValidationInfo, field_validator
 from sqlmodel import Column, Field, Relationship, SQLModel
 
-from enums import ContainerUnit, eachUnitsEnum
+from enums import ContainerUnit, countUnitsEnum
 
 from ._column_types import values_stored_enum
 
@@ -50,12 +50,12 @@ class ProductBase(SQLModel):
     brand: str | None = None
     description: str | None = None
     containerSize: float = Field(default=1, gt=0)
-    # Union-typed (mass | volume | each): Pydantic validates the closed vocabulary;
-    # the values-stored column keeps DB storage as member values ('ozm'/'jar').
-    # Default fixed from the never-valid "each" to eachUnitsEnum.EACH ("ea"),
-    # matching ProductCreateForm.tsx's own default.
+    # Union-typed (mass | volume | count | packaging): Pydantic validates the closed
+    # vocabulary; the values-stored column keeps DB storage as member values
+    # ('ozm'/'jar'). Default fixed from the never-valid "each" to
+    # countUnitsEnum.EACH ("ea"), matching ProductCreateForm.tsx's own default.
     containerUnit: ContainerUnit = Field(
-        default=eachUnitsEnum.EACH,
+        default=countUnitsEnum.EACH,
         sa_column=Column(
             values_stored_enum(*get_args(ContainerUnit)),
             nullable=False,
