@@ -114,7 +114,7 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F11** — Standing grocery list: model + API **[FOCUS]** | M | — | 3 |
+| ★ 1 | **F11** — Standing grocery list: model + API **[FOCUS]** | S | — | 3 |
 | 2 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
 | 3 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
 | 4 | **F8** — Ingredient substitutes link table | S | — | 3 |
@@ -135,7 +135,7 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 | 19 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
 | 20 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 42 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 41 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -559,7 +559,7 @@ small and frontend-only.
 
 ---
 
-## F11 — Standing grocery list: model + API · Phase 3 · Effort M · ★FOCUS · (added 2026-10-13)
+## F11 — Standing grocery list: model + API · Phase 3 · Effort S · ★FOCUS · (added 2026-10-13)
 
 **Goal.** One standing grocery list (no weeks, no history) persisted as
 `GroceryListItem` rows, one per Product or Ingredient, with manual add, check-off and
@@ -571,7 +571,7 @@ delete ([Feature list](#feature-list-intake-record)).
 nullable `product.ingredient_id` and `store_id`/`storeOrder` columns are already in the
 Baseline.
 
-**Sizing.** unscored (intake estimate M); split check pending.
+**Sizing.** 3/14 (unknowns 1 — first CHECK/ondelete, via sa_column on SQLModel 0.0.14; data 1 — additive table; coupling 1 — splits eachUnitsEnum behind invariant 6, vocabulary unchanged) → **S**; split check pass.
 
 **Assumed starting state** = **Baseline**. Verify:
 `grep -rln "class GroceryListItem" backend/models` prints nothing.
@@ -579,8 +579,8 @@ Baseline.
 **Expected end state** (repo-checkable):
 - New `GroceryListItem` table: exactly one of `product_id` / `ingredient_id` set (CHECK
   constraint), each unique and `ON DELETE CASCADE`; `qty` float NOT NULL (product line =
-  number of containers; ingredient line = amount in `unit`); `unit` (ingredient lines
-  only, null on product lines); `checked` bool default false (= bought, hidden); `source`
+  number of containers; ingredient line = amount in `unit`); `unit` typed `IngredientLineUnit` (mass | volume | `ea`, never packaging; required on ingredient
+  lines, null on product lines); `checked` bool default false (= bought, hidden); `source`
   `generated` | `manual`. No free-text lines.
 - **`source` = who owns the quantity.** `manual` means the user set it, and generation
   (F12) never writes to such a line. A line becomes `manual` when the user creates it
@@ -589,18 +589,16 @@ Baseline.
   leaves `source` unchanged. `source` is server-managed and not writable through the API.
 - Routes per house convention, e.g. `GET /grocery_items/` (unchecked by default),
   `POST /grocery_item`, `PUT|DELETE /grocery_item/{id}`; check-off is a PUT on `checked`.
-  A manual add for a Product/Ingredient that already has a line updates that line (and
-  makes it `manual`) rather than violating uniqueness. FK violations 409.
+  A manual add for a Product/Ingredient that already has a line updates that line rather
+  than violating uniqueness: it unchecks it, sets `qty`/`unit` to the posted values (never
+  sums) and makes it `manual`. FK violations 409.
 - List responses carry the Product's `store_id`/`storeOrder` (or the store) so F13 can sort
   and filter without extra calls.
 - All suites green.
 
-**Test-suite deltas.** New `backend/tests/test_grocery_*` files; no frontend change.
+**Test-suite deltas.** New `backend/tests/test_grocery_*` files; `test_deferred_features.py` swaps the eachUnitsEnum test for the split-enum tests; comment-only edits in `test_products_router.py` and `frontend/assets/constants.ts`.
 
-**Open risks / decisions.** (a) Re-adding a checked line: uncheck and reset `qty`, or add
-to it. (b) Whether `unit` on ingredient lines is enum-typed (invariant 6) or free text like
-`RecipeIngredientLink.unit`. (c) SQLite CASCADE needs `PRAGMA foreign_keys` (on, via
-`database.enable_sqlite_foreign_keys`); test it.
+**Open risks / decisions.** Resolved at planning (2026-10-21): (a) A manual add for a Product/Ingredient that already has a line unchecks it and sets its qty/unit to the posted values (never sums). (b) Ingredient-line unit is required and enum-typed as massUnitsEnum | volumeUnitsEnum | countUnitsEnum (`IngredientLineUnit` in enums.py), after splitting eachUnitsEnum into countUnitsEnum (EACH) + packagingUnitsEnum; product lines have unit NULL. (c) CASCADE is pinned by tests with FKs on. Any later rebuild of product or ingredient must keep the rebuild template's foreign_keys=OFF before BEGIN: with FKs on, DROP TABLE cascades into grocerylistitem and silently deletes its lines. (d) Once the backend has started against M4I.db, grocerylistitem's DDL is frozen (create_all never alters it); a reverted F11 leaves an inert, unused table, by decision.
 
 ---
 
@@ -664,10 +662,8 @@ generate endpoint.
 **Open risks / decisions.** (a) Generation only adds, so a recipe removed from the plan
 leaves its lines on the list for the user to delete. The standing list does not record
 which week a line came from, so lowering lines safely would need provenance, which is out
-of scope. (b) `RecipeIngredientLink.unit` is free text, so an unparseable or cross-family
-unit with no density needs a defined fallback (an ingredient line in the recipe's unit,
-never silently dropped). (c) `ea`/`jar` container units against recipe mass/volume needs.
-(d) Products never stocked: eligible as the default or not.
+of scope. (b) `RecipeIngredientLink.unit` is free text, but a grocery ingredient line's `unit` is enum-typed (`IngredientLineUnit`: mass | volume | `ea`, F11), so generation must map recipe units into it (the display-only `'x'` → `'ea'`) and needs a defined fallback for an unparseable or cross-family unit with no density (never silently dropped, never stored as free text). (c) `ea`/`jar` container units against recipe mass/volume needs.
+(d) Products never stocked: eligible as the default or not. (e) A checked line keeps its Product/Ingredient's unique slot (F11), so generation must decide what a shortfall does to a checked line, manual or generated: e.g. uncheck it and reset it to the shortfall as `generated` (mirroring F11's manual re-add, decision a), which for a checked manual line would amend the never-modify rule above, or leave it and report it. Otherwise a checked manual line blocks that item forever.
 
 ---
 
@@ -714,7 +710,7 @@ reorder), the planner action and the pantry button; the `GroceryItem` placeholde
 **Open risks / decisions.** (a) Drag-and-drop library choice and touch support (MUI has
 none built in). (b) Reordering across stores under "all stores". (c) The NavBar
 active-state bug on the Utilities button (Phase 6 input) sits beside the Groceries button
-and may be worth fixing in passing.
+and may be worth fixing in passing. (d) Manual add of an ingredient line must offer only IngredientLineUnit (mass | volume | `ea`, F11), mirrored in frontend/assets/constants.ts per invariant 6; the existing `packagingUnits` tuple includes jar/box/… and must not be reused for it.
 
 ---
 
@@ -747,8 +743,7 @@ stocked Product, archived row restored); Vitest for check-off and the "no room" 
 
 **Open risks / decisions.** (a) Ingredient-only lines have no Product to stock: ask for
 one at check-off (pick or create, barcode attachable later via F10), or check off without
-restocking. (b) Un-checking a line by mistake: reverse the restock or leave the pantry
-alone. (c) A restored archived row: add to its `qty` or overwrite it. (d) Several listed
+restocking. (b) Un-checking a line by mistake: reverse the restock or leave the pantry alone. A manual re-add (POST /grocery_item, F11 decision a) also unchecks a checked line and means buy again, so it must never reverse a restock. (c) A restored archived row: add to its `qty` or overwrite it. (d) Several listed
 rows for the Product in different rooms: whether the latest-room row gains the stock.
 
 ---
