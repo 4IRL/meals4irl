@@ -235,18 +235,20 @@ Expose the list through four routes following `routers/pantry.py`.
   - ✅ Red confirmed (36 failing, 404 on unknown routes); Green: `backend/routers/grocery_items.py` + `app.py` registration, 36/36 pass. Full pytest 464 passed / 5 skipped (DailyNote); vitest 346/346; typecheck and lint clean. Backend never started.
   - ✅ Review (3 subagents): correctness PASS, security PASS, quality 1 minor (return-type annotations on the `_seed_ingredient`/`_seed_product` test helpers) — fixed inline (`-> Response`), file re-run green.
 
-### 5. Parent deletes cascade through the existing routes (TDD)
+### 5. Parent deletes cascade through the existing routes (TDD) - COMPLETE (2026-10-21)
 Pin that the existing product/ingredient DELETE routes drop grocery lines and still 409 where they did.
 
 **To-do:**
-- [ ] Validate with tests only (review DD-5): do not start the backend (`uvicorn`, `npm run dev:api`/`dev:all`/`dev:all:lan`) in this step, even where an executing skill suggests checking that the server starts. Its lifespan `create_all` would create `grocerylistitem` in the live `backend/M4I.db`, possibly with non-final DDL (Summary, Live DB). pytest's in-memory DB, Vitest, typecheck and lint are the checks.
-- [ ] Add to `backend/tests/test_grocery_items_router.py`:
+- [x] Validate with tests only (review DD-5): do not start the backend (`uvicorn`, `npm run dev:api`/`dev:all`/`dev:all:lan`) in this step, even where an executing skill suggests checking that the server starts. Its lifespan `create_all` would create `grocerylistitem` in the live `backend/M4I.db`, possibly with non-final DDL (Summary, Live DB). pytest's in-memory DB, Vitest, typecheck and lint are the checks.
+- [x] Add to `backend/tests/test_grocery_items_router.py`:
   - `test_delete_product_removes_its_grocery_line`: product + its line; `DELETE /product/1` → 200; `GET /grocery_items/?include_checked=true` → `[]`.
   - `test_delete_ingredient_removes_its_grocery_line`: ingredient (no product references it) + its line; `DELETE /ingredient/1` → 200; list → `[]`.
   - `test_delete_pantry_referenced_product_still_409s_and_keeps_line`: product + pantry row (`client.post("/pantry_item", json={"product_id": 1, "qty": 1, "lastStocked": "2026-10-21"})`) + grocery line; `DELETE /product/1` → 409 `{"detail": "Product is referenced by another resource."}`; the grocery line is still listed.
-- [ ] Run them. They should pass without production changes (step 3's CASCADE plus the existing
+- [x] Run them. They should pass without production changes (step 3's CASCADE plus the existing
   routes). If one fails, fix the cause in the model (never by changing the delete routes' 409
   contract) and re-run the full backend suite.
+  - ✅ All three tests added and passing with no production changes (file 39/39). Full pytest 467 passed / 5 skipped (DailyNote). Backend never started.
+  - ✅ Review (3 subagents): correctness PASS, security PASS (confirmed tests fail without CASCADE; 409 path rolls back cleanly), quality PASS. No fixes needed.
 
 ### 6. Verify All Tests Pass
 

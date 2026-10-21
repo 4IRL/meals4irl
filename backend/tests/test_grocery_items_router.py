@@ -323,3 +323,30 @@ def test_delete_grocery_item_returns_deleted_line_with_product(client):
     assert body["id"] == 1
     assert body["product"]["name"] == "Ragu"
     assert client.get("/grocery_items/?include_checked=true").json() == []
+
+
+def test_delete_product_removes_its_grocery_line(client):
+    _seed_product(client)
+    assert client.post("/grocery_item", json={"product_id": 1, "qty": 2}).status_code == 200
+    response = client.delete("/product/1")
+    assert response.status_code == 200
+    assert client.get("/grocery_items/?include_checked=true").json() == []
+
+
+def test_delete_ingredient_removes_its_grocery_line(client):
+    _seed_ingredient(client)
+    assert client.post("/grocery_item", json={"ingredient_id": 1, "qty": 3, "unit": "ea"}).status_code == 200
+    response = client.delete("/ingredient/1")
+    assert response.status_code == 200
+    assert client.get("/grocery_items/?include_checked=true").json() == []
+
+
+def test_delete_pantry_referenced_product_still_409s_and_keeps_line(client):
+    _seed_product(client)
+    pantry_response = client.post("/pantry_item", json={"product_id": 1, "qty": 1, "lastStocked": "2026-10-21"})
+    assert pantry_response.status_code == 200
+    line = client.post("/grocery_item", json={"product_id": 1, "qty": 2}).json()
+    response = client.delete("/product/1")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Product is referenced by another resource."}
+    assert client.get("/grocery_items/?include_checked=true").json() == [line]
