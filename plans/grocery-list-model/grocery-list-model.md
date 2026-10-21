@@ -255,12 +255,16 @@ Pin that the existing product/ingredient DELETE routes drop grocery lines and st
 Run the full test suites to confirm nothing is broken:
 
 **To-do:**
-- [ ] Validate with tests only (review DD-5): do not start the backend (`uvicorn`, `npm run dev:api`/`dev:all`/`dev:all:lan`) in this step, even where an executing skill suggests checking that the server starts. Its lifespan `create_all` would create `grocerylistitem` in the live `backend/M4I.db`, possibly with non-final DDL (Summary, Live DB). pytest's in-memory DB, Vitest, typecheck and lint are the checks.
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (5 expected DailyNote skips only).
-- [ ] Run `npm run test` from the repo root and confirm all Vitest tests pass (frontend code is unchanged apart from comments).
-- [ ] Run `npm run typecheck && npm run lint` from the repo root; both at zero.
-- [ ] Check the Expected end state: `grep -rln "class GroceryListItem" backend/models` prints `backend/models/grocery_list_item.py`; `grep -n "grocery_items" backend/app.py` shows the import and the `include_router` line; `git diff main --stat -- frontend` shows only `frontend/assets/constants.ts` (comments).
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] Validate with tests only (review DD-5): do not start the backend (`uvicorn`, `npm run dev:api`/`dev:all`/`dev:all:lan`) in this step, even where an executing skill suggests checking that the server starts. Its lifespan `create_all` would create `grocerylistitem` in the live `backend/M4I.db`, possibly with non-final DDL (Summary, Live DB). pytest's in-memory DB, Vitest, typecheck and lint are the checks.
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (5 expected DailyNote skips only).
+- [x] Run `npm run test` from the repo root and confirm all Vitest tests pass (frontend code is unchanged apart from comments).
+- [x] Run `npm run typecheck && npm run lint` from the repo root; both at zero.
+- [x] Check the Expected end state: `grep -rln "class GroceryListItem" backend/models` prints `backend/models/grocery_list_item.py`; `grep -n "grocery_items" backend/app.py` shows the import and the `include_router` line; `git diff main --stat -- frontend` shows only `frontend/assets/constants.ts` (comments).
+- [x] Investigate and fix any failures before marking the plan finished.
+  - ✅ COMPLETE (2026-10-21). Backend never started; M4I.db untouched.
+  - ✅ pytest: 467 passed, 5 skipped (all DailyNote, `tests/test_deferred_features.py`) on the full rerun. The first full run had one failure in pre-existing F7 code, `tests/test_rebuild_pantryitem_table.py::test_rebuild_aborts_on_unknown_size_mismatch`: `assert_recent_backup` exited with "bak is older than db" (its `getmtime(bak) < getmtime(db)` check, made right after `_online_copy`). The test passed alone and on the full rerun, so this is an mtime-timing flake on WSL2, not an F11 regression; left unchanged (out of F11 scope), flagged for a follow-up.
+  - ✅ Vitest 346/346 (32 files); typecheck 0 errors; lint 0 errors / 0 warnings.
+  - ✅ Expected end state: `backend/models/grocery_list_item.py` holds `class GroceryListItem`; `app.py` line 19 imports `grocery_items` and line 369 calls `include_router(grocery_items.router)`; `git diff main --stat -- frontend` shows only `frontend/assets/constants.ts` (2+/2-).
 
 ## Status
-finished: false
+finished: true
