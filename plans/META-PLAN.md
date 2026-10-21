@@ -160,7 +160,7 @@ not on every reconcile.
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F9 — Recipe abbreviation + leftovers** | pending | `feature/meal-leftovers` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
-| **F11 — Standing grocery list: model + API** ★FOCUS | pending | `feature/grocery-list-model` | — |
+| **F11 — Standing grocery list: model + API** ★FOCUS | in-progress | `feature/grocery-list-model` | — |
 | **F12 — Grocery generation engine** | pending | `feature/grocery-engine` | — |
 | **F13 — Groceries tab** | pending | `feature/groceries-tab` | — |
 | **F14 — Restock on check-off** | pending | `feature/grocery-restock` | — |
