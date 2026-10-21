@@ -1,12 +1,12 @@
-import math
 from typing import TYPE_CHECKING, Optional, get_args
 
 from pydantic import ValidationInfo, field_validator
 from sqlmodel import Column, Field, Relationship, SQLModel
 
-from enums import ContainerUnit, eachUnitsEnum
+from enums import ContainerUnit, countUnitsEnum
 
 from ._column_types import values_stored_enum
+from ._validators import reject_non_finite
 
 if TYPE_CHECKING:
     from .ingredient import Ingredient
@@ -20,14 +20,6 @@ def _normalize_barcode(raw_value: object) -> object:
         stripped = raw_value.strip()
         return stripped or None
     return raw_value
-
-
-def _reject_non_finite(value: float | None) -> float | None:
-    """Reject inf/-inf/NaN: inf would commit and then break JSON serialization
-    on every later read, and NaN would be stored silently as NULL."""
-    if value is not None and not math.isfinite(value):
-        raise ValueError("must be a finite number")
-    return value
 
 
 class ProductBase(SQLModel):
@@ -50,12 +42,12 @@ class ProductBase(SQLModel):
     brand: str | None = None
     description: str | None = None
     containerSize: float = Field(default=1, gt=0)
-    # Union-typed (mass | volume | each): Pydantic validates the closed vocabulary;
-    # the values-stored column keeps DB storage as member values ('ozm'/'jar').
-    # Default fixed from the never-valid "each" to eachUnitsEnum.EACH ("ea"),
-    # matching ProductCreateForm.tsx's own default.
+    # Union-typed (mass | volume | count | packaging): Pydantic validates the closed
+    # vocabulary; the values-stored column keeps DB storage as member values
+    # ('ozm'/'jar'). Default fixed from the never-valid "each" to
+    # countUnitsEnum.EACH ("ea"), matching ProductCreateForm.tsx's own default.
     containerUnit: ContainerUnit = Field(
-        default=eachUnitsEnum.EACH,
+        default=countUnitsEnum.EACH,
         sa_column=Column(
             values_stored_enum(*get_args(ContainerUnit)),
             nullable=False,
@@ -68,7 +60,7 @@ class ProductBase(SQLModel):
     storeOrder: float | None = None
 
     normalize_barcode = field_validator("barcode", mode="before")(_normalize_barcode)
-    reject_non_finite_store_order = field_validator("storeOrder")(_reject_non_finite)
+    reject_non_finite_store_order = field_validator("storeOrder")(reject_non_finite)
 
 
 class Product(ProductBase, table=True):
@@ -103,7 +95,7 @@ class ProductUpdate(SQLModel):
     # ProductUpdate subclasses SQLModel directly (not ProductBase), so PUT
     # payloads need the same barcode normalization applied explicitly.
     normalize_barcode = field_validator("barcode", mode="before")(_normalize_barcode)
-    reject_non_finite_store_order = field_validator("storeOrder")(_reject_non_finite)
+    reject_non_finite_store_order = field_validator("storeOrder")(reject_non_finite)
 
     @field_validator("name", "containerSize", "containerUnit", mode="before")
     @classmethod

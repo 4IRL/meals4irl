@@ -102,9 +102,22 @@ def _online_copy(source: str, destination: Path) -> None:
         source_conn.backup(copy_conn)
 
 
+def _take_fresh_backup(db_path: str) -> None:
+    """Online-copy ``db_path`` to ``<db_path>.bak`` and pin the backup's mtime to at least the DB's.
+
+    The backup gate rejects a ``.bak`` older than the DB. Filesystem timestamps (seen on WSL2)
+    can occasionally leave a just-written backup a hair older than its source, which made tests
+    exit at the gate instead of reaching the behavior under test.
+    """
+    backup_path = f"{db_path}.bak"
+    _online_copy(db_path, Path(backup_path))
+    fresh_mtime = max(os.path.getmtime(db_path), os.path.getmtime(backup_path))
+    os.utime(backup_path, (fresh_mtime, fresh_mtime))
+
+
 def _backed_up_rebuild(db_path: str) -> bool:
     """Take a fresh ``<db_path>.bak`` (the gate rebuild_product_table enforces), then rebuild."""
-    _online_copy(db_path, Path(f"{db_path}.bak"))
+    _take_fresh_backup(db_path)
     return rebuild_product_table(db_path)
 
 
@@ -454,7 +467,7 @@ def test_main_exits_cleanly_when_product_table_missing(
 
 
 def test_script_runs_as_module_cli(run_dir: Path):
-    _online_copy(str(run_dir / "M4I.db"), run_dir / "M4I.db.bak")
+    _take_fresh_backup(str(run_dir / "M4I.db"))
     command = [sys.executable, "-m", "scripts.rebuild_product_table"]
     environment = {**os.environ, "PYTHONPATH": str(BACKEND_DIR)}
 
