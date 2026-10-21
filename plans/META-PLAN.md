@@ -43,14 +43,15 @@
 
 ## Where the work stands
 
-**★FOCUS: `F9` — Recipe abbreviation + meal-plan leftovers** (runnable; branch
-`feature/meal-leftovers`). See *Shortest path to the focus feature* below.
+**★FOCUS: `F29` — Recipe/meal-plan schema: abbreviation + leftover columns** (runnable;
+branch `feature/recipe-mealplan-schema`). See *Shortest path to the focus feature* below.
 
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that has landed: F18's schema and rebuild template (#30) and F7's
 Product-only pantry (#32). F11's list model and API have landed (#39); F12–F14 remain,
 with F19 (store manager) → F20 (product form) supplying the
-stores the grocery list sorts and filters by, and F8–F10 alongside. Phase 4's household
+stores the grocery list sorts and filters by, F29 (recipe/meal-plan schema) → F30
+(abbreviation + leftover UI) feeding F12, and F8 and F10 alongside. Phase 4's household
 deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
 Phase 3 closing (F14) and on the external `homelab` step 1 (Pi 5 bootstrap). Phase 4's
 kiosk and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they
@@ -67,12 +68,13 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-Nothing gates F9 in the repo: `main` is green and it has no prerequisites. It is the last
+Nothing gates F29 in the repo: `main` is green and it has no prerequisites. It is the last
 open hard prerequisite of F12 (F11 merged, #39), so the grocery critical path is
-F9 → F12 → F13 → F14. F9 adds columns to existing tables (`recipe`, `mealplan`), so it needs
-an idempotent, backup-gated rebuild script (invariants 2–3, template
-`rebuild_product_table.py`). F10, F19 and F8 can run beside it in worktrees; F19 and F20
-must both land before F13. F9 and F15 both edit the planner grid (see *Couplings*).
+F29 → F12 → F13 → F14. F29 adds columns to existing tables (`recipe`, `mealplan`) through a
+full, idempotent, backup-gated rebuild of both (invariants 2–3 and 12, template
+`rebuild_product_table.py`) and runs it on the live `M4I.db`. F30 (the UI) follows F29 but
+gates nothing in Phase 3's chain. F10, F19 and F8 can run beside F29 in worktrees; F19 and F20
+must both land before F13. F30 and F15 both edit the planner grid (see *Couplings*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -82,15 +84,16 @@ must both land before F13. F9 and F15 both edit the planner grid (see *Couplings
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F29`
+**Next F-ID:** `F31`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
 (F2 → F11, F3 → F12, F4 → F13, F5 → F14). F6 (catalog reshape I, added 2026-10-13) was
-split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
+split on 2026-10-15 into F18, F19 and F20. F9 (recipe abbreviation + meal-plan leftovers,
+added 2026-10-13) was split on 2026-10-21 into F29 (schema) and F30 (UI) after scoring 7/14 → L
+with Data 2 (§4.2). These IDs are retired, never reused.
 
 - [ ] **F8** (added 2026-10-13): Ingredient substitutes: a link table to back the later swap UI.
-- [ ] **F9** (added 2026-10-13): Recipe abbreviation and meal-plan leftovers: recipe.abbreviation, mealplan.leftover, and the offer to fill lunch two days later.
 - [ ] **F10** (added 2026-10-13): Scan to attach a barcode to an existing Product from the pantry list.
 - [ ] **F12** (added 2026-10-13): Standing grocery list (rewrite of F3): generation engine for the planner's visible week; "to taste" and leftover meals skipped. (amended 2026-10-13: generation always diffs needs against pantry + current list and adds only the shortfall, so regenerating never duplicates; the shortfall function is reusable; `manual` lines, including generated lines the user re-quantified, are counted but never modified.)
 - [ ] **F13** (added 2026-10-13): Standing grocery list (rewrite of F4): Groceries tab, check-off hides a line, sorted by store order with a store filter.
@@ -108,6 +111,8 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 - [ ] **F26** (added 2026-10-19): Recipe ingestion source: recipe website URLs (split from F23's intake).
 - [ ] **F27** (added 2026-10-19): Recipe ingestion source: cooking videos such as YouTube, Instagram Reels and TikTok (split from F23's intake).
 - [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
+- [ ] **F29** (added 2026-10-21): Schema child of F9 (split): Recipe.abbreviation (nullable string, NOT unique, blank normalized to null) and MealPlan.leftover (bool NOT NULL, default false) in models, schemas and API (RecipeUpdate and MealPlanUpdate by hand, leftover rejecting explicit null). Full table-rebuild script for both recipe and mealplan (template rebuild_product_table.py, frozen create_all DDL, FKs off before BEGIN, idempotent, backup-gated); also restores the live recipe table's missing UNIQUE(title), aborting unchanged on duplicates. Plus tests, docs run-order updates and the live M4I.db migration (mirroring F7's Step 6). This child alone unblocks F12.
+- [ ] **F30** (added 2026-10-21): UI child of F9 (split), depends on F29: abbreviation in the recipe create modal and a new edit mode of CreateRecipeModal opened by the unwired Edit button in RecipePanelHeader; planner shows "<abbreviation> LO" for leftover slots (title fallback); adding a Dinner offers to fill Lunch two days later as a leftover for the dinner's users (invariant 8). Users whose target lunch is already filled are skipped and named in the prompt, never duplicated (check via GET /meal_plans/?start_date=<target date>, covering Fri/Sat dinners); declining adds nothing.
 
 ---
 
@@ -115,27 +120,28 @@ split on 2026-10-15 into F18, F19 and F20. These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F9** — Recipe abbreviation + meal-plan leftovers **[FOCUS]** | M | — | 3 |
+| ★ 1 | **F29** — Recipe/meal-plan schema: abbreviation + leftover (two-table rebuild) **[FOCUS]** | M | — | 3 |
 | 2 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
 | 3 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
-| 4 | **F8** — Ingredient substitutes link table | S | — | 3 |
-| 5 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| 6 | **F12** — Grocery generation engine (visible week) | L | F9 | 3 |
-| 7 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
-| 8 | **F14** — Restock on check-off | M | F13 | 3 |
-| 9 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 10 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
-| 11 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 12 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 13 | **F22** — Permanent founding user | M | — | 6 |
-| 14 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 15 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 16 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 17 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 18 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 19 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 4 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | F29 | 3 |
+| 5 | **F8** — Ingredient substitutes link table | S | — | 3 |
+| 6 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
+| 7 | **F12** — Grocery generation engine (visible week) | L | F29 | 3 |
+| 8 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
+| 9 | **F14** — Restock on check-off | M | F13 | 3 |
+| 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 11 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
+| 12 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 13 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 14 | **F22** — Permanent founding user | M | — | 6 |
+| 15 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 16 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 17 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 18 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 19 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 20 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 40 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 42 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -158,7 +164,8 @@ not on every reconcile.
 | **F19 — Store manager** | pending | `feature/store-manager` | — |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
-| **F9 — Recipe abbreviation + leftovers** ★FOCUS | pending | `feature/meal-leftovers` | — |
+| **F29 — Recipe/meal-plan schema** ★FOCUS | pending | `feature/recipe-mealplan-schema` | — |
+| **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
 | **F12 — Grocery generation engine** | pending | `feature/grocery-engine` | — |
 | **F13 — Groceries tab** | pending | `feature/groceries-tab` | — |
@@ -188,7 +195,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #39 / `c3ee890`)
+## Baseline: the codebase as it exists today (`main` at #40 / `799ad0a`; code as of #39)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -293,7 +300,9 @@ origins (5173/8000 × http/https; see invariant 10).
   `warnings`. `services/canonical_recipe.py` renders a Recipe as the canonical
   Notes/Ingredients/Instructions text the stub parses back. No frontend calls
   `/recipe/draft`; recipes are authored in the planner's create-recipe modal. `Recipe` has
-  only `title` (unique), `lastAssigned`, `notes` and `recipe_kind_id`.
+  only `title` (unique), `lastAssigned`, `notes` and `recipe_kind_id`; the live `M4I.db`'s
+  `recipe` table predates the model's `UNIQUE(title)` and lacks it (its 8 titles are distinct).
+  `RecipePanel/RecipePanelHeader.tsx`'s Edit button is unwired, and no recipe edit UI exists.
 - `backend/scripts/migrate_unit_strings.py`: the template for idempotent value-normalizing
   migrations that refuse to run without a fresh `M4I.db.bak`; it also supplies the shared
   `assert_recent_backup` gate. It skips a statement whose `table.column` (parsed from its
@@ -532,41 +541,6 @@ rows or is blocked (409). (b) Whether F12 uses substitutes at all before the swa
 
 ---
 
-## F9 — Recipe abbreviation + meal-plan leftovers · Phase 3 · Effort M · ★FOCUS · (added 2026-10-13)
-
-**Goal.** Recipes get a short planner label (`recipe.abbreviation`, e.g. MMBB) and meal
-plans can mark a slot as leftovers (`mealplan.leftover`); planning a dinner offers to fill
-lunch two days later as "<abbreviation> LO" ([Feature list](#feature-list-intake-record)).
-
-**Rank rationale.** F12 must skip leftover meals, so the column has to exist before the
-engine.
-
-**Dependencies.** None (adding columns to existing tables follows F18's shipped
-`rebuild_product_table.py` pattern).
-
-**Sizing.** unscored (intake estimate M); split check pending.
-
-**Assumed starting state** = **Baseline**.
-
-**Expected end state** (repo-checkable):
-- `Recipe.abbreviation` (nullable string) and `MealPlan.leftover` (bool, NOT NULL,
-  default false) exist in models, schemas and the live DB through an idempotent migration
-  script (back-up-gated).
-- Recipe create/edit UI sets the abbreviation; the planner shows "<abbreviation> LO" for
-  leftover slots (title fallback when no abbreviation).
-- Adding a dinner offers to autofill lunch two days later as a leftover of the same recipe
-  (for the same users); declining adds nothing.
-- All suites green.
-
-**Test-suite deltas.** Router tests for the new fields; Vitest for the planner label and
-the leftover offer.
-
-**Open risks / decisions.** (a) Whether `abbreviation` is unique. (b) Offer behavior when
-the target lunch slot is already filled (skip, replace or ask). (c) Broadcast meals
-(invariant 8): the leftover fan-out must follow the dinner's users.
-
----
-
 ## F10 — Scan to attach a barcode to an existing Product · Phase 3 · Effort S · (added 2026-10-13)
 
 **Goal.** From the pantry list, scan a barcode and attach it to that row's barcode-less
@@ -607,11 +581,11 @@ and never duplicates or drops lines (owner decision, 2026-10-13).
 
 **Rank rationale.** The app's core promise; all of the hard math lives here.
 
-**Dependencies.** F9 (hard: skips `leftover` meals). F11 merged (#39: writes `GroceryListItem`).
+**Dependencies.** F29 (hard: skips `leftover` meals; F30's UI is not needed). F11 merged (#39: writes `GroceryListItem`).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
-**Assumed starting state** = F9's *Expected end state*, plus F11's shipped contract
+**Assumed starting state** = F29's *Expected end state*, plus F11's shipped contract
 (Completed-feature contracts).
 
 **Expected end state** (repo-checkable):
@@ -796,7 +770,7 @@ Vitest for the API client, the Days cell display and the editor (save, clear, er
 **Open risks / decisions.** (a) Enforcing one note per date: router-level only (the table
 is empty and `create_all` won't add a unique index to an existing table), or a unique index
 through an idempotent rebuild script (invariant 2, relaxed by F18). (b) The Days column can be
-collapsed to `w-16`; whether a collapsed cell shows a "has note" marker. (c) F9 also edits
+collapsed to `w-16`; whether a collapsed cell shows a "has note" marker. (c) F30 also edits
 the planner grid (leftover labels in `MealPlanCell`); whichever lands second rebases onto the
 other's grid changes.
 
@@ -1328,13 +1302,123 @@ recipe's picture (needs storage and a column, invariant 2).
 
 ---
 
+## F29 — Recipe/meal-plan schema: abbreviation + leftover (two-table rebuild) · Phase 3 · Effort M · ★FOCUS · (added 2026-10-21)
+
+**Goal.** The schema half of the split F9: `Recipe.abbreviation` and `MealPlan.leftover` exist
+in the models, the API and the live `M4I.db`, through one full rebuild of the `recipe` and
+`mealplan` tables ([Feature list](#feature-list-intake-record)). Split from F9 on 2026-10-21
+(scored 7/14 → L with Data 2, a §4.2 trigger; owner decision dd-261021-005).
+
+**Rank rationale.** F12 must skip leftover meals, so the column must exist before the engine;
+this child alone unblocks F12. It is the data child of the split, so it lands first (§4.4).
+
+**Dependencies.** None.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -n "abbreviation\|leftover" backend/models/recipe.py backend/models/meal_plan.py`
+  prints nothing.
+- `ls backend/scripts/` shows `rebuild_product_table.py` and `rebuild_pantryitem_table.py`
+  and no recipe/mealplan rebuild.
+
+**Expected end state** (repo-checkable):
+- `RecipeBase` gains `abbreviation: str | None` (flows to `RecipePublic`, `RecipePublicFull`
+  and the nested create model), stripped with blank normalized to null (pattern:
+  `_normalize_barcode` in `backend/models/product.py`), **not unique**; `RecipeUpdate` carries
+  it by hand. `MealPlanBase` gains `leftover: bool = False` (NOT NULL); `MealPlanUpdate`
+  carries `leftover: bool | None` with a `mode="before"` validator rejecting explicit null.
+- `backend/scripts/rebuild_recipe_mealplan_tables.py` (name fixed at planning) follows
+  `rebuild_product_table.py`: frozen DDL copied from `create_all`'s output for the new models,
+  FKs off before `BEGIN IMMEDIATE` (`recipe` has inbound FKs from `mealplan`,
+  `recipeingredientlink` and `recipeinstruction`; invariant 12's reasoning), `_new` → copy with
+  explicit ids → drop → rename → indexes → `foreign_key_check` + row counts, rolling back on
+  any failure; a read-only state probe (`legacy` / `rebuilt` / `partial`); idempotent; gated by
+  `assert_recent_backup`. It restores `recipe`'s `UNIQUE(title)` and aborts unchanged if titles
+  are duplicated.
+- Run as `cd backend && .venv/bin/python -m scripts.<name>`; CLAUDE.md "The live database",
+  README "Backups" and `backend/README.md` "Data migrations" list it after
+  `rebuild_pantryitem_table` in the run order.
+- The live `M4I.db` is migrated as in F7's Step 6 (`plans/completed/catalog/catalog-pantry-product-only.md`):
+  the owner confirms the backend is stopped, a fresh online backup (the existing `M4I.db.bak`
+  is stale), a `M4I.db.pre-f29-migration` snapshot, a rehearsal on a copy, the live rebuild, a
+  post-check against a fresh `create_all`, and an idempotent re-run, with a `## Rollback`
+  section in the plan.
+- No frontend change beyond types if the plan needs them (UI is F30). All suites green.
+
+**Test-suite deltas.** Router tests for `abbreviation` (set, clear, blank → null, not unique)
+and `leftover` (default false, set, explicit null rejected on PUT); the five exact-dict
+assertions in `test_recipes_router.py` and `test_meal_plans_router.py` gain the new keys.
+Rebuild tests mirroring `test_rebuild_pantryitem_table.py` (old DDL built by hand, fresh,
+already-rebuilt no-op, partial, missing backup, duplicate titles abort, FK integrity, the
+`_take_fresh_backup` mtime pin).
+
+**Open risks / decisions.** Resolved by the owner, 2026-10-21: (a) migration is a full rebuild
+of both tables, not `ALTER TABLE ADD COLUMN` (dd-261021-001); (b) `abbreviation` is not unique
+(dd-261021-002). Research verified against `799ad0a` is in the gitignored
+`plans/meal-leftovers/tmp/plan-creator-20261021-160648-ZTI3/` (HANDOFF.md, research-*.md), if
+present on this machine.
+
+---
+
+## F30 — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) · Phase 3 · Effort M · (added 2026-10-21)
+
+**Goal.** The UI half of the split F9: recipes can be given an abbreviation when created or
+edited, the planner labels leftover slots "<abbreviation> LO", and planning a dinner offers to
+fill lunch two days later as leftovers ([Feature list](#feature-list-intake-record)). Split
+from F9 on 2026-10-21 (dd-261021-005).
+
+**Rank rationale.** User-visible payoff of F29; nothing in Phase 3's grocery chain waits on
+it, so it can run beside F19/F20/F12.
+
+**Dependencies.** F29 (hard: the `abbreviation` and `leftover` fields and the edit route).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F29's *Expected end state*. Verify:
+- `RecipePanel/RecipePanelHeader.tsx`'s Edit button has no handler.
+- `grep -n "recipe?.title" frontend/components/MealPlanner/MealPlanGrid/MealPlanCell.tsx` hits.
+
+**Expected end state** (repo-checkable):
+- `CreateRecipeModal` has an abbreviation input (added to `recipeFormDataClean`, since
+  `updateFormData` drops unknown keys) and an **edit mode** opened by RecipePanelHeader's Edit
+  button: prefilled title, kind and abbreviation, saved with `PUT /recipe/{id}`, then
+  `recipes` and `selectedRecipe` refresh. The mode resets on every close path, Escape
+  (`closeAllPanels`) included. Ingredient and instruction editing stay out of scope.
+- The planner cell shows "<abbreviation> LO" for a leftover slot, falling back to the title
+  when there is no abbreviation; `leftover` is threaded from `_MealPlanGrid.tsx` into
+  `MealPlanCell`.
+- Adding a Dinner (in `handleMealSelect`, after the dinner POSTs and before the refetch)
+  offers, through `window.confirm`, to fill Lunch two days later as a leftover of the same
+  recipe for the dinner's users (`[user_id]`, or every user for a broadcast, invariant 8). It
+  first fetches `GET /meal_plans/?start_date=<dinner date + 2>` (covering Fri/Sat dinners
+  whose lunch falls in the next week), offers only if at least one of those users has an empty
+  Lunch, creates rows only for them, and names the skipped users in the prompt. It never
+  creates duplicates; declining adds nothing; a leftover failure does not skip the refetch or
+  the close.
+- All suites green.
+
+**Test-suite deltas.** A new `MealPlanCell.test.tsx` for the label (`MealPlanGrid.test.tsx`
+mocks the cell); `CreateRecipeModal.test.tsx` for the abbreviation and edit mode
+(`fillRequiredFields`' singular `getByRole('textbox')` needs updating for a second input);
+`APIFunctions` tests for the offer (accept, decline, some users skipped, all filled → no offer,
+broadcast, next-week target); `MealPlanner.test.tsx`'s typed fixture gains `leftover`.
+
+**Open risks / decisions.** Resolved by the owner, 2026-10-21: (a) a filled target lunch skips
+that user and names them, never replacing or duplicating (dd-261021-003); (b) the edit UI is an
+edit mode of `CreateRecipeModal`, not a new component (dd-261021-004); (c) the fan-out follows
+the dinner's users (invariant 8).
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
 Catalog:        F10                                  (independent since F7, #32)
 Grocery:        F12 ──► F13 ──► F14                    (F11 merged, #39)
 Stores:         F19 ──► F20 ─────────► F13
-Planner:      ★ F9 ──► F12
+Planner:      ★ F29 ──► F12
+                F29 ──► F30                          (UI; nothing in Phase 3 waits on it)
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
 Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
@@ -1349,7 +1433,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
                       F24 ──► [human gate: paste → review → save on a real phone]
 ```
 
-- **Hard chains:** F9 → F12 → F13 → F14 → F16 → F17; F19 → F20 → F13;
+- **Hard chains:** F29 → F12 → F13 → F14 → F16 → F17; F29 → F30; F19 → F20 → F13;
   F23 → F24 → {F25, F26, F27, F28}.
 - **Soft preferences:** F10, F8, F15, F21 and F22 are free-floating and can run in a
   worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
@@ -1362,7 +1446,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   possibly F26) joins F16's compose file and the Pi's memory budget. Every API key comes
   from the host environment, never the repo, and missing keys degrade to the deterministic
   parser or manual entry (ROADMAP *External dependencies*).
-- **Couplings to honor (planner):** F9 and F15 both edit the planner grid
+- **Couplings to honor (planner):** F30 and F15 both edit the planner grid
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
   second onto the first. F15 lowers invariant 4's expected-skip count to zero. F21 edits
   the planner's panel wiring (`_MealPlannerFunctions/`, `MealSelectionPanel/`,
@@ -1387,7 +1471,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   exactly (invariant 10); no feature widens the CORS allowlist.
 - **Couplings to honor (deployment):** F16's Caddy snippet is the production form of
   invariant 10's dev proxy, so both strip `/api` the same way. F18/F7's table-rebuild
-  scripts and F9's migration are what F17's deploy script runs after its pre-deploy
+  scripts and F29's recipe/mealplan rebuild are what F17's deploy script runs after its pre-deploy
   backup, so they must stay idempotent and back-up-gated. After F16, the authoritative
   `M4I.db` is the Pi's (rollout §6), and invariants 1 and 3 apply there first. F16 and
   F17 depend on `homelab` work this repo cannot change; a mismatch is reported, not
