@@ -193,12 +193,12 @@ Add the table, its CHECK/UNIQUE/CASCADE constraints and the Create/Update/Public
   - ✅ Deviation: `check_target_and_unit` is annotated `-> Self` (typing, Python 3.12) instead of unannotated, to avoid a quoted annotation.
   - ✅ Review (3 subagents): correctness PASS, quality PASS, security 1 minor: `qty > 0` is Pydantic-only (table models skip validation; no DB CHECK on `qty`). Not applied: the plan fixes this DDL and the codebase has no DB range checks (`PantryItem.qty`, `Product.containerSize`). Hand-off for F12: build/update lines through `GroceryListItemCreate`/`GroceryListItemUpdate` (or validate qty) rather than writing raw `GroceryListItem` rows; the owner may instead add `CHECK (qty > 0)` before the backend first starts against M4I.db (DDL freezes then).
 
-### 4. Grocery router: list, add (upsert), update, delete (TDD)
+### 4. Grocery router: list, add (upsert), update, delete (TDD) - COMPLETE (2026-10-21)
 Expose the list through four routes following `routers/pantry.py`.
 
 **To-do:**
-- [ ] Validate with tests only (review DD-5): do not start the backend (`uvicorn`, `npm run dev:api`/`dev:all`/`dev:all:lan`) in this step, even where an executing skill suggests checking that the server starts. Its lifespan `create_all` would create `grocerylistitem` in the live `backend/M4I.db`, possibly with non-final DDL (Summary, Live DB). pytest's in-memory DB, Vitest, typecheck and lint are the checks.
-- [ ] **Red.** Create `backend/tests/test_grocery_items_router.py` (fixtures `client`, `session`).
+- [x] Validate with tests only (review DD-5): do not start the backend (`uvicorn`, `npm run dev:api`/`dev:all`/`dev:all:lan`) in this step, even where an executing skill suggests checking that the server starts. Its lifespan `create_all` would create `grocerylistitem` in the live `backend/M4I.db`, possibly with non-final DDL (Summary, Live DB). pytest's in-memory DB, Vitest, typecheck and lint are the checks.
+- [x] **Red.** Create `backend/tests/test_grocery_items_router.py` (fixtures `client`, `session`).
   Helpers: `_seed_ingredient(client, name="lemons")` → `client.post("/ingredient", json={"name": name})`;
   `_seed_product(client, name="Ragu", store_id=None, storeOrder=None)` → `client.post("/product", json={"name": name, "containerSize": 24, "containerUnit": "ozm", "store_id": store_id, "storeOrder": storeOrder})`;
   `_seed_store(session)` as in `tests/test_products_router.py` (`session.add(Store(name="Costco", color="#2e7d32"))`, commit, return id). Tests:
@@ -220,7 +220,7 @@ Expose the list through four routes following `routers/pantry.py`.
   - `test_put_grocery_item_missing_id_returns_404` and `test_delete_grocery_item_missing_id_returns_404`: `{"detail": "Grocery item not found."}`.
   - `test_delete_grocery_item_returns_deleted_line_with_product`: → 200, body `id == 1` with `product["name"] == "Ragu"`; then `GET /grocery_items/?include_checked=true` is `[]`.
   Run it and confirm failures (404 on the unknown routes).
-- [ ] **Green.** Create `backend/routers/grocery_items.py`:
+- [x] **Green.** Create `backend/routers/grocery_items.py`:
   - `router = APIRouter(tags=["grocery_items"])`; imports mirroring the import block of `routers/pantry.py`
     (`APIRouter, Depends, HTTPException`, `IntegrityError`, `selectinload`, `Session, select`,
     `get_session`, `apply_update, is_fk_violation`) plus the four models and `grocerySourceEnum`.
@@ -229,9 +229,11 @@ Expose the list through four routes following `routers/pantry.py`.
   - `POST /grocery_item` → `GroceryListItemPublic`, `def create_grocery_item(*, session, grocery_item: GroceryListItemCreate)`: look up the existing line by `GroceryListItem.product_id == grocery_item.product_id` when `product_id` is set, else by `ingredient_id`. If found: set `qty` and `unit` from the body, `checked = False`, `source = grocerySourceEnum.MANUAL` (comment citing decision a: a manual add sets, never sums, and re-shows a bought line). Otherwise `GroceryListItem.model_validate(grocery_item)` (defaults give `checked=False`, `source=manual`). `session.add`; commit/refresh in `try`; `except IntegrityError as exc: session.rollback(); raise HTTPException(status_code=409, detail=_integrity_detail(exc))`.
   - `PUT /grocery_item/{grocery_item_id}` → `GroceryListItemPublic`: `session.get` → 404 `"Grocery item not found."`; `changes = grocery_item.model_dump(exclude_unset=True)` (precedent: `update_fields = room_data.model_dump(exclude_unset=True)` in `update_room`, `routers/rooms.py`); if `"unit" in changes and db_item.product_id is not None` → `HTTPException(422, "Product lines have no unit.")`; `apply_update(db_item, grocery_item)`; if `changes.keys() & {"qty", "unit"}`: `db_item.source = grocerySourceEnum.MANUAL` (comment: a quantity the user touched is user-owned, so F12 never rewrites it; `checked` alone leaves `source` alone); commit/refresh in the same `try`/`except IntegrityError` → 409 form.
   - `DELETE /grocery_item/{grocery_item_id}` → `GroceryListItemPublic`: 404 as above; `public = GroceryListItemPublic.model_validate(db_item)` **before** `session.delete` (comment as in `delete_pantry_item` in `routers/pantry.py`: embedded relations can't lazy-load from a deleted, expired instance); commit; return `public`.
-- [ ] No single-item `GET /grocery_item/{grocery_item_id}` (review DD-6): unlike the other routers, it is intentionally omitted because F12 and F13 read the list. Add a one-line comment above the PUT route saying so.
-- [ ] Register the router in `backend/app.py`: add `grocery_items` to the `from routers import …` line and `app.include_router(grocery_items.router)` in the `app.include_router(...)` block.
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_grocery_items_router.py -v`, then the full suite; all green.
+- [x] No single-item `GET /grocery_item/{grocery_item_id}` (review DD-6): unlike the other routers, it is intentionally omitted because F12 and F13 read the list. Add a one-line comment above the PUT route saying so.
+- [x] Register the router in `backend/app.py`: add `grocery_items` to the `from routers import …` line and `app.include_router(grocery_items.router)` in the `app.include_router(...)` block.
+- [x] Run `cd backend && .venv/bin/pytest tests/test_grocery_items_router.py -v`, then the full suite; all green.
+  - ✅ Red confirmed (36 failing, 404 on unknown routes); Green: `backend/routers/grocery_items.py` + `app.py` registration, 36/36 pass. Full pytest 464 passed / 5 skipped (DailyNote); vitest 346/346; typecheck and lint clean. Backend never started.
+  - ✅ Review (3 subagents): correctness PASS, security PASS, quality 1 minor (return-type annotations on the `_seed_ingredient`/`_seed_product` test helpers) — fixed inline (`-> Response`), file re-run green.
 
 ### 5. Parent deletes cascade through the existing routes (TDD)
 Pin that the existing product/ingredient DELETE routes drop grocery lines and still 409 where they did.
