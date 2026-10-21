@@ -1,0 +1,120 @@
+from typing import TYPE_CHECKING, Optional, Self, get_args
+
+from pydantic import ValidationInfo, field_validator, model_validator
+from sqlalchemy import CheckConstraint, ForeignKey, Integer
+from sqlmodel import Column, Field, Relationship, SQLModel
+
+from enums import IngredientLineUnit, grocerySourceEnum
+
+from ._column_types import values_stored_enum
+from ._validators import reject_non_finite
+
+# Neither ingredient.py nor product.py imports this module, so these runtime imports cannot cycle.
+from .ingredient import IngredientPublic
+from .product import ProductPublic
+
+if TYPE_CHECKING:
+    from .ingredient import Ingredient
+    from .product import Product
+
+
+class GroceryListItemBase(SQLModel):
+    """One line on the single standing grocery list (no weeks, no history).
+
+    Each line targets exactly one of `product_id` or `ingredient_id`, and each
+    Product/Ingredient has at most one line. On a product line `qty` is the
+    number of containers and `unit` is NULL; on an ingredient line `qty` is the
+    amount in `unit` (mass | volume | `ea`, never a packaging descriptor).
+    """
+    product_id: int | None = None
+    ingredient_id: int | None = None
+    qty: float = Field(gt=0)
+    unit: IngredientLineUnit | None = None
+
+    reject_non_finite_qty = field_validator("qty")(reject_non_finite)
+
+
+class GroceryListItem(GroceryListItemBase, table=True):
+    __table_args__ = (
+        CheckConstraint(
+            "(product_id IS NULL) <> (ingredient_id IS NULL)",
+            name="ck_grocerylistitem_one_target",
+        ),
+        CheckConstraint(
+            "(unit IS NULL) = (ingredient_id IS NULL)",
+            name="ck_grocerylistitem_unit_iff_ingredient",
+        ),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    # SQLModel 0.0.14's Field has no `ondelete`, so the FK columns are declared
+    # via sa_column, which must live on the table class (as on PantryItem.lastStocked).
+    product_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("product.id", ondelete="CASCADE"),
+            unique=True,
+            nullable=True,
+        ),
+    )
+    ingredient_id: int | None = Field(
+        default=None,
+        sa_column=Column(
+            Integer,
+            ForeignKey("ingredient.id", ondelete="CASCADE"),
+            unique=True,
+            nullable=True,
+        ),
+    )
+    unit: IngredientLineUnit | None = Field(
+        default=None,
+        sa_column=Column(values_stored_enum(*get_args(IngredientLineUnit)), nullable=True),
+    )
+    checked: bool = False
+    source: grocerySourceEnum = Field(
+        default=grocerySourceEnum.MANUAL,
+        sa_column=Column(values_stored_enum(grocerySourceEnum), nullable=False),
+    )
+
+    # One-way on purpose: a back-populated collection on Product/Ingredient would
+    # need passive_deletes=True, or the ORM would NULL the FK on parent delete and
+    # trip the one-target CHECK instead of letting the DB cascade.
+    product: Optional["Product"] = Relationship()
+    ingredient: Optional["Ingredient"] = Relationship()
+
+
+class GroceryListItemCreate(GroceryListItemBase):
+    @model_validator(mode="after")
+    def check_target_and_unit(self) -> Self:
+        if (self.product_id is None) == (self.ingredient_id is None):
+            raise ValueError("exactly one of product_id or ingredient_id is required")
+        if self.product_id is not None and self.unit is not None:
+            raise ValueError("product lines have no unit")
+        if self.ingredient_id is not None and self.unit is None:
+            raise ValueError("ingredient lines need a unit")
+        return self
+
+
+class GroceryListItemPublic(GroceryListItemBase):
+    """`product` carries `store_id`/`storeOrder` for F13's store sort and filter."""
+    id: int
+    checked: bool
+    source: grocerySourceEnum
+    product: ProductPublic | None = None
+    ingredient: IngredientPublic | None = None
+
+
+class GroceryListItemUpdate(SQLModel):
+    qty: float | None = Field(default=None, gt=0)
+    unit: IngredientLineUnit | None = None
+    checked: bool | None = None
+
+    reject_non_finite_qty = field_validator("qty")(reject_non_finite)
+
+    @field_validator("qty", "unit", "checked", mode="before")
+    @classmethod
+    def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
+        if raw_value is None:
+            raise ValueError(f"{info.field_name} cannot be null")
+        return raw_value

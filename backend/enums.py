@@ -83,6 +83,14 @@ ContainerUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum | packagingUnit
 IngredientLineUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum
 
 
+class grocerySourceEnum(str, Enum):
+    """Who owns a grocery line's quantity (F11): `generated` lines may be
+    rewritten by generation (F12); `manual` lines (user-created or
+    user-adjusted) never are."""
+    GENERATED = "generated"
+    MANUAL = "manual"
+
+
 
 # function generateDensityUnits(): DensityUnit[] {
 #     return massUnits.flatMap(m => volumeUnits.map(v => `${m}/${v}` as DensityUnit));

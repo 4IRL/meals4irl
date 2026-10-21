@@ -10,6 +10,7 @@ from . import pantry  # noqa: F401
 from . import meal_plan  # noqa: F401
 from . import user  # noqa: F401
 from . import daily_note  # noqa: F401
+from . import grocery_list_item  # noqa: F401
 
 from .ingredient import Ingredient
 from .pantry import PantryItem
@@ -39,3 +40,9 @@ from .recipe_instruction_segments import (
 from .user import User
 from .meal_plan import MealPlan
 from .daily_note import DailyNote, DailyNoteCreate, DailyNotePublic
+from .grocery_list_item import (
+    GroceryListItem,
+    GroceryListItemCreate,
+    GroceryListItemPublic,
+    GroceryListItemUpdate,
+)
