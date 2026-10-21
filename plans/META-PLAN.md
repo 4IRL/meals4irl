@@ -164,7 +164,7 @@ not on every reconcile.
 | **F19 — Store manager** | pending | `feature/store-manager` | — |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
-| **F29 — Recipe/meal-plan schema** ★FOCUS | pending | `feature/recipe-mealplan-schema` | — |
+| **F29 — Recipe/meal-plan schema** ★FOCUS | in-progress | `feature/recipe-mealplan-schema` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
 | **F12 — Grocery generation engine** | pending | `feature/grocery-engine` | — |
