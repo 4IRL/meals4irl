@@ -111,7 +111,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F26** (added 2026-10-19): Recipe ingestion source: recipe website URLs (split from F23's intake).
 - [ ] **F27** (added 2026-10-19): Recipe ingestion source: cooking videos such as YouTube, Instagram Reels and TikTok (split from F23's intake).
 - [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
-- [ ] **F29** (added 2026-10-21): Schema child of F9 (split): Recipe.abbreviation (nullable string, NOT unique, blank normalized to null) and MealPlan.leftover (bool NOT NULL, default false) in models, schemas and API (RecipeUpdate and MealPlanUpdate by hand, leftover rejecting explicit null). Full table-rebuild script for both recipe and mealplan (template rebuild_product_table.py, frozen create_all DDL, FKs off before BEGIN, idempotent, backup-gated); also restores the live recipe table's missing UNIQUE(title), aborting unchanged on duplicates. Plus tests, docs run-order updates and the live M4I.db migration (mirroring F7's Step 6). This child alone unblocks F12.
+- [ ] **F29** (added 2026-10-21): Schema child of F9 (split): Recipe.abbreviation (nullable string, NOT unique, blank normalized to null) and MealPlan.leftover (bool NOT NULL, default false) in models, schemas and API (RecipeUpdate and MealPlanUpdate by hand, leftover rejecting explicit null). Full table-rebuild script for both recipe and mealplan (template rebuild_product_table.py, frozen create_all DDL, FKs off before BEGIN, idempotent, backup-gated); also restores the live recipe table's missing UNIQUE(title), merging duplicate titles into the lowest id. Plus tests, docs run-order updates and the live M4I.db migration (mirroring F7's Step 6). This child alone unblocks F12.
 - [ ] **F30** (added 2026-10-21): UI child of F9 (split), depends on F29: abbreviation in the recipe create modal and a new edit mode of CreateRecipeModal opened by the unwired Edit button in RecipePanelHeader; planner shows "<abbreviation> LO" for leftover slots (title fallback); adding a Dinner offers to fill Lunch two days later as a leftover for the dinner's users (invariant 8). Users whose target lunch is already filled are skipped and named in the prompt, never duplicated (check via GET /meal_plans/?start_date=<target date>, covering Fri/Sat dinners); declining adds nothing.
 
 ---
@@ -344,8 +344,10 @@ poller come from the `homelab` repo.
    script** in `backend/scripts/` that refuses to change the database without a fresh
    `M4I.db.bak` and runs before the backend starts (rebuild template
    `rebuild_product_table.py`), plus idempotent value-normalizing data migrations
-   wherever validation tightens (template `migrate_unit_strings.py`) (pre-F-ID, #11;
-   relaxed by F18).
+   wherever validation tightens (template `migrate_unit_strings.py`); a rebuild may
+   conform existing data to the new schema (drop stray indexes, triggers or columns;
+   merge or drop conflicting rows) and prints what it changed instead of aborting
+   (pre-F-ID, #11; relaxed by F18; data policy by F29).
 3. **Back up before any migration or schema-changing pull**: SQLite online backup to
    `backend/M4I.db.bak` with `backend/.venv/bin/python`'s `sqlite3.Connection.backup()`
    (no `sqlite3` CLI; procedure in README "Backups"); migration scripts refuse to run
@@ -1314,7 +1316,7 @@ this child alone unblocks F12. It is the data child of the split, so it lands fi
 
 **Dependencies.** None.
 
-**Sizing.** unscored (intake estimate M); split check pending.
+**Sizing.** 5/14 (surfaces 1, unknowns 0, data 2, gates 1, test-infra 0, coupling 1, capabilities 0) → **M**; split check pass.
 
 **Assumed starting state** = **Baseline**. Verify:
 - `grep -n "abbreviation\|leftover" backend/models/recipe.py backend/models/meal_plan.py`
@@ -1334,8 +1336,11 @@ this child alone unblocks F12. It is the data child of the split, so it lands fi
   `recipeingredientlink` and `recipeinstruction`; invariant 12's reasoning), `_new` → copy with
   explicit ids → drop → rename → indexes → `foreign_key_check` + row counts, rolling back on
   any failure; a read-only state probe (`legacy` / `rebuilt` / `partial`); idempotent; gated by
-  `assert_recent_backup`. It restores `recipe`'s `UNIQUE(title)` and aborts unchanged if titles
-  are duplicated.
+  `assert_recent_backup`. It restores `recipe`'s `UNIQUE(title)`, merging duplicate titles into
+  the lowest id (meal plans repointed; the duplicates' ingredient links and instructions
+  dropped) and dropping stray indexes, triggers and extra columns, printing every change
+  (owner, 2026-10-21); it aborts unchanged on a partial state, a missing table or legacy
+  column, or a failed `foreign_key_check` or row-count check.
 - Run as `cd backend && .venv/bin/python -m scripts.<name>`; CLAUDE.md "The live database",
   README "Backups" and `backend/README.md` "Data migrations" list it after
   `rebuild_pantryitem_table` in the run order.
@@ -1350,8 +1355,8 @@ this child alone unblocks F12. It is the data child of the split, so it lands fi
 and `leftover` (default false, set, explicit null rejected on PUT); the five exact-dict
 assertions in `test_recipes_router.py` and `test_meal_plans_router.py` gain the new keys.
 Rebuild tests mirroring `test_rebuild_pantryitem_table.py` (old DDL built by hand, fresh,
-already-rebuilt no-op, partial, missing backup, duplicate titles abort, FK integrity, the
-`_take_fresh_backup` mtime pin).
+already-rebuilt no-op, partial, missing backup, duplicate titles merged, strays dropped, FK
+integrity, the `_take_fresh_backup` mtime pin).
 
 **Open risks / decisions.** Resolved by the owner, 2026-10-21: (a) migration is a full rebuild
 of both tables, not `ALTER TABLE ADD COLUMN` (dd-261021-001); (b) `abbreviation` is not unique
@@ -1476,6 +1481,11 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   `M4I.db` is the Pi's (rollout §6), and invariants 1 and 3 apply there first. F16 and
   F17 depend on `homelab` work this repo cannot change; a mismatch is reported, not
   patched here.
+- **Couplings to honor (F29 migration window):** from F29's live migration until F29
+  merges, `backend/M4I.db` has the F29 shape, so a branch without F29 (F10, F19, F8 or any
+  other worktree) must not start the backend against it: `mealplan.leftover` is NOT NULL
+  with no DEFAULT, so `main`'s meal-plan POST would fail. Such a branch rebases on F29's
+  merge before running the app. (F29's fold-back deletes this bullet.)
 
 ---
 

@@ -236,7 +236,7 @@ A frozen-DDL, backup-gated, idempotent rebuild of both tables in one transaction
 Name the new script in the run order everywhere the earlier rebuilds are listed, and record the migration-to-merge window.
 
 **To-do:**
-- [ ] `CLAUDE.md` "The live database" (the paragraph naming `rebuild_pantryitem_table.py` (F7)):
+- [x] (2026-10-21) `CLAUDE.md` "The live database" (the paragraph naming `rebuild_pantryitem_table.py` (F7)):
   add `rebuild_recipe_mealplan_tables.py` (F29), which runs the same way. Extend the pre-migration
   run order to `migrate_unit_strings` → `rebuild_product_table` → `rebuild_pantryitem_table` →
   `rebuild_recipe_mealplan_tables`, and say "a database that predates F18/F7/F29". Add one
@@ -244,18 +244,18 @@ Name the new script in the run order everywhere the earlier rebuilds are listed,
   data to the new schema (drop stray indexes, triggers or columns; merge or drop conflicting rows)
   and reports what it changed instead of aborting; the backup gate and a pre-migration snapshot
   still apply, and `M4I.db` itself is never deleted.
-- [ ] Root `README.md`, the table-rebuild bullet under "### Schema changes: additive, or reviewed table rebuilds" (the section after "Backups"): add `scripts/rebuild_recipe_mealplan_tables.py`
+- [x] (2026-10-21) Root `README.md`, the table-rebuild bullet under "### Schema changes: additive, or reviewed table rebuilds" (the section after "Backups"): add `scripts/rebuild_recipe_mealplan_tables.py`
   (F29) after `rebuild_pantryitem_table.py` (F7), and append `→ -m scripts.rebuild_recipe_mealplan_tables`
   to the run order, keeping the sentence's existing form ("predates F18/F7" becomes "predates F18/F7/F29").
   Add one clause to that bullet: a rebuild script may conform existing data to the new schema (drop
   stray indexes, triggers or columns; merge or drop conflicting rows) and prints what it changed
   instead of aborting (owner, 2026-10-21).
-- [ ] `backend/README.md` "Data migrations" (line ~23): add that `scripts/rebuild_recipe_mealplan_tables.py`
+- [x] (2026-10-21) `backend/README.md` "Data migrations" (line ~23): add that `scripts/rebuild_recipe_mealplan_tables.py`
   (F29) runs the same way (`.venv/bin/python -m scripts.rebuild_recipe_mealplan_tables`, same gate,
   before the backend starts), and extend the run order the same way. Add that it conforms the
   data to the new schema and prints what it dropped or merged (stray indexes, triggers and columns;
   duplicate titles merged into the lowest id, meal plans repointed).
-- [ ] `plans/META-PLAN.md`, F29's own section, **Sizing line only**: replace
+- [x] (2026-10-21) `plans/META-PLAN.md`, F29's own section, **Sizing line only**: replace
   `**Sizing.** unscored (intake estimate M); split check pending.` (the same line appears in other
   features' sections; anchor the edit on the text between `## F29 —` and `**Assumed starting state**`) with
   `**Sizing.** 5/14 (surfaces 1, unknowns 0, data 2, gates 1, test-infra 0, coupling 1, capabilities 0) → **M**; split check pass.`
@@ -265,7 +265,7 @@ Name the new script in the run order everywhere the earlier rebuilds are listed,
   worktree) must not start the backend against it, because `mealplan.leftover` is NOT NULL with no
   DEFAULT and `main`'s meal-plan POST would fail. Such a branch rebases on F29's merge before
   running the app. End the bullet with `(F29's fold-back deletes this bullet.)`.
-- [ ] `plans/META-PLAN.md`: bring F29's contract and invariant 2 in line with the owner's data
+- [x] (2026-10-21) `plans/META-PLAN.md`: bring F29's contract and invariant 2 in line with the owner's data
   policy (DD-5, DD-6, P2-DD-4). Decisions made in a feature are written back in its own PR.
   (a) In F29's *Expected end state*, replace `It restores `recipe`'s `UNIQUE(title)` and aborts unchanged if titles`
   plus the next line `  are duplicated.` with `It restores `recipe`'s `UNIQUE(title)`, merging
@@ -281,7 +281,7 @@ Name the new script in the run order everywhere the earlier rebuilds are listed,
   prints what it changed instead of aborting (pre-F-ID, #11; relaxed by F18; data policy by F29).`
   and re-wrap, keeping `data policy by F29` on one line (the verify grep matches it). Touch nothing else in META-PLAN: the Status ledger, Baseline and the rest of F29's
   section belong to the fold-back.
-- [ ] Verify: `grep -c "rebuild_recipe_mealplan_tables" CLAUDE.md README.md backend/README.md` prints
+- [x] (2026-10-21: 1/1/1, 1, 1, 0, 1 as expected) Verify: `grep -c "rebuild_recipe_mealplan_tables" CLAUDE.md README.md backend/README.md` prints
   a non-zero count for all three; `sed -n '/^## F29/,/^## F30/p' plans/META-PLAN.md | grep -c "split check pass"`
   prints 1; and `sed -n '/^## Dependencies & couplings (remaining work)/,$p' plans/META-PLAN.md | grep -c 'Couplings to honor (F29 migration window)'`
   prints 1 (each prints 0 before the edits); `grep -c 'aborts unchanged if titles\|duplicate titles abort\|aborting unchanged on duplicates' plans/META-PLAN.md || true`
