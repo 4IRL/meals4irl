@@ -510,24 +510,24 @@ sys.exit(1 if failures else 0)
 Run the full suites, check the Expected end state, and re-check the live schema against the branch's models.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected
+- [x] - COMPLETE (2026-10-21; `504 passed, 5 skipped`, the 5 skips are `tests/test_deferred_features.py`) Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected
   DailyNote skips).
-- [ ] Run `npm run test` and confirm all UI/functional tests pass. Also run `npm run typecheck` and
+- [x] - COMPLETE (2026-10-21; vitest 32 files / 346 tests passed; typecheck and lint exit 0, zero errors) Run `npm run test` and confirm all UI/functional tests pass. Also run `npm run typecheck` and
   `npm run lint` (zero errors). No frontend file changed, so these confirm nothing regressed.
-- [ ] Check META-PLAN F29's Expected end state:
+- [x] - COMPLETE (2026-10-21; abbreviation grep 2 hits (lines 36, 75), `leftover: bool = False` 1 hit, `leftover: bool | None = None` 1 hit, script listed, Step 3 greps 1/1/1, 1, 1, 0, 1, frontend diff empty) Check META-PLAN F29's Expected end state:
   - `grep -n "abbreviation: str | None = None" backend/models/recipe.py` hits twice (RecipeBase, RecipeUpdate).
   - `grep -n "leftover: bool = False" backend/models/meal_plan.py` hits once, and `grep -n "leftover: bool | None = None" backend/models/meal_plan.py` hits once.
   - `ls backend/scripts` lists `rebuild_recipe_mealplan_tables.py`.
   - Step 3's verify greps pass.
   - `git diff --name-only main -- frontend/` prints nothing.
-- [ ] **Live re-check** (read-only; the backend has stayed stopped since Step 4's gate). First run
+- [x] **Live re-check** - COMPLETE (2026-10-21; journal/WAL check printed nothing before and after; Post-check run on `M4I.db` printed `post-checks: all pass`, exit 0; `<P>` removed; backend not started since Step 4) (read-only; the backend has stayed stopped since Step 4's gate). First run
   `cd backend && ls M4I.db-journal M4I.db-wal 2>/dev/null || true`, which must print nothing. Then
   do Step 4's **Post-check run** with `<target>` = `M4I.db`, from `backend/`, writing the script
   fresh. On failure, stop (UNRESOLVED, quoting it, and noting whether the backend ran since Step 4).
   Once this box passes, the owner may start the backend from this branch.
-- [ ] Copy the **Manual checks** list below verbatim into your final report, under the heading
+- [x] - COMPLETE (2026-10-21; copied into the final report) Copy the **Manual checks** list below verbatim into your final report, under the heading
   "Manual checks for the owner".
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] - COMPLETE (2026-10-21; no failures) Investigate and fix any failures before marking the plan finished.
 
 **Manual checks** (owner, after Step 5's live re-check; not checkboxes). Until this PR merges,
 start the backend only from this branch. These run against the live household DB, so only read
@@ -557,7 +557,7 @@ Untick every Step 5 box too. Clear the `Pre-migration live facts:`, `Rollback sn
 `main`'s code instead, restoring the snapshot is enough: `main` runs on the legacy shape.
 
 ## Status
-finished: false
+finished: true
 
 Pre-migration live facts (2026-10-21): live   {'tables': ['dailynote', 'ingredient', 'mealplan', 'pantryitem', 'product', 'recipe', 'recipeingredientlink', 'recipeinstruction', 'recipekind', 'room', 'store', 'user'], 'recipe ids': [1, 2, 3, 4, 5, 6, 7, 8], 'mealplan ids': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44], 'mealplan recipe_ids': [1, 1, 7, 7, 8, 8, 5, 5, 6, 6, 2, 2, 4, 4, 4, 4, 1, 1, 2, 2, 1, 1, 1, 1, 7, 7, 7, 7, 6, 6, 6, 6, 6, 6, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], 'recipeingredientlink count': 48, 'recipeinstruction count': 45, 'duplicate titles': 0, 'foreign_key_check': []}
 
