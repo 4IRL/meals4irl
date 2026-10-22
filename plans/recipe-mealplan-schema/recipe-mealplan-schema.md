@@ -318,22 +318,23 @@ verbatim to `<P>/f29_postcheck.py`, run `PYTHONPATH=. .venv/bin/python <P>/f29_p
 and exit 0.
 
 **To-do:**
-- [ ] **Gate: the backend is stopped (owner confirmation).** If the line `Owner confirmed backend
+- [x] **Gate: the backend is stopped (owner confirmation).** - COMPLETE (2026-10-21; journal/WAL check printed nothing) If the line `Owner confirmed backend
   stopped: <date>` is not directly under this box, leave it unticked, write directly under it
   `UNRESOLVED — requires user decision/action: confirm the backend (uvicorn) is stopped and won't be started until Step 5's live re-check has passed`,
   end your final report with that same line, and stop. Orchestrator: when the owner confirms,
   replace the marker with `Owner confirmed backend stopped: <YYYY-MM-DD>` and resume. With the
   line present, run `ls M4I.db-journal M4I.db-wal 2>/dev/null || true`. It must print nothing;
   otherwise stop and name the file. Then tick. Never start or kill a process.
-- [ ] **State check.** Run the State read. On `legacy`, tick and continue. On `rebuilt`, tick, mark
+  Owner confirmed backend stopped: 2026-10-21
+- [x] **State check.** - COMPLETE (2026-10-21; State read printed `legacy`) Run the State read. On `legacy`, tick and continue. On `rebuilt`, tick, mark
   the preserve, backup, snapshot, rehearsal and live-rebuild boxes `N/A — live recipe/mealplan already
   rebuilt (<YYYY-MM-DD>)`, and continue at the live post-check. Anything else: stop (UNRESOLVED).
-- [ ] **Preserve any existing backup** (Resume guard):
+- [x] **Preserve any existing backup** (Resume guard): - COMPLETE (2026-10-21; printed `preserved M4I.db.bak as M4I.db.bak.pre-f29-2026-10-21`)
   ```sh
   .venv/bin/python -c "import os, datetime; src = 'M4I.db.bak'; dst = 'M4I.db.bak.pre-f29-' + datetime.date.today().isoformat(); print(dst + ' already exists; left as is' if os.path.exists(dst) else (os.rename(src, dst) or 'preserved ' + src + ' as ' + dst) if os.path.exists(src) else 'no prior ' + src + '; nothing to preserve')"
   ```
   Record the printed line.
-- [ ] **Fresh online backup, then compare with live** (Resume guard). Run
+- [x] **Fresh online backup, then compare with live** (Resume guard). - COMPLETE (2026-10-21; comparison exit 0, lines equal, `foreign_key_check` empty, `duplicate titles` 0) Run
   `.venv/bin/python -c "import sqlite3; s=sqlite3.connect('M4I.db'); d=sqlite3.connect('M4I.db.bak'); s.backup(d); d.close(); s.close()"`,
   then the read-only **comparison one-liner**, with the copy to compare as its argument:
   ```sh
@@ -362,7 +363,7 @@ and exit 0.
   the line recorded here becomes the reference. A non-zero `duplicate titles` is no longer a stop:
   the rebuild merges them (DD-6) and prints what it merged; record the count. Record the `live`
   line under `## Status` as `Pre-migration live facts (<YYYY-MM-DD>): …`, replacing any earlier such line.
-- [ ] **Pre-migration snapshot** (Resume guard). Write the rollback source
+- [x] **Pre-migration snapshot** (Resume guard). - COMPLETE (2026-10-21; printed `wrote M4I.db.pre-f29-migration from live M4I.db (legacy)`, comparison exit 0) Write the rollback source
   `M4I.db.pre-f29-migration`, which only this box writes. When the line
   `Refresh: stale-backup re-entry <date>` is directly under this box, append the argument `refresh`
   after the closing `"`:
@@ -391,7 +392,7 @@ and exit 0.
   and compare again. It must exit 0, else stop (UNRESOLVED). Delete any `Refresh: …` line, and set
   the `## Status` line `Rollback snapshot: backend/M4I.db.pre-f29-migration (<printed line>,
   <YYYY-MM-DD>)`.
-- [ ] **Rehearse on a copy** (Resume guard):
+- [x] **Rehearse on a copy** (Resume guard): - COMPLETE (2026-10-21; `recipe, mealplan: rebuilt (8 recipes, 44 meal plans copied)`, no merged/dropped lines; post-check `post-checks: all pass`; re-run `recipe, mealplan: already rebuilt, nothing to do`; rehearsal dir and `<P>` removed)
   ```sh
   B="$PWD"; R="${TMPDIR:?}/f29-rehearsal"; rm -rf "$R" && mkdir -p "$R" && .venv/bin/python -c "import sqlite3,sys; r=sys.argv[1]; s=sqlite3.connect('file:M4I.db.pre-f29-migration?mode=ro', uri=True); d=sqlite3.connect(r+'/M4I.db'); s.backup(d); b=sqlite3.connect(r+'/M4I.db.bak'); d.backup(b); b.close(); d.close(); s.close()" "$R" && (cd "$R" && PYTHONPATH="$B" "$B/.venv/bin/python" -m scripts.rebuild_recipe_mealplan_tables)
   ```
@@ -410,7 +411,7 @@ and exit 0.
   `<P>`), and stop (UNRESOLVED). Live is untouched, and the defect is in Step 2's script or Step 1's
   models. On resume, fix the script or model and its tests, run `.venv/bin/pytest`, and re-run this
   box; this step's commit carries the fix.
-- [ ] **Live rebuild** (Resume guard). Run `.venv/bin/python -m scripts.rebuild_recipe_mealplan_tables`,
+- [x] **Live rebuild** (Resume guard). - COMPLETE (2026-10-21; State read `legacy`, then `recipe, mealplan: rebuilt (8 recipes, 44 meal plans copied)`, exit 0) Run `.venv/bin/python -m scripts.rebuild_recipe_mealplan_tables`,
   expecting the same line as the rehearsal. **Stale-backup re-entry:** if it exits with a message
   starting `M4I.db.bak is older than M4I.db.` and the State read still prints `legacy`, nothing was
   written. In that case leave this box unticked, untick the fresh-backup, snapshot and rehearsal
@@ -418,13 +419,13 @@ and exit 0.
   from the fresh-backup box in this run. If it recurs in the same run, stop (UNRESOLVED: something
   is writing `M4I.db`). On any other error, stop (UNRESOLVED, with the error and the State read):
   the transaction rolled back, so restore nothing.
-- [ ] **Live post-check** (read-only; every pass). Do the **Post-check run** with `<target>` =
+- [x] **Live post-check** (read-only; every pass). - COMPLETE (2026-10-21; `post-checks: all pass`, exit 0, `<P>` removed) Do the **Post-check run** with `<target>` =
   `M4I.db`. On failure, stop (UNRESOLVED) and do not restore: `## Rollback` is the owner's call.
-- [ ] **Live idempotent re-run.** Run `.venv/bin/python -c "import os; print(os.path.getmtime('M4I.db.bak'), os.path.getmtime('M4I.db'))"`
+- [x] **Live idempotent re-run.** - COMPLETE (2026-10-21; `recipe, mealplan: already rebuilt, nothing to do`, exit 0; mtime pairs equal before and after: `1792631383.4148922 1792631412.0065897`) Run `.venv/bin/python -c "import os; print(os.path.getmtime('M4I.db.bak'), os.path.getmtime('M4I.db'))"`
   immediately before and after `.venv/bin/python -m scripts.rebuild_recipe_mealplan_tables`. The
   module must print `recipe, mealplan: already rebuilt, nothing to do` and exit 0, and the two
   printed pairs must be equal (nothing was written).
-- [ ] Write the results (the preserve line, the rehearsal, live and re-run outputs, and the
+- [x] - COMPLETE (2026-10-21; results under `## Status` → `Live DB migration:`) Write the results (the preserve line, the rehearsal, live and re-run outputs, and the
   post-check output) under `## Status` → `Live DB migration:`, dated.
 
 **Post-check script** (read-only; `argv[1]` is the rebuilt DB, `argv[2]` the snapshot). It derives
@@ -557,3 +558,16 @@ Untick every Step 5 box too. Clear the `Pre-migration live facts:`, `Rollback sn
 
 ## Status
 finished: false
+
+Pre-migration live facts (2026-10-21): live   {'tables': ['dailynote', 'ingredient', 'mealplan', 'pantryitem', 'product', 'recipe', 'recipeingredientlink', 'recipeinstruction', 'recipekind', 'room', 'store', 'user'], 'recipe ids': [1, 2, 3, 4, 5, 6, 7, 8], 'mealplan ids': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44], 'mealplan recipe_ids': [1, 1, 7, 7, 8, 8, 5, 5, 6, 6, 2, 2, 4, 4, 4, 4, 1, 1, 2, 2, 1, 1, 1, 1, 7, 7, 7, 7, 6, 6, 6, 6, 6, 6, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3], 'recipeingredientlink count': 48, 'recipeinstruction count': 45, 'duplicate titles': 0, 'foreign_key_check': []}
+
+Rollback snapshot: backend/M4I.db.pre-f29-migration (wrote M4I.db.pre-f29-migration from live M4I.db (legacy), 2026-10-21)
+
+Live DB migration: (2026-10-21)
+- Gate: journal/WAL check printed nothing. State read: `legacy`.
+- Preserve: `preserved M4I.db.bak as M4I.db.bak.pre-f29-2026-10-21`.
+- Fresh backup comparison (M4I.db.bak) and snapshot comparison (M4I.db.pre-f29-migration): both exit 0, lines equal to the pre-migration live facts above.
+- Rehearsal: `recipe, mealplan: rebuilt (8 recipes, 44 meal plans copied)` (no `merged …` or `dropped …` lines); post-check `post-checks: all pass`; re-run `recipe, mealplan: already rebuilt, nothing to do`. Rehearsal dir removed.
+- Live rebuild: State read `legacy`, then `recipe, mealplan: rebuilt (8 recipes, 44 meal plans copied)`.
+- Live post-check: `post-checks: all pass`.
+- Live idempotent re-run: `recipe, mealplan: already rebuilt, nothing to do`; mtimes (M4I.db.bak, M4I.db) `1792631383.4148922 1792631412.0065897` before and after (nothing written).
