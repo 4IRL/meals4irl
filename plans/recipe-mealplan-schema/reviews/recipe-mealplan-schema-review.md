@@ -134,7 +134,7 @@ All Pass 1 fixes were re-verified against the code. Step 1 was built in a `$TMPD
 | 2 | DROP TRIGGER before the merge | Fully honors drop-and-report; more code and a test |
 
 **Labels:** kind=dd category=approach reversible=yes rework=low · Recommended: 1
-**Chosen:** Accept + prose note (asked, dd-261021-022)
+**Chosen:** Accept + prose note (asked, dd-261021-022) _(superseded at Step 2 implementation review by dd-261021-031: strays are dropped explicitly before the merge, because a trigger writing to an uncounted table would not be caught by the count checks)_
 
 #### P2-DD-2: [Step 4] Re-arm the backend-stopped gate on a stop before the live rebuild
 | # | Option | Trade-off |
