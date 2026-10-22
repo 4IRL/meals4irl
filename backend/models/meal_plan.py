@@ -27,6 +27,7 @@ class MealPlanBase(SQLModel):
     mealOfDay: str
     user_id: int = Field(foreign_key="user.id")
     recipe_id: int = Field(foreign_key="recipe.id")
+    leftover: bool = False
 
 
 class MealPlan(MealPlanBase, table=True):
@@ -56,6 +57,7 @@ class MealPlanUpdate(SQLModel):
     mealOfDay: str | None = None
     user_id: int | None = None
     recipe_id: int | None = None
+    leftover: bool | None = None
 
     @field_validator("date", mode="before")
     @classmethod
@@ -66,3 +68,10 @@ class MealPlanUpdate(SQLModel):
         if raw_value is None:
             raise ValueError("date cannot be null")
         return _parse_iso_z_date(raw_value)
+
+    @field_validator("leftover", mode="before")
+    @classmethod
+    def reject_null_leftover(cls, raw_value: object) -> object:
+        if raw_value is None:
+            raise ValueError("leftover cannot be null")
+        return raw_value

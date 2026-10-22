@@ -99,7 +99,7 @@ tests never touch `M4I.db`.
 Add both fields to the models so they flow through POST/GET/PUT. Router tests go first.
 
 **To-do:**
-- [ ] **Red (recipes)** in `backend/tests/test_recipes_router.py`: add `"abbreviation": None` to the
+- [x] **Red (recipes)** (2026-10-21) in `backend/tests/test_recipes_router.py`: add `"abbreviation": None` to the
   three exact-dict asserts named in Research Findings. Add these tests, each using
   `_seed_recipe_kind(client)` and following the file's flat `test_<verb>_<resource>_<behavior>(client)` style:
   - `test_post_recipe_with_abbreviation_returns_it`: POST `{"title": "Beef Chili", "recipe_kind_id": 1, "abbreviation": "BC"}` → 200, body `abbreviation == "BC"`, and `GET /recipes/` lists it with `"abbreviation": "BC"`.
@@ -112,7 +112,7 @@ Add both fields to the models so they flow through POST/GET/PUT. Router tests go
   - `test_put_recipe_explicit_null_title_returns_422` and `test_put_recipe_explicit_null_recipe_kind_id_returns_422` (DD-3): PUT `{"title": null}` / `{"recipe_kind_id": null}` → 422, and GET `/recipe/1` is unchanged. Before adding them, `grep -n "null" backend/tests/test_recipes_router.py`: if an existing test asserts 409 for either explicit null, change it to expect 422 in this same box.
   Run `cd backend && .venv/bin/pytest tests/test_recipes_router.py -v` and confirm the new and
   updated tests fail (missing key, or `abbreviation` ignored).
-- [ ] **Green (recipes)** in `backend/models/recipe.py`: replace `from pydantic import model_validator`
+- [x] **Green (recipes)** (2026-10-21) in `backend/models/recipe.py`: replace `from pydantic import model_validator`
   with `from pydantic import ValidationInfo, field_validator, model_validator`. Add a module-level function above `RecipeBase`:
   ```python
   def _normalize_abbreviation(raw_value: object) -> object:
@@ -134,7 +134,7 @@ Add both fields to the models so they flow through POST/GET/PUT. Router tests go
   raising `ValueError(f"{info.field_name} cannot be null")` on `None`. No router
   change: `create_recipe` uses `recipe.model_dump(...)`, `_build_recipe_public_full` uses
   `db_recipe.model_dump()`, and PUT uses `apply_update`. Re-run the file: all green.
-- [ ] **Red (meal plans)** in `backend/tests/test_meal_plans_router.py`: add `"leftover": False` to
+- [x] **Red (meal plans)** (2026-10-21) in `backend/tests/test_meal_plans_router.py`: add `"leftover": False` to
   the two exact-dict asserts. Add these tests, using `_seed_basics(client)`:
   - `test_post_meal_plan_defaults_leftover_false`: POST without `leftover` → `False`.
   - `test_post_meal_plan_with_leftover_true`: POST `{..., "leftover": true}` → `True`, and `GET /meal_plans/?start_date=2026-05-14` returns it with `"leftover": True`.
@@ -142,7 +142,7 @@ Add both fields to the models so they flow through POST/GET/PUT. Router tests go
   - `test_put_meal_plan_sets_leftover`: PUT `{"leftover": true}` → 200 `True`, other fields unchanged.
   - `test_put_meal_plan_explicit_null_leftover_returns_422`: PUT `{"leftover": null}` → 422, and GET still shows `False` (model: `test_put_meal_plan_explicit_null_date_returns_422`).
   Run `cd backend && .venv/bin/pytest tests/test_meal_plans_router.py -v` and confirm they fail.
-- [ ] **Green (meal plans)** in `backend/models/meal_plan.py`: add `leftover: bool = False` as the
+- [x] **Green (meal plans)** (2026-10-21) in `backend/models/meal_plan.py`: add `leftover: bool = False` as the
   **last** field of `MealPlanBase`, after `recipe_id`. On `MealPlanUpdate`, add
   `leftover: bool | None = None` and a separate validator. Keep `parse_date` as is:
   ```python
@@ -155,7 +155,7 @@ Add both fields to the models so they flow through POST/GET/PUT. Router tests go
   ```
   Re-run the file: all green. No seeder change: `instantiate_db_meal_plans` and
   `instantiate_db_recipes` in `app.py` rely on the defaults.
-- [ ] Run the full backend suite, `cd backend && .venv/bin/pytest`. It must pass with exactly 5
+- [x] (2026-10-21: 481 passed, 5 skipped; both DDL strings match) Run the full backend suite, `cd backend && .venv/bin/pytest`. It must pass with exactly 5
   skips. Then run `.venv/bin/python -c 'from sqlalchemy.schema import CreateTable; from sqlalchemy.dialects import sqlite; import models; from models.recipe import Recipe; from models.meal_plan import MealPlan; [print(repr(str(CreateTable(m.__table__).compile(dialect=sqlite.dialect())).strip())) for m in (Recipe, MealPlan)]'`
   from `backend/` and confirm the two strings equal the `create_all` DDL in Research Findings.
   If they differ, fix the field order, not the expected text.

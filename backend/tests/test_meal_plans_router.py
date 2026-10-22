@@ -29,6 +29,7 @@ def test_post_meal_plan_creates(client):
         "mealOfDay": "Breakfast",
         "user_id": 1,
         "recipe_id": 1,
+        "leftover": False,
     }
 
 
@@ -98,6 +99,7 @@ def test_get_meal_plan_by_id_returns_full_shape(client):
         "mealOfDay": "Breakfast",
         "user_id": 1,
         "recipe_id": 1,
+        "leftover": False,
     }
 
 
@@ -255,3 +257,46 @@ def test_put_meal_plan_orphan_recipe_id_returns_409(client):
     response = client.put("/meal_plan/1", json={"recipe_id": 999})
     assert response.status_code == 409
     assert response.json() == {"detail": "Meal plan already exists."}
+
+
+_BREAKFAST = {"date": "2026-05-14", "mealOfDay": "Breakfast", "user_id": 1, "recipe_id": 1}
+
+
+def test_post_meal_plan_defaults_leftover_false(client):
+    _seed_basics(client)
+    response = client.post("/meal_plan", json=_BREAKFAST)
+    assert response.status_code == 200
+    assert response.json()["leftover"] is False
+
+
+def test_post_meal_plan_with_leftover_true(client):
+    _seed_basics(client)
+    response = client.post("/meal_plan", json={**_BREAKFAST, "leftover": True})
+    assert response.status_code == 200
+    assert response.json()["leftover"] is True
+    list_response = client.get("/meal_plans/?start_date=2026-05-14")
+    assert list_response.status_code == 200
+    assert list_response.json()[0]["leftover"] is True
+
+
+def test_post_meal_plan_explicit_null_leftover_returns_422(client):
+    _seed_basics(client)
+    response = client.post("/meal_plan", json={**_BREAKFAST, "leftover": None})
+    assert response.status_code == 422
+
+
+def test_put_meal_plan_sets_leftover(client):
+    _seed_basics(client)
+    client.post("/meal_plan", json=_BREAKFAST)
+    response = client.put("/meal_plan/1", json={"leftover": True})
+    assert response.status_code == 200
+    assert response.json() == {"id": 1, **_BREAKFAST, "leftover": True}
+
+
+def test_put_meal_plan_explicit_null_leftover_returns_422(client):
+    _seed_basics(client)
+    client.post("/meal_plan", json=_BREAKFAST)
+    response = client.put("/meal_plan/1", json={"leftover": None})
+    assert response.status_code == 422
+    assert "leftover cannot be null" in response.text
+    assert client.get("/meal_plan/1").json()["leftover"] is False
