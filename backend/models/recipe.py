@@ -1,7 +1,7 @@
 from datetime import date
 from typing import TYPE_CHECKING
 
-from pydantic import model_validator
+from pydantic import ValidationInfo, field_validator, model_validator
 from sqlmodel import Relationship, Field, SQLModel
 
 from .ingredient import IngredientPublic
@@ -18,6 +18,14 @@ if TYPE_CHECKING:
     from .recipe_kind import RecipeKind
 
 
+def _normalize_abbreviation(raw_value: object) -> object:
+    """Strip whitespace and store a blank abbreviation as None (not unique: many recipes may share one)."""
+    if isinstance(raw_value, str):
+        stripped = raw_value.strip()
+        return stripped or None
+    return raw_value
+
+
 class RecipeBase(SQLModel):
     # Unique on the `Recipe` table (a duplicate raises IntegrityError -> 409 in the
     # router); inert metadata on the non-table subclasses.
@@ -25,6 +33,9 @@ class RecipeBase(SQLModel):
     lastAssigned: date | None = None
     notes: str | None = None
     recipe_kind_id: int = Field(foreign_key="recipekind.id")
+    abbreviation: str | None = None
+
+    normalize_abbreviation = field_validator("abbreviation", mode="before")(_normalize_abbreviation)
 
 
 class Recipe(RecipeBase, table=True):
@@ -61,6 +72,18 @@ class RecipeUpdate(SQLModel):
     lastAssigned: date | None = None
     notes: str | None = None
     recipe_kind_id: int | None = None
+    abbreviation: str | None = None
+
+    # RecipeUpdate subclasses SQLModel directly (not RecipeBase), so PUT payloads
+    # need the same abbreviation normalization applied explicitly.
+    normalize_abbreviation = field_validator("abbreviation", mode="before")(_normalize_abbreviation)
+
+    @field_validator("title", "recipe_kind_id", mode="before")
+    @classmethod
+    def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
+        if raw_value is None:
+            raise ValueError(f"{info.field_name} cannot be null")
+        return raw_value
 
 
 class RecipeIngredientLinkPublic(SQLModel):

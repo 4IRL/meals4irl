@@ -42,6 +42,7 @@ def test_post_recipe_creates_with_seeded_recipe_kind(client):
         "lastAssigned": None,
         "notes": None,
         "recipe_kind_id": 1,
+        "abbreviation": None,
         "recipeIngredients": [],
         "instructions": [],
     }
@@ -75,6 +76,7 @@ def test_post_recipe_with_all_fields_creates(client):
         "lastAssigned": "2026-05-14",
         "notes": "Tasty",
         "recipe_kind_id": 1,
+        "abbreviation": None,
         "recipeIngredients": [],
         "instructions": [],
     }
@@ -99,6 +101,7 @@ def test_get_recipe_by_id_returns_full_shape(client):
         "lastAssigned": "2026-05-14",
         "notes": "Tasty",
         "recipe_kind_id": 1,
+        "abbreviation": None,
         "recipeIngredients": [],
         "instructions": [],
     }
@@ -648,3 +651,92 @@ def test_put_recipe_scalar_only_preserves_nested_children(client):
     assert body["recipeIngredients"][0]["ingredient"]["name"] == "flour"
     assert len(body["instructions"]) == 1
     assert body["instructions"][0]["content"][0]["v"] == "Mix."
+
+
+def test_post_recipe_with_abbreviation_returns_it(client):
+    _seed_recipe_kind(client)
+    response = client.post(
+        "/recipe", json={"title": "Beef Chili", "recipe_kind_id": 1, "abbreviation": "BC"}
+    )
+    assert response.status_code == 200
+    assert response.json()["abbreviation"] == "BC"
+    list_response = client.get("/recipes/")
+    assert list_response.status_code == 200
+    assert list_response.json()[0]["abbreviation"] == "BC"
+
+
+def test_post_recipe_abbreviation_is_stripped(client):
+    _seed_recipe_kind(client)
+    response = client.post(
+        "/recipe", json={"title": "Beef Chili", "recipe_kind_id": 1, "abbreviation": "  BC  "}
+    )
+    assert response.status_code == 200
+    assert response.json()["abbreviation"] == "BC"
+
+
+def test_post_recipe_blank_abbreviation_becomes_null(client):
+    _seed_recipe_kind(client)
+    response = client.post(
+        "/recipe", json={"title": "Beef Chili", "recipe_kind_id": 1, "abbreviation": "   "}
+    )
+    assert response.status_code == 200
+    assert response.json()["abbreviation"] is None
+
+
+def test_post_recipe_abbreviation_not_unique(client):
+    _seed_recipe_kind(client)
+    first = client.post(
+        "/recipe", json={"title": "Beef Chili", "recipe_kind_id": 1, "abbreviation": "BC"}
+    )
+    second = client.post(
+        "/recipe", json={"title": "Bean Curry", "recipe_kind_id": 1, "abbreviation": "BC"}
+    )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["abbreviation"] == "BC"
+    assert second.json()["abbreviation"] == "BC"
+
+
+def test_put_recipe_sets_abbreviation(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
+    response = client.put("/recipe/1", json={"abbreviation": "PC"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["abbreviation"] == "PC"
+    assert body["title"] == "Pancakes"
+
+
+def test_put_recipe_explicit_null_clears_abbreviation(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1, "abbreviation": "PC"})
+    assert client.get("/recipe/1").json()["abbreviation"] == "PC"
+    response = client.put("/recipe/1", json={"abbreviation": None})
+    assert response.status_code == 200
+    assert response.json()["abbreviation"] is None
+
+
+def test_put_recipe_blank_abbreviation_becomes_null(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1, "abbreviation": "PC"})
+    response = client.put("/recipe/1", json={"abbreviation": "  "})
+    assert response.status_code == 200
+    assert response.json()["abbreviation"] is None
+
+
+def test_put_recipe_explicit_null_title_returns_422(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
+    before = client.get("/recipe/1").json()
+    response = client.put("/recipe/1", json={"title": None})
+    assert response.status_code == 422
+    assert client.get("/recipe/1").json() == before
+
+
+def test_put_recipe_explicit_null_recipe_kind_id_returns_422(client):
+    _seed_recipe_kind(client)
+    client.post("/recipe", json={"title": "Pancakes", "recipe_kind_id": 1})
+    before = client.get("/recipe/1").json()
+    response = client.put("/recipe/1", json={"recipe_kind_id": None})
+    assert response.status_code == 422
+    assert client.get("/recipe/1").json() == before
