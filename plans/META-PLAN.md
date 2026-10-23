@@ -508,8 +508,8 @@ idempotent and backup-gated and keeps the data policy in invariant 2.
 - **Open push-review minors from #42** *(`plans/recipe-mealplan-schema/reviews/push-review-feature-recipe-mealplan-schema.md`)*:
   use the shared `reject_null_for_required_field` validator on `MealPlanUpdate`; print the
   child rows dropped with merged duplicates; drop or report stray views on recipe/mealplan;
-  simplify the duplicate-group query; test a `leftover` True → False PUT and a recipe-side
-  missing-column abort. None may change the recipe/mealplan DDL or model columns. Promote
+  simplify the duplicate-group query; test a `leftover` True → False PUT, a recipe-side
+  missing-column abort and a row-count-mismatch abort. None may change the recipe/mealplan DDL or model columns. Promote
   through `/new-feature`, or fold the `MealPlanUpdate` one into F30, which edits meal plans. S.
 - **Store/storeOrder invariants for F19/F20** *(from #30 type review)*: `Store.name` accepts
   empty/whitespace; `color` case is not normalized; `storeOrder` may be set while `store_id`
