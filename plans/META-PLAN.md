@@ -50,18 +50,17 @@
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that has landed: F18's schema and rebuild template (#30) and F7's
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
-(#42: `Recipe.abbreviation`, `MealPlan.leftover`) have landed; F31 (convertible units),
-then F12–F14, remain, with F19
-(store manager) → F20 (product form) supplying the stores the grocery list sorts and filters
-by, F30 (abbreviation + leftover UI) building on F29, and F8 and F10 alongside. Phase 4's
-household deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
-Phase 3 closing (F14) and on the external `homelab` step 1 (Pi 5 bootstrap). Phase 4's
-kiosk and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they
-come up. F15, F21 and F22 (Phase 6: per-day notes, planner outside-click, permanent founding
-user) already have one and are free-floating, runnable whenever the owner picks them up.
-Phase 5's recipe ingestion is F23 (the format) → F24 (shared draft review → save flow) →
-F25–F28 (one source each: pasted text, website URLs, cooking videos, photos); F23 has no
-prerequisites but sits after Phase 4 by phase order.
+(#42: `Recipe.abbreviation`, `MealPlan.leftover`) have landed; F31 (convertible units), then
+F12–F14, remain, with F19 (store manager) → F20 (product form) supplying the stores the
+grocery list sorts and filters by, F30 (abbreviation + leftover UI) building on F29, and F8
+and F10 alongside. Phase 4's household deployment is F16 (go-live at `meals.milarachi.app`)
+→ F17 (deploy-on-merge), gated on Phase 3 closing (F14) and on the external `homelab` step 1
+(Pi 5 bootstrap). Phase 4's kiosk and PWA work, and the rest of Phases 5–6, get F-IDs
+through `/new-feature` when they come up. F15, F21 and F22 (Phase 6: per-day notes, planner
+outside-click, permanent founding user) already have one and are free-floating, runnable
+whenever the owner picks them up. Phase 5's recipe ingestion is F23 (the format) → F24
+(shared draft review → save flow) → F25–F28 (one source each: pasted text, website URLs,
+cooking videos, photos); F23 has no prerequisites but sits after Phase 4 by phase order.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -76,8 +75,9 @@ than have F12 report unconvertible Products, so the grocery critical path is
 F31 → F12 → F13 → F14. F12 is the largest remaining Phase 3 feature (intake estimate L,
 unscored): re-score it at planning, where a §4.2 split may fire. F30 (the UI) gates nothing
 in Phase 3's chain. F10, F19, F8 and F30 can run beside F31/F12 in worktrees; F19 and F20
-must both land before F13. F30 and F15 both edit the planner grid (see *Couplings*); F31
-and F20 both edit the Product create form (see *Couplings to honor (catalog)*).
+must both land before F13. F30 and F15 both edit the planner grid (see *Couplings to honor
+(planner)*); F31 and F20 both edit the Product create form (see *Couplings to honor
+(catalog)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -1461,7 +1461,8 @@ sauces may be 32 `fl oz` or 20 `g` Products; both stay valid.
 units at the source instead of having F12 report unconvertible Products, so it moves ahead
 of F12 on the critical path.
 
-**Dependencies.** None.
+**Dependencies.** Soft: F20 (it also edits the Product create form; whichever lands second
+rebases onto the first).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
@@ -1511,7 +1512,10 @@ of F12 on the critical path.
 `unit_conversion` tests for g ↔ `ea` (egg: 3 `x` → 150 g, 12 `ea` → 600 g, 100 g → 2 `ea`),
 `x` ≡ `ea`, `ea` ↔ `cup` erroring and `ea` ↔ g with no per-`ea` density erroring; Vitest for
 `ea` rendering as `x`; ingredient router tests for a
-per-`ea` density; Vitest for the constants and the create form's unit options
+per-`ea` density, plus a `GET /ingredient/{id}/convert` pin on an ingredient written to and
+read back from the DB, once with a volume `volumeUnit` and once with `ea` (it catches the
+widened column reading back plain value strings, not enum members: the `.value` calls in
+`routers/ingredients.py`); Vitest for the constants and the create form's unit options
 (`ScanModal.test.tsx`).
 
 **Open risks / decisions.** (a) Naming: `volumeUnit` holding `ea` misreads; rename through
@@ -1586,9 +1590,9 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   and F14 risk (a) (ingredient-only lines after it). Sort and filter come from
   `product.store_id`/`storeOrder` (columns from F18, stores from F19, assignment from F20), with ingredient-only lines on top in every filter. F14 restores
   archived pantry rows rather than duplicating them (invariant 5).
-- **Couplings to honor:** every new API client (`storesAPI`, `GroceryAPI`, `DailyNoteAPI`)
-  goes through the same-origin `/api` base and matches the backend's trailing-slash routes
-  exactly (invariant 10); no feature widens the CORS allowlist.
+- **Couplings to honor (API clients):** every new API client (`storesAPI`, `GroceryAPI`,
+  `DailyNoteAPI`) goes through the same-origin `/api` base and matches the backend's
+  trailing-slash routes exactly (invariant 10); no feature widens the CORS allowlist.
 - **Couplings to honor (deployment):** F16's Caddy snippet is the production form of
   invariant 10's dev proxy, so both strip `/api` the same way. F18/F7's table-rebuild
   scripts and F29's recipe/mealplan rebuild are what F17's deploy script runs after its pre-deploy
