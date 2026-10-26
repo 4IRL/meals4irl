@@ -798,10 +798,9 @@ regenerating resets it while the plan still needs it. (b) Un-checking a line by 
 reverse the restock or leave the pantry alone. A manual re-add (`POST /grocery_item`, F11
 decision a) also unchecks a checked line and means buy again, so it must never reverse a
 restock; nor may generation's reset of a checked line (F12 risk (e)). Restock, and any
-reversal (b) settles on, hooks only into the user's check/uncheck PUT of `checked`, never
-into generation's reset. Restock, and any reversal, fire only when `checked` actually
-changes (false→true, or true→false), so a repeated PUT is idempotent; F14 planning settles
-the details.
+reversal (b) settles on, hooks only into the user's check/uncheck PUT of `checked` and
+fires only when `checked` actually changes (false→true, or true→false), so a repeated PUT
+is idempotent; F14 planning settles the details.
 (c) A restored archived row: add to its `qty` or overwrite it.
 (d) Several listed rows for the Product in different rooms: whether the latest-room row
 gains the stock.

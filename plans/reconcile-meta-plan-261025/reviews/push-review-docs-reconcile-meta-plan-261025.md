@@ -32,3 +32,26 @@ F31 intake is complete and consistent; only minor stale wording remains.
 - [x] **Add a soft F31 note to F20's Dependencies** — `plans/META-PLAN.md` (F20 section) — F31 narrows the Product create form's unit options; whichever lands second rebases onto the first.
 - [x] **Reword "Where the work stands"** — `plans/META-PLAN.md` — "F31 (convertible units), then F12–F14, remain".
 - [x] **Fix the catalog cross-reference** — `plans/META-PLAN.md` (Shortest path) — use "*Couplings to honor (catalog)*".
+
+## Review 2
+Generated: 2026-10-26 06:58
+Comparison: origin/docs/reconcile-meta-plan-261025 44093633e808c8786e43c08cfdb3dd6309bb4f24..cdcc3e9e34fe47775518491c24633acc0df5cbcb
+Verdict: **PUSHED WITH MINOR FINDINGS**
+Mode: docs-only
+
+### Results by Reviewer
+
+#### 2. Correctness — PASS
+All cross-references (*Couplings to honor* labels, F12 risks (d)/(e), F14 risks (a)/(b), push-review items) resolve, and the code names cited match the backend.
+- minor — `plans/META-PLAN.md` ~796: F14 risk (b) says twice that restock/reversal hooks only into the check/uncheck PUT and fires only on an actual `checked` change.
+
+#### 5. Completeness & Cleanup — PASS
+All seven Review 1 items are checked and applied in META-PLAN; no placeholders or dangling refs.
+- minor — `plans/META-PLAN.md` (F12 `source` bullet ~655, Baseline ~477, *Couplings to honor (grocery)* ~1594): edited paragraphs leave lines past the file's ~92-column wrap.
+
+### To-Do: Required Changes
+
+- [x] **Merge the duplicated F14 risk (b) sentences** — `plans/META-PLAN.md` (F14 Open risks / decisions, risk (b)) — fold the two "Restock, and any reversal…" statements (hook only into the check/uncheck PUT; fire only when `checked` actually changes, so a repeated PUT is idempotent) into one sentence.
+- [ ] **Re-wrap over-long lines** — `plans/META-PLAN.md` (F12 `source` bullet, Baseline, *Couplings to honor (grocery)*) — re-wrap the edited paragraphs to the file's ~92-column width.
+
+6b: 0 misses (both findings sit on text added or reflowed in this push, outside Review 1's diff)
