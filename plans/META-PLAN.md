@@ -474,11 +474,11 @@ ingredient line's `qty` is an amount in its required `IngredientLineUnit` (mass 
 the quantity.** `manual` lines (created by `POST /grocery_item`, or any PUT that sets `qty` or
 `unit`) are never written by generation (F12 narrows this, owner 2026-10-23: a checked line
 with a positive shortfall may be reset as `generated`; F12 risk (e)). A PUT of `checked`
-alone leaves `source` unchanged, and the API never writes `source` directly. A manual re-add of an existing line unchecks it and
-sets its `qty`/`unit` to the posted values, never summing. A checked line keeps its
-Product/Ingredient's unique slot. List responses embed the Product (`store_id`, `storeOrder`)
-and the Ingredient. Routes and 409/422 behavior are as in Baseline *Interfaces*; a rebuild of
-`product` or `ingredient` must keep invariant 12.
+alone leaves `source` unchanged, and the API never writes `source` directly. A manual re-add
+of an existing line unchecks it and sets its `qty`/`unit` to the posted values, never
+summing. A checked line keeps its Product/Ingredient's unique slot. List responses embed the
+Product (`store_id`, `storeOrder`) and the Ingredient. Routes and 409/422 behavior are as in
+Baseline *Interfaces*; a rebuild of `product` or `ingredient` must keep invariant 12.
 
 **F29 — Recipe/meal-plan schema: abbreviation + leftover** (#42). Targeted by F12 (skips
 `leftover` meal plans), F30 (sets and shows `abbreviation`, labels and creates `leftover`
@@ -653,14 +653,14 @@ holds only an "F12 in-progress" status commit from the stopped 2026-10-23 run; r
   `generated`, counts as available in the shortfall. A positive shortfall is written only
   to an unchecked `generated` line (raising its `qty`), to a checked line (reset, below) or
   to a new `generated` line. An **unchecked `manual` line is never modified**: its `qty`,
-  `unit` and `source` come out of generation byte-for-byte unchanged. When the remaining shortfall would land on a Product/Ingredient
-  whose line is unchecked and `manual`, nothing is written, and the response lists it as
-  "you set N, the plan needs M" for F13 to show. A **checked** line (`manual` or
-  `generated`) whose Product/Ingredient has a positive shortfall is unchecked and reset to
-  the shortfall as `generated`, overwriting its old `qty`, `unit` and `source` (owner,
-  2026-10-23, risk (e)), and the response lists it in `reset`; a checked line with no
-  shortfall stays checked and unchanged. Apart from that reset, generation never lowers or
-  deletes any line.
+  `unit` and `source` come out of generation byte-for-byte unchanged. When the remaining
+  shortfall would land on a Product/Ingredient whose line is unchecked and `manual`, nothing
+  is written, and the response lists it as "you set N, the plan needs M" for F13 to show. A
+  **checked** line (`manual` or `generated`) whose Product/Ingredient has a positive
+  shortfall is unchecked and reset to the shortfall as `generated`, overwriting its old
+  `qty`, `unit` and `source` (owner, 2026-10-23, risk (e)), and the response lists it in
+  `reset`; a checked line with no shortfall stays checked and unchanged. Apart from that
+  reset, generation never lowers or deletes any line.
 - A zero shortfall everywhere adds nothing, and the response says the list is already
   sufficient (no confirm modal).
 - Tests pin the owner's `ea` examples (F31): 3 eggs plus at most 9 more across the plan →
@@ -1587,8 +1587,9 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   feature double-counts a purchase. The open case is an undercount, where a bought line
   counts nowhere and regenerating resets it: see F12 risk (e) (the accepted gap before F14)
   and F14 risk (a) (ingredient-only lines after it). Sort and filter come from
-  `product.store_id`/`storeOrder` (columns from F18, stores from F19, assignment from F20), with ingredient-only lines on top in every filter. F14 restores
-  archived pantry rows rather than duplicating them (invariant 5).
+  `product.store_id`/`storeOrder` (columns from F18, stores from F19, assignment from F20),
+  with ingredient-only lines on top in every filter. F14 restores archived pantry rows
+  rather than duplicating them (invariant 5).
 - **Couplings to honor (API clients):** every new API client (`storesAPI`, `GroceryAPI`,
   `DailyNoteAPI`) goes through the same-origin `/api` base and matches the backend's
   trailing-slash routes exactly (invariant 10); no feature widens the CORS allowlist.

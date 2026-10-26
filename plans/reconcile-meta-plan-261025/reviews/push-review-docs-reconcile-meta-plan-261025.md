@@ -52,6 +52,6 @@ All seven Review 1 items are checked and applied in META-PLAN; no placeholders o
 ### To-Do: Required Changes
 
 - [x] **Merge the duplicated F14 risk (b) sentences** — `plans/META-PLAN.md` (F14 Open risks / decisions, risk (b)) — fold the two "Restock, and any reversal…" statements (hook only into the check/uncheck PUT; fire only when `checked` actually changes, so a repeated PUT is idempotent) into one sentence.
-- [ ] **Re-wrap over-long lines** — `plans/META-PLAN.md` (F12 `source` bullet, Baseline, *Couplings to honor (grocery)*) — re-wrap the edited paragraphs to the file's ~92-column width.
+- [x] **Re-wrap over-long lines** — `plans/META-PLAN.md` (F12 `source` bullet, Baseline, *Couplings to honor (grocery)*) — re-wrap the edited paragraphs to the file's ~92-column width.
 
 6b: 0 misses (both findings sit on text added or reflowed in this push, outside Review 1's diff)
