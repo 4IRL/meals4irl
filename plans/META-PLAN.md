@@ -799,7 +799,9 @@ reverse the restock or leave the pantry alone. A manual re-add (`POST /grocery_i
 decision a) also unchecks a checked line and means buy again, so it must never reverse a
 restock; nor may generation's reset of a checked line (F12 risk (e)). Restock, and any
 reversal (b) settles on, hooks only into the user's check/uncheck PUT of `checked`, never
-into generation's reset.
+into generation's reset. Restock, and any reversal, fire only when `checked` actually
+changes (false→true, or true→false), so a repeated PUT is idempotent; F14 planning settles
+the details.
 (c) A restored archived row: add to its `qty` or overwrite it.
 (d) Several listed rows for the Product in different rooms: whether the latest-room row
 gains the stock.
@@ -1571,11 +1573,11 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   pantry + unchecked lines) and writes only `generated` lines, apart from resetting a
   checked line with a new shortfall to that shortfall as `generated`, which may lower it
   (F12 risk (e)). F11's rule that a user's quantity edit makes a line `manual` is what
-  protects adjusted lines. F14 turns checked product lines into pantry stock, so the two together
-  never double-count a purchase (before F14, regenerating resets bought lines: the accepted
-  gap in F12 risk (e); after F14, ingredient-only lines depend on F14 risk (a)). Sort and
-  filter come from `product.store_id`/`storeOrder` (columns from F18, stores from F19,
-  assignment from F20), with ingredient-only lines on top in every filter. F14 restores
+  protects adjusted lines. F14 turns checked product lines into pantry stock, and neither
+  feature double-counts a purchase. The open case is an undercount, where a bought line
+  counts nowhere and regenerating resets it: see F12 risk (e) (the accepted gap before F14)
+  and F14 risk (a) (ingredient-only lines after it). Sort and filter come from
+  `product.store_id`/`storeOrder` (columns from F18, stores from F19, assignment from F20), with ingredient-only lines on top in every filter. F14 restores
   archived pantry rows rather than duplicating them (invariant 5).
 - **Couplings to honor:** every new API client (`storesAPI`, `GroceryAPI`, `DailyNoteAPI`)
   goes through the same-origin `/api` base and matches the backend's trailing-slash routes
