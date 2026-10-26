@@ -660,7 +660,7 @@ holds only an "F12 in-progress" status commit from the stopped 2026-10-23 run; r
   one 12-`ea` carton; a pantry row of 0.5 egg cartons counts as 6 eggs; 3 red bell peppers
   with a size-1 `ea` Product → a 3-container line.
 - Tests pin the capability 3 example (need 50 fl oz; 0.5 × 24 fl oz in stock → 2 × 24 fl
-  oz jars), a three-person shared dinner counted once, a leftover lunch adding nothing, a
+  oz containers), a three-person shared dinner counted once, a leftover lunch adding nothing, a
   "to taste" skip, a zero-product ingredient line, a two-product default, **regenerating
   twice adds nothing**, swapping one recipe and regenerating adds only that recipe's
   shortfall, **a manual line below the need is left unchanged and reported**, **a
