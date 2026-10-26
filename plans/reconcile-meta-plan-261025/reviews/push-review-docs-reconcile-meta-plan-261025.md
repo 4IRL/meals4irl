@@ -27,7 +27,7 @@ F31 intake is complete and consistent; only minor stale wording remains.
 
 - [x] **Reword the F12 capability-3 test pin** — `plans/META-PLAN.md` (F12 Expected end state) — change "2 × 24 fl oz jars" to "2 × 24 fl oz containers".
 - [x] **Update F13 open risk (d)** — `plans/META-PLAN.md` (F13 section) — say F31 removes packaging units and the manual-add picker offers `IngredientLineUnit` only, instead of warning about the jar/box tuple.
-- [ ] **Amend F12's `source` bullet** — `plans/META-PLAN.md` (F12 Expected end state) — state that never-modify covers only unchecked `manual` lines and that a checked line with a new shortfall is unchecked and reset to the shortfall as `generated` (owner, 2026-10-23).
+- [x] **Amend F12's `source` bullet** — `plans/META-PLAN.md` (F12 Expected end state) — state that never-modify covers only unchecked `manual` lines and that a checked line with a new shortfall is unchecked and reset to the shortfall as `generated` (owner, 2026-10-23).
 - [ ] **Name the model-type widening in F31** — `plans/META-PLAN.md` (F31 Expected end state) — add that `backend/models/ingredient.py`'s `volumeUnit` column (`values_stored_enum(volumeUnitsEnum)`) and Pydantic field types must widen to accept `ea` (e.g. `values_stored_enum(volumeUnitsEnum, countUnitsEnum)`), with no table rebuild.
 - [ ] **Add a soft F31 note to F20's Dependencies** — `plans/META-PLAN.md` (F20 section) — F31 narrows the Product create form's unit options; whichever lands second rebases onto the first.
 - [ ] **Reword "Where the work stands"** — `plans/META-PLAN.md` — "F31 (convertible units), then F12–F14, remain".

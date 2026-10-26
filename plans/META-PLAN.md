@@ -98,7 +98,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 - [ ] **F8** (added 2026-10-13): Ingredient substitutes: a link table to back the later swap UI.
 - [ ] **F10** (added 2026-10-13): Scan to attach a barcode to an existing Product from the pantry list.
-- [ ] **F12** (added 2026-10-13): Standing grocery list (rewrite of F3): generation engine for the planner's visible week; "to taste" and leftover meals skipped. (amended 2026-10-13: generation always diffs needs against pantry + current list and adds only the shortfall, so regenerating never duplicates; the shortfall function is reusable; `manual` lines, including generated lines the user re-quantified, are counted but never modified.) (amended 2026-10-25: depends on F31, convertible units; the owner's 2026-10-23 answers to risks (d) and (e) and the aggregation unit are recorded in its section.)
+- [ ] **F12** (added 2026-10-13): Standing grocery list (rewrite of F3): generation engine for the planner's visible week; "to taste" and leftover meals skipped. (amended 2026-10-13: generation always diffs needs against pantry + current list and adds only the shortfall, so regenerating never duplicates; the shortfall function is reusable; `manual` lines, including generated lines the user re-quantified, are counted but never modified.) (amended 2026-10-25: depends on F31, convertible units; the owner's 2026-10-23 answers to risks (d) and (e) and the aggregation unit are recorded in its section; (e) narrows never-modify to unchecked `manual` lines, since a checked line with a shortfall is reset as `generated`.)
 - [ ] **F13** (added 2026-10-13): Standing grocery list (rewrite of F4): Groceries tab, check-off hides a line, sorted by store order with a store filter.
 - [ ] **F14** (added 2026-10-13): Standing grocery list (rewrite of F5): check-off restocks the pantry automatically. (amended 2026-10-13: was an offer, now automatic; restock goes into the latest room for previously stocked Products or no room for new ones; rooms are fixed manually afterwards.)
 - [ ] **F15** (added 2026-10-13): capture free-text notes about each day that will help inform what recipes to select for the mealplan. For example, if a user adds a note 'Kids have soccer this evening' then they may select a less involved recipe for that day's dinner. notes should be displayed within the corresponding 'Days' column cell.
@@ -649,11 +649,15 @@ holds only an "F12 in-progress" status commit from the stopped 2026-10-23 run; r
   amount and unit.
 - **`source` decides what generation may write.** Every unchecked line, `manual` or
   `generated`, counts as available in the shortfall. A positive shortfall is written only
-  to a `generated` line (raising its `qty`) or to a new `generated` line. A **`manual`
-  line is never modified**: its `qty`, `unit` and `source` come out of generation
-  byte-for-byte unchanged. When the remaining shortfall would land on a Product/Ingredient
-  whose line is `manual`, nothing is written, and the response lists it as "you set N, the
-  plan needs M" for F13 to show. Generation never lowers or deletes any line.
+  to an unchecked `generated` line (raising its `qty`), to a checked line (reset, below) or
+  to a new `generated` line. An **unchecked `manual` line is never modified**: its `qty`,
+  `unit` and `source` come out of generation byte-for-byte unchanged. When the remaining shortfall would land on a Product/Ingredient
+  whose line is unchecked and `manual`, nothing is written, and the response lists it as
+  "you set N, the plan needs M" for F13 to show. A **checked** line (`manual` or
+  `generated`) whose Product/Ingredient has a positive shortfall is unchecked and reset to
+  the shortfall as `generated`, overwriting its old `qty`, `unit` and `source` (owner,
+  2026-10-23, risk (e)); a checked line with no shortfall stays checked and unchanged.
+  Apart from that reset, generation never lowers or deletes any line.
 - A zero shortfall everywhere adds nothing, and the response says the list is already
   sufficient (no confirm modal).
 - Tests pin the owner's `ea` examples (F31): 3 eggs plus at most 9 more across the plan →
@@ -664,8 +668,10 @@ holds only an "F12 in-progress" status commit from the stopped 2026-10-23 run; r
   "to taste" skip, a zero-product ingredient line, a two-product default, **regenerating
   twice adds nothing**, swapping one recipe and regenerating adds only that recipe's
   shortfall, **a manual line below the need is left unchanged and reported**, **a
-  generated line the user lowered (now `manual`) is not raised back**, and a manual line
-  above the need is not lowered.
+  generated line the user lowered (now `manual`) is not raised back**, a manual line
+  above the need is not lowered, **a checked line (`manual` or `generated`) with a positive
+  shortfall is unchecked and reset to it as `generated`**, and a checked line with no
+  shortfall is left checked and unchanged.
 - The inverted second example in the spec comment at `frontend/types/MealPlanTypes.ts:12-23`
   is fixed in passing. All suites green.
 
@@ -683,8 +689,8 @@ assumed per DD policy (reviewed at F12's merge gate): a link unit that still can
 recipe needs: resolved by F31 (no packaging units; mass ↔ `ea` through a per-`ea` density).
 Resolved by the owner, 2026-10-23: (d) never-stocked Products are eligible as the default
 Product, ranked after stocked ones (highest `id` first). (e) A checked line with a new
-shortfall is unchecked and reset to the shortfall as `generated`; the never-modify rule
-covers only unchecked `manual` lines (this amends the `source` bullet above). Aggregation:
+shortfall is reset as `generated`, and never-modify covers only unchecked `manual` lines
+(stated in the `source` bullet above). Aggregation:
 an ingredient's needs are summed in the chosen Product's `containerUnit`, so the container
 count is clear; a new ingredient line (no Product) uses base units (g / mL / `ea`). Fold
 #39's open push-review minors (Deferred follow-ups) into F12, which edits the same router.
@@ -1540,7 +1546,8 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   vocabulary, and F20 and F31 both edit the Product create form.
 - **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is
   the contract F12 merges into and F13 renders; F12 only ever adds (it diffs against
-  pantry + unchecked lines) and writes only `generated` lines. F11's rule that a user's
+  pantry + unchecked lines) and writes only `generated` lines, apart from resetting a
+  checked line with a new shortfall as `generated` (F12 risk e). F11's rule that a user's
   quantity edit makes a line `manual` is what protects adjusted lines. F14 turns checked
   lines into pantry stock, so the two together never double-count a purchase. Sort and
   filter come from `product.store_id`/`storeOrder` (columns from F18, stores from F19,
