@@ -77,7 +77,7 @@ F31 → F12 → F13 → F14. F12 is the largest remaining Phase 3 feature (intak
 unscored): re-score it at planning, where a §4.2 split may fire. F30 (the UI) gates nothing
 in Phase 3's chain. F10, F19, F8 and F30 can run beside F31/F12 in worktrees; F19 and F20
 must both land before F13. F30 and F15 both edit the planner grid (see *Couplings*); F31
-and F20 both edit the Product create form (see *Couplings (catalog)*).
+and F20 both edit the Product create form (see *Couplings to honor (catalog)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.

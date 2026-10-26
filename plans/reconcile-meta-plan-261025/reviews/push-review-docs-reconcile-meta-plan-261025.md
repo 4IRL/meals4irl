@@ -31,4 +31,4 @@ F31 intake is complete and consistent; only minor stale wording remains.
 - [x] **Name the model-type widening in F31** — `plans/META-PLAN.md` (F31 Expected end state) — add that `backend/models/ingredient.py`'s `volumeUnit` column (`values_stored_enum(volumeUnitsEnum)`) and Pydantic field types must widen to accept `ea` (e.g. `values_stored_enum(volumeUnitsEnum, countUnitsEnum)`), with no table rebuild.
 - [x] **Add a soft F31 note to F20's Dependencies** — `plans/META-PLAN.md` (F20 section) — F31 narrows the Product create form's unit options; whichever lands second rebases onto the first.
 - [x] **Reword "Where the work stands"** — `plans/META-PLAN.md` — "F31 (convertible units), then F12–F14, remain".
-- [ ] **Fix the catalog cross-reference** — `plans/META-PLAN.md` (Shortest path) — use "*Couplings to honor (catalog)*".
+- [x] **Fix the catalog cross-reference** — `plans/META-PLAN.md` (Shortest path) — use "*Couplings to honor (catalog)*".
