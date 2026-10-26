@@ -1042,7 +1042,8 @@ as paper towels) and a store can be chosen ([Feature list](#feature-list-intake-
 **Rank rationale.** Without it, `store_id` is never set through the UI and F13's store
 sort and filter have nothing to show.
 
-**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`).
+**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`). Soft: F31 (it narrows
+the Product create form's unit options; whichever lands second rebases onto the first).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
