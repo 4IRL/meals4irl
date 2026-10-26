@@ -50,8 +50,8 @@
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that has landed: F18's schema and rebuild template (#30) and F7's
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
-(#42: `Recipe.abbreviation`, `MealPlan.leftover`) have landed; F31 (convertible units) →
-F12–F14 remain, with F19
+(#42: `Recipe.abbreviation`, `MealPlan.leftover`) have landed; F31 (convertible units),
+then F12–F14, remain, with F19
 (store manager) → F20 (product form) supplying the stores the grocery list sorts and filters
 by, F30 (abbreviation + leftover UI) building on F29, and F8 and F10 alongside. Phase 4's
 household deployment is F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on
