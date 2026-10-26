@@ -737,7 +737,10 @@ reorder), the planner action and the pantry button; the `GroceryItem` placeholde
 **Open risks / decisions.** (a) Drag-and-drop library choice and touch support (MUI has
 none built in). (b) Reordering across stores under "all stores". (c) The NavBar
 active-state bug on the Utilities button (Phase 6 input) sits beside the Groceries button
-and may be worth fixing in passing. (d) Manual add of an ingredient line must offer only IngredientLineUnit (mass | volume | `ea`, F11), mirrored in frontend/assets/constants.ts per invariant 6; the existing `packagingUnits` tuple includes jar/box/… and must not be reused for it.
+and may be worth fixing in passing. (d) Manual add of an ingredient line offers only
+`IngredientLineUnit` (mass | volume | `ea`, F11), mirrored in `frontend/assets/constants.ts`
+per invariant 6. F31 removes the packaging units (jar, box, …) front and back, and the
+picker shows `ea` as `x`.
 
 ---
 
