@@ -640,7 +640,8 @@ holds only an "F12 in-progress" status commit from the stopped 2026-10-23 run; r
   pantry rows whose Product links that ingredient, **and** every unchecked grocery line for
   that ingredient (product lines as `qty × product.containerSize`, ingredient lines as
   `qty` in `unit`), all converted to the same unit. Checked lines are not counted: F14
-  turns them into pantry stock (until F14 ships they count nowhere; risk (e)).
+  turns them into pantry stock (until F14 ships they count nowhere, risk (e); after F14,
+  whether ingredient-only lines still count nowhere turns on F14 risk (a)).
 - **Shared shortfall function:** the "need − available" computation is a pure function
   taking meals and an availability source, so the later recipe-sufficiency indicator
   (pantry + list) and pantry recipe explorer (pantry only) can reuse it.
@@ -695,15 +696,18 @@ shortfall is reset as `generated`, and never-modify covers only unchecked `manua
 (stated in the `source` bullet above). Known pre-F14 gap, accepted by the owner
 (2026-10-25): until F14 ships, checked (bought) lines are neither restocked into the pantry
 nor counted as available, so regenerating after a shopping trip unchecks and resets every
-bought line whose need the pantry does not cover (listed in `reset`). Aggregation:
+bought line whose need the pantry does not cover (listed in `reset`). Whether this gap
+outlives F14 for ingredient-only lines turns on F14 risk (a), still open. Aggregation:
 an ingredient's needs are summed in the chosen Product's `containerUnit`, so the container
 count is clear; a new ingredient line (no Product) uses base units (g / mL / `ea`). Fold
 #39's open push-review minors (Deferred follow-ups) into F12, which edits the same router.
 Assumed per DD policy (reviewed at F12's merge gate): the endpoint is
 `POST /grocery_items/generate?start_date=YYYY-MM-DD` (7-day half-open window, Sunday-start
 planner), returning `{lines, manualConflicts, unresolved, sufficient, reset}`. The `reset`
-field is the owner's decision (2026-10-25), not a DD assumption: it lists the checked lines
-generation unchecked and reset, so F13 can tell the user.
+field is the owner's decision (2026-10-25), not a DD assumption: it lists the ids of the
+checked lines generation unchecked and reset, so F13 can tell the user. A reset line also
+appears in `lines`, the full set of lines generation wrote; F13 matches `reset` ids
+against `lines` so each line shows once.
 
 ---
 
@@ -737,7 +741,8 @@ verification through `npm run dev:lan` (until F16 retires it).
 - One-tap check-off hides the line; manual add searches Products and Ingredients.
 - After generating, the tab shows F12's "you set N, the plan needs M" notices for manual
   lines left below the plan's need, so a user-owned quantity is never silently short, and
-  names the checked lines listed in F12's `reset` (unchecked and reset to the shortfall).
+  names the checked lines listed in F12's `reset` (unchecked and reset to the shortfall;
+  they also appear in `lines`, so the tab shows each once, by id).
 - The planner has a "generate list" action for the visible week; the pantry's "Add to
   Grocery List" button is enabled and adds a manual line for the row's Product.
 - Mobile-first layout. The plan's Status records the human gate: one-handed check-off
@@ -787,10 +792,15 @@ stocked Product, archived row restored); Vitest for check-off and the "no room" 
 
 **Open risks / decisions.** (a) Ingredient-only lines have no Product to stock: ask for
 one at check-off (pick or create, barcode attachable later via F10), or check off without
-restocking. (b) Un-checking a line by mistake: reverse the restock or leave the pantry
-alone. A manual re-add (`POST /grocery_item`, F11 decision a) also unchecks a checked line
-and means buy again, so it must never reverse a restock; nor may generation's reset of a
-checked line (F12 risk (e)). (c) A restored archived row: add to its `qty` or overwrite it.
+restocking. (a)'s outcome decides whether F12's reset gap (risk (e)) continues after F14:
+an ingredient-only line checked off without restocking still counts nowhere, so
+regenerating resets it while the plan still needs it. (b) Un-checking a line by mistake:
+reverse the restock or leave the pantry alone. A manual re-add (`POST /grocery_item`, F11
+decision a) also unchecks a checked line and means buy again, so it must never reverse a
+restock; nor may generation's reset of a checked line (F12 risk (e)). Restock, and any
+reversal (b) settles on, hooks only into the user's check/uncheck PUT of `checked`, never
+into generation's reset.
+(c) A restored archived row: add to its `qty` or overwrite it.
 (d) Several listed rows for the Product in different rooms: whether the latest-room row
 gains the stock.
 
@@ -1561,9 +1571,9 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   pantry + unchecked lines) and writes only `generated` lines, apart from resetting a
   checked line with a new shortfall to that shortfall as `generated`, which may lower it
   (F12 risk (e)). F11's rule that a user's quantity edit makes a line `manual` is what
-  protects adjusted lines. F14 turns checked lines into pantry stock, so the two together
+  protects adjusted lines. F14 turns checked product lines into pantry stock, so the two together
   never double-count a purchase (before F14, regenerating resets bought lines: the accepted
-  gap in F12 risk (e)). Sort and
+  gap in F12 risk (e); after F14, ingredient-only lines depend on F14 risk (a)). Sort and
   filter come from `product.store_id`/`storeOrder` (columns from F18, stores from F19,
   assignment from F20), with ingredient-only lines on top in every filter. F14 restores
   archived pantry rows rather than duplicating them (invariant 5).
