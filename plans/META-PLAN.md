@@ -1482,7 +1482,13 @@ of F12 on the critical path.
 - **Mass-per-`ea` density on the existing columns.** The Ingredient density's denominator
   widens from a volume unit to a volume unit or `ea` (owner decision 2026-10-25: no new
   column, so one density per ingredient). `volumeUnit` accepts `ea` with no table rebuild
-  (values-stored enums carry no DB CHECK, `_column_types.py`); the plan decides whether the
+  (values-stored enums carry no DB CHECK, `_column_types.py`), but its model types widen:
+  in `backend/models/ingredient.py` the column type `values_stored_enum(volumeUnitsEnum)`
+  becomes `values_stored_enum(volumeUnitsEnum, countUnitsEnum)`, and the
+  `volumeUnitsEnum | None` field types on `IngredientBase` and `IngredientUpdate` become
+  `volumeUnitsEnum | countUnitsEnum | None`. A multi-class column reads back plain value
+  strings, not enum members, so readers that call `.value` on a stored `volumeUnit` (the
+  convert route in `routers/ingredients.py`) take the raw string. The plan decides whether the
   field keeps its name or gets an API alias, and invariant 6 is kept front and back.
   `services/unit_conversion.convert_quantity` converts mass ↔ `ea` with such a density, and
   `GET /ingredient/{id}/convert` follows. `ea` ↔ any other volume unit is an explicit
