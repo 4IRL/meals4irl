@@ -433,12 +433,12 @@ Route every quantity/unit display through the new helper.
   `ProductCreateForm.tsx`'s select value binding, not a display. Run `npx vitest run frontend/lib
   frontend/components/Pantry`, then `npm run typecheck && npm run lint`, and confirm all are green.
 
-### 8. Product create form: no packaging, per-`ea` density
+### 8. Product create form: no packaging, per-`ea` density - COMPLETE (2026-11-02)
 The ScanModal create form offers mass | volume | `x` container units, and lets the ingredient
 density be per `x`.
 
 **To-do:**
-- [ ] **Red.** In `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` (the
+- [x] **Red.** In `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` (the
   container-unit options test was already rewritten in Step 6):
   - add a test that the new-ingredient "Per Unit" select (the renamed Volume Unit select) offers an
     option named `'x'` with value `'ea'`, and that saving with density 50, mass unit `g` and Per Unit
@@ -453,7 +453,7 @@ density be per `x`.
   - replace every existing `getByLabelText(/Volume Unit/i)` (`grep -n "Volume Unit"` in the file)
     with `getByLabelText(/Per Unit/i)`.
   Run the file and confirm the new tests fail.
-- [ ] **Green.** In `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx`:
+- [x] **Green.** In `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx`:
   - in `IngredientValueFields` (~L145-163), relabel the volume select's `<label>` from "Volume Unit"
     to "Per Unit" (DD-1: the density's denominator). Map `ingredientVolumeUnitOptions` instead of
     `volumeUnits`, rendering `<option key={unit} value={unit}>{unitLabel(unit)}</option>`, and keep
@@ -462,7 +462,7 @@ density be per `x`.
     `ingredientVolumeUnitOptions`;
   - add the `ingredientVolumeUnitOptions` import (`unitLabel` is already imported by Step 6), and
     drop `volumeUnits` if it becomes unused.
-- [ ] Run `npx vitest run frontend/components/Pantry/ScanModal`, then `npm run typecheck && npm run
+- [x] Run `npx vitest run frontend/components/Pantry/ScanModal`, then `npm run typecheck && npm run
   lint`, and confirm all are green.
 
 ### 9. `IngredientUnitConverter`: per-`ea` density, `x` ≡ `ea`, display `x`
