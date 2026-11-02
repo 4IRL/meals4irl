@@ -535,19 +535,21 @@ Keep the repo's own docs true.
   (2026-11-02: the docstring never listed the statements, so it needed no change; the README grep
   exits 1.)
 
-### 11. Verify All Tests Pass
+### 11. Verify All Tests Pass - COMPLETE (2026-11-02)
 Run the full test suites to confirm nothing is broken.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all tests pass (5 expected DailyNote skips).
-- [ ] Run `npm run test` and confirm all UI/functional tests pass.
-- [ ] Run `npm run typecheck && npm run lint` and confirm zero errors.
-- [ ] From the repo root, check the Expected end state greps. Each "prints nothing" grep exits 1
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all tests pass (5 expected DailyNote skips).
+- [x] Run `npm run test` and confirm all UI/functional tests pass.
+- [x] Run `npm run typecheck && npm run lint` and confirm zero errors.
+- [x] From the repo root, check the Expected end state greps. Each "prints nothing" grep exits 1
   on success: `grep -n "packagingUnitsEnum" backend/enums.py` prints nothing;
   `grep -n "packagingUnits" frontend/assets/constants.ts` prints nothing; and Step 7's gate
   `grep -rn "containerUnit}" frontend --include=*.tsx --include=*.ts | grep -v __tests__ | grep -v "value={containerUnit}"`
   prints nothing (no raw unit display remains).
-- [ ] Investigate and fix any failures before marking the plan finished.
+  (2026-11-02: pytest 566 passed, 5 DailyNote skips; vitest 33 files / 368 tests passed;
+  typecheck and lint exit 0; all three greps exit 1.)
+- [x] Investigate and fix any failures before marking the plan finished.
 
 ### Manual checks (for the user; only the last box is the executor's)
 Orchestrator (`/run-feature` Phase B): put this section, verbatim, under the verification brief's
@@ -573,8 +575,8 @@ live `backend/M4I.db`.
 - In the recipe panel, open a recipe with an egg line in `x` or `ea`. The line shows `<n>x`;
   clicking it offers `x` then `kg`/`g`/…, and choosing `g` shows `<n × 50> g`. An `x` line on an
   ingredient without a per-`x` density stays plain text.
-- [ ] Copy this section from its first sentence to the bullet above, verbatim, into the final
+- [x] Copy this section from its first sentence to the bullet above, verbatim, into the final
   report.
 
 ## Status
-finished: false
+finished: true
