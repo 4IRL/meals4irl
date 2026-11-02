@@ -133,7 +133,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 8 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
 | 9 | **F14** — Restock on check-off | M | F13 | 3 |
 | 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 11 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; ext. `homelab` step 1 | 4 |
+| 11 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on m4i) | 4 |
 | 12 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
 | 13 | **F21** — Planner outside-click via React refs | S | — | 6 |
 | 14 | **F22** — Permanent founding user | M | — | 6 |
