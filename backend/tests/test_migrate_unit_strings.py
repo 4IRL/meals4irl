@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 from sqlmodel import SQLModel, create_engine
 
-from enums import ContainerUnit, volumeUnitsEnum
+from enums import ContainerUnit, countUnitsEnum, volumeUnitsEnum
 from models.ingredient import Ingredient  # noqa: F401 — registers the table with SQLModel.metadata
 from models.pantry import PantryItem  # noqa: F401 — registers the table with SQLModel.metadata
 from models.product import Product  # noqa: F401 — registers the table with SQLModel.metadata
@@ -88,14 +88,17 @@ def test_run_migration_normalizes_known_bad_volume_units(temp_engine: Engine):
     rows_affected = run_migration(temp_engine)
 
     assert rows_affected["ingredient.volumeUnit 'cm^3' -> 'cm³'"] == 3
-    assert rows_affected["ingredient.volumeUnit 'ea' -> NULL"] == 1
 
     with temp_engine.connect() as connection:
         remaining = connection.execute(
             text("SELECT DISTINCT volumeUnit FROM ingredient WHERE volumeUnit IS NOT NULL")
         ).scalars().all()
+    # F31: 'ea' is a valid volumeUnit (mass-per-ea density), so it survives too.
+    allowed_values = {member.value for member in volumeUnitsEnum} | {
+        member.value for member in countUnitsEnum
+    }
     for value in remaining:
-        assert volumeUnitsEnum(value).value == value
+        assert value in allowed_values, f"'{value}' is not a volume or count unit"
 
 
 def test_run_migration_normalizes_known_bad_container_units(temp_engine: Engine):
@@ -123,6 +126,9 @@ def test_run_migration_leaves_valid_and_null_rows_untouched(temp_engine: Engine)
         cucumber_unit = connection.execute(
             text("SELECT volumeUnit FROM ingredient WHERE name = 'cucumber'")
         ).scalar_one()
+        egg_unit = connection.execute(
+            text("SELECT volumeUnit FROM ingredient WHERE name = 'egg'")
+        ).scalar_one()
         null_count = connection.execute(
             text("SELECT COUNT(*) FROM ingredient WHERE volumeUnit IS NULL")
         ).scalar_one()
@@ -132,8 +138,10 @@ def test_run_migration_leaves_valid_and_null_rows_untouched(temp_engine: Engine)
         ).scalars().all()
 
     assert cucumber_unit == "cup"
-    # egg's 'ea' joined mixed greens' pre-existing NULL; no rows created or deleted.
-    assert null_count == 2
+    # F31: egg's 'ea' is a valid volumeUnit and is kept; only mixed greens'
+    # pre-existing NULL remains. No rows created or deleted.
+    assert egg_unit == "ea"
+    assert null_count == 1
     assert row_count == 6
     # already-valid containerUnit values pass through unchanged.
     assert untouched_container_units == ["fl oz", "tbsp"]

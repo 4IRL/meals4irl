@@ -179,11 +179,11 @@ live packaging value is a stop-and-ask.
   the full suite, `cd backend && .venv/bin/pytest`, and confirm 0 failures with the 5 DailyNote
   skips: `enums.py` is imported app-wide.
 
-### 2. Stop `migrate_unit_strings.py` erasing `ea` volume units (DD-4)
+### 2. Stop `migrate_unit_strings.py` erasing `ea` volume units (DD-4) - COMPLETE (2026-11-02)
 After F31, `ingredient.volumeUnit = 'ea'` is valid data, so the normalizer must leave it alone.
 
 **To-do:**
-- [ ] **Red.** In `backend/tests/test_migrate_unit_strings.py`, remove the
+- [x] **Red.** In `backend/tests/test_migrate_unit_strings.py`, remove the
   `rows_affected["ingredient.volumeUnit 'ea' -> NULL"] == 1` assertion (L91). Change
   `test_run_migration_leaves_valid_and_null_rows_untouched` (~L119-140) so the egg row seeded with
   `('egg', 'g', 'ea')` (L60) keeps `volumeUnit == 'ea'` after the run: the NULL count drops from 2
@@ -192,7 +192,7 @@ After F31, `ingredient.volumeUnit = 'ea'` is valid data, so the normalizer must 
   `countUnitsEnum` to the L18 import (`from enums import ContainerUnit, countUnitsEnum,
   volumeUnitsEnum`). Run the file
   and confirm it fails.
-- [ ] **Green.** In `backend/scripts/migrate_unit_strings.py`, delete the
+- [x] **Green.** In `backend/scripts/migrate_unit_strings.py`, delete the
   `MigrationStatement("ingredient", "volumeUnit", "ingredient.volumeUnit 'ea' -> NULL", ...)` entry.
   Add a one-line comment where it was: F31 made `ea` a valid volumeUnit (mass-per-`ea` density),
   so it is no longer normalized away. Run `cd backend && .venv/bin/pytest
