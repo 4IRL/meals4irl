@@ -1,6 +1,8 @@
 import pytest
+from httpx import Response
 from sqlmodel import Session
 
+from enums import massUnitsEnum, volumeUnitsEnum
 from models.store import Store
 
 
@@ -385,7 +387,7 @@ def test_delete_product_referenced_by_pantry_item_returns_409(client):
 
 
 def test_post_product_invalid_container_unit_returns_422(client):
-    # "sack" is not a member of massUnitsEnum, volumeUnitsEnum, countUnitsEnum or packagingUnitsEnum.
+    # "sack" is not a member of massUnitsEnum, volumeUnitsEnum or countUnitsEnum.
     _seed_ingredient(client)
     response = client.post("/product", json={**_full_product_payload(), "containerUnit": "sack"})
     assert response.status_code == 422
@@ -398,25 +400,51 @@ def test_put_product_invalid_container_unit_returns_422(client):
     assert response.status_code == 422
 
 
-def test_post_product_accepts_each_packaging_unit(client):
-    # Every packagingUnitsEnum member must be individually accepted on POST.
-    # No barcode in the payload — barcodes are UNIQUE and NULLs don't collide.
+PACKAGING_UNITS = ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]
+MEASURE_AND_EACH_UNITS = (
+    [member.value for member in massUnitsEnum] + [member.value for member in volumeUnitsEnum] + ["ea"]
+)
+
+
+def _assert_container_unit_422(response: Response) -> None:
+    # ContainerUnit is a union, so Pydantic appends the member tag (e.g.
+    # "str-enum[massUnitsEnum]") as a third loc element; compare only the first two.
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert isinstance(detail, list) and detail
+    for error in detail:
+        assert error["loc"][:2] == ["body", "containerUnit"]
+
+
+@pytest.mark.parametrize("packaging_unit", PACKAGING_UNITS)
+def test_post_product_rejects_packaging_unit_returns_422(client, packaging_unit):
+    # F31 removed the packaging descriptors from ContainerUnit.
     _seed_ingredient(client)
-    for packaging_unit in ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]:
-        response = client.post(
-            "/product",
-            json={"name": f"{packaging_unit} product", "containerUnit": packaging_unit, "ingredient_id": 1},
-        )
-        assert response.status_code == 200, f"containerUnit '{packaging_unit}' was rejected"
-        assert response.json()["containerUnit"] == packaging_unit
+    response = client.post("/product", json={**_full_product_payload(), "containerUnit": packaging_unit})
+    _assert_container_unit_422(response)
 
 
-def test_put_product_accepts_each_packaging_unit(client):
-    # Every packagingUnitsEnum member must be individually accepted on PUT,
-    # guarding the update-path typing of ProductUpdate.
+@pytest.mark.parametrize("packaging_unit", PACKAGING_UNITS)
+def test_put_product_rejects_packaging_unit_returns_422(client, packaging_unit):
     _seed_ingredient(client)
     client.post("/product", json=_full_product_payload())
-    for packaging_unit in ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]:
-        response = client.put("/product/1", json={"containerUnit": packaging_unit})
-        assert response.status_code == 200, f"containerUnit '{packaging_unit}' was rejected"
-        assert response.json()["containerUnit"] == packaging_unit
+    response = client.put("/product/1", json={"containerUnit": packaging_unit})
+    _assert_container_unit_422(response)
+
+
+@pytest.mark.parametrize("container_unit", MEASURE_AND_EACH_UNITS)
+def test_post_product_accepts_every_measure_and_each_unit(client, container_unit):
+    _seed_ingredient(client)
+    response = client.post("/product", json={**_full_product_payload(), "containerUnit": container_unit})
+    assert response.status_code == 200
+    assert response.json()["containerUnit"] == container_unit
+
+
+@pytest.mark.parametrize("container_unit", MEASURE_AND_EACH_UNITS)
+def test_put_product_accepts_every_measure_and_each_unit(client, container_unit):
+    # Guards the update-path typing of ProductUpdate.
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    response = client.put("/product/1", json={"containerUnit": container_unit})
+    assert response.status_code == 200
+    assert response.json()["containerUnit"] == container_unit

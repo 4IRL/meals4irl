@@ -10,7 +10,7 @@ from app import (
     instantiate_db_rooms,
     instantiate_db_sample_recipe_ingredients,
 )
-from enums import ContainerUnit, IngredientLineUnit, countUnitsEnum, densityUnitsEnum, massUnitsEnum, packagingUnitsEnum, volumeUnitsEnum
+from enums import ContainerUnit, IngredientLineUnit, countUnitsEnum, densityUnitsEnum, massUnitsEnum, volumeUnitsEnum
 from models.ingredient import Ingredient
 from models.pantry import PantryItem
 from services.sample_recipes_fixture import SAMPLE_RECIPE_INGREDIENTS
@@ -65,25 +65,25 @@ def test_count_units_enum_values():
     assert [member.value for member in countUnitsEnum] == ["ea"]
 
 
-def test_packaging_units_enum_values():
-    assert [member.value for member in packagingUnitsEnum] == ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]
+PACKAGING_DESCRIPTORS = {"jar", "box", "bag", "can", "bottle", "carton", "pkg"}
 
 
-def test_container_unit_vocabulary_is_unchanged_by_the_split():
+def test_container_unit_vocabulary_is_measures_and_each():
+    # F31 removed the packaging descriptors: a Product is sized in a measure or a count.
+    assert get_args(ContainerUnit) == (massUnitsEnum, volumeUnitsEnum, countUnitsEnum)
     container_values = {member.value for enum_class in get_args(ContainerUnit) for member in enum_class}
     expected_values = (
         {member.value for member in massUnitsEnum}
         | {member.value for member in volumeUnitsEnum}
-        | {"ea", "jar", "box", "bag", "can", "bottle", "carton", "pkg"}
+        | {"ea"}
     )
     assert container_values == expected_values
 
 
-def test_ingredient_line_unit_excludes_packaging():
+def test_ingredient_line_unit_is_measures_and_each():
     assert get_args(IngredientLineUnit) == (massUnitsEnum, volumeUnitsEnum, countUnitsEnum)
     line_unit_values = {member.value for enum_class in get_args(IngredientLineUnit) for member in enum_class}
-    packaging_values = {member.value for member in packagingUnitsEnum}
-    assert line_unit_values.isdisjoint(packaging_values)
+    assert PACKAGING_DESCRIPTORS.isdisjoint(line_unit_values)
 
 
 def test_sample_recipe_ingredient_units_are_valid_enum_members():
@@ -140,8 +140,9 @@ def test_pantry_seed_rows_reference_products(session: Session):
 
 def test_density_units_enum_is_cartesian_product():
     members = list(densityUnitsEnum)
-    assert len(members) == len(massUnitsEnum) * len(volumeUnitsEnum)
+    assert len(members) == len(massUnitsEnum) * (len(volumeUnitsEnum) + len(countUnitsEnum))
     assert any(m.value == "g/mL" for m in members)
+    assert any(m.value == "g/ea" for m in members)
     assert any(m.value == "lbm/gal" for m in members)
 
 
