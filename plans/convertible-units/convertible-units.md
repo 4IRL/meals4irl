@@ -465,12 +465,12 @@ density be per `x`.
 - [x] Run `npx vitest run frontend/components/Pantry/ScanModal`, then `npm run typecheck && npm run
   lint`, and confirm all are green.
 
-### 9. `IngredientUnitConverter`: per-`ea` density, `x` ≡ `ea`, display `x`
+### 9. `IngredientUnitConverter`: per-`ea` density, `x` ≡ `ea`, display `x` - COMPLETE (2026-11-02)
 The recipe-panel converter offers mass ↔ `x` targets when the ingredient's density is per `ea`,
 and never shows `ea`.
 
 **To-do:**
-- [ ] **Red.** In `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx`:
+- [x] **Red.** In `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx`:
   - invert "keeps the count pseudo-unit 'x' display-only even with a density" (L324-333) into two
     tests. (1) An ingredient with `density: 50, massUnit: 'g', volumeUnit: 'ea'` and recipe unit
     `'x'`: clicking opens the `Unit for <name>` select with option names `['x', ...massUnitsWithoutX]`.
@@ -497,7 +497,7 @@ and never shows `ea`.
     `unit?: string`, and test files are type-checked under strict.
   Run the file and confirm the new and changed tests fail. Test (2), its no-density twin and the
   null-unit test are regression pins and already pass (today's `??` chain already falls back).
-- [ ] **Green.** In `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx`:
+- [x] **Green.** In `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx`:
   - import `countUnits`, `unitLabel` and `formatQtyUnit`, and normalize the initial unit with
     `const normalize = (unit: string) => (unit === 'x' ? 'ea' : unit)`:
     `const initialUnit = unitOverride ?? recipeIngredient.unit;` then
@@ -518,7 +518,7 @@ and never shows `ea`.
     the current unit offers no conversion. This keeps `x` plain text without a per-`ea` density.
   - option labels and the collapsed text use `unitLabel(unit)` and `formatQtyUnit(selectedQty,
     selectedUnit)`, replacing the L130 inline `'x'` special case. Option values stay the raw unit.
-- [ ] Run `npx vitest run frontend/components/MealPlanner`, then `npm run typecheck && npm run lint`,
+- [x] Run `npx vitest run frontend/components/MealPlanner`, then `npm run typecheck && npm run lint`,
   and confirm all are green.
 
 ### 10. Docs
