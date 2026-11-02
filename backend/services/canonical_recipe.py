@@ -12,6 +12,7 @@ handler or seed-snapshot test) are responsible for issuing the queries.
 
 from pydantic import TypeAdapter
 
+from enums import countUnitsEnum
 from models.ingredient import Ingredient
 from models.recipe import Recipe
 from models.recipe_ingredient import RecipeIngredientLink
@@ -130,7 +131,8 @@ def _format_ingredient_line(
     if qty is None:
         return f"{name}{suffix}"
     qty_str = _format_qty(qty)
-    unit_str = unit or ""
+    # F31 DD-5: `ea` is stored but never displayed; a count line reads "2x egg".
+    unit_str = "x" if unit == countUnitsEnum.EACH.value else (unit or "")
     return f"{qty_str}{unit_str} {name}{suffix}"
 
 

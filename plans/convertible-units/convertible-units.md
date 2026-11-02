@@ -310,11 +310,11 @@ Let the API store a per-`ea` density, and make the convert route work on DB-load
   confirm they pass. Then run the full suite, `cd backend && .venv/bin/pytest`, and confirm 0
   failures with the 5 DailyNote skips: the Ingredient model is nested by recipe and seed reads.
 
-### 5. Seed egg per-`ea` density; canonical markdown shows `ea` as `x`
+### 5. Seed egg per-`ea` density; canonical markdown shows `ea` as `x` - COMPLETE (2026-11-02)
 Bring the seed fixture and the server-rendered recipe text in line with the unit model.
 
 **To-do:**
-- [ ] **Red.** In `backend/tests/test_deferred_features.py`, change
+- [x] **Red.** In `backend/tests/test_deferred_features.py`, change
   `test_sample_recipe_ingredient_units_are_valid_enum_members` (L89-101) so a `volumeUnit` is checked
   against `{m.value for m in volumeUnitsEnum} | {m.value for m in countUnitsEnum}`, and add an
   assertion that the seed egg has `volumeUnit == "ea"`, `density == 50` and `massUnit == "g"`. Look
@@ -325,20 +325,20 @@ Bring the seed fixture and the server-rendered recipe text in line with the unit
   massUnit="g", volumeUnit="ea").volumeUnit == countUnitsEnum.EACH` and `"eachUnit" not in
   Ingredient.model_fields`. Import `IngredientCreate` alongside `Ingredient` from
   `models.ingredient`.
-- [ ] **Red.** In `backend/tests/test_canonical_recipe.py` (read it first to follow its pattern),
+- [x] **Red.** In `backend/tests/test_canonical_recipe.py` (read it first to follow its pattern),
   add a test that a recipe ingredient line with unit `"ea"` renders as `"<qty>x <name>"` (e.g.
   `2x egg`), and that a line with unit `"x"` is unchanged. Run both files and confirm the seed-egg
   assertion and the canonical `ea` case fail. The `x`-unchanged case and
   `test_ingredient_volume_unit_accepts_each` (Step 4 already widened the type) are pins and already
   pass.
-- [ ] **Green.** In `backend/services/sample_recipes_fixture.py` (~L40-41), set the egg ingredient's
+- [x] **Green.** In `backend/services/sample_recipes_fixture.py` (~L40-41), set the egg ingredient's
   `volumeUnit` to `"ea"` and replace the comment about deferred each-math with: 50 g per each
   (F31). In `backend/services/canonical_recipe.py:_format_ingredient_line` (~L121-134), render a
   unit equal to `countUnitsEnum.EACH.value` as `"x"` (DD-5), adding `from enums import
   countUnitsEnum` to the module's imports. `_render_instruction_line`'s
   segment-override unit also goes through `_format_ingredient_line`, so this one mapping covers
   instruction refs too: add no second mapping.
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_deferred_features.py tests/test_canonical_recipe.py
+- [x] Run `cd backend && .venv/bin/pytest tests/test_deferred_features.py tests/test_canonical_recipe.py
   tests/test_sample_recipes_seed.py` and confirm they pass. Then run the full backend suite,
   `cd backend && .venv/bin/pytest`, and confirm 0 failures with the 5 DailyNote skips.
 

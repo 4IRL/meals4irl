@@ -37,8 +37,9 @@ from datetime import date
 SAMPLE_RECIPE_INGREDIENTS: list[dict] = [
     {"name": "sugar", "qualifiers": ["white", "granulated"], "density": 1.59, "massUnit": "g", "volumeUnit": "cm³"},
     {"name": "baking powder", "density": 2.2, "massUnit": "g", "volumeUnit": "cm³"},
-    # volumeUnit intentionally unset — "each"-based conversion math is deferred, see test_deferred_features.py
-    {"name": "egg", "density": 50, "massUnit": "g"},
+    # 50 g per each (F31): a mass-per-`ea` density. The `ea` denominator is an F31
+    # addition with no frontend `sampleIngredients` counterpart.
+    {"name": "egg", "density": 50, "massUnit": "g", "volumeUnit": "ea"},
     {"name": "milk", "qualifiers": ["whole"], "density": 1.03, "massUnit": "g", "volumeUnit": "cm³"},
     {"name": "chicken", "qualifiers": ["breasts", "boneless", "skinless"]},
     {"name": "mixed greens"},

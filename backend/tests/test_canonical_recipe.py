@@ -132,6 +132,41 @@ def test_ingredient_line_with_qty_but_no_unit_keeps_single_space(session: Sessio
     assert "2  eggs" not in section
 
 
+def _render_single_ingredient_section(session: Session, unit: str | None) -> str:
+    kind = _seed_recipe_kind(session)
+    recipe = Recipe(title="Omelette", recipe_kind_id=kind.id)
+    session.add(recipe)
+    session.commit()
+    session.refresh(recipe)
+
+    egg = Ingredient(name="egg")
+    session.add(egg)
+    session.commit()
+    session.refresh(egg)
+
+    link = RecipeIngredientLink(
+        recipe_id=recipe.id, ingredient_id=egg.id, order=0, qty=2, unit=unit
+    )
+    session.add(link)
+    session.commit()
+    session.refresh(link)
+
+    text = render_canonical(recipe, [(link, egg)], [])
+    return text[text.index("Ingredients"):text.index("Instructions")]
+
+
+def test_ingredient_line_each_unit_renders_as_x(session: Session) -> None:
+    # F31 DD-5: `ea` is never displayed; a count line reads "2x egg".
+    section = _render_single_ingredient_section(session, "ea")
+    assert "2x egg" in section
+    assert "2ea" not in section
+
+
+def test_ingredient_line_x_unit_is_unchanged(session: Session) -> None:
+    section = _render_single_ingredient_section(session, "x")
+    assert "2x egg" in section
+
+
 def test_format_qty_non_integer_keeps_decimal(session: Session) -> None:
     # A non-integer qty keeps its decimal repr ("2.5g"), unlike whole numbers
     # which render without a trailing ".0" (750g not 750.0g). Exercises the
