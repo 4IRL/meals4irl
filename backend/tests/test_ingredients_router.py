@@ -304,3 +304,70 @@ def test_get_ingredient_convert_result_overflow_returns_400(client):
     )
     assert response.status_code == 400
     assert response.json() == {"detail": "Conversion result is out of usable range"}
+
+
+# F31 Step 4: Ingredient.volumeUnit may hold `ea`, so a density is mass per each (egg 50 g/ea).
+EGG_PAYLOAD = {"name": "egg", "density": 50, "massUnit": "g", "volumeUnit": "ea"}
+
+
+def test_post_ingredient_with_per_each_density(client):
+    response = client.post("/ingredient", json=EGG_PAYLOAD)
+    assert response.status_code == 200
+    assert response.json()["volumeUnit"] == "ea"
+    ingredient_id = response.json()["id"]
+    read_response = client.get(f"/ingredient/{ingredient_id}")
+    assert read_response.status_code == 200
+    assert read_response.json()["volumeUnit"] == "ea"
+
+
+def test_put_ingredient_volume_unit_to_each(client):
+    ingredient_id = client.post("/ingredient", json={"name": "egg", "density": 50, "massUnit": "g"}).json()["id"]
+    response = client.put(f"/ingredient/{ingredient_id}", json={"volumeUnit": "ea"})
+    assert response.status_code == 200
+    assert response.json()["volumeUnit"] == "ea"
+
+
+def test_post_ingredient_volume_unit_x_returns_422(client):
+    # DD-9: `x` is a conversion-only alias; the column stores only `ea`.
+    response = client.post("/ingredient", json={**EGG_PAYLOAD, "volumeUnit": "x"})
+    assert response.status_code == 422
+
+
+def test_put_ingredient_volume_unit_x_returns_422(client):
+    ingredient_id = client.post("/ingredient", json={"name": "egg"}).json()["id"]
+    response = client.put(f"/ingredient/{ingredient_id}", json={"volumeUnit": "x"})
+    assert response.status_code == 422
+
+
+def test_get_ingredient_convert_reads_volume_density_from_db(client, session):
+    ingredient_id = client.post(
+        "/ingredient",
+        json={"name": "butter", "density": 14.125, "massUnit": "g", "volumeUnit": "tbsp"},
+    ).json()["id"]
+    # Expire so the next read goes through the column type (plain strings for multi-class enums).
+    session.expire_all()
+    response = client.get(
+        f"/ingredient/{ingredient_id}/convert", params={"qty": 2, "from_unit": "tbsp", "to_unit": "g"}
+    )
+    assert response.status_code == 200
+    assert response.json()["convertedQty"] == pytest.approx(28.25)
+
+
+def test_get_ingredient_convert_reads_per_each_density_from_db(client, session):
+    ingredient_id = client.post("/ingredient", json=EGG_PAYLOAD).json()["id"]
+    session.expire_all()
+    response = client.get(
+        f"/ingredient/{ingredient_id}/convert", params={"qty": 3, "from_unit": "x", "to_unit": "g"}
+    )
+    assert response.status_code == 200
+    assert response.json()["convertedQty"] == pytest.approx(150)
+    assert response.json()["fromUnit"] == "x"
+
+
+def test_get_ingredient_convert_each_to_volume_returns_400(client):
+    ingredient_id = client.post("/ingredient", json=EGG_PAYLOAD).json()["id"]
+    response = client.get(
+        f"/ingredient/{ingredient_id}/convert", params={"qty": 1, "from_unit": "ea", "to_unit": "cup"}
+    )
+    assert response.status_code == 400
+    assert response.json() == {"detail": "Count units (x) do not convert to volume units"}

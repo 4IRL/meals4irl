@@ -269,11 +269,11 @@ pairs it cannot bridge.
   is not a recognized mass, volume or count unit"`, run `cd backend && .venv/bin/pytest
   tests/test_ingredients_router.py`, and confirm it passes.
 
-### 4. Widen `Ingredient.volumeUnit` to accept `ea`; fix the convert router
+### 4. Widen `Ingredient.volumeUnit` to accept `ea`; fix the convert router - COMPLETE (2026-11-02)
 Let the API store a per-`ea` density, and make the convert route work on DB-loaded rows.
 
 **To-do:**
-- [ ] **Red.** In `backend/tests/test_ingredients_router.py`, add:
+- [x] **Red.** In `backend/tests/test_ingredients_router.py`, add:
   - `test_post_ingredient_with_per_each_density`: POST `{"name": "egg", "density": 50, "massUnit":
     "g", "volumeUnit": "ea"}` → 200 echoing `volumeUnit == "ea"`; GET `/ingredient/{id}` echoes it
     too.
@@ -294,7 +294,7 @@ Let the API store a per-`ea` density, and make the convert route work on DB-load
   confirm the per-`ea` POST/PUT/convert tests fail (422 on `ea`). The `x` → 422 tests and
   `test_get_ingredient_convert_reads_volume_density_from_db` already pass: the latter is a
   regression pin that would 500 if Green widened the type without the router fix.
-- [ ] **Green.** In `backend/models/ingredient.py`:
+- [x] **Green.** In `backend/models/ingredient.py`:
   - import `countUnitsEnum`;
   - `IngredientBase.volumeUnit` (L32) becomes `volumeUnitsEnum | countUnitsEnum | None =
     Field(default=None, sa_column=Column(values_stored_enum(volumeUnitsEnum, countUnitsEnum)))`;
@@ -302,11 +302,11 @@ Let the API store a per-`ea` density, and make the convert route work on DB-load
   - add a comment on `IngredientBase.volumeUnit` (DD-1): it holds the density's denominator, a
     volume unit or `ea` (mass per each, e.g. egg 50 g/`ea`). The name stays because renaming the
     column needs a table rebuild. Multi-class `values_stored_enum` reads back plain strings.
-- [ ] **Green.** In `backend/routers/ingredients.py` (`convert_ingredient_unit`'s `.value` calls), pass `density_mass_unit=ingredient.massUnit`
+- [x] **Green.** In `backend/routers/ingredients.py` (`convert_ingredient_unit`'s `.value` calls), pass `density_mass_unit=ingredient.massUnit`
   and `density_volume_unit=ingredient.volumeUnit` directly, without `.value`. Add a comment: the
   multi-class `volumeUnit` column reads back plain strings while a just-validated instance holds
   members; both are `str`, and `convert_quantity` re-parses them. Never use `str(member)`.
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_ingredients_router.py tests/test_units.py` and
+- [x] Run `cd backend && .venv/bin/pytest tests/test_ingredients_router.py tests/test_units.py` and
   confirm they pass. Then run the full suite, `cd backend && .venv/bin/pytest`, and confirm 0
   failures with the 5 DailyNote skips: the Ingredient model is nested by recipe and seed reads.
 
