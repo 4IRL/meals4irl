@@ -499,9 +499,9 @@ and never shows `ea`.
   null-unit test are regression pins and already pass (today's `??` chain already falls back).
 - [x] **Green.** In `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx`:
   - import `countUnits`, `unitLabel` and `formatQtyUnit`, and normalize the initial unit with
-    `const normalize = (unit: string) => (unit === 'x' ? 'ea' : unit)`:
+    `const normalizeUnit = (unit: string): string => (unit === 'x' ? 'ea' : unit)`:
     `const initialUnit = unitOverride ?? recipeIngredient.unit;` then
-    `useState<UnitOption>((initialUnit != null ? normalize(initialUnit) : allConvertibleUnits[0]) as UnitOption)`.
+    `useState<UnitOption>((initialUnit != null ? normalizeUnit(initialUnit) : allConvertibleUnits[0]) as UnitOption)`.
     The loose `!= null` (not `!== undefined`) keeps the existing fallback for both a missing unit
     and the `null` the API sends for a unit-less link. State holds `'ea'`, so requests send
     `'ea'`;
@@ -521,17 +521,19 @@ and never shows `ea`.
 - [x] Run `npx vitest run frontend/components/MealPlanner`, then `npm run typecheck && npm run lint`,
   and confirm all are green.
 
-### 10. Docs
+### 10. Docs - COMPLETE (2026-11-02)
 Keep the repo's own docs true.
 
 **To-do:**
-- [ ] In `CLAUDE.md` ("Unit columns" bullet), add that `Ingredient.volumeUnit` accepts a volume unit
+- [x] In `CLAUDE.md` ("Unit columns" bullet), add that `Ingredient.volumeUnit` accepts a volume unit
   or `ea` (the density's denominator, mass per each, F31) and reads back plain strings, and that the
   frontend displays `ea` as `x` through `frontend/lib/format.ts`'s `unitLabel` / `formatQtyUnit`.
   In the "Types and units" bullet, name `countUnits` / `ingredientVolumeUnitOptions`.
-- [ ] In `backend/scripts/migrate_unit_strings.py`'s module docstring, if it lists the statements,
+- [x] In `backend/scripts/migrate_unit_strings.py`'s module docstring, if it lists the statements,
   drop the `'ea' -> NULL` mention. From the repo root, `grep -n "ea' -> NULL\|'ea'" README.md
   backend/README.md` prints nothing (exit 1 is the pass result; fix any stale claim it finds).
+  (2026-11-02: the docstring never listed the statements, so it needed no change; the README grep
+  exits 1.)
 
 ### 11. Verify All Tests Pass
 Run the full test suites to confirm nothing is broken.
