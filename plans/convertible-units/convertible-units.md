@@ -401,11 +401,11 @@ Mirror the backend vocabulary (invariant 6) and add one display helper for every
 - [x] Run `npm run test` (the full vitest suite, since the constants change reaches every consumer),
   then `npm run typecheck && npm run lint`, and confirm all are green.
 
-### 7. Frontend display sites render `ea` as `x`
+### 7. Frontend display sites render `ea` as `x` - COMPLETE (2026-11-02)
 Route every quantity/unit display through the new helper.
 
 **To-do:**
-- [ ] **Red.** In `frontend/lib/__tests__/products.test.ts` (`includes the brand when present`), expect `productLabel(bananas)` to be
+- [x] **Red.** In `frontend/lib/__tests__/products.test.ts` (`includes the brand when present`), expect `productLabel(bananas)` to be
   `'Bananas (1x)'`. Add a case for a `'fl oz'` product that keeps its space. In
   `frontend/components/Pantry/__tests__/Pantry.test.tsx`, add a test that renders a pantry row
   whose product has `containerSize: 12, containerUnit: 'ea'` (give the item `qty: 1`, not 12,
@@ -423,12 +423,12 @@ Route every quantity/unit display through the new helper.
   after the click (see ~L1138). Assert that the paragraph `Add another 12x <name>` is present and
   that no visible text matches `/\bea\b/`. Run the three files and confirm the new cases fail,
   except the `'fl oz'` productLabel case, which is a pin and already passes.
-- [ ] **Green.** Use `formatQtyUnit(containerSize, containerUnit)` in place of the raw
+- [x] **Green.** Use `formatQtyUnit(containerSize, containerUnit)` in place of the raw
   `${containerSize} ${containerUnit}` interpolation in `frontend/lib/products.ts` (`productLabel`),
   `frontend/components/Pantry/_Pantry.tsx` (the pantry row's size cell), `frontend/components/Pantry/EditPantryItemModal.tsx`
   (`productSummary`) and `frontend/components/Pantry/ScanModal/InstanceList.tsx` (`InstanceRow`'s subtitle, the archived row's subtitle and the `Add another` heading). Read each
   site first and keep the surrounding text intact (e.g. `Add another {…} {name}`).
-- [ ] From the repo root, `grep -rn "containerUnit}" frontend --include=*.tsx --include=*.ts | grep -v __tests__ | grep -v "value={containerUnit}"`
+- [x] From the repo root, `grep -rn "containerUnit}" frontend --include=*.tsx --include=*.ts | grep -v __tests__ | grep -v "value={containerUnit}"`
   prints nothing (exit 1 is the pass result). The excluded `value={containerUnit}` is
   `ProductCreateForm.tsx`'s select value binding, not a display. Run `npx vitest run frontend/lib
   frontend/components/Pantry`, then `npm run typecheck && npm run lint`, and confirm all are green.

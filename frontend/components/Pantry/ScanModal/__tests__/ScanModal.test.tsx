@@ -1131,6 +1131,46 @@ describe('ProductCreateForm validation', () => {
     });
 });
 
+describe("ScanModal instance list for an 'ea' product", () => {
+    const eggs: Product = {
+        id: 2,
+        barcode: '000000000012',
+        format: 'ean_13',
+        name: 'Large Eggs',
+        brand: 'Vital Farms',
+        containerSize: 12,
+        containerUnit: 'ea',
+        ingredient_id: null
+    };
+    const eggsInstance: PantryItem = { ...raguInstance, id: 21, product_id: 2, qty: 1, product: eggs };
+
+    it('shows the size as x, never ea, in the row and the Add another heading', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(eggs);
+        mockedPantry.getPantryItems.mockResolvedValue([eggsInstance]);
+
+        renderModal();
+        await screen.findByText(eggs.name);
+
+        // The size, brand and room render as one paragraph, so match its start.
+        expect(screen.getByText(/^12x/)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Add another/i }));
+        expect(screen.getByText('Add another 12x Large Eggs')).toBeInTheDocument();
+        expect(screen.queryByText(/(\b|\d)ea\b/)).not.toBeInTheDocument();
+    });
+
+    it('shows the size as x, never ea, in an archived row', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(eggs);
+        mockedPantry.getPantryItems.mockResolvedValue([{ ...eggsInstance, qty: 0, listed: false }]);
+
+        renderModal();
+        await screen.findByText(/Previously removed/i);
+
+        expect(screen.getByText(/^12x.*Was in:/)).toBeInTheDocument();
+        expect(screen.queryByText(/(\b|\d)ea\b/)).not.toBeInTheDocument();
+    });
+});
+
 describe('ScanModal add-another', () => {
     beforeEach(() => {
         mockedProducts.getProductByBarcode.mockResolvedValue(ragu);

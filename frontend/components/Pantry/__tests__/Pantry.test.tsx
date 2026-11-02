@@ -68,6 +68,15 @@ const candleProduct: Product = {
     ingredient_id: null
 };
 
+const eggsProduct: Product = {
+    id: 4,
+    name: 'Eggs',
+    brand: 'Vital Farms',
+    containerSize: 12,
+    containerUnit: 'ea',
+    ingredient_id: null
+};
+
 const sauceItem: PantryItem = {
     id: 11,
     qty: 0.5,
@@ -86,6 +95,16 @@ const beansItem: PantryItem = {
     room_id: null,
     product_id: 2,
     product: beansProduct
+};
+
+const eggsItem: PantryItem = {
+    id: 15,
+    qty: 1,
+    lastStocked: '2026-07-03',
+    listed: true,
+    room_id: null,
+    product_id: 4,
+    product: eggsProduct
 };
 
 const archivedItem: PantryItem = {
@@ -484,6 +503,19 @@ describe('Edit modal validation and failure paths', () => {
         expect(modal.queryByLabelText('Store')).not.toBeInTheDocument();
     });
 
+    it("shows an 'ea' product's size as x in the edit modal summary", async () => {
+        mockedPantry.getPantryItems.mockResolvedValue([sauceItem, eggsItem]);
+        await renderPantry();
+
+        const eggsRow = screen.getByText('Eggs').parentElement as HTMLElement;
+        fireEvent.click(within(eggsRow).getByLabelText('Edit item'));
+        const modal = within(
+            (await screen.findByRole('heading', { name: 'Edit Eggs' })).closest('form') as HTMLElement
+        );
+        expect(modal.getByText('Vital Farms · 12x')).toBeInTheDocument();
+        expect(modal.queryByText(/(\b|\d)ea\b/)).not.toBeInTheDocument();
+    });
+
     it('keeps the modal open and shows the error when the PUT fails', async () => {
         mockedPantry.updatePantry.mockRejectedValue(new Error('Server exploded'));
         await openEditModal();
@@ -513,6 +545,15 @@ describe('Pantry product display and search', () => {
 
         expect(screen.getByText('24 fl oz')).toBeInTheDocument();
         expect(screen.getByText('15 fl oz')).toBeInTheDocument();
+    });
+
+    it("shows an 'ea' product's size as x, never 'ea'", async () => {
+        mockedPantry.getPantryItems.mockResolvedValue([sauceItem, eggsItem]);
+        await renderPantry();
+
+        expect(screen.getByText('Eggs')).toBeInTheDocument();
+        expect(screen.getByText('12x')).toBeInTheDocument();
+        expect(screen.queryByText(/(\b|\d)ea\b/)).not.toBeInTheDocument();
     });
 
     it('searches by product name', async () => {

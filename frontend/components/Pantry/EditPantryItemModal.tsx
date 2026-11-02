@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 
 import { PantryItem, Room } from '@/types/MealPlanTypes';
 import { pantryAPI } from '@/api/pantryAPI';
+import { formatQtyUnit } from '@/lib/format';
 import { buildRoomOptions } from '@/lib/rooms';
 import { inputClasses, labelClasses } from './formStyles';
 
@@ -34,7 +35,7 @@ const EditPantryItemModal = ({
 
     const roomOptions = buildRoomOptions(rooms);
     const { brand, containerSize, containerUnit } = item.product;
-    const productSummary = `${brand ? `${brand} · ` : ''}${containerSize} ${containerUnit}`;
+    const productSummary = `${brand ? `${brand} · ` : ''}${formatQtyUnit(containerSize, containerUnit)}`;
 
     const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
