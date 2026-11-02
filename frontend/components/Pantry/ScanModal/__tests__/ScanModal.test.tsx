@@ -9,6 +9,7 @@ import { pantryAPI } from '@/api/pantryAPI';
 import { roomsAPI } from '@/api/roomsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { Ingredient, PantryItem, Product } from '@/types/MealPlanTypes';
+import { containerUnitOptions } from '@/assets/constants';
 
 // The camera/scan-loop hooks are device-bound; tests drive the modal's modes by
 // controlling what useScanLoop reports as detected (modeled on barcode-scanner's
@@ -979,16 +980,22 @@ describe('ProductCreateForm validation', () => {
         expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
     }
 
-    it('renders containerUnit options from containerUnitOptions (no display-only x, packaging units present)', async () => {
-        // Guards the containerUnitOptions 'x'-filtering against a regression
-        // that reverts the create form to the combined `units` array: the
-        // display-only 'x' pseudo-unit must not be offered, while the
-        // packagingUnits members (e.g. 'jar') must be.
+    it('renders containerUnit options as mass, volume and x (no packaging)', async () => {
+        // Guards the containerUnitOptions vocabulary (F31): the select offers
+        // exactly mass + volume + the count unit 'ea', which is displayed as
+        // 'x' while its value stays 'ea'; packaging descriptors (e.g. 'jar')
+        // are gone.
         await openCreateForm();
 
-        const unitSelect = within(screen.getByLabelText('Container Unit'));
-        expect(unitSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
-        expect(unitSelect.getByRole('option', { name: 'jar' })).toBeInTheDocument();
+        const select = screen.getByLabelText('Container Unit');
+        const unitSelect = within(select);
+        const optionValues = unitSelect
+            .getAllByRole('option')
+            .map(option => (option as HTMLOptionElement).value);
+        expect(optionValues).toEqual([...containerUnitOptions]);
+        expect(optionValues).not.toContain('jar');
+        expect((unitSelect.getByRole('option', { name: 'x' }) as HTMLOptionElement).value).toBe('ea');
+        expect(unitSelect.queryByRole('option', { name: 'ea' })).not.toBeInTheDocument();
     });
 
     it('rejects a blank product name without calling the API', async () => {

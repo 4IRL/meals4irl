@@ -1,10 +1,5 @@
 import { RecipeIngredient } from '@/types/MealPlanTypes';
-import { massUnits, volumeUnits } from '@/assets/constants';
 import IngredientUnitConverter from './IngredientUnitConverter';
-
-type MassUnit = typeof massUnits[number];
-type VolumeUnit = typeof volumeUnits[number];
-export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 
 interface IngredientLIProps {
     recipeIngredient: RecipeIngredient;

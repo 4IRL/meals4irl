@@ -342,20 +342,20 @@ Bring the seed fixture and the server-rendered recipe text in line with the unit
   tests/test_sample_recipes_seed.py` and confirm they pass. Then run the full backend suite,
   `cd backend && .venv/bin/pytest`, and confirm 0 failures with the 5 DailyNote skips.
 
-### 6. Frontend vocabulary, types and the `ea` → `x` display helper
+### 6. Frontend vocabulary, types and the `ea` → `x` display helper - COMPLETE (2026-11-02)
 Mirror the backend vocabulary (invariant 6) and add one display helper for every site to use.
 
 **To-do:**
-- [ ] **Red.** Create `frontend/assets/__tests__/constants.test.ts`. It asserts that
+- [x] **Red.** Create `frontend/assets/__tests__/constants.test.ts`. It asserts that
   `containerUnitOptions` equals `[...massUnitsWithoutX, ...volumeUnits, ...countUnits]`, contains
   `'ea'`, and contains none of `jar, box, bag, can, bottle, carton, pkg`; that `countUnits` equals
   `['ea']`; and that `ingredientVolumeUnitOptions` equals `[...volumeUnits, ...countUnits]`.
-- [ ] **Red.** In `frontend/lib/__tests__/format.test.ts` (it exists; follow its pattern), add
+- [x] **Red.** In `frontend/lib/__tests__/format.test.ts` (it exists; follow its pattern), add
   `unitLabel` tests (`'ea'` → `'x'`, `'x'` → `'x'`, `'cup'` → `'cup'`) and `formatQtyUnit` tests
   (`(3, 'ea')` → `'3x'`, `(0.5, 'x')` → `'0.5x'`, `(2, 'cup')` → `'2 cup'`, `(1.5, 'fl oz')` →
   `'1.5 fl oz'`). Run `npx vitest run frontend/assets/__tests__/constants.test.ts
   frontend/lib/__tests__/format.test.ts` and confirm they fail.
-- [ ] **Red** (moved here from Step 8 so this step's commit is green; pass1-DD-4). In
+- [x] **Red** (moved here from Step 8 so this step's commit is green; pass1-DD-4). In
   `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, rewrite the test "renders
   containerUnit options from containerUnitOptions (no display-only x, packaging units present)"
   (~L982-992) as "renders containerUnit options as mass, volume and x (no packaging)". Assert that
@@ -363,28 +363,28 @@ Mirror the backend vocabulary (invariant 6) and add one display helper for every
   (`within(select).getAllByRole('option').map(o => (o as HTMLOptionElement).value)`), that there is
   no `'jar'` option, that the option with value `'ea'` has accessible name `'x'`, and that no
   option is named `'ea'`. Update its comment (~L986) that mentions `packagingUnits`.
-- [ ] **Green.** In `frontend/assets/constants.ts`: replace `packagingUnits` (L12-13) with
+- [x] **Green.** In `frontend/assets/constants.ts`: replace `packagingUnits` (L12-13) with
   `export const countUnits = ['ea'] as const;` and the comment "mirrors backend countUnitsEnum; shown
   as 'x' (see unitLabel)". Set `containerUnitOptions = [...massUnitsWithoutX, ...volumeUnits,
   ...countUnits] as const`. Add `export const ingredientVolumeUnitOptions = [...volumeUnits,
   ...countUnits] as const;` (the density denominator vocabulary). Update the L4-6 header comment so
   it no longer mentions `packagingUnitsEnum`.
-- [ ] **Green.** In `frontend/types/MealPlanTypes.ts`: add `export type IngredientVolumeUnit = typeof
+- [x] **Green.** In `frontend/types/MealPlanTypes.ts`: add `export type IngredientVolumeUnit = typeof
   ingredientVolumeUnitOptions[number];` (import it). Type `IngredientBase.volumeUnit?` (L39) and
   `IngredientUpdate.volumeUnit?` (L55, `| null`) as `IngredientVolumeUnit`. Update the L9-13
   comments that mention packaging. In `frontend/lib/ingredients.ts`, retype
   `IngredientFormData.volumeUnit` (L27) and the `IngredientValuesForm` / `toIngredientValuesForm` /
   `ingredientValuesUpdate` volumeUnit types (L64-87) from `VolumeUnit` to `IngredientVolumeUnit`,
   and drop the `VolumeUnit` import if it becomes unused.
-- [ ] **Green.** In `frontend/lib/format.ts`, in the module's `export const` arrow style (like
+- [x] **Green.** In `frontend/lib/format.ts`, in the module's `export const` arrow style (like
   `formatQty`), add `export const unitLabel = (unit: string): string =>`, which returns `'x'` for
   `'ea'` or `'x'` and the unit otherwise. Add `export const formatQtyUnit = (qty: number | string,
   unit: string): string =>`, which returns `${qty}x` for a count unit and `${qty} ${unit}`
   otherwise. Each gets a one-line comment: `ea` is never displayed (F31).
-- [ ] **Green.** In `ProductCreateForm.tsx`'s container-unit select (~L450-468), render
+- [x] **Green.** In `ProductCreateForm.tsx`'s container-unit select (~L450-468), render
   `{unitLabel(unit)}` as each option's label while the value stays `unit`, and import `unitLabel`
   from `@/lib/format`. This makes the rewritten ScanModal test above pass.
-- [ ] **Green** (pass1-DD-2: one density-unit mirror). In `frontend/types/MealPlanTypes.ts`, change
+- [x] **Green** (pass1-DD-2: one density-unit mirror). In `frontend/types/MealPlanTypes.ts`, change
   `DensityUnit` to `` `${IngredientMassUnit}/${IngredientVolumeUnit}` `` (this adds `g/ea` etc. and
   drops the bogus `x/…` combinations), mirroring the widened `densityUnitsEnum`. Delete the
   unused local copies: in `IngredientUnitConverter.tsx`, the `export type DensityUnit` line (L11);
@@ -398,7 +398,7 @@ Mirror the backend vocabulary (invariant 6) and add one display helper for every
   prints exactly one line (the `MealPlanTypes.ts` definition), and
   `grep -nw "MassUnit\|massUnits" frontend/types/MealPlanTypes.ts | grep -v "^[0-9]*:[[:space:]]*//"`
   prints nothing (code lines only; the reworded comments may name `massUnits`).
-- [ ] Run `npm run test` (the full vitest suite, since the constants change reaches every consumer),
+- [x] Run `npm run test` (the full vitest suite, since the constants change reaches every consumer),
   then `npm run typecheck && npm run lint`, and confirm all are green.
 
 ### 7. Frontend display sites render `ea` as `x`

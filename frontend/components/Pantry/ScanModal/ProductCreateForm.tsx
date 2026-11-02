@@ -13,6 +13,7 @@ import {
     Room
 } from '@/types/MealPlanTypes';
 import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
+import { unitLabel } from '@/lib/format';
 import {
     emptyIngredientForm,
     emptyIngredientValuesForm,
@@ -461,7 +462,7 @@ const ProductCreateForm = ({
                         >
                             {containerUnitOptions.map(unit => (
                                 <option key={unit} value={unit}>
-                                    {unit}
+                                    {unitLabel(unit)}
                                 </option>
                             ))}
                         </select>

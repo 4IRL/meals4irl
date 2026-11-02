@@ -8,7 +8,6 @@ import { massUnits, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
 type MassUnit = typeof massUnits[number];
 type VolumeUnit = typeof volumeUnits[number];
 type UnitOption = MassUnit | VolumeUnit;
-export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
 
 // The two convertible families the backend can bridge between. 'x' is a
 // display-only pseudo-unit (count-style RecipeIngredientLink units) that the
