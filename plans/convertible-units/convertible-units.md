@@ -198,12 +198,12 @@ After F31, `ingredient.volumeUnit = 'ea'` is valid data, so the normalizer must 
   so it is no longer normalized away. Run `cd backend && .venv/bin/pytest
   tests/test_migrate_unit_strings.py` and confirm it passes.
 
-### 3. `convert_quantity`: count family, `x` alias, mass ↔ `ea`
+### 3. `convert_quantity`: count family, `x` alias, mass ↔ `ea` - COMPLETE (2026-11-02)
 Teach the conversion service the `ea` family and per-`ea` densities, with explicit errors for
 pairs it cannot bridge.
 
 **To-do:**
-- [ ] **Red.** In `backend/tests/test_units.py`, add fixture-free tests (`EGG = dict(density=50,
+- [x] **Red.** In `backend/tests/test_units.py`, add fixture-free tests (`EGG = dict(density=50,
   density_mass_unit="g", density_volume_unit="ea")`):
   - `test_convert_quantity_x_to_grams_via_per_each_density`: `convert_quantity(3, "x", "g", **EGG)
     == pytest.approx(150)`.
@@ -233,7 +233,7 @@ pairs it cannot bridge.
     `match="is not a recognized volume unit"` to `match="is not a recognized volume or count unit"`
     (the new density_volume_unit message below). Run `cd backend && .venv/bin/pytest
     tests/test_units.py` and confirm the new tests fail.
-- [ ] **Green.** In `backend/services/unit_conversion.py`:
+- [x] **Green.** In `backend/services/unit_conversion.py`:
   - import `countUnitsEnum` alongside `massUnitsEnum, volumeUnitsEnum`;
   - add `UNIT_ALIASES: dict[str, str] = {"x": countUnitsEnum.EACH.value}` and a public
     `def normalize_unit(unit: str) -> str: return UNIT_ALIASES.get(unit, unit)`. Its docstring
@@ -264,7 +264,7 @@ pairs it cannot bridge.
     mass ↔ volume math unchanged;
   - update the module docstring and the `convert_quantity` docstring: three families, the `x` alias,
     a per-`ea` density bridging mass ↔ count only, and count ↔ volume never converting.
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_units.py` and confirm it passes. Then update the
+- [x] Run `cd backend && .venv/bin/pytest tests/test_units.py` and confirm it passes. Then update the
   exact 400 detail strings in `backend/tests/test_ingredients_router.py` (the three `test_get_ingredient_convert_unrecognized_*_returns_400` tests) to `"'bogus'
   is not a recognized mass, volume or count unit"`, run `cd backend && .venv/bin/pytest
   tests/test_ingredients_router.py`, and confirm it passes.

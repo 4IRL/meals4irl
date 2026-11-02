@@ -233,7 +233,7 @@ def test_get_ingredient_convert_unrecognized_from_unit_returns_400(client):
         "/ingredient/1/convert", params={"qty": 1, "from_unit": "bogus", "to_unit": "g"}
     )
     assert response.status_code == 400
-    assert response.json() == {"detail": "'bogus' is not a recognized mass or volume unit"}
+    assert response.json() == {"detail": "'bogus' is not a recognized mass, volume or count unit"}
 
 
 def test_get_ingredient_convert_unrecognized_to_unit_returns_400(client):
@@ -242,7 +242,7 @@ def test_get_ingredient_convert_unrecognized_to_unit_returns_400(client):
         "/ingredient/1/convert", params={"qty": 1, "from_unit": "g", "to_unit": "bogus"}
     )
     assert response.status_code == 400
-    assert response.json() == {"detail": "'bogus' is not a recognized mass or volume unit"}
+    assert response.json() == {"detail": "'bogus' is not a recognized mass, volume or count unit"}
 
 
 def test_get_ingredient_convert_missing_ingredient_returns_404(client):
@@ -259,7 +259,7 @@ def test_get_ingredient_convert_unrecognized_equal_units_returns_400(client):
         "/ingredient/1/convert", params={"qty": 1, "from_unit": "bogus", "to_unit": "bogus"}
     )
     assert response.status_code == 400
-    assert response.json() == {"detail": "'bogus' is not a recognized mass or volume unit"}
+    assert response.json() == {"detail": "'bogus' is not a recognized mass, volume or count unit"}
 
 
 def test_get_ingredient_convert_non_positive_density_returns_400(client):

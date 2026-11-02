@@ -1,9 +1,15 @@
 """SI-consistent unit conversion math for `Ingredient` quantities.
 
+Units fall into three families: mass, volume and count (``ea``, the only
+count unit). A recipe stores ``x`` for ``ea``; ``normalize_unit`` maps the
+alias, so ``x`` and ``ea`` are the same unit everywhere in this module.
+
 Same-family conversions go through a shared base unit — grams for mass,
-milliliters for volume. Cross-family conversions are bridged through the
-ingredient's own ``density``, interpreted as mass-per-volume in the
-ingredient's *own* recorded ``massUnit``/``volumeUnit`` pair.
+milliliters for volume; count to count is the identity. Cross-family
+conversions are bridged through the ingredient's own ``density``, interpreted
+in the ingredient's *own* recorded ``massUnit``/``volumeUnit`` pair. That pair
+is either mass-per-volume (bridging mass <-> volume only) or mass-per-``ea``
+(bridging mass <-> count only). Count <-> volume never converts.
 
 Guard ordering is deliberate: the ``math.isfinite(qty)`` guard runs first
 (NaN compares false against ``<``, so finiteness must be checked before
@@ -11,14 +17,17 @@ negativity), then the ``qty < 0`` guard, before any family branching (a
 negative quantity is meaningless for either kind of conversion; strict ``<``
 keeps ``qty == 0`` valid — it converts to ``0.0``).
 The ``density <= 0`` guard runs only inside the cross-family branch, where the
-``density_g_per_ml`` division makes it matter: ``density == 0`` would raise an
+derived-density division makes it matter: ``density == 0`` would raise an
 unhandled ``ZeroDivisionError`` and ``density < 0`` would silently produce a
 negative, physically-meaningless result.
 """
 
 import math
 
-from enums import massUnitsEnum, volumeUnitsEnum
+from enums import countUnitsEnum, massUnitsEnum, volumeUnitsEnum
+
+# Recipes store ``x`` for a count; it is the same unit as ``ea``.
+UNIT_ALIASES: dict[str, str] = {"x": countUnitsEnum.EACH.value}
 
 MASS_TO_GRAMS: dict[massUnitsEnum, float] = {
     massUnitsEnum.GRAMS: 1.0,
@@ -57,31 +66,47 @@ def _finite_result(result: float) -> float:
     return result
 
 
-def _resolve(unit: str) -> tuple[str, massUnitsEnum | volumeUnitsEnum]:
-    """Return ``("mass" | "volume", parsed enum member)`` for a recognized unit value.
+def normalize_unit(unit: str) -> str:
+    """Map a unit alias to its canonical value (``x`` -> ``ea``); leave others unchanged.
 
-    Resolution goes through the enum constructors (by value), so any string
-    matching a `massUnitsEnum`/`volumeUnitsEnum` member value is recognized.
+    Recipes store ``x`` for ``ea``. F12 calls this before writing a grocery
+    line unit, so ``x`` is never stored as an ``IngredientLineUnit``.
+    """
+    return UNIT_ALIASES.get(unit, unit)
+
+
+def _resolve(unit: str) -> tuple[str, massUnitsEnum | volumeUnitsEnum | countUnitsEnum]:
+    """Return ``("mass" | "volume" | "count", parsed enum member)`` for a recognized unit value.
+
+    The unit is first passed through ``normalize_unit`` (so ``x`` resolves as
+    ``ea``). Resolution goes through the enum constructors (by value), so any
+    string matching a `massUnitsEnum`/`volumeUnitsEnum`/`countUnitsEnum`
+    member value is recognized.
     The parsed member is returned alongside the family tag so callers index
     ``MASS_TO_GRAMS``/``VOLUME_TO_ML`` directly instead of re-parsing the raw
     string at each use site. A plain string family tag is sufficient — nothing
     outside this module needs the family as a typed value.
     """
+    canonical_unit = normalize_unit(unit)
     try:
-        mass_member = massUnitsEnum(unit)
+        mass_member = massUnitsEnum(canonical_unit)
     except ValueError:
         pass
     else:
         if mass_member in MASS_TO_GRAMS:
             return "mass", mass_member
     try:
-        volume_member = volumeUnitsEnum(unit)
+        volume_member = volumeUnitsEnum(canonical_unit)
     except ValueError:
         pass
     else:
         if volume_member in VOLUME_TO_ML:
             return "volume", volume_member
-    raise ValueError(f"'{unit}' is not a recognized mass or volume unit")
+    try:
+        return "count", countUnitsEnum(canonical_unit)
+    except ValueError:
+        pass
+    raise ValueError(f"'{unit}' is not a recognized mass, volume or count unit")
 
 
 def convert_quantity(
@@ -95,36 +120,50 @@ def convert_quantity(
 ) -> float:
     """Convert ``qty`` from ``from_unit`` to ``to_unit``.
 
+    Units are mass, volume or count (``ea``, with ``x`` as its alias).
     Same-family conversions need no density arguments. Cross-family
-    (mass<->volume) conversions require all three ``density*`` keyword
-    arguments, sourced from the Ingredient's ``density``/``massUnit``/
-    ``volumeUnit`` fields.
+    conversions require all three ``density*`` keyword arguments, sourced
+    from the Ingredient's ``density``/``massUnit``/``volumeUnit`` fields. A
+    per-volume density bridges mass <-> volume only; a per-``ea`` density
+    (``volumeUnit`` ``ea``) bridges mass <-> count only. Count <-> volume
+    never converts.
 
     Raises ``ValueError`` for a non-finite or negative ``qty``, an
-    unrecognized unit, a cross-family call missing any density argument, a
-    non-finite or non-positive density, an unrecognized
-    ``density_mass_unit``/``density_volume_unit``, or a conversion whose
-    result overflows the float range (see ``_finite_result``).
+    unrecognized unit, a count <-> volume pair, a cross-family call missing
+    any density argument, a non-finite or non-positive density, an
+    unrecognized ``density_mass_unit``/``density_volume_unit``, a density
+    whose kind (per volume or per ``ea``) cannot bridge the pair, or a
+    conversion whose result overflows the float range (see
+    ``_finite_result``).
     """
     if not math.isfinite(qty):
         raise ValueError(f"qty must be a finite number, got {qty}")
     if qty < 0:
         raise ValueError(f"qty must be non-negative, got {qty}")
 
+    # from_unit is resolved first, so an unrecognized-but-equal pair raises
+    # rather than passing through.
     from_family, from_member = _resolve(from_unit)
-    if from_unit == to_unit:
-        # from_unit was validated above, so an unrecognized-but-equal pair
-        # raises rather than passing through.
-        return qty
     to_family, to_member = _resolve(to_unit)
+    if from_member == to_member:
+        return qty
 
     if from_family == to_family:
+        if from_family == "count":
+            # Unreachable while `ea` is the only count unit (the member
+            # passthrough above returns first); it keeps the count family from
+            # ever falling through to the mass/volume factor tables.
+            return qty
         if from_family == "mass":
             return _finite_result(qty * MASS_TO_GRAMS[from_member] / MASS_TO_GRAMS[to_member])
         return _finite_result(qty * VOLUME_TO_ML[from_member] / VOLUME_TO_ML[to_member])
 
+    # No density can bridge a count and a volume.
+    if {from_family, to_family} == {"count", "volume"}:
+        raise ValueError("Count units (x) do not convert to volume units")
+
     # Cross-family: bridge through the ingredient's density (mass-per-volume
-    # in the ingredient's own recorded massUnit/volumeUnit pair).
+    # or mass-per-`ea`, in the ingredient's own recorded massUnit/volumeUnit pair).
     for parameter_value, ingredient_field in (
         (density, "density"),
         (density_mass_unit, "massUnit"),
@@ -145,10 +184,32 @@ def convert_quantity(
         density_mass_member = massUnitsEnum(density_mass_unit)
     except ValueError:
         raise ValueError(f"'{density_mass_unit}' is not a recognized mass unit") from None
+    density_volume_member: volumeUnitsEnum | countUnitsEnum
     try:
         density_volume_member = volumeUnitsEnum(density_volume_unit)
     except ValueError:
-        raise ValueError(f"'{density_volume_unit}' is not a recognized volume unit") from None
+        try:
+            density_volume_member = countUnitsEnum(density_volume_unit)
+        except ValueError:
+            raise ValueError(
+                f"'{density_volume_unit}' is not a recognized volume or count unit"
+            ) from None
+
+    if density_volume_member is countUnitsEnum.EACH:
+        # Per-`ea` density: bridges mass <-> count only.
+        if "count" not in (from_family, to_family):
+            raise ValueError(
+                "This ingredient's density is per x, so it cannot convert between mass and volume"
+            )
+        grams_per_each = density * MASS_TO_GRAMS[density_mass_member]
+        if not math.isfinite(grams_per_each) or grams_per_each <= 0.0:
+            raise ValueError(f"Ingredient density is out of usable range, got {density}")
+        if from_family == "count":
+            return _finite_result(qty * grams_per_each / MASS_TO_GRAMS[to_member])
+        return _finite_result(qty * MASS_TO_GRAMS[from_member] / grams_per_each)
+
+    if "count" in (from_family, to_family):
+        raise ValueError("Converting between mass and count (x) requires a per-x ingredient density")
 
     density_g_per_ml = (
         density
