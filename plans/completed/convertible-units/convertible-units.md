@@ -1,3 +1,6 @@
+> **STATUS: Merged `0bbee44` (#46).** Frozen — historical record, do not edit.
+> **Outcome:** F31: packaging units dropped from the unit vocabularies; `ea` became a volume-family density denominator (per-ea density, egg = 50 g per `ea`) displayed as `x`; multi-enum unit columns read back plain strings (never `.value`). F12 builds on this contract (invariant 13).
+
 # Convertible Units (F31)
 
 ## Summary

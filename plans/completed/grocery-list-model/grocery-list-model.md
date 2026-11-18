@@ -1,3 +1,6 @@
+> **STATUS: Merged `c3ee890` (#39).** Frozen — historical record, do not edit.
+> **Outcome:** F11: standing grocery list (`GroceryListItem`, product or ingredient lines, `source` generated/manual, upsert on POST) and its API. F12 generates into it; F13/F14 read and check it off.
+
 # F11 — Standing grocery list: model + API
 
 ## Summary

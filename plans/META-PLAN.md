@@ -55,7 +55,7 @@ landed; F12–F14 remain, with F19 (store manager) → F20 (product form) supply
 grocery list sorts and filters by, F30 (abbreviation + leftover UI) building on F29, and F8
 and F10 alongside. Phase 4's household deployment is F16 (go-live at `meals.milarachi.app`)
 → F17 (deploy-on-merge), gated on Phase 3 closing (F14) and on the external `homelab` step 1
-(Pi 5 bootstrap). Phase 4's kiosk and PWA work, and the rest of Phases 5–6, get F-IDs
+(`m4i` bootstrap). Phase 4's kiosk and PWA work, and the rest of Phases 5–6, get F-IDs
 through `/new-feature` when they come up. F15, F21 and F22 (Phase 6: per-day notes, planner
 outside-click, permanent founding user) already have one and are free-floating, runnable
 whenever the owner picks them up. Phase 5's recipe ingestion is F23 (the format) → F24
@@ -368,7 +368,7 @@ changes"); otherwise product, pantry, recipe or meal-plan reads 500. No
 `.github/` directory exists. Household hosting is decided outside this repo:
 `_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md` (names, TLS, access tiers,
 app contract) and `2026-10-13-household-hosting-rollout.md` (host roles, rollout order,
-deployment rules §3, backups §4); the Pi 5 (`m4i`) and its Caddy, Tailscale and deploy
+deployment rules §3, backups §4); `m4i` (the Beelink mini PC) and its Caddy, Tailscale and deploy
 poller come from the `homelab` repo.
 
 ### Standing invariants (must not regress)
@@ -908,7 +908,7 @@ other's grid changes.
 
 ## F16 — Household deployment at `meals.milarachi.app` · Phase 4 · Effort L · (added 2026-10-14)
 
-**Goal.** The household's meals4irl runs on the Pi 5 (`m4i`) at
+**Goal.** The household's meals4irl runs on `m4i` (the Beelink mini PC) at
 `https://meals.milarachi.app`: Caddy serves the built bundle and strips `/api` in front
 of a loopback uvicorn container, the live `M4I.db` moves there, and phones scan over a
 real certificate at home and over cellular ([Feature list](#feature-list-intake-record)).
@@ -923,7 +923,7 @@ meals.
 the app on the household server. The rollout record gates it on the Phase 3 MVP.
 
 **Dependencies.** F14 (hard by decision: Phase 3 closes first, per the rollout record's
-step 5 and ROADMAP's phase order). External: `homelab` step 1 live on the Pi 5 (OS,
+step 5 and ROADMAP's phase order). External: `homelab` step 1 live on `m4i` (OS,
 Tailscale, Docker, Caddy built with `caddy-dns/cloudflare` and its root-only token, the
 `m4i` rename), plus a working answer to the FiOS router's DNS-rebinding protection
 (Pi-hole Stage A is rollout step 4 and may not exist yet).
@@ -934,12 +934,12 @@ Tailscale, Docker, Caddy built with `caddy-dns/cloudflare` and its root-only tok
 Verify:
 - `grep -n 'sqlite_file_name = "M4I.db"' backend/database.py` hits (no path override).
 - `grep -n '"dev:lan"' package.json` and `grep -n basic-ssl vite.config.ts` both hit.
-- On the Pi: `ssh m4i 'docker info && caddy list-modules | grep cloudflare'` succeeds, and
+- On `m4i`: `ssh m4i 'docker info && caddy list-modules | grep cloudflare'` succeeds, and
   `tailscale status` lists `m4i`.
 
 **Expected end state** (repo-checkable, plus the recorded human gate):
 - A new `docker/Dockerfile` (the stale Flask copy was deleted in #36) builds the backend (Python 3 slim, `requirements/requirements.txt`,
-  uvicorn on `0.0.0.0` inside the container) and is ARM64-buildable; a compose file
+  uvicorn on `0.0.0.0` inside the container) and builds for amd64 (`m4i` is x86-64, like dev and CI); a compose file
   (location left to F16's plan) publishes it on `127.0.0.1` only, with a memory limit,
   `restart: unless-stopped` and a negative `oom_score_adj` (rule 7), and mounts the
   database from `/srv/meals4irl/data` (rule 3).
@@ -957,10 +957,10 @@ Verify:
   in `viteConfig.test.ts` and README's "Mobile dev (LAN + HTTPS)" are gone; README gains
   a "Deployment" section (first deploy from an `origin/main` checkout in `/srv/meals4irl`,
   the documented break-glass path until F17, and the DB move).
-- **DB move:** an online backup of the WSL `M4I.db` is copied to the Pi, restored into
+- **DB move:** an online backup of the WSL `M4I.db` is copied to `m4i`, restored into
   `/srv/meals4irl/data`, and verified (`PRAGMA integrity_check` = `ok`, row counts per
   table equal the source's) before the container first starts there. In the same PR,
-  invariant 1, `CLAUDE.md` and the owner's meals4irl-clone memory say the Pi's database
+  invariant 1, `CLAUDE.md` and the owner's meals4irl-clone memory say `m4i`'s database
   is authoritative and the WSL copy is a development snapshot (rollout §6).
 - The rollout record's registry row for meals4irl is reported to the owner for a
   stronghold-session update (this repo never edits it).
@@ -976,10 +976,11 @@ override).
 **Open risks / decisions.** (a) The FiOS router's DNS-rebinding protection may drop
 answers pointing at 100.x addresses; the planned answer is Pi-hole split DNS on `c4i`
 (rollout §5), so check which is live before the exit check. (b) Whether the bundle is
-built on the Pi or in an image stage (Node on ARM64 and the Pi's memory budget, rule 7).
+built on `m4i` or in an image stage (`m4i`'s memory budget, rule 7: 16 GB shared with a
+capped dev slice of about 11 GB).
 (c) Whether the database lives in a Docker named volume or a bind mount of
 `/srv/meals4irl/data` (rule 3 allows either; backups need a stable host path). (d) The
-F18/F7 table-rebuild scripts must run against the Pi's copy only after a backup there;
+F18/F7 table-rebuild scripts must run against `m4i`'s copy only after a backup there;
 moving the DB after Phase 3 means they have already run on WSL (F18's and F7's ran
 2026-10-18).
 (e) iOS needs a secure context for the camera, so `m4i.local` over HTTP is a browse-only
@@ -1205,7 +1206,7 @@ unchanged; the flag is ignored on create/update); rebuild-script tests mirroring
 row); a seed test that exactly one founder exists.
 
 **Open risks / decisions.** (a) Whether a fresh database outside seeding (a new household on
-the Pi) needs a first-run "create founding user" step; seeding covers it today. (b) Whether
+`m4i`) needs a first-run "create founding user" step; seeding covers it today. (b) Whether
 renaming the founder is allowed (`PUT` stays open by default). (c) Enforcing "exactly one"
 in the DB (a partial unique index in the rebuild DDL) or in the app only.
 
@@ -1301,7 +1302,8 @@ feature's planning.
 screen (edit, match, create ingredient, save, save error, duplicate-title 409).
 
 **Open risks / decisions.** (a) The extractor decision above, including cost, terms, rate
-limits and running on the Pi 5 (memory, ARM64). (b) Where an external service runs (a
+limits and running on `m4i` (x86-64; memory: 16 GB shared with a capped dev slice of
+about 11 GB). (b) Where an external service runs (a
 backend dependency or a sidecar container beside F16's). (c) Duplicate titles (`title` is
 unique): rename or offer to update the existing recipe. (d) The ROADMAP exit criterion's
 share-sheet entry needs the Phase 4 PWA's share target; until then entry is in-app only.
@@ -1398,8 +1400,8 @@ fork of sleeper/recipe-extractor.
 **Test-suite deltas.** Adapter tests with recorded extractor responses; Vitest for the
 pending/progress state.
 
-**Open risks / decisions.** (a) Transcription: OpenAI Whisper API, local Whisper (Pi 5
-CPU and memory), or captions and transcripts only. (b) yt-dlp breakage and platform terms;
+**Open risks / decisions.** (a) Transcription: OpenAI Whisper API, local Whisper (`m4i`'s Intel N150
+CPU, and memory: 16 GB shared with a capped dev slice of about 11 GB), or captions and transcripts only. (b) yt-dlp breakage and platform terms;
 Instagram and TikTok may need cookies. (c) Fork maintenance versus a thin wrapper.
 
 ---
@@ -1514,7 +1516,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   PR. Saving goes through the existing recipe POST (`recipeIngredients`, invariant 7), and
   any new `Recipe` column (source URL, servings, times, image) needs a recipe-table rebuild
   script (invariants 2–3), which F17's deploy script then runs. A sidecar extractor (F27,
-  possibly F26) joins F16's compose file and the Pi's memory budget. Every API key comes
+  possibly F26) joins F16's compose file and `m4i`'s memory budget. Every API key comes
   from the host environment, never the repo, and missing keys degrade to the deterministic
   parser or manual entry (ROADMAP *External dependencies*).
 - **Couplings to honor (planner):** F30 and F15 both edit the planner grid
@@ -1523,8 +1525,8 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   the planner's panel wiring (`_MealPlannerFunctions/`, `MealSelectionPanel/`,
   `RecipePanel/`); F15's Days-cell editor must count as "inside" if it lands second.
 - **Couplings to honor (users):** F22's user-table rebuild joins the scripts F17's deploy
-  script runs after its pre-deploy backup; if F22 lands after F16, it runs first against the
-  Pi's `M4I.db`. Invariant 8's broadcast relies on F22's "never zero users".
+  script runs after its pre-deploy backup; if F22 lands after F16, it runs first against
+  `m4i`'s `M4I.db`. Invariant 8's broadcast relies on F22's "never zero users".
 - **Couplings to honor (catalog):** a pantry row is stock of a Product (invariant 11), so
   F12's stock math, F13's display and F14's restock read size, unit, brand and ingredient
   from the Product. Any later change to an existing table follows the rebuild-script
@@ -1550,7 +1552,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   invariant 10's dev proxy, so both strip `/api` the same way. F18/F7's table-rebuild
   scripts and F29's recipe/mealplan rebuild are what F17's deploy script runs after its pre-deploy
   backup, so they must stay idempotent and back-up-gated. After F16, the authoritative
-  `M4I.db` is the Pi's (rollout §6), and invariants 1 and 3 apply there first. F16 and
+  `M4I.db` is `m4i`'s (rollout §6), and invariants 1 and 3 apply there first. F16 and
   F17 depend on `homelab` work this repo cannot change; a mismatch is reported, not
   patched here.
 

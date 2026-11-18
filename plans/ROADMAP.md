@@ -19,7 +19,7 @@
 ## End state (the north star)
 
 Meals4IRL is a household food-management web app, self-hosted on a home server (a
-Raspberry Pi 5). The household keeps its recipes, plans the week's meals, tracks a
+Beelink mini PC, `m4i`). The household keeps its recipes, plans the week's meals, tracks a
 barcode-scanned pantry organized into rooms, and shops from a grocery list generated from
 the week's recipes minus what is in stock. One web codebase serves a wall-mounted kitchen
 kiosk and an installable mobile PWA over HTTPS (iPhone and Android alike); at the store,
