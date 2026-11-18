@@ -73,12 +73,8 @@ MIGRATION_STATEMENTS: list[MigrationStatement] = [
         "ingredient.volumeUnit 'cm^3' -> 'cm³'",
         "UPDATE ingredient SET volumeUnit = 'cm³' WHERE volumeUnit = 'cm^3'",
     ),
-    MigrationStatement(
-        "ingredient",
-        "volumeUnit",
-        "ingredient.volumeUnit 'ea' -> NULL",
-        "UPDATE ingredient SET volumeUnit = NULL WHERE volumeUnit = 'ea'",
-    ),
+    # F31 made 'ea' a valid volumeUnit (mass-per-'ea' density), so it is no longer normalized away.
+
     # The seeded (now archived) strawberries pantry row was weight-measured, so its
     # ambiguous 'oz' maps to massUnitsEnum.OUNCES ('ozm'), not 'fl oz'. The live
     # DISTINCT queries (2026-08-27) found no other non-enum containerUnit value on

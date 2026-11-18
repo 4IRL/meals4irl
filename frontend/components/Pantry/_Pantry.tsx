@@ -8,7 +8,7 @@ import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlan
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from "@/api/ingredientsAPI";
 import { roomsAPI } from "@/api/roomsAPI";
-import { formatQty } from "@/lib/format";
+import { formatQty, formatQtyUnit } from "@/lib/format";
 import { restorePantryItem } from "@/lib/pantry";
 import { buildRoomOptions, getRoomPath } from "@/lib/rooms";
 
@@ -277,7 +277,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                         )}
                                         {formatQty(item.qty)}x
                                     </div>
-                                    <div>{`${item.product.containerSize} ${item.product.containerUnit}`}</div>
+                                    <div>{formatQtyUnit(item.product.containerSize, item.product.containerUnit)}</div>
                                     <div className="font-medium">{item.product.name}</div>
                                     <div>{getRoomPath(rooms, item.room_id) ?? '—'}</div>
                                     <div>{item.qty > 0 ? new Date(item.lastStocked).toLocaleDateString() : ""}

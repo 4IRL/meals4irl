@@ -3,7 +3,7 @@ import { ArchiveRestore, Check, Minus, Plus } from 'lucide-react';
 import dayjs from 'dayjs';
 
 import { PantryItem, Product, Room } from '@/types/MealPlanTypes';
-import { formatQty } from '@/lib/format';
+import { formatQty, formatQtyUnit } from '@/lib/format';
 
 // Known-product "list mode": listed instances with fractional quantity steppers
 // (0 → archive confirm handled by the parent), an archived-instances section
@@ -76,7 +76,7 @@ const InstanceRow = ({ item, product, rooms, saving, onCommitQty }: InstanceRowP
             <div>
                 <p className="font-medium">{product.name}</p>
                 <p className="text-sm text-gray-400">
-                    {product.containerSize} {product.containerUnit}
+                    {formatQtyUnit(product.containerSize, product.containerUnit)}
                     {product.brand ? ` · ${product.brand}` : ''}
                     {` · ${roomName(rooms, item.room_id)}`}
                 </p>
@@ -196,7 +196,7 @@ const InstanceList = ({
                             <div>
                                 <p className="font-medium">{product.name}</p>
                                 <p className="text-sm text-gray-400">
-                                    {product.containerSize} {product.containerUnit}
+                                    {formatQtyUnit(product.containerSize, product.containerUnit)}
                                     {product.brand ? ` · ${product.brand}` : ''}
                                     {` · Was in: ${roomName(rooms, item.room_id)}`}
                                 </p>
@@ -217,7 +217,7 @@ const InstanceList = ({
             {showAddForm ? (
                 <div className="mt-4 bg-gray-700/50 rounded-lg p-4">
                     <p className="font-medium mb-3">
-                        Add another {product.containerSize} {product.containerUnit} {product.name}
+                        Add another {formatQtyUnit(product.containerSize, product.containerUnit)} {product.name}
                     </p>
                     <div className="flex flex-wrap gap-4 mb-4">
                         <div>

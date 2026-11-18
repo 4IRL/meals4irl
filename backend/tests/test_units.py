@@ -9,7 +9,7 @@ import math
 import pytest
 
 from enums import massUnitsEnum, volumeUnitsEnum
-from services.unit_conversion import convert_quantity
+from services.unit_conversion import convert_quantity, normalize_unit
 
 # Documented real-world factors — full-precision NIST/US-customary definitional
 # values, stated here independently of MASS_TO_GRAMS/VOLUME_TO_ML in
@@ -93,9 +93,9 @@ def test_convert_quantity_same_unit_passthrough():
 
 
 def test_convert_quantity_unrecognized_equal_units_raises():
-    # _resolve(from_unit) validates recognition before the from_unit == to_unit
-    # short-circuit returns.
-    with pytest.raises(ValueError, match="not a recognized mass or volume unit"):
+    # _resolve(from_unit) runs before the from_member == to_member passthrough,
+    # so an unrecognized-but-equal pair raises.
+    with pytest.raises(ValueError, match="is not a recognized mass, volume or count unit"):
         convert_quantity(1, "bogus", "bogus")
 
 
@@ -118,12 +118,12 @@ def test_convert_quantity_unrecognized_from_unit_raises():
     # Invalid from_unit paired with a valid to_unit — distinct from the
     # to_unit case below, since _resolve() validates each side via a separate
     # call and the to_unit check is only reached after from_unit passes.
-    with pytest.raises(ValueError, match="'bogus' is not a recognized mass or volume unit"):
+    with pytest.raises(ValueError, match="'bogus' is not a recognized mass, volume or count unit"):
         convert_quantity(1, "bogus", "g")
 
 
 def test_convert_quantity_unrecognized_to_unit_raises():
-    with pytest.raises(ValueError, match="'bogus' is not a recognized mass or volume unit"):
+    with pytest.raises(ValueError, match="'bogus' is not a recognized mass, volume or count unit"):
         convert_quantity(1, "g", "bogus")
 
 
@@ -202,5 +202,72 @@ def test_convert_quantity_cross_family_unrecognized_density_mass_unit_raises():
 
 
 def test_convert_quantity_cross_family_unrecognized_density_volume_unit_raises():
-    with pytest.raises(ValueError, match="is not a recognized volume unit"):
+    with pytest.raises(ValueError, match="is not a recognized volume or count unit"):
         convert_quantity(100, "g", "mL", density=1.0, density_mass_unit="g", density_volume_unit="bogus")
+
+
+# A per-`ea` density (F31): 50 g of egg per `ea`, stored by putting `ea` in the
+# Ingredient's volumeUnit.
+EGG = dict(density=50, density_mass_unit="g", density_volume_unit="ea")
+
+
+def test_convert_quantity_x_to_grams_via_per_each_density():
+    assert convert_quantity(3, "x", "g", **EGG) == pytest.approx(150)
+
+
+def test_convert_quantity_each_to_grams_via_per_each_density():
+    assert convert_quantity(12, "ea", "g", **EGG) == pytest.approx(600)
+
+
+def test_convert_quantity_grams_to_each_via_per_each_density():
+    assert convert_quantity(100, "g", "ea", **EGG) == pytest.approx(2)
+
+
+def test_convert_quantity_each_to_kilograms_scales():
+    assert convert_quantity(12, "ea", "kg", **EGG) == pytest.approx(0.6)
+    # The same per-`ea` density expressed in kg gives the same mass.
+    assert convert_quantity(
+        12, "ea", "g", density=0.05, density_mass_unit="kg", density_volume_unit="ea"
+    ) == pytest.approx(600)
+
+
+def test_convert_quantity_x_and_each_are_the_same_unit():
+    assert convert_quantity(4, "x", "ea") == 4
+    assert convert_quantity(4, "ea", "x") == 4
+
+
+def test_convert_quantity_each_to_volume_raises():
+    with pytest.raises(ValueError, match=r"Count units \(x\) do not convert to volume units"):
+        convert_quantity(1, "ea", "cup", **EGG)
+
+
+def test_convert_quantity_volume_to_each_raises():
+    with pytest.raises(ValueError, match=r"Count units \(x\) do not convert to volume units"):
+        convert_quantity(1, "cup", "x", **EGG)
+
+
+def test_convert_quantity_each_to_mass_without_density_raises():
+    with pytest.raises(ValueError, match="Cross-family conversion requires ingredient density"):
+        convert_quantity(1, "ea", "g")
+
+
+def test_convert_quantity_each_to_mass_with_per_volume_density_raises():
+    with pytest.raises(ValueError, match=r"requires a per-x ingredient density"):
+        convert_quantity(1, "ea", "g", density=1, density_mass_unit="g", density_volume_unit="mL")
+
+
+def test_convert_quantity_mass_to_volume_with_per_each_density_raises():
+    with pytest.raises(ValueError, match=r"density is per x"):
+        convert_quantity(100, "g", "cup", **EGG)
+
+
+def test_convert_quantity_per_each_density_overflow_raises():
+    # 1e308 kg per `ea` overflows grams_per_each to inf; the per-`ea` range guard
+    # must raise rather than let the conversion run.
+    with pytest.raises(ValueError, match="Ingredient density is out of usable range"):
+        convert_quantity(1, "ea", "g", density=1e308, density_mass_unit="kg", density_volume_unit="ea")
+
+
+def test_normalize_unit_maps_x_to_each():
+    assert normalize_unit("x") == "ea"
+    assert normalize_unit("cup") == "cup"

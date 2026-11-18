@@ -232,10 +232,10 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         expect(screen.getByRole('option', { name: 'mL' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'g' })).toBeInTheDocument();
 
-        // The options render mass-then-volume in DOM order, pinning the
-        // ordering that unitFamilies.flat() defines for the full target list.
+        // The current unit's family renders first, then the family the density
+        // bridges to: volume-then-mass in DOM order for a volume starting unit.
         const renderedOptions = within(select).getAllByRole('option').map((option) => option.textContent);
-        expect(renderedOptions).toEqual([...massUnitsWithoutX, ...volumeUnits]);
+        expect(renderedOptions).toEqual([...volumeUnits, ...massUnitsWithoutX]);
     });
 
     it('falls back to the first convertible unit when the ingredient has no unit and no override', () => {
@@ -259,12 +259,12 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         await user.click(screen.getByTestId('ingredient-unit-1'));
         await screen.findByLabelText('Unit for flour');
 
-        // With a density, any recognized family unlocks both families, so this
+        // With a per-volume density, the mass family bridges to volume, so this
         // only checks that 'g' is recognized at all; the no-density companion
         // below is what pins 'g' to the mass family specifically.
         expect(screen.getByRole('option', { name: 'kg' })).toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'mL' })).toBeInTheDocument();
-        // The display-only 'x' is never offered, even from the mass family.
+        // 'x' (the count family) is never offered without a per-ea density.
         expect(screen.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
     });
 
@@ -321,15 +321,115 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         });
     });
 
-    it("keeps the count pseudo-unit 'x' display-only even with a density", async () => {
+    it("converts a recipe unit 'x' to mass through a per-ea density", async () => {
+        mockedIngredients.convertIngredientUnit.mockResolvedValue(
+            conversionResult({ qty: 3, fromUnit: 'ea', toUnit: 'g', convertedQty: 150 })
+        );
+        const eggs = makeRecipeIngredient({
+            qty: 3,
+            unit: 'x',
+            ingredient: { id: 1, name: 'egg', density: 50, massUnit: 'g', volumeUnit: 'ea' },
+        });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={eggs} />);
+
+        // 'x' is how 'ea' is shown: the count family first, then the bridged
+        // mass family, and no volume units.
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        const select = await screen.findByLabelText('Unit for egg');
+        const renderedOptions = within(select).getAllByRole('option').map((option) => option.textContent);
+        expect(renderedOptions).toEqual(['x', ...massUnitsWithoutX]);
+
+        await user.selectOptions(select, 'g');
+        await waitFor(() => {
+            expect(mockedIngredients.convertIngredientUnit).toHaveBeenCalledWith(1, 3, 'ea', 'g');
+        });
+        await waitFor(() => {
+            expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent('150 g');
+        });
+    });
+
+    it("keeps a recipe unit 'x' plain text with a per-volume density", async () => {
         const counted = makeRecipeIngredient({ unit: 'x' });
         const user = userEvent.setup();
         render(<IngredientUnitConverter recipeIngredient={counted} />);
 
-        // 'x' belongs to neither family and the backend rejects it as a
-        // from_unit, so clicking must not open the dropdown at all.
+        // Volume and count are never bridged, so the only option would be 'x'
+        // itself: clicking must not open the dropdown.
         await user.click(screen.getByTestId('ingredient-unit-1'));
         expect(screen.queryByLabelText('Unit for flour')).not.toBeInTheDocument();
+    });
+
+    it("keeps a recipe unit 'x' plain text with no density", async () => {
+        const counted = makeRecipeIngredient({
+            unit: 'x',
+            ingredient: { id: 1, name: 'flour', qualifiers: ['all-purpose'] },
+        });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={counted} />);
+
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        expect(screen.queryByLabelText('Unit for flour')).not.toBeInTheDocument();
+    });
+
+    it('offers only volume units from a volume unit with a per-ea density', async () => {
+        const eggs = makeRecipeIngredient({
+            unit: 'cup',
+            ingredient: { id: 1, name: 'egg', density: 50, massUnit: 'g', volumeUnit: 'ea' },
+        });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={eggs} />);
+
+        // A per-ea density bridges mass and count only, never volume.
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        const select = await screen.findByLabelText('Unit for egg');
+        const renderedOptions = within(select).getAllByRole('option').map((option) => option.textContent);
+        expect(renderedOptions).toEqual([...volumeUnits]);
+    });
+
+    it('offers mass then x from a mass unit with a per-ea density, and shows the result as x', async () => {
+        mockedIngredients.convertIngredientUnit.mockResolvedValue(
+            conversionResult({ qty: 100, fromUnit: 'g', toUnit: 'ea', convertedQty: 2 })
+        );
+        const eggs = makeRecipeIngredient({
+            qty: 100,
+            unit: 'g',
+            ingredient: { id: 1, name: 'egg', density: 50, massUnit: 'g', volumeUnit: 'ea' },
+        });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={eggs} />);
+
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        const select = await screen.findByLabelText('Unit for egg');
+        const renderedOptions = within(select).getAllByRole('option').map((option) => option.textContent);
+        expect(renderedOptions).toEqual([...massUnitsWithoutX, 'x']);
+
+        // The 'x' option carries the raw 'ea' value, which the request sends.
+        await user.selectOptions(select, 'ea');
+        await waitFor(() => {
+            expect(mockedIngredients.convertIngredientUnit).toHaveBeenCalledWith(1, 100, 'g', 'ea');
+        });
+        await waitFor(() => {
+            expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(/^2x$/);
+        });
+    });
+
+    it("shows a recipe unit 'ea' as x and never renders 'ea'", () => {
+        const eggs = makeRecipeIngredient({ qty: 3, unit: 'ea' });
+        render(<IngredientUnitConverter recipeIngredient={eggs} />);
+
+        expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(/^3x$/);
+        expect(screen.queryByText(/ea/)).not.toBeInTheDocument();
+    });
+
+    it('falls back to the first mass unit when the API sends a null unit', () => {
+        // The API sends null for a unit-less link; RecipeIngredient.unit is
+        // typed optional, hence the cast.
+        const unitless = makeRecipeIngredient({ unit: null as unknown as string });
+        render(<IngredientUnitConverter recipeIngredient={unitless} />);
+
+        expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(`2 ${massUnitsWithoutX[0]}`);
+        expect(screen.getByTestId('ingredient-unit-1')).not.toHaveTextContent('null');
     });
 });
 

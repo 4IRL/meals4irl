@@ -9,6 +9,7 @@ import { pantryAPI } from '@/api/pantryAPI';
 import { roomsAPI } from '@/api/roomsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { Ingredient, PantryItem, Product } from '@/types/MealPlanTypes';
+import { containerUnitOptions } from '@/assets/constants';
 
 // The camera/scan-loop hooks are device-bound; tests drive the modal's modes by
 // controlling what useScanLoop reports as detected (modeled on barcode-scanner's
@@ -406,7 +407,7 @@ describe('ScanModal unknown-product create flow', () => {
         });
         fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.05' } });
         fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: 'g' } });
-        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'mL' } });
+        fireEvent.change(screen.getByLabelText(/Per Unit/i), { target: { value: 'mL' } });
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
         await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
@@ -421,6 +422,33 @@ describe('ScanModal unknown-product create flow', () => {
         expect(mockedIngredients.createIngredient).toHaveBeenCalledWith(expectedIngredient);
         expect(mockedProducts.createProduct).toHaveBeenCalledWith(
             expect.objectContaining({ ingredient_id: 42 })
+        );
+    });
+
+    it('offers x (value ea) in Per Unit and creates a per-ea density ingredient', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 43, name: 'egg' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: 43 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 24 });
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        const perUnit = screen.getByLabelText(/Per Unit/i);
+        const countOption = within(perUnit).getByRole('option', { name: 'x' }) as HTMLOptionElement;
+        expect(countOption.value).toBe('ea');
+        expect(within(perUnit).queryByRole('option', { name: 'ea' })).not.toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), { target: { value: 'Eggs' } });
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: 'egg' } });
+        fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '50' } });
+        fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: 'g' } });
+        fireEvent.change(perUnit, { target: { value: 'ea' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.createIngredient).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'egg', density: 50, massUnit: 'g', volumeUnit: 'ea' })
         );
     });
 
@@ -687,7 +715,7 @@ describe('ScanModal existing-ingredient match and edit', () => {
         expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.95);
         expect(screen.getByLabelText(/Mass Unit/i)).toHaveValue('g');
 
-        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        fireEvent.change(screen.getByLabelText(/Per Unit/i), { target: { value: 'tbsp' } });
         mockedIngredients.updateIngredient.mockResolvedValue({
             ...butter,
             density: 0.95,
@@ -711,7 +739,7 @@ describe('ScanModal existing-ingredient match and edit', () => {
 
         await chooseIngredient('butt', 'butter (salted)');
         expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.9);
-        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('mL');
+        expect(screen.getByLabelText(/Per Unit/i)).toHaveValue('mL');
 
         fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '' } });
         mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: undefined });
@@ -729,12 +757,12 @@ describe('ScanModal existing-ingredient match and edit', () => {
             target: { value: 'salted' }
         });
         fireEvent.change(screen.getByLabelText(/Mass Unit/i), { target: { value: 'kg' } });
-        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        fireEvent.change(screen.getByLabelText(/Per Unit/i), { target: { value: 'tbsp' } });
         fireEvent.click(screen.getByRole('button', { name: /Edit existing ingredient/i }));
 
         // Typed units carried over; the untouched density keeps the stored value.
         expect(screen.getByLabelText(/Mass Unit/i)).toHaveValue('kg');
-        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('tbsp');
+        expect(screen.getByLabelText(/Per Unit/i)).toHaveValue('tbsp');
         expect(screen.getByLabelText(/^Density$/i)).toHaveValue(0.9);
 
         mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, massUnit: 'kg', volumeUnit: 'tbsp' });
@@ -745,6 +773,34 @@ describe('ScanModal existing-ingredient match and edit', () => {
             massUnit: 'kg',
             volumeUnit: 'tbsp'
         });
+    });
+
+    it('shows x selected in Per Unit for an ingredient stored with a per-ea density', async () => {
+        const egg: Ingredient = { id: 6, name: 'egg', density: 50, massUnit: 'g', volumeUnit: 'ea' };
+        mockedIngredients.getIngredients.mockResolvedValue([butter, egg]);
+        await openFormWithButter();
+
+        await chooseIngredient('egg', 'egg');
+
+        const perUnit = screen.getByLabelText(/Per Unit/i) as HTMLSelectElement;
+        expect(perUnit).toHaveValue('ea');
+        expect(perUnit.selectedOptions[0]).toHaveTextContent(/^x$/);
+        expect(screen.getByLabelText(/^Density$/i)).toHaveValue(50);
+    });
+
+    it('sends volumeUnit ea when an existing per-volume ingredient switches Per Unit to x', async () => {
+        await openFormWithButter();
+
+        await chooseIngredient('butt', 'butter (salted)');
+        fireEvent.change(screen.getByLabelText(/Per Unit/i), { target: { value: 'ea' } });
+        mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, volumeUnit: 'ea' });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(
+            5,
+            expect.objectContaining({ volumeUnit: 'ea' })
+        );
     });
 
     it('sends null for a cleared mass unit', async () => {
@@ -766,7 +822,7 @@ describe('ScanModal existing-ingredient match and edit', () => {
 
         await chooseIngredient('butt', 'butter (salted)');
         fireEvent.change(screen.getByLabelText(/^Density$/i), { target: { value: '1.1' } });
-        fireEvent.change(screen.getByLabelText(/Volume Unit/i), { target: { value: 'tbsp' } });
+        fireEvent.change(screen.getByLabelText(/Per Unit/i), { target: { value: 'tbsp' } });
         mockedIngredients.updateIngredient.mockResolvedValue({ ...butter, density: 1.1, volumeUnit: 'tbsp' });
         // The product write fails, so the form stays open with the update saved.
         mockedProducts.createProduct.mockRejectedValueOnce(new Error('product write failed'));
@@ -776,7 +832,7 @@ describe('ScanModal existing-ingredient match and edit', () => {
         await chooseIngredient('new', '+ New ingredient');
         await chooseIngredient('butt', 'butter (salted)');
         expect(screen.getByLabelText(/^Density$/i)).toHaveValue(1.1);
-        expect(screen.getByLabelText(/Volume Unit/i)).toHaveValue('tbsp');
+        expect(screen.getByLabelText(/Per Unit/i)).toHaveValue('tbsp');
 
         // The refreshed ingredient is the new baseline: retrying sends no second update.
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
@@ -979,16 +1035,22 @@ describe('ProductCreateForm validation', () => {
         expect(mockedPantry.createPantryItem).not.toHaveBeenCalled();
     }
 
-    it('renders containerUnit options from containerUnitOptions (no display-only x, packaging units present)', async () => {
-        // Guards the containerUnitOptions 'x'-filtering against a regression
-        // that reverts the create form to the combined `units` array: the
-        // display-only 'x' pseudo-unit must not be offered, while the
-        // packagingUnits members (e.g. 'jar') must be.
+    it('renders containerUnit options as mass, volume and x (no packaging)', async () => {
+        // Guards the containerUnitOptions vocabulary (F31): the select offers
+        // exactly mass + volume + the count unit 'ea', which is displayed as
+        // 'x' while its value stays 'ea'; packaging descriptors (e.g. 'jar')
+        // are gone.
         await openCreateForm();
 
-        const unitSelect = within(screen.getByLabelText('Container Unit'));
-        expect(unitSelect.queryByRole('option', { name: 'x' })).not.toBeInTheDocument();
-        expect(unitSelect.getByRole('option', { name: 'jar' })).toBeInTheDocument();
+        const select = screen.getByLabelText('Container Unit');
+        const unitSelect = within(select);
+        const optionValues = unitSelect
+            .getAllByRole('option')
+            .map(option => (option as HTMLOptionElement).value);
+        expect(optionValues).toEqual([...containerUnitOptions]);
+        expect(optionValues).not.toContain('jar');
+        expect((unitSelect.getByRole('option', { name: 'x' }) as HTMLOptionElement).value).toBe('ea');
+        expect(unitSelect.queryByRole('option', { name: 'ea' })).not.toBeInTheDocument();
     });
 
     it('rejects a blank product name without calling the API', async () => {
@@ -1121,6 +1183,46 @@ describe('ProductCreateForm validation', () => {
             await screen.findByText('Quantity must be greater than 0.')
         ).toBeInTheDocument();
         expectNoCreateCalls();
+    });
+});
+
+describe("ScanModal instance list for an 'ea' product", () => {
+    const eggs: Product = {
+        id: 2,
+        barcode: '000000000012',
+        format: 'ean_13',
+        name: 'Large Eggs',
+        brand: 'Vital Farms',
+        containerSize: 12,
+        containerUnit: 'ea',
+        ingredient_id: null
+    };
+    const eggsInstance: PantryItem = { ...raguInstance, id: 21, product_id: 2, qty: 1, product: eggs };
+
+    it('shows the size as x, never ea, in the row and the Add another heading', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(eggs);
+        mockedPantry.getPantryItems.mockResolvedValue([eggsInstance]);
+
+        renderModal();
+        await screen.findByText(eggs.name);
+
+        // The size, brand and room render as one paragraph, so match its start.
+        expect(screen.getByText(/^12x/)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Add another/i }));
+        expect(screen.getByText('Add another 12x Large Eggs')).toBeInTheDocument();
+        expect(screen.queryByText(/(\b|\d)ea\b/)).not.toBeInTheDocument();
+    });
+
+    it('shows the size as x, never ea, in an archived row', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(eggs);
+        mockedPantry.getPantryItems.mockResolvedValue([{ ...eggsInstance, qty: 0, listed: false }]);
+
+        renderModal();
+        await screen.findByText(/Previously removed/i);
+
+        expect(screen.getByText(/^12x.*Was in:/)).toBeInTheDocument();
+        expect(screen.queryByText(/(\b|\d)ea\b/)).not.toBeInTheDocument();
     });
 });
 

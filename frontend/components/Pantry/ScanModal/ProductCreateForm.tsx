@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
 
-import { containerUnitOptions, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
+import { containerUnitOptions, ingredientVolumeUnitOptions, massUnitsWithoutX } from '@/assets/constants';
 import {
     Ingredient,
     IngredientCreate,
@@ -13,6 +13,7 @@ import {
     Room
 } from '@/types/MealPlanTypes';
 import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
+import { unitLabel } from '@/lib/format';
 import {
     emptyIngredientForm,
     emptyIngredientValuesForm,
@@ -81,8 +82,9 @@ const comboboxPaperSx = {
 
 const unitSelectClasses = 'w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white';
 
-// Density + mass/volume unit inputs, shared by the new-ingredient fields and
-// the existing-ingredient edit fields (only one set renders at a time).
+// Density + mass unit + per-unit (a volume unit or ea, the density's
+// denominator) inputs, shared by the new-ingredient fields and the
+// existing-ingredient edit fields (only one set renders at a time).
 // A number input reports unparseable text (e.g. "1e") as value '' with
 // validity.badInput set, so `densityUnparseable` flags it instead of the
 // value silently reading as blank. It is read in onInput, not onChange:
@@ -144,19 +146,19 @@ const IngredientValueFields = ({
         </div>
         <div>
             <label htmlFor="ingredient-volume-unit" className={labelClasses}>
-                Volume Unit
+                Per Unit
             </label>
             <select
                 id="ingredient-volume-unit"
                 className={unitSelectClasses}
                 value={values.volumeUnit ?? ''}
-                // The DOM types the value as string, but the select only offers volumeUnits.
+                // The DOM types the value as string, but the select only offers ingredientVolumeUnitOptions.
                 onChange={event => onChange({ ...values, volumeUnit: (event.target.value || undefined) as IngredientValuesForm['volumeUnit'] })}
             >
                 <option value="">—</option>
-                {volumeUnits.map(unit => (
+                {ingredientVolumeUnitOptions.map(unit => (
                     <option key={unit} value={unit}>
-                        {unit}
+                        {unitLabel(unit)}
                     </option>
                 ))}
             </select>
@@ -461,7 +463,7 @@ const ProductCreateForm = ({
                         >
                             {containerUnitOptions.map(unit => (
                                 <option key={unit} value={unit}>
-                                    {unit}
+                                    {unitLabel(unit)}
                                 </option>
                             ))}
                         </select>

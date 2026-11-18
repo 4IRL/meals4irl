@@ -3,7 +3,7 @@ import {
     IngredientCreate,
     IngredientMassUnit,
     IngredientUpdate,
-    VolumeUnit
+    IngredientVolumeUnit
 } from '@/types/MealPlanTypes';
 
 // Comma-separated qualifiers → the string[] shape IngredientCreate expects
@@ -24,7 +24,7 @@ export type IngredientFormData = {
     qualifiers: string;
     density: string;
     massUnit?: IngredientMassUnit;
-    volumeUnit?: VolumeUnit;
+    volumeUnit?: IngredientVolumeUnit;
 };
 
 export const emptyIngredientForm: IngredientFormData = {
