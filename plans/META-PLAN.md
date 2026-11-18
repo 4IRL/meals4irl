@@ -334,7 +334,7 @@ origins (5173/8000 × http/https; see invariant 10).
   migrations that refuse to run without a fresh `M4I.db.bak`; it also supplies the shared
   `assert_recent_backup` gate. It skips a statement whose `table.column` (parsed from its
   label) no longer exists, so its `pantryitem.containerUnit` statement is now a no-op. It
-  no longer nulls `ingredient.volumeUnit` `ea`, which is now a valid per-each denominator.
+  leaves `ingredient.volumeUnit` `ea` alone, as a valid per-each denominator.
 - `backend/scripts/rebuild_product_table.py`: the template for table rebuilds, run as
   `cd backend && .venv/bin/python -m scripts.rebuild_product_table` (the file form cannot
   import `scripts.`). Frozen DDL; FKs off before `BEGIN IMMEDIATE`; create `X_new` → copy
@@ -410,10 +410,11 @@ poller come from the `homelab` repo.
 12. **Rebuilds of `product` or `ingredient` turn foreign keys off before `BEGIN`**, as the
     rebuild template does. With FKs on, the rebuild's `DROP TABLE` cascades into
     `grocerylistitem` (`ON DELETE CASCADE`) and silently deletes its lines (F11, #39).
-13. **Every quantity converts, and `ea` is shown as `x`.** No packaging unit returns to
-    `ContainerUnit`; `ea` converts only to mass, through a per-`ea` density; the frontend
-    never displays the text `ea` (it goes through `unitLabel`/`formatQtyUnit`), and `x` is
-    never stored in a unit column (F31, #46).
+13. **Container units stay convertible, and `ea` is shown as `x`.** No packaging unit
+    returns to `ContainerUnit`; `ea` converts only to mass, through a per-`ea` density, and
+    an unbridgeable pair raises `ValueError`; the frontend never displays the text `ea` (it
+    goes through `unitLabel`/`formatQtyUnit`), and `x` is never stored in an enum-typed
+    unit column (legacy `RecipeIngredientLink.unit` `x` rows stay as they are) (F31, #46).
 
 ### Assumptions to revisit at planning time
 
@@ -556,8 +557,9 @@ through `frontend/lib/format.ts` (`unitLabel`, `formatQtyUnit`) and sends `ea`
   `frontend/assets/constants.ts`; simplify `IngredientUnitConverter`'s family bridge; tests
   for `unitOverride='x'`, an instruction ref in `ea`, mass → count with a per-volume
   density and a seeded egg read back; optionally an operator note to check older DB copies
-  for packaging `containerUnit` values before running F31 code on them. Promote through
-  `/new-feature`, or fold the `unit_conversion` ones into F12, which calls it. S.
+  for packaging `containerUnit` values before running F31 code on them. The review file
+  lists the rest (smaller simplifications and style nits). Promote through `/new-feature`,
+  or fold the `unit_conversion` ones into F12, which calls it. S.
 - **Store/storeOrder invariants for F19/F20** *(from #30 type review)*: `Store.name` accepts
   empty/whitespace; `color` case is not normalized; `storeOrder` may be set while `store_id`
   is null; per-FK 409 messages would need `session.get` pre-checks.
@@ -725,8 +727,7 @@ leaves its lines on the list for the user to delete. The standing list does not 
 which week a line came from, so lowering lines safely would need provenance, which is out
 of scope. (b) `RecipeIngredientLink.unit` is free text, but a grocery ingredient line's
 `unit` is enum-typed (`IngredientLineUnit`, F11). F31 supplies the `x` → `ea` read alias
-(`unit_conversion.normalize_unit`);
-assumed per DD policy (reviewed at F12's merge gate): a link unit that still cannot convert
+(`unit_conversion.normalize_unit`); assumed per DD policy (reviewed at F12's merge gate): a link unit that still cannot convert
 (unparseable, or cross-family with no density) is skipped and listed in the response's
 `unresolved`, never silently dropped or stored as free text. (c) Container units against
 recipe needs: resolved by F31 (no packaging units; mass ↔ `ea` through a per-`ea` density).
