@@ -43,15 +43,15 @@
 
 ## Where the work stands
 
-**★FOCUS: `F31` — Convertible units (no packaging units, mass-per-`ea` density, `x` → `ea`)**
-(runnable; branch `feature/convertible-units`). It is F12's new hard prerequisite. See
+**★FOCUS: `F12` — Grocery generation engine (visible week)** (runnable; branch
+`feature/grocery-engine`). Its prerequisite F31 (convertible units) merged as #46. See
 *Shortest path to the focus feature* below.
 
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that has landed: F18's schema and rebuild template (#30) and F7's
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
-(#42: `Recipe.abbreviation`, `MealPlan.leftover`) have landed; F31 (convertible units), then
-F12–F14, remain, with F19 (store manager) → F20 (product form) supplying the stores the
+(#42: `Recipe.abbreviation`, `MealPlan.leftover`) and F31's convertible units (#46) have
+landed; F12–F14 remain, with F19 (store manager) → F20 (product form) supplying the stores the
 grocery list sorts and filters by, F30 (abbreviation + leftover UI) building on F29, and F8
 and F10 alongside. Phase 4's household deployment is F16 (go-live at `meals.milarachi.app`)
 → F17 (deploy-on-merge), gated on Phase 3 closing (F14) and on the external `homelab` step 1
@@ -69,15 +69,12 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-Nothing gates F31: `main` is green and it has no prerequisites. F12's 2026-10-23 planning
-run stopped when the owner chose to enforce convertible units at the source (F31) rather
-than have F12 report unconvertible Products, so the grocery critical path is
-F31 → F12 → F13 → F14. F12 is the largest remaining Phase 3 feature (intake estimate L,
-unscored): re-score it at planning, where a §4.2 split may fire. F30 (the UI) gates nothing
-in Phase 3's chain. F10, F19, F8 and F30 can run beside F31/F12 in worktrees; F19 and F20
-must both land before F13. F30 and F15 both edit the planner grid (see *Couplings to honor
-(planner)*); F31 and F20 both edit the Product create form (see *Couplings to honor
-(catalog)*).
+Nothing gates F12: `main` is green and its prerequisites (F11 #39, F29 #42, F31 #46) have
+all merged. The grocery critical path is F12 → F13 → F14. F12 is the largest remaining
+Phase 3 feature (intake estimate L, unscored): re-score it at planning, where a §4.2 split
+may fire. F30 (the UI) gates nothing in Phase 3's chain. F10, F19, F8 and F30 can run
+beside F12 in worktrees; F19 and F20 must both land before F13. F30 and F15 both edit the
+planner grid (see *Couplings to honor (planner)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -115,7 +112,6 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F27** (added 2026-10-19): Recipe ingestion source: cooking videos such as YouTube, Instagram Reels and TikTok (split from F23's intake).
 - [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
 - [ ] **F30** (added 2026-10-21): UI child of F9 (split), depends on F29: abbreviation in the recipe create modal and a new edit mode of CreateRecipeModal opened by the unwired Edit button in RecipePanelHeader; planner shows "<abbreviation> LO" for leftover slots (title fallback); adding a Dinner offers to fill Lunch two days later as a leftover for the dinner's users (invariant 8). Users whose target lunch is already filled are skipped and named in the prompt, never duplicated (check via GET /meal_plans/?start_date=<target date>, covering Fri/Sat dinners); declining adds nothing.
-- [ ] **F31** (added 2026-10-25): convertible units: drop jar, box, bag, can, bottle, carton and pkg from Product.containerUnit; let an Ingredient store a density as mass per ea (egg: 50 g/ea), so mass converts to ea; map recipe x to ea. A read-only check of M4I.db found no Product using a packaging unit, so no stored rows need rewriting. (intake decisions 2026-10-25: the existing density widens so its denominator is a volume unit or `ea`, with no new column; `x` maps to `ea` at read time, with no data migration; F12 depends on it. Owner clarification 2026-10-25: `containerUnit` keeps every mass and volume unit; `ea` is a special volume unit that converts to no other volume unit, only to mass through the ingredient's mass-per-`ea` density; `x` is how `ea` is shown in recipes, the pantry and lists, and `ea` itself is never shown; an item with no container, e.g. a red bell pepper, is a Product of size 1 `ea`.)
 
 ---
 
@@ -123,28 +119,27 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F31** — Convertible units (no packaging units, mass-per-`ea` density, `x` → `ea`) **[FOCUS]** | M | — | 3 |
-| 2 | **F12** — Grocery generation engine (visible week) | L | F31 | 3 |
-| 3 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
-| 4 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
-| 5 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
-| 6 | **F8** — Ingredient substitutes link table | S | — | 3 |
-| 7 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| 8 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
-| 9 | **F14** — Restock on check-off | M | F13 | 3 |
-| 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 11 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on m4i) | 4 |
-| 12 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 13 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 14 | **F22** — Permanent founding user | M | — | 6 |
-| 15 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 16 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 17 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 18 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 19 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 20 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| ★ 1 | **F12** — Grocery generation engine (visible week) **[FOCUS]** | L | — | 3 |
+| 2 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
+| 3 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
+| 4 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
+| 5 | **F8** — Ingredient substitutes link table | S | — | 3 |
+| 6 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
+| 7 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
+| 8 | **F14** — Restock on check-off | M | F13 | 3 |
+| 9 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 10 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on m4i) | 4 |
+| 11 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 12 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 13 | **F22** — Permanent founding user | M | — | 6 |
+| 14 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 15 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 16 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 17 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 18 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 19 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 42 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 40 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -169,8 +164,7 @@ not on every reconcile.
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
-| **F31 — Convertible units** ★FOCUS | in-review | `feature/convertible-units` | [#46](https://github.com/4IRL/meals4irl/pull/46) |
-| **F12 — Grocery generation engine** | pending | `feature/grocery-engine` | — |
+| **F12 — Grocery generation engine** ★FOCUS | pending | `feature/grocery-engine` | — |
 | **F13 — Groceries tab** | pending | `feature/groceries-tab` | — |
 | **F14 — Restock on check-off** | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
@@ -198,7 +192,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #43 / `027fff7`)
+## Baseline: the codebase as it exists today (`main` at #46 / `0bbee44`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -246,10 +240,20 @@ data fixes left barcode-less Products "Strawberries", "Ragu" and "Kerrygold butt
 adds the empty `grocerylistitem` table at the backend's first start after #39 (additive, no
 script); from then on its DDL is frozen. Unit columns are enum-typed via
 `backend/enums.py` + `models/_column_types.values_stored_enum` (stored as values, e.g.
-`'fl oz'`): `ContainerUnit` = mass | volume | `countUnitsEnum` (`ea`) | `packagingUnitsEnum`
-(jar, box, …), and `IngredientLineUnit` = mass | volume | count, never packaging.
-`models/_validators.reject_non_finite` is the shared NaN/Infinity field validator;
-`backend/services/unit_conversion.py` holds the conversion math.
+`'fl oz'`): `ContainerUnit` and `IngredientLineUnit` are both mass | volume |
+`countUnitsEnum` (`ea`); no packaging unit exists, and a packaging `containerUnit` is a 422.
+`Ingredient.volumeUnit` is the density's denominator, a volume unit or `ea`
+(`values_stored_enum(volumeUnitsEnum, countUnitsEnum)`), so a density is mass per volume or
+mass per each; `densityUnitsEnum` covers both (`g/mL`, `g/ea`, …). A multi-enum column
+(`Ingredient.volumeUnit`, `Product.containerUnit`, `GroceryListItem.unit`) reads back plain
+strings, never enum members. `x` is never a column value: the API rejects it (422) and only
+`convert_quantity` accepts it, as an alias of `ea`. The seed egg is 50 g per `ea`.
+`models/_validators.reject_non_finite` is the shared NaN/Infinity field validator.
+`backend/services/unit_conversion.py` holds the conversion math: `convert_quantity` resolves
+mass, volume and count families (`normalize_unit` maps `x` → `ea`), bridges mass ↔ volume
+through a per-volume density and mass ↔ `ea` through a per-`ea` density, and raises a
+`ValueError` (a 400 from `GET /ingredient/{id}/convert`) for count ↔ volume or a density of
+the wrong kind.
 
 **Interfaces.** One router per resource in `backend/routers/`, no path prefix: singular
 item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a trailing slash
@@ -289,7 +293,18 @@ origins (5173/8000 × http/https; see invariant 10).
   "Add Item" opens the same modal without a barcode: a product picker over `GET /products/`
   or a barcode-less create form that warns about same-named Products. The create form's
   searchable, alphabetized ingredient combobox picks an existing ingredient (its density and
-  units editable) or creates one. There is still no Product edit UI.
+  units editable; the density's "Per Unit" select offers volume units and `x`) or creates
+  one. Its container-unit select offers mass, volume and `x`. There is still no Product edit
+  UI.
+- **`ea` displays as `x`** everywhere the frontend shows a unit: `frontend/lib/format.ts`'s
+  `unitLabel` and `formatQtyUnit` (`12x`, `2 cup`) back the product label, the pantry size
+  cell, the Edit modal, ScanModal's `InstanceList`, the unit selects and the recipe panel's
+  `IngredientUnitConverter`; option values and API payloads stay `ea`. The converter treats
+  `x` as `ea`, offers the line's own unit family first and opens only with two or more
+  options (mass ↔ `x` with a per-`ea` density, mass ↔ volume with a per-volume one).
+  `services/canonical_recipe.py` renders `ea` as `x` too. `frontend/assets/constants.ts`
+  mirrors the backend: `countUnits` (`['ea']`), `containerUnitOptions`,
+  `ingredientVolumeUnitOptions` (volume units plus `ea`).
 - `frontend/components/Utils/`: users, recipe kinds, `RoomManager`.
 - `frontend/api/*API.ts` extend `BaseAPI`; `baseAPI.ts`'s `resolveApiBase` defaults the
   base to same-origin `/api`, overridable at build time by `VITE_API_BASE_URL` (trailing
@@ -318,7 +333,8 @@ origins (5173/8000 × http/https; see invariant 10).
 - `backend/scripts/migrate_unit_strings.py`: the template for idempotent value-normalizing
   migrations that refuse to run without a fresh `M4I.db.bak`; it also supplies the shared
   `assert_recent_backup` gate. It skips a statement whose `table.column` (parsed from its
-  label) no longer exists, so its `pantryitem.containerUnit` statement is now a no-op.
+  label) no longer exists, so its `pantryitem.containerUnit` statement is now a no-op. It
+  leaves `ingredient.volumeUnit` `ea` alone, as a valid per-each denominator.
 - `backend/scripts/rebuild_product_table.py`: the template for table rebuilds, run as
   `cd backend && .venv/bin/python -m scripts.rebuild_product_table` (the file form cannot
   import `scripts.`). Frozen DDL; FKs off before `BEGIN IMMEDIATE`; create `X_new` → copy
@@ -336,8 +352,8 @@ origins (5173/8000 × http/https; see invariant 10).
   a missing table or legacy column, or a failed `foreign_key_check` or row count. On the live
   DB it is now a no-op ("already rebuilt"); tests in `backend/tests/test_rebuild_recipe_mealplan_tables.py`.
 
-**Tests & CI.** Backend 504 passed / 5 skipped (the skips are the deferred DailyNote
-contracts in `backend/tests/test_deferred_features.py`); frontend 32 files / 346 tests;
+**Tests & CI.** Backend 566 passed / 5 skipped (the skips are the deferred DailyNote
+contracts in `backend/tests/test_deferred_features.py`); frontend 33 files / 368 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
 
@@ -394,6 +410,11 @@ poller come from the `homelab` repo.
 12. **Rebuilds of `product` or `ingredient` turn foreign keys off before `BEGIN`**, as the
     rebuild template does. With FKs on, the rebuild's `DROP TABLE` cascades into
     `grocerylistitem` (`ON DELETE CASCADE`) and silently deletes its lines (F11, #39).
+13. **Container units stay convertible, and `ea` is shown as `x`.** No packaging unit
+    returns to `ContainerUnit`; `ea` converts only to mass, through a per-`ea` density, and
+    an unbridgeable pair raises `ValueError`; the frontend never displays the text `ea` (it
+    goes through `unitLabel`/`formatQtyUnit`), and `x` is never stored in an enum-typed
+    unit column (legacy `RecipeIngredientLink.unit` `x` rows stay as they are) (F31, #46).
 
 ### Assumptions to revisit at planning time
 
@@ -490,6 +511,17 @@ BOOLEAN NOT NULL` with no DDL DEFAULT (model default false; explicit null is 422
 PUT; lax bool coercion like the repo's other bools). `rebuild_recipe_mealplan_tables.py` is
 idempotent and backup-gated and keeps the data policy in invariant 2.
 
+**F31 — Convertible units** (#46). Targeted by F12 (converts every need and stock row), F13
+(its manual-add unit picker and line display) and F20 (edits the same Product create form).
+The contract: `ContainerUnit` = mass | volume | `ea`; `Ingredient.volumeUnit` holds a volume
+unit or `ea`, and it reads back as a plain string (never call `.value` on it);
+`services/unit_conversion.convert_quantity(qty, from_unit, to_unit, density=…,
+density_mass_unit=…, density_volume_unit=…)` accepts `x` as `ea` (`normalize_unit`),
+converts mass ↔ `ea` only through a per-`ea` density and raises `ValueError` for any pair it
+cannot bridge, which a caller reports rather than drops. The frontend shows `ea` as `x`
+through `frontend/lib/format.ts` (`unitLabel`, `formatQtyUnit`) and sends `ea`
+(invariant 13). Stored recipe links with unit `x` are left as they are.
+
 ## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)
 
 - **"Migration pending" lifespan log** *(optional, from #30's push review)*: log at startup
@@ -519,6 +551,15 @@ idempotent and backup-gated and keeps the data policy in invariant 2.
   simplify the duplicate-group query; test a `leftover` True → False PUT, a recipe-side
   missing-column abort and a row-count-mismatch abort. None may change the recipe/mealplan DDL or model columns. Promote
   through `/new-feature`, or fold the `MealPlanUpdate` one into F30, which edits meal plans. S.
+- **Open push-review minors from #46** *(`plans/convertible-units/reviews/push-review-feature-convertible-units.md`)*:
+  drop `convert_quantity`'s unreachable count passthrough and tighten `_resolve`'s count
+  branch; name the attempted units in the count-path errors; fix the stale `x` comment in
+  `frontend/assets/constants.ts`; simplify `IngredientUnitConverter`'s family bridge; tests
+  for `unitOverride='x'`, an instruction ref in `ea`, mass → count with a per-volume
+  density and a seeded egg read back; optionally an operator note to check older DB copies
+  for packaging `containerUnit` values before running F31 code on them. The review file
+  lists the rest (smaller simplifications and style nits). Promote through `/new-feature`,
+  or fold the `unit_conversion` ones into F12, which calls it. S.
 - **Store/storeOrder invariants for F19/F20** *(from #30 type review)*: `Store.name` accepts
   empty/whitespace; `color` case is not normalized; `storeOrder` may be set while `store_id`
   is null; per-FK 409 messages would need `session.get` pre-checks.
@@ -610,7 +651,7 @@ small and frontend-only.
 
 ---
 
-## F12 — Grocery generation engine (visible week) · Phase 3 · Effort L · (added 2026-10-13)
+## F12 — Grocery generation engine (visible week) · Phase 3 · Effort L · ★FOCUS · (added 2026-10-13)
 
 **Goal.** Generating for the planner's visible week adds that week's shortfall (needs minus
 pantry stock minus what the list already holds) to the standing list, correctly enough to
@@ -620,12 +661,12 @@ and never duplicates or drops lines (owner decision, 2026-10-13).
 
 **Rank rationale.** The app's core promise; all of the hard math lives here.
 
-**Dependencies.** F31 (hard: every `containerUnit` is a measure or `ea`, an Ingredient's density may be mass per `ea`, and `x` reads as `ea`, so every need converts; owner decision 2026-10-23, dd-261023-004..010). F29 merged (#42: `MealPlan.leftover`, which generation skips; F30's UI is not needed). F11 merged (#39: writes `GroceryListItem`).
+**Dependencies.** F31 merged (#46: every `containerUnit` is a measure or `ea`, an Ingredient's density may be mass per `ea`, and `x` reads as `ea`, so every need converts; owner decision 2026-10-23, dd-261023-004..010). F29 merged (#42: `MealPlan.leftover`, which generation skips; F30's UI is not needed). F11 merged (#39: writes `GroceryListItem`).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
-**Assumed starting state** = F31's *Expected end state*, plus F11's and F29's shipped
-contracts (Completed-feature contracts). The local, unpushed `feature/grocery-engine` branch
+**Assumed starting state** = **Baseline**, plus F11's, F29's and F31's shipped contracts
+(Completed-feature contracts). The local, unpushed `feature/grocery-engine` branch
 holds only an "F12 in-progress" status commit from the stopped 2026-10-23 run; restart from
 `main` (delete or reset it).
 
@@ -685,8 +726,8 @@ generate endpoint.
 leaves its lines on the list for the user to delete. The standing list does not record
 which week a line came from, so lowering lines safely would need provenance, which is out
 of scope. (b) `RecipeIngredientLink.unit` is free text, but a grocery ingredient line's
-`unit` is enum-typed (`IngredientLineUnit`, F11). F31 supplies the `x` → `ea` read alias;
-assumed per DD policy (reviewed at F12's merge gate): a link unit that still cannot convert
+`unit` is enum-typed (`IngredientLineUnit`, F11). F31 supplies the `x` → `ea` read alias
+(`unit_conversion.normalize_unit`); assumed per DD policy (reviewed at F12's merge gate): a link unit that still cannot convert
 (unparseable, or cross-family with no density) is skipped and listed in the response's
 `unresolved`, never silently dropped or stored as free text. (c) Container units against
 recipe needs: resolved by F31 (no packaging units; mass ↔ `ea` through a per-`ea` density).
@@ -758,8 +799,8 @@ none built in). (b) Reordering across stores under "all stores". (c) The NavBar
 active-state bug on the Utilities button (Phase 6 input) sits beside the Groceries button
 and may be worth fixing in passing. (d) Manual add of an ingredient line offers only
 `IngredientLineUnit` (mass | volume | `ea`, F11), mirrored in `frontend/assets/constants.ts`
-per invariant 6. F31 removes the packaging units (jar, box, …) front and back, and the
-picker shows `ea` as `x`.
+per invariant 6. F31 (#46) removed the packaging units front and back; the picker shows
+`ea` as `x` through `unitLabel` (invariant 13).
 
 ---
 
@@ -1041,8 +1082,8 @@ as paper towels) and a store can be chosen ([Feature list](#feature-list-intake-
 **Rank rationale.** Without it, `store_id` is never set through the UI and F13's store
 sort and filter have nothing to show.
 
-**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`). Soft: F31 (it narrows
-the Product create form's unit options; whichever lands second rebases onto the first).
+**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`). F31 merged (#46: the
+create form's container-unit and Per Unit selects already offer only measures and `x`).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
@@ -1440,100 +1481,13 @@ that user and names them, never replacing or duplicating (dd-261021-003); (b) th
 edit mode of `CreateRecipeModal`, not a new component (dd-261021-004); (c) the fan-out follows
 the dinner's users (invariant 8).
 
-## F31 — Convertible units (no packaging units, mass-per-`ea` density, `x` → `ea`) · Phase 3 · Effort M · ★FOCUS · (added 2026-10-25)
-
-**Goal.** Every quantity F12 has to combine converts: `Product.containerUnit` is always a
-measure (every mass and every volume unit stays) or `ea`, an Ingredient can record how much
-one `ea` weighs (egg: 50 g/`ea`), and a recipe's `x` reads as `ea`
-([Feature list](#feature-list-intake-record)). **Unit model (owner, 2026-10-25):** `ea` is a
-special volume unit. It converts to no other volume unit, only to mass through the
-ingredient's mass-per-`ea` density. `x` is how `ea` is shown to the user (recipes, pantry,
-lists), and `ea` itself is never displayed: it exists for the math that collates a meal
-plan's needs and counts containers to buy. Owner's examples: a recipe's `3x eggs` converts
-to 150 g (3 × 50 g); one egg Product is size 12 `ea`, so one carton is 600 g, and a pantry
-row of 0.5 cartons shows `0.5x egg carton` (6 eggs). A plan needing those 3 eggs plus at
-most 9 more rounds up to one 12-`ea` carton. An item with no container (red bell pepper) is
-a Product of size 1 `ea`, so 3 needed peppers become a `3x red bell pepper` line. Pasta
-sauces may be 32 `fl oz` or 20 `g` Products; both stay valid.
-
-**Rank rationale.** F12's prerequisite: the owner chose (2026-10-23) to enforce convertible
-units at the source instead of having F12 report unconvertible Products, so it moves ahead
-of F12 on the critical path.
-
-**Dependencies.** Soft: F20 (it also edits the Product create form; whichever lands second
-rebases onto the first).
-
-**Sizing.** unscored (intake estimate M); split check pending.
-
-**Assumed starting state** = **Baseline**. Verify:
-- `grep -n 'class packagingUnitsEnum' backend/enums.py` hits, and `ContainerUnit` includes it.
-- `grep -n "packagingUnits" frontend/assets/constants.ts` hits (`['ea', 'jar', …]`).
-- `Ingredient` has `density`, `massUnit`, `volumeUnit` (`backend/models/ingredient.py`) and
-  `services/unit_conversion.py` bridges only mass ↔ volume.
-- Read-only: no live `product.containerUnit` is a packaging value (2026-10-23: `ea`×2,
-  `fl oz`×2, `lbm`, `ozm`, `tbsp`×2), and 12 `recipeingredientlink` rows have unit `x`.
-
-**Expected end state** (repo-checkable):
-- **No packaging units.** `packagingUnitsEnum` is gone from `backend/enums.py`;
-  `ContainerUnit` = mass | volume | `ea`. `frontend/assets/constants.ts` mirrors it
-  (invariant 6): the container-unit vocabulary is mass | volume | `ea`, and the Product
-  create form no longer offers jar/box/…. A POST/PUT with a packaging `containerUnit` is a
-  422. No stored row needs rewriting; the plan re-runs the read-only check first, and any
-  packaging value found there is a stop-and-ask (it would 500 at read time).
-- **Mass-per-`ea` density on the existing columns.** The Ingredient density's denominator
-  widens from a volume unit to a volume unit or `ea` (owner decision 2026-10-25: no new
-  column, so one density per ingredient). `volumeUnit` accepts `ea` with no table rebuild
-  (values-stored enums carry no DB CHECK, `_column_types.py`), but its model types widen:
-  in `backend/models/ingredient.py` the column type `values_stored_enum(volumeUnitsEnum)`
-  becomes `values_stored_enum(volumeUnitsEnum, countUnitsEnum)`, and the
-  `volumeUnitsEnum | None` field types on `IngredientBase` and `IngredientUpdate` become
-  `volumeUnitsEnum | countUnitsEnum | None`. A multi-class column reads back plain value
-  strings, not enum members, so readers that call `.value` on a stored `volumeUnit` (the
-  convert route in `routers/ingredients.py`) take the raw string. The plan decides whether the
-  field keeps its name or gets an API alias, and invariant 6 is kept front and back.
-  `services/unit_conversion.convert_quantity` converts mass ↔ `ea` with such a density, and
-  `GET /ingredient/{id}/convert` follows. `ea` ↔ any other volume unit is an explicit
-  error, like any other unbridgeable pair, and so is `ea` ↔ mass with no per-`ea` density.
-- **`x` reads as `ea`, and `ea` displays as `x`** (owner decision 2026-10-25: no data
-  migration). Conversion and any unit parsing used by F12 treat `RecipeIngredientLink.unit`
-  `x` as `ea`; stored `x` links are left as they are. Wherever the frontend shows an `ea`
-  quantity or unit (recipe ingredients, the converter, pantry size/unit, unit pickers) it
-  shows `x` (`3x`, `0.5x egg carton`) and never the text `ea`; F13 follows the same rule for
-  grocery lines.
-- The Ingredient edit in the Product create form (and the recipe-panel
-  `IngredientUnitConverter`) accept a per-`ea` density where they edit or use density.
-- `countUnitsEnum`'s "each-to-mass conversion stays deferred" note and the matching
-  `backend/tests/test_deferred_features.py` vocabulary pins are updated. All suites green;
-  the five DailyNote skips remain.
-
-**Test-suite deltas.** Enum/vocabulary pins (`test_deferred_features.py`,
-`test_products_router.py`: packaging units now 422, every mass and volume unit still 2xx);
-`unit_conversion` tests for g ↔ `ea` (egg: 3 `x` → 150 g, 12 `ea` → 600 g, 100 g → 2 `ea`),
-`x` ≡ `ea`, `ea` ↔ `cup` erroring and `ea` ↔ g with no per-`ea` density erroring; Vitest for
-`ea` rendering as `x`; ingredient router tests for a
-per-`ea` density, plus a `GET /ingredient/{id}/convert` pin on an ingredient written to and
-read back from the DB, once with a volume `volumeUnit` and once with `ea` (it catches the
-widened column reading back plain value strings, not enum members: the `.value` calls in
-`routers/ingredients.py`); Vitest for the constants and the create form's unit options
-(`ScanModal.test.tsx`).
-
-**Open risks / decisions.** (a) Naming: `volumeUnit` holding `ea` misreads; rename through
-an API alias or keep it and document it (no DB rename without a rebuild, invariant 2).
-(b) An ingredient whose density is per `ea` loses mass ↔ volume conversion; accepted by the
-owner's choice of one density. (c) Where the `x` alias lives (in `unit_conversion._resolve`
-or a link-unit normalizer F12 calls), so `IngredientLineUnit` never stores `x`.
-(d) F20 also edits the Product create form; whichever lands second rebases onto the first.
-(e) Resolved by the owner, 2026-10-25: the no-container convention (a Product of size 1
-`ea`) gets no Product create-form default; the user enters 1 / `ea`, and nothing creates such
-Products automatically.
-
 ---
 
 ## Dependencies & couplings (remaining work)
 
 ```
 Catalog:        F10                                  (independent since F7, #32)
-Grocery:      ★ F31 ──► F12 ──► F13 ──► F14            (F11 #39 and F29 #42 merged)
+Grocery:      ★ F12 ──► F13 ──► F14                    (F11 #39, F29 #42, F31 #46 merged)
 Stores:         F19 ──► F20 ─────────► F13
 Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
 Substitutes:    F8                                   (independent; swap UI later)
@@ -1550,7 +1504,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
                       F24 ──► [human gate: paste → review → save on a real phone]
 ```
 
-- **Hard chains:** F31 → F12 → F13 → F14 → F16 → F17; F19 → F20 → F13;
+- **Hard chains:** F12 → F13 → F14 → F16 → F17; F19 → F20 → F13;
   F23 → F24 → {F25, F26, F27, F28}.
 - **Soft preferences:** F10, F8, F15, F21, F22 and F30 are free-floating and can run in a
   worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
@@ -1574,10 +1528,9 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
 - **Couplings to honor (catalog):** a pantry row is stock of a Product (invariant 11), so
   F12's stock math, F13's display and F14's restock read size, unit, brand and ingredient
   from the Product. Any later change to an existing table follows the rebuild-script
-  pattern (invariant 2) and runs before the backend starts (invariant 3). F31 narrows the
-  `containerUnit` vocabulary and widens the Ingredient density's denominator, both mirrored
-  in `frontend/assets/constants.ts` (invariant 6); F20 and F13 build on the narrowed
-  vocabulary, and F20 and F31 both edit the Product create form.
+  pattern (invariant 2) and runs before the backend starts (invariant 3). F20 and F13 build
+  on F31's narrowed `containerUnit` vocabulary and per-`ea` density (#46, invariants 6
+  and 13).
 - **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is
   the contract F12 merges into and F13 renders; F12 only ever adds (it diffs against
   pantry + unchecked lines) and writes only `generated` lines, apart from resetting a
