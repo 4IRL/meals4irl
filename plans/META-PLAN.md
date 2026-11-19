@@ -526,8 +526,8 @@ through `frontend/lib/format.ts` (`unitLabel`, `formatQtyUnit`) and sends `ea`
 
 - **"Migration pending" lifespan log** *(optional, from #30's push review)*: log at startup
   when `product` lacks `store_id`, so a skipped rebuild script is visible (for F16/F17). S.
-- **Open push-review minors from #36 and #37** *(`plans/push-review-findings/reviews/push-review-fix-push-review-findings.md`,
-  `plans/dev-all-script/reviews/push-review-chore-dev-all-script.md`)*: e.g. a 404 from the
+- **Open push-review minors from #36 and #37** *(`plans/completed/push-review-findings/reviews/push-review-fix-push-review-findings.md`,
+  `plans/completed/dev-all-script/reviews/push-review-chore-dev-all-script.md`)*: e.g. a 404 from the
   recipe-detail fetch is neither logged nor shown, `vite preview --mode lan` gets no LAN
   warning, pin `MigrationStatement` fields to their SQL, keep NaN out of `parseDensity`,
   `strictPort: true`, and optional dev-script wiring tests. Promote what is still wanted
@@ -539,19 +539,19 @@ through `frontend/lib/format.ts` (`unitLabel`, `formatQtyUnit`) and sends `ea`
 - **`containerSize` accepts +Infinity** *(from F18 Step 3 review)*: `Product`
   `containerSize` (`gt=0`) lets `inf` through, and a stored `inf` 500s every product list
   (the pantry column is gone since F7). Reuse `models/_validators.reject_non_finite`. S.
-- **Open push-review minors from #39** *(`plans/grocery-list-model/reviews/push-review-feature-grocery-list-model.md`)*:
+- **Open push-review minors from #39** *(`plans/completed/grocery-list-model/reviews/push-review-feature-grocery-list-model.md`)*:
   missing tests (an upsert onto a `generated` product line becoming `manual`, an empty-body
   PUT, a PUT of `qty` + `unit` together, the non-FK UNIQUE-race 409); `raise … from exc` in
   `grocery_items.py`; a retry-hint 409 detail for the UNIQUE race; renaming the PUT body
   param to `grocery_item_data`; and comment/docstring tidies. Promote through `/new-feature`
   or fold into F12, which edits the same router. S.
-- **Open push-review minors from #42** *(`plans/recipe-mealplan-schema/reviews/push-review-feature-recipe-mealplan-schema.md`)*:
+- **Open push-review minors from #42** *(`plans/completed/recipe-mealplan-schema/reviews/push-review-feature-recipe-mealplan-schema.md`)*:
   use the shared `reject_null_for_required_field` validator on `MealPlanUpdate`; print the
   child rows dropped with merged duplicates; drop or report stray views on recipe/mealplan;
   simplify the duplicate-group query; test a `leftover` True → False PUT, a recipe-side
   missing-column abort and a row-count-mismatch abort. None may change the recipe/mealplan DDL or model columns. Promote
   through `/new-feature`, or fold the `MealPlanUpdate` one into F30, which edits meal plans. S.
-- **Open push-review minors from #46** *(`plans/convertible-units/reviews/push-review-feature-convertible-units.md`)*:
+- **Open push-review minors from #46** *(`plans/completed/convertible-units/reviews/push-review-feature-convertible-units.md`)*:
   drop `convert_quantity`'s unreachable count passthrough and tighten `_resolve`'s count
   branch; name the attempted units in the count-path errors; fix the stale `x` comment in
   `frontend/assets/constants.ts`; simplify `IngredientUnitConverter`'s family bridge; tests
