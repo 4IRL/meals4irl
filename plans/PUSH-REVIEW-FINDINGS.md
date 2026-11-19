@@ -292,6 +292,8 @@ Source: [push-review-docs-reconcile-meta-plan-261025.md](completed/reconcile-met
 
 Source: [push-review-docs-depends-on-grammar.md](completed/depends-on-grammar/reviews/push-review-docs-depends-on-grammar.md)
 
+*Note (2026-11-18): these items predate the rename of the app server to `milarachi-factory` (owner, 2026-11-18), so "`m4i`" in them (the "`m4i` rename" prerequisite, "on m4i" in the suggested Depends-on annotation) means the app server; `m4i` is now the kiosk Pi's hostname. The quoted text is kept as reviewed.*
+
 - [ ] `planning-docs` `minor` **Align the "homelab step 1" prose with the Depends-on cell** — `plans/META-PLAN.md` lines ~57, ~885, ~892 and the deployment line of the dependency diagram (~1544) — Reword "`homelab` step 1 live" / "ext. gate: homelab step 1 live" to cite homelab Phase 2 (`homelab#P2`, the rest of rollout step 1), keeping the Phase 1 prerequisites (OS, Tailscale, `m4i` rename) named in F16's Dependencies prose
 - [ ] `planning-docs` `nit` **Optionally name Docker in F16's Depends-on annotation** — `plans/META-PLAN.md:136` — Consider "homelab#P2 (rollout step 1: Docker, Caddy, poller, backups on m4i)"; re-run `next.py check --repo meals4irl` on the new cell
 
