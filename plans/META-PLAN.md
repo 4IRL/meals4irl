@@ -916,8 +916,10 @@ Follows the 2026-10-11 hosting decision (names, TLS, private tier, app contract)
 2026-10-13 rollout record (step 5; deployment rules §3). Intake decisions, owner,
 2026-10-14: the backend runs in Docker per §3 (not a bare systemd unit); deploy-on-merge
 is F17; `dev:lan` and the self-signed plugin are removed outright; meals4irl ships its
-own Caddy site snippet, which `homelab`'s Caddyfile imports; `http://milarachi-factory.local/` serves
-meals.
+own Caddy site snippet, which `homelab`'s Caddyfile imports; `http://m4i.local/` serves meals.
+Owner, 2026-11-18: the plain-http `.local` fallback is dropped. `m4i` is now the kiosk Pi's
+hostname, and `https://meals.milarachi.app` over Tailscale is the app's only name (the
+Feature-list intake line still lists `m4i.local`).
 
 **Rank rationale.** The first Phase 4 feature: the kiosk, PWA and in-store use all need
 the app on the household server. The rollout record gates it on the Phase 3 MVP.
@@ -948,7 +950,7 @@ Verify:
   and the Baseline follow.
 - A Caddy site snippet (file name and location left to F16's plan) holds a
   `meals.milarachi.app` site (DNS-01 TLS through the host's Cloudflare token, never a
-  token in the repo) and an `http://milarachi-factory.local` site, each serving the built `dist/` and
+  token in the repo), serving the built `dist/` and
   `handle_path /api/*` → the loopback backend, so the bundle uses the same-origin `/api`
   base with no `VITE_API_BASE_URL` (invariant 10). A test pins the `/api` strip and
   loopback upstream, as `viteConfig.test.ts` does for the dev proxy.
@@ -966,7 +968,7 @@ Verify:
   stronghold-session update (this repo never edits it).
 - **Human gate**, recorded in the plan's Status: camera scanning works on iOS Safari and
   Android Chrome at `https://meals.milarachi.app`, on the LAN and over cellular with
-  Wi-Fi off (Tailscale on); `http://milarachi-factory.local/` loads the app on the LAN.
+  Wi-Fi off (Tailscale on).
 - All suites green.
 
 **Test-suite deltas.** `viteConfig.test.ts` loses its lan-mode cases; a new test pins the
@@ -983,8 +985,6 @@ capped dev slice of about 11 GB).
 F18/F7 table-rebuild scripts must run against `milarachi-factory`'s copy only after a backup there;
 moving the DB after Phase 3 means they have already run on WSL (F18's and F7's ran
 2026-10-18).
-(e) iOS needs a secure context for the camera, so `milarachi-factory.local` over HTTP is a browse-only
-fallback, not a scanning path.
 
 ---
 
