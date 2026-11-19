@@ -23,5 +23,5 @@ The moves, the 12 outcome headers and the 50 harvested findings (all with Source
 ### To-Do: Required Changes
 
 - [x] **Repoint the five moved plan paths** — `plans/META-PLAN.md` (Deferred follow-ups, ~lines 529, 530, 542, 548, 554) — Change `plans/<unit>/reviews/<file>.md` to `plans/completed/<unit>/reviews/<file>.md` for push-review-findings, dev-all-script, grocery-list-model, recipe-mealplan-schema and convertible-units (or point each one at its matching PUSH-REVIEW-FINDINGS.md section).
-- [ ] **Mark the F16 m4i.local clause as superseded** — `plans/META-PLAN.md` (~line 919, F16 intake decisions) — Add "(dropped 2026-11-18, below)" after the `http://m4i.local/` clause so the paragraph does not read as contradicting the note that follows it. Leave the line-102 intake line unchanged.
+- [x] **Mark the F16 m4i.local clause as superseded** — `plans/META-PLAN.md` (~line 919, F16 intake decisions) — Add "(dropped 2026-11-18, below)" after the `http://m4i.local/` clause so the paragraph does not read as contradicting the note that follows it. Leave the line-102 intake line unchanged.
 - [ ] **Flag the stale host text in the harvested #45 items** — `plans/PUSH-REVIEW-FINDINGS.md` (~lines 289-290) — Note that these items predate the milarachi-factory rename, or update the quoted "on m4i" cell text and the "m4i rename" wording to milarachi-factory.

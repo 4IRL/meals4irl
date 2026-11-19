@@ -916,7 +916,8 @@ Follows the 2026-10-11 hosting decision (names, TLS, private tier, app contract)
 2026-10-13 rollout record (step 5; deployment rules §3). Intake decisions, owner,
 2026-10-14: the backend runs in Docker per §3 (not a bare systemd unit); deploy-on-merge
 is F17; `dev:lan` and the self-signed plugin are removed outright; meals4irl ships its
-own Caddy site snippet, which `homelab`'s Caddyfile imports; `http://m4i.local/` serves meals.
+own Caddy site snippet, which `homelab`'s Caddyfile imports; `http://m4i.local/` serves meals
+(dropped 2026-11-18, below).
 Owner, 2026-11-18: the plain-http `.local` fallback is dropped. `m4i` is now the kiosk Pi's
 hostname, and `https://meals.milarachi.app` over Tailscale is the app's only name (the
 Feature-list intake line still lists `m4i.local`).
