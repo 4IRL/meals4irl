@@ -1,3 +1,6 @@
+> **STATUS: Merged `de9f28a` (#42).** Frozen — historical record, do not edit.
+> **Outcome:** F29: `Recipe.abbreviation` (non-unique) and `MealPlan.leftover` via the conform-and-report `rebuild_recipe_mealplan_tables.py`; recipe/mealplan DDL is frozen once run against a live DB. F30 builds the UI on it.
+
 # Recipe/meal-plan schema: abbreviation + leftover (F29)
 
 ## Summary
