@@ -1,15 +1,23 @@
-import { massUnits, massUnitsWithoutX, volumeUnits, containerUnitOptions } from '@/assets/constants';
+import {
+  massUnitsWithoutX,
+  volumeUnits,
+  containerUnitOptions,
+  ingredientVolumeUnitOptions
+} from '@/assets/constants';
 
-type MassUnit = typeof massUnits[number];
 export type VolumeUnit = typeof volumeUnits[number];
 // Ingredient.massUnit vocabulary: mirrors backend massUnitsEnum, so it excludes
-// the display-only 'x' that MassUnit carries.
+// the display-only 'x' that massUnits carries.
 export type IngredientMassUnit = typeof massUnitsWithoutX[number];
-export type DensityUnit = `${MassUnit}/${VolumeUnit}`;
+// Ingredient.volumeUnit vocabulary (the density denominator): a volume unit or
+// the count unit 'ea' — mirrors the backend's widened volumeUnit column.
+export type IngredientVolumeUnit = typeof ingredientVolumeUnitOptions[number];
+// Mirrors backend densityUnitsEnum (mass over volume or count, e.g. 'g/ea').
+export type DensityUnit = `${IngredientMassUnit}/${IngredientVolumeUnit}`;
 // Closed containerUnit vocabulary, derived from containerUnitOptions (mass +
-// volume + packaging units, minus the display-only 'x') — mirrors the backend's
+// volume + the count unit 'ea', minus the display-only 'x') — mirrors the backend's
 // ContainerUnit enum union, which rejects anything outside it with a 422.
-// Deliberately not composed from MassUnit | VolumeUnit: MassUnit still carries 'x'.
+// Deliberately not composed from massUnits: massUnits still carries the display-only 'x'.
 type ContainerUnit = typeof containerUnitOptions[number];
 
 // Ingredient
@@ -36,7 +44,7 @@ interface IngredientBase {
   qualifiers?: string[]; // e.g. red (bell pepper), unsalted (butter)
   density?: number;
   massUnit?: IngredientMassUnit;
-  volumeUnit?: VolumeUnit;
+  volumeUnit?: IngredientVolumeUnit;
 }
 
 export interface Ingredient extends IngredientBase {
@@ -52,7 +60,7 @@ export interface IngredientUpdate {
   qualifiers?: string[] | null;
   density?: number | null;
   massUnit?: IngredientMassUnit | null;
-  volumeUnit?: VolumeUnit | null;
+  volumeUnit?: IngredientVolumeUnit | null;
 }
 
 // Wire mirror of backend `IngredientConversionResult` (backend/models/ingredient.py),

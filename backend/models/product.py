@@ -42,9 +42,9 @@ class ProductBase(SQLModel):
     brand: str | None = None
     description: str | None = None
     containerSize: float = Field(default=1, gt=0)
-    # Union-typed (mass | volume | count | packaging): Pydantic validates the closed
+    # Union-typed (mass | volume | count): Pydantic validates the closed
     # vocabulary; the values-stored column keeps DB storage as member values
-    # ('ozm'/'jar'). Default fixed from the never-valid "each" to
+    # ('ozm'/'ea'). Default fixed from the never-valid "each" to
     # countUnitsEnum.EACH ("ea"), matching ProductCreateForm.tsx's own default.
     containerUnit: ContainerUnit = Field(
         default=countUnitsEnum.EACH,

@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import Column, JSON
 from sqlmodel import Relationship, Field, SQLModel
 
-from enums import massUnitsEnum, volumeUnitsEnum
+from enums import countUnitsEnum, massUnitsEnum, volumeUnitsEnum
 
 from ._column_types import values_stored_enum
 from .recipe_ingredient import RecipeIngredientLink
@@ -29,7 +29,12 @@ class IngredientBase(SQLModel):
     qualifiers: list[str] | None = Field(default=None, sa_column=Column(JSON))
     density: float | None = None
     massUnit: massUnitsEnum | None = Field(default=None, sa_column=Column(values_stored_enum(massUnitsEnum)))
-    volumeUnit: volumeUnitsEnum | None = Field(default=None, sa_column=Column(values_stored_enum(volumeUnitsEnum)))
+    # The density's denominator: a volume unit, or `ea` for a mass-per-each density (egg 50 g/ea;
+    # F31 DD-1). The name stays `volumeUnit` because renaming the column needs a table rebuild.
+    # The multi-class values_stored_enum reads back plain strings, not enum members.
+    volumeUnit: volumeUnitsEnum | countUnitsEnum | None = Field(
+        default=None, sa_column=Column(values_stored_enum(volumeUnitsEnum, countUnitsEnum))
+    )
 
 
 class Ingredient(IngredientBase, table=True):
@@ -68,4 +73,4 @@ class IngredientUpdate(SQLModel):
     qualifiers: list[str] | None = None
     density: float | None = None
     massUnit: massUnitsEnum | None = None
-    volumeUnit: volumeUnitsEnum | None = None
+    volumeUnit: volumeUnitsEnum | countUnitsEnum | None = None

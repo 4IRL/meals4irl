@@ -1,5 +1,14 @@
 # Research: kitchen kiosk hardware (ROADMAP Phase 4)
 
+> **Note (2026-11-17, hostnames 2026-11-18):** the kiosk compute is now the household's
+> existing Raspberry Pi 5 (8 GB), hostname `m4i`, freed when the app server moved to a Beelink
+> mini PC, hostname `milarachi-factory` (Intel N150, x86-64, 16 GB; decision
+> `_STRONGHOLD/decisions/2026-11-17-m4i-beelink.md`). No new 4 GB Pi is bought, so the
+> "+ Pi kit" / "+ Pi" costs below drop out: option 1 is the TD3207 alone, about $1,030.
+> The "app-server Pi 5" under Requirements is now `milarachi-factory`, the Beelink; the
+> kiosk Pi (`m4i`) serves no apps and only shows `https://meals.milarachi.app`. The rows
+> below are left as researched on 2026-10-13.
+
 Researched 2026-10-13. Research only; nothing bought. Prices are retailer snapshots
 found by web search; check them live before buying.
 

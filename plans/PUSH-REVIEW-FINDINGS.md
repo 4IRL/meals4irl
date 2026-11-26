@@ -2,7 +2,7 @@
 
 The canonical list of deferred push-review findings, harvested by /compact-plans on 2026-10-18 from frozen plans in `completed/`.
 
-**Legend.** Each item carries a theme tag (`tests`, `types`, `cleanup`, `correctness`, `error-handling`, `security`, `docs`, `planning-docs`, `deps`, `ux`, `consistency`) and a severity tag (`major`, `minor`, `nit`; the review's own wording where it gives one, "(Optional)" → `nit`). Every item was verified against `main` on 2026-10-18. A ticked `- [x]` item is *resolved* (main already does it) or *obsolete* (the code or text it targets was removed or superseded), with the evidence inline; it is kept as a record, not as work. An unticked item is still open: *partly done* says what remains, *now decidable* means it waited on a feature that has since merged, and *repeat of above* marks a finding repeated across review rounds. Open at verification: 78 open + 8 partly done; 37 ticked (27 resolved, 10 obsolete).
+**Legend.** Each item carries a theme tag (`tests`, `types`, `cleanup`, `correctness`, `error-handling`, `security`, `docs`, `planning-docs`, `deps`, `ux`, `consistency`) and a severity tag (`major`, `minor`, `nit`; the review's own wording where it gives one, "(Optional)" → `nit`). Every item was verified against `main` on 2026-10-18. A ticked `- [x]` item is *resolved* (main already does it) or *obsolete* (the code or text it targets was removed or superseded), with the evidence inline; it is kept as a record, not as work. An unticked item is still open: *partly done* says what remains, *now decidable* means it waited on a feature that has since merged, and *repeat of above* marks a finding repeated across review rounds. Open at verification: 78 open + 8 partly done; 37 ticked (27 resolved, 10 obsolete). The sections for #35–#46 were harvested on 2026-11-17 from their frozen review records as they stood, without re-verifying them against `main`.
 
 ## Canonical recipe format + seeding — [#6](https://github.com/4IRL/meals4irl/pull/6) `95650f3`
 
@@ -206,3 +206,110 @@ Source: [push-review-fix-vitest4-mock-types.md](completed/vitest4-mock-types/rev
 
 - [x] `types` `nit` **Optionally migrate the remaining untyped mocks** — `frontend/api/__tests__/*.test.ts` (`fetchMock`), `frontend/hooks/__tests__/useCamera.test.ts`, `frontend/hooks/__tests__/useScanLoop.test.ts` (`detect`) — Replace `ReturnType<typeof vi.fn>` with `Mock<signature>`. — *resolved on fix/push-review-findings (2026-10-19): no `ReturnType<typeof vi.fn>` remains in frontend/; `fetchMock` is `Mock<typeof fetch>` in baseAPI.test.ts:121, roomsAPI.test.ts:17, ingredientsAPI.test.ts:15, productsAPI.test.ts:31,:110, pantryAPI.test.ts:15 (each with a separate `import type { Mock } from 'vitest';` line at :2), and the `init` reads at productsAPI.test.ts:143-175 / roomsAPI.test.ts:49-95 became `options?.` since fetch's `init` is optional; useCamera.test.ts:15 `stop: Mock<MediaStreamTrack['stop']>`, :24 `play: Mock<HTMLVideoElement['play']>`, :43 `Mock<MediaDevices['getUserMedia']>`, :44 `detectorCtor` typed from `window.BarcodeDetector`'s constructor parameters; useScanLoop.test.ts:11 `detect: Mock<ScanDetector['detect']>`*
 - [x] `types` `nit` **Leave setter mock types as-is (no action)** — modal tests vs `useApplyHooks.test.tsx` — Each `Mock<…>` mirrors its prop signature; unify only if those prop types are unified. — *resolved on main (verified 2026-10-18): No-action item: setter Mock<...> types in modal tests and useApplyHooks.test.tsx are intentionally left as-is; nothing to do*
+
+## Compact plans (2026-10-18) — [#35](https://github.com/4IRL/meals4irl/pull/35) `b9d17e6`
+
+Source: [push-review-chore-compact-plans-261018.md](completed/compact-plans-261018/reviews/push-review-chore-compact-plans-261018.md)
+
+- [ ] `cleanup` `nit` **Decide on the redundant tmp rule** — `.gitignore` — Drop `plans/**/tmp/` and its comment (the bare `tmp/` rule already covers it), or keep it deliberately as documentation; note that /compact-plans' Step 7 check greps for the literal line.
+- [ ] `planning-docs` `minor` **Repoint META-PLAN's moved-path citations** — `plans/META-PLAN.md` lines 378, 386, 405, 418 — Change `plans/catalog/…`, `plans/backend/…` and `plans/mobile/…` to their `plans/completed/…` paths and fix line 405's "not under `completed/`" statement; do it in the next fold-back session. — *now decidable: the fold-backs it waited on have merged*
+- [ ] `docs` `minor` **Repoint stale plan paths in backend comments** — `backend/enums.py:9`, `backend/scripts/migrate_unit_strings.py:11`, `backend/services/recipe_draft.py:7`, `backend/tests/test_deferred_features.py:21` — Update to `plans/completed/units/unit-conversion-service.md`, `plans/completed/backend/recipe-canonical-format-and-seeding.md` and `plans/completed/consolidation/reviews/push-review-backend-consolidation.md` in the next code-touching change. — *now decidable: wait for the next code-touching change*
+- [ ] `planning-docs` `nit` **Order PUSH-REVIEW-FINDINGS sections** — `plans/PUSH-REVIEW-FINDINGS.md` — Sort sections by PR number and use a consistent title style.
+
+## Deferred push-review findings — [#36](https://github.com/4IRL/meals4irl/pull/36) `3254fc2`
+
+Source: [push-review-fix-push-review-findings.md](completed/push-review-findings/reviews/push-review-fix-push-review-findings.md)
+
+- [ ] `planning-docs` `minor` **Drop the stale Dockerfile sentence from the Baseline** — `plans/META-PLAN.md` Baseline "Deployment" paragraph — Remove "`docker/Dockerfile` is a non-working copy from a Flask sibling." (this branch deleted it); do it at the branch's fold-back, when the Baseline moves to the merge commit. — *now decidable: #36 merged*
+- [ ] `planning-docs` `minor` **Prune resolved items from the Deferred follow-ups** — `plans/META-PLAN.md` "Deferred follow-ups" — Remove the entries this branch resolved (F18/F7/F1 push-review minors, dual-failure planner test, and from "Unchecked push-review minors…" the `/healthz` 503, stale Dockerfile and Node `engines` floor), keeping only what is still open; do it at the fold-back. — *now decidable: #36 merged*
+- [ ] `docs` `minor` **Warn on `vite preview --mode lan` too, or document that it doesn't** — `vite.config.ts` (`lanExposureWarning`), `frontend/__tests__/viteConfig.test.ts` — Add a `configurePreviewServer` hook logging `LAN_EXPOSURE_WARNING` with a test, or state in the plugin comment and README "Mobile dev (LAN + HTTPS)" that preview gets no warning.
+- [ ] `error-handling` `minor` **Log or surface a 404 from the recipe-detail fetch** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx` `handleCellClick` — Keep the DEV gate only for non-404 errors (BaseAPI already logs those), and log or show an in-panel message when `getRecipe` 404s; add a test.
+- [ ] `tests` `minor` **Pin MigrationStatement's fields to its SQL** — `backend/tests/test_migrate_unit_strings.py` — Assert each `MIGRATION_STATEMENTS` entry's `sql` starts with `UPDATE <table> SET <column>` and its `label` starts with `<table>.<column>`.
+- [ ] `types` `nit` **(Optional) Keep NaN out of parsed density** — `frontend/lib/ingredients.ts` `parseDensity` — Return `undefined` (or a tagged invalid result) for non-finite input so NaN cannot reach `IngredientCreate`/`IngredientUpdate` when a caller skips `isValidDensity`.
+- [ ] `cleanup` `nit` **(Optional) Trim the store-table shape guard** — `backend/scripts/rebuild_product_table.py` — Consider comparing only columns, dropping the index/trigger introspection; weigh against the existing 9-case test.
+- [ ] `cleanup` `nit` **(Optional) Simplify the save-flow helpers** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — Drop `failedStep`'s unused initial value or fold `asSentence` into `errorReason`.
+- [ ] `consistency` `nit` **Add the second blank line before `_integrity_detail`** — `backend/routers/recipes.py:30` — PEP 8 two blank lines before a top-level def.
+- [ ] `docs` `nit` **Note the behavior changes in the PR** — PR description — `/healthz` 503 on unhealthy, distinct recipe 409 details, removed Docker artifacts, `engines.node`.
+
+## `npm run dev:all` — [#37](https://github.com/4IRL/meals4irl/pull/37) `8e8a244`
+
+Source: [push-review-chore-dev-all-script.md](completed/dev-all-script/reviews/push-review-chore-dev-all-script.md)
+
+- [ ] `docs` `nit` **Optionally note the `--reload` startup-failure behaviour** — `README.md` — Add one sentence after the `dev:all` paragraph: if `[api]` prints a startup traceback, the web process keeps running; check the `[api]` lines first.
+- [ ] `tests` `nit` **Optionally assert the dev script wiring** — `frontend/__tests__/viteConfig.test.ts` — Assert `dev:all` references `npm:dev:api` and `npm:dev`, `dev:all:lan` references `npm:dev:lan`, and `dev:api` runs `uvicorn app:app`.
+- [ ] `ux` `nit` **Optionally set `strictPort: true`** — `vite.config.ts` — So a busy 5173 fails loudly instead of moving to 5174 (pre-existing; affects phone URLs).
+
+## Phase 5 recipe-ingestion reconcile — [#38](https://github.com/4IRL/meals4irl/pull/38) `58109fe`
+
+Source: [push-review-docs-reconcile-meta-plan-261019.md](completed/reconcile-meta-plan-261019/reviews/push-review-docs-reconcile-meta-plan-261019.md)
+
+- [ ] `planning-docs` `minor` **Trim F24's extractor-option detail to a pointer** — `plans/META-PLAN.md` (F24 section, *Expected end state*) — Replace the restated extractor details (licence, language, yt-dlp + Whisper + OpenAI, no developer API) with a pointer to the extractor decision F24's plan must record, keeping only the verify-before-adopting note. The intake line already holds the options, so the contract shouldn't repeat them.
+
+## F11 Standing grocery list model + API — [#39](https://github.com/4IRL/meals4irl/pull/39) `c3ee890`
+
+Source: [push-review-feature-grocery-list-model.md](completed/grocery-list-model/reviews/push-review-feature-grocery-list-model.md)
+
+- [ ] `tests` `minor` **Add a product-line upsert source test** — `backend/tests/test_grocery_items_router.py` — Seed a `generated` product line through `session`, POST `{"product_id": 1, "qty": 3}`, and assert the same id comes back with `source == "manual"`.
+- [ ] `tests` `minor` **Add PUT no-op and combined-field tests** — `backend/tests/test_grocery_items_router.py` — PUT `{}` on a generated line returns 200 with `source == "generated"` and the line unchanged. PUT `{"qty": 2, "unit": "cup"}` on a generated ingredient line sets both and makes it `manual`.
+- [ ] `error-handling` `minor` **Test or specialize the non-FK 409 path** — `backend/routers/grocery_items.py` (`_integrity_detail`), `backend/tests/test_grocery_items_router.py` — Either branch on `"UNIQUE"` in `str(exc.orig)` and return a retry hint ("A grocery line for this product or ingredient already exists; retry to update it."), or add a test that forces a UNIQUE IntegrityError (monkeypatch the lookup) and asserts the generic 409 detail.
+- [ ] `error-handling` `minor` **Chain the original IntegrityError** — `backend/routers/grocery_items.py` — Raise `HTTPException(...) from exc` in both `except IntegrityError` blocks so the constraint name survives in server tracebacks.
+- [ ] `consistency` `nit` **Rename the PUT body parameter** — `backend/routers/grocery_items.py` (`update_grocery_item`) — Rename `grocery_item` to `grocery_item_data` to match `routers/pantry.py` and avoid reusing the Create param name.
+- [ ] `cleanup` `nit` **Drop the plan-lettering prefix from a comment** — `backend/routers/grocery_items.py` (`create_grocery_item`) — Remove "Decision (a): " and keep the explanation.
+- [ ] `docs` `nit` **Re-wrap the `values_stored_enum` docstring paragraph** — `backend/models/_column_types.py` — Re-wrap the paragraph containing "sqlalchemy.Enum cannot wrap the union directly" to the file's line width.
+- [ ] `cleanup` `nit` **(Optional) Simplify `_integrity_detail` / handler order** — `backend/routers/grocery_items.py` — Inline the two-branch helper or move POST above the list GET for parity with pantry.py; skip if the specialization item above lands.
+
+## Split F9 into F29/F30 — [#41](https://github.com/4IRL/meals4irl/pull/41) `0555171`
+
+Source: [push-review-docs-split-f9-261021.md](completed/split-f9-261021/reviews/push-review-docs-split-f9-261021.md)
+
+- [ ] `planning-docs` `minor` **Widen invariant 12 at F29's fold-back** — `plans/META-PLAN.md` Standing invariants #12 — extend "Rebuilds of `product` or `ingredient` turn foreign keys off before `BEGIN`" to cover `recipe` (and any table with inbound FKs), so F29's citation matches the invariant's wording. — *now decidable: F29 merged (#42)*
+- [ ] `planning-docs` `nit` **Optionally drop the gitignored research pointer** — `plans/META-PLAN.md` F29 *Open risks / decisions* — remove or keep the "Research verified against `799ad0a` is in the gitignored …" sentence; it is not a required input.
+
+## F29 Recipe abbreviation + MealPlan leftover schema — [#42](https://github.com/4IRL/meals4irl/pull/42) `de9f28a`
+
+Source: [push-review-feature-recipe-mealplan-schema.md](completed/recipe-mealplan-schema/reviews/push-review-feature-recipe-mealplan-schema.md)
+
+- [ ] `consistency` `minor` **Generalize MealPlanUpdate's null rejection** — `backend/models/meal_plan.py` — Replace `reject_null_leftover` with the shared `reject_null_for_required_field(cls, raw_value, info: ValidationInfo)` pattern from `models/product.py` (message via `info.field_name`), keeping the date parser's own null check
+- [ ] `correctness` `minor` **Report child rows dropped with merged duplicates** — `backend/scripts/rebuild_recipe_mealplan_tables.py` — After COMMIT, print `recipe: dropped N recipeingredientlink and M recipeinstruction rows of merged duplicates` when either count is non-zero; extend `test_rebuild_merges_duplicate_titles` to assert it
+- [ ] `correctness` `minor` **Handle stray views on recipe/mealplan** — `backend/scripts/rebuild_recipe_mealplan_tables.py` — Add views whose sql references recipe/mealplan to the dropped-and-reported stray objects (drop them before the merge), or document the clean abort
+- [ ] `cleanup` `nit` **Simplify duplicate-group discovery** — `backend/scripts/rebuild_recipe_mealplan_tables.py` — Replace `group_concat` + `split`/`int` with a per-group `SELECT id FROM recipe WHERE title = ? AND id != ? ORDER BY id`; drop the redundant `sorted()`
+- [ ] `tests` `minor` **Test leftover True → False** — `backend/tests/test_meal_plans_router.py` — After setting `leftover` True, PUT `{"leftover": false}` and assert it reads back False
+- [ ] `tests` `minor` **Add recipe-side missing-column and row-count abort tests** — `backend/tests/test_rebuild_recipe_mealplan_tables.py` — Drop a legacy recipe column (e.g. `notes`) and assert the `missing` abort; optionally force a count mismatch
+
+## F29 fold-back — [#43](https://github.com/4IRL/meals4irl/pull/43) `027fff7`
+
+Source: [push-review-chore-meta-plan-update-f29.md](completed/meta-plan-update-f29/reviews/push-review-chore-meta-plan-update-f29.md)
+
+- [ ] `planning-docs` `nit` **(Optional) Annotate F30's intake line** — `plans/META-PLAN.md` Feature list — append "(F29 merged, #42)" only if intake lines are ever annotated; left as the historical record for now
+
+## F31 intake reconcile — [#44](https://github.com/4IRL/meals4irl/pull/44) `db08758`
+
+Source: [push-review-docs-reconcile-meta-plan-261025.md](completed/reconcile-meta-plan-261025/reviews/push-review-docs-reconcile-meta-plan-261025.md)
+
+- [ ] `planning-docs` `nit` **Re-wrap the over-long deployment-coupling line** — `plans/META-PLAN.md` (*Couplings to honor (deployment)*, ~line 1598) — re-wrap the bullet to the file's ~92-column width, wrap-only.
+
+## F16 Depends-on cross-repo grammar — [#45](https://github.com/4IRL/meals4irl/pull/45) `0e49b9a`
+
+Source: [push-review-docs-depends-on-grammar.md](completed/depends-on-grammar/reviews/push-review-docs-depends-on-grammar.md)
+
+*Note (2026-11-18): these items predate the rename of the app server to `milarachi-factory` (owner, 2026-11-18), so "`m4i`" in them (the "`m4i` rename" prerequisite, "on m4i" in the suggested Depends-on annotation) means the app server; `m4i` is now the kiosk Pi's hostname. The quoted text is kept as reviewed.*
+
+- [ ] `planning-docs` `minor` **Align the "homelab step 1" prose with the Depends-on cell** — `plans/META-PLAN.md` lines ~57, ~885, ~892 and the deployment line of the dependency diagram (~1544) — Reword "`homelab` step 1 live" / "ext. gate: homelab step 1 live" to cite homelab Phase 2 (`homelab#P2`, the rest of rollout step 1), keeping the Phase 1 prerequisites (OS, Tailscale, `m4i` rename) named in F16's Dependencies prose
+- [ ] `planning-docs` `nit` **Optionally name Docker in F16's Depends-on annotation** — `plans/META-PLAN.md:136` — Consider "homelab#P2 (rollout step 1: Docker, Caddy, poller, backups on m4i)"; re-run `next.py check --repo meals4irl` on the new cell
+
+## F31 Convertible units — [#46](https://github.com/4IRL/meals4irl/pull/46) `0bbee44`
+
+Source: [push-review-feature-convertible-units.md](completed/convertible-units/reviews/push-review-feature-convertible-units.md)
+
+- [ ] `cleanup` `nit` **Remove the unreachable count passthrough** — `backend/services/unit_conversion.py` — delete the same-family `if from_family == "count": return qty` branch and its comment, which the `from_member == to_member` check makes unreachable.
+- [ ] `cleanup` `nit` **Tighten `_resolve`'s count branch** — `backend/services/unit_conversion.py` — move the final unrecognized-unit `raise` into the `except ValueError` as `raise ValueError(...) from None`.
+- [ ] `error-handling` `minor` **Name the attempted units in count-path errors** — `backend/services/unit_conversion.py` — prefix the three new count-path `ValueError` messages with `f"Cannot convert {from_unit} to {to_unit}: "`, and update their `match=` / detail assertions in `backend/tests/test_units.py` and `backend/tests/test_ingredients_router.py`.
+- [ ] `cleanup` `nit` **Drop the stray blank line** — `backend/scripts/migrate_unit_strings.py` (~L77) — remove the blank line after the comment that replaced the `'ea' -> NULL` statement, and note in the module docstring that `'ea'` volume units are no longer normalized.
+- [ ] `docs` `nit` **Fix the stale `x` comment** — `frontend/assets/constants.ts:8` — say that `x` is the display/alias form of `ea`, accepted by the conversion endpoint but never stored, and excluded from `massUnitsWithoutX`.
+- [ ] `cleanup` `minor` **Simplify the converter's family bridge** — `frontend/components/MealPlanner/RecipePanel/IngredientUnitConverter.tsx` — replace the `allConvertibleUnits[0]` fallback with `massUnitsWithoutX[0]`, and choose the bridged family directly from `volumeUnit === countUnits[0]` instead of using array identity. Consider exporting `normalizeUnit` from `@/lib/format` next to `unitLabel`.
+- [ ] `tests` `minor` **Cover `unitOverride='x'`** — `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx` — render with `unitOverride='x'` and a per-`ea` density; assert that `x` and the mass units are offered and the request sends `'ea'`.
+- [ ] `tests` `minor` **Cover an instruction ref in `ea`** — `backend/tests/test_canonical_recipe.py` — add a `render_canonical` case with a ref segment whose unit is `ea`, and assert `2x egg` appears in the Instructions section.
+- [ ] `tests` `minor` **Cover mass → count with a per-volume density** — `backend/tests/test_units.py` — `convert_quantity(100, 'g', 'ea', density=1, density_mass_unit='g', density_volume_unit='mL')` raises "requires a per-x ingredient density".
+- [ ] `tests` `minor` **Read back the seeded egg** — `backend/tests/test_sample_recipes_seed.py` (or `test_deferred_features.py`) — after seeding, assert that the egg row has `volumeUnit == 'ea'`, `density == 50` and `massUnit == 'g'`.
+- [ ] `docs` `nit` **Guard non-live DB copies (optional)** — `README.md` "Backups" section or `backend/scripts/` — tell operators to check `SELECT DISTINCT containerUnit FROM product` for packaging units before running F31 code against an older DB copy.
+- [ ] `types` `nit` **Single helper for multi-enum unit read-back (optional)** — `backend/enums.py` or `backend/models/_column_types.py` — add a `unit_str(u) -> str` helper for the str-or-member case, so callers don't rely on comments.

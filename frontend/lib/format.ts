@@ -7,3 +7,10 @@
 // Non-finite input (NaN/Infinity/undefined) falls back to "0".
 export const formatQty = (qty: number): string =>
     Number.isFinite(qty) ? String(Number(qty.toFixed(2))) : '0';
+
+// The count unit 'ea' is never displayed (F31): it and its alias 'x' render as 'x'.
+export const unitLabel = (unit: string): string => (unit === 'ea' || unit === 'x' ? 'x' : unit);
+
+// A quantity with its unit; a count reads "3x" (never "3 ea"), a measure "2 cup" (F31).
+export const formatQtyUnit = (qty: number | string, unit: string): string =>
+    unitLabel(unit) === 'x' ? `${qty}x` : `${qty} ${unit}`;

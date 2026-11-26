@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQty } from '@/lib/format';
+import { formatQty, formatQtyUnit, unitLabel } from '@/lib/format';
 
 describe('formatQty', () => {
     it('leaves whole numbers bare', () => {
@@ -27,5 +27,31 @@ describe('formatQty', () => {
         expect(formatQty(Infinity)).toBe('0');
         expect(formatQty(-Infinity)).toBe('0');
         expect(formatQty(undefined as unknown as number)).toBe('0');
+    });
+});
+
+describe('unitLabel', () => {
+    it('displays the count unit ea as x', () => {
+        expect(unitLabel('ea')).toBe('x');
+    });
+
+    it('keeps x as x', () => {
+        expect(unitLabel('x')).toBe('x');
+    });
+
+    it('leaves measure units unchanged', () => {
+        expect(unitLabel('cup')).toBe('cup');
+    });
+});
+
+describe('formatQtyUnit', () => {
+    it('glues a count quantity to x with no space', () => {
+        expect(formatQtyUnit(3, 'ea')).toBe('3x');
+        expect(formatQtyUnit(0.5, 'x')).toBe('0.5x');
+    });
+
+    it('separates a measure quantity from its unit with a space', () => {
+        expect(formatQtyUnit(2, 'cup')).toBe('2 cup');
+        expect(formatQtyUnit(1.5, 'fl oz')).toBe('1.5 fl oz');
     });
 });

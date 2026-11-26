@@ -1,13 +1,11 @@
 """Unit/density enums for ingredient & product validation.
 
 `Ingredient.massUnit`/`Ingredient.volumeUnit` and `Product.containerUnit`
-are now enum-typed — wired in `models/ingredient.py` and
-`models/product.py` via values-stored SQLAlchemy Enum columns (persisting member
-*values* like ``'g'``/``'jar'``, not member names), with legacy live rows
-normalized by ``scripts/migrate_unit_strings.py``. Density-based conversion math
-(e.g. 1 egg = ~50 g) remains deferred to upcoming steps of
-``plans/units/unit-conversion-service.md``; the natural anchor point is a
-conversion layer in the ingredients router for `qty` math.
+are enum-typed — wired in `models/ingredient.py` and `models/product.py` via
+values-stored SQLAlchemy Enum columns (persisting member *values* like
+``'g'``/``'fl oz'``, not member names), with legacy live rows normalized by
+``scripts/migrate_unit_strings.py``. Quantity conversion between these units
+lives in ``services/unit_conversion.py``.
 """
 from enum import Enum
 
@@ -34,11 +32,21 @@ class volumeUnitsEnum(str, Enum):
     TEASPOON = "tsp"
 
 
+class countUnitsEnum(str, Enum):
+    """Units for individually counted things (eggs, lemons, garlic).
+
+    `ea` is a count unit that converts to no volume unit, only to mass through
+    an Ingredient's mass-per-`ea` density (e.g. egg 50 g/`ea`). Recipes store
+    and display it as `x`.
+    """
+    EACH = "ea"
+
+
 def generate_density_enum() -> type[Enum]:
     enum_members = {
         f"{mass.name}_PER_{volume.name}": f"{mass.value}/{volume.value}"
         for mass in massUnitsEnum
-        for volume in volumeUnitsEnum
+        for volume in [*volumeUnitsEnum, *countUnitsEnum]
     }
     return Enum("densityUnitsEnum", enum_members, type=str)
 
@@ -46,40 +54,16 @@ def generate_density_enum() -> type[Enum]:
 densityUnitsEnum = generate_density_enum()
 
 
-class countUnitsEnum(str, Enum):
-    """Units for individually counted things (eggs, lemons, garlic).
-
-    Safe on ingredient-side fields; each-to-mass/volume conversion stays
-    deferred (test_deferred_features.py).
-    """
-    EACH = "ea"
-
-
-class packagingUnitsEnum(str, Enum):
-    """Non-measurement packaging descriptors for `Product.containerUnit`.
-
-    The container a product comes in when no mass/volume measure describes it.
-    Never wire onto an Ingredient-side field: 'jar' or 'box' are not ingredient
-    units (split out of the former each-units enum, F11).
-    """
-    JAR = "jar"
-    BOX = "box"
-    BAG = "bag"
-    CAN = "can"
-    BOTTLE = "bottle"
-    CARTON = "carton"
-    PKG = "pkg"
-
-
-# containerUnit vocabulary for Product: a container is described
-# either by a measure (mass/volume), a count, or a packaging descriptor.
+# containerUnit vocabulary for Product: a Product is sized in a measure
+# (mass/volume) or a count (`ea`). Packaging descriptors (jar, box, …) were
+# removed by F31: they have no mass, volume or count equivalent to convert to.
 # PascalCase is intentional — this is a Union type alias, not an Enum class, so it
 # follows the codebase's type-alias precedent (InstructionSegment in
 # models/recipe_instruction_segments.py), not this module's enum-class naming.
-ContainerUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum | packagingUnitsEnum
+ContainerUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum
 
-# Units a grocery ingredient line may carry (F11): measures plus a count, never
-# packaging. PascalCase type alias, like ContainerUnit.
+# Units a grocery ingredient line may carry (F11): measures plus a count.
+# PascalCase type alias, like ContainerUnit.
 IngredientLineUnit = massUnitsEnum | volumeUnitsEnum | countUnitsEnum
 
 

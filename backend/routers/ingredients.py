@@ -60,8 +60,11 @@ def convert_ingredient_unit(
             from_unit,
             to_unit,
             density=ingredient.density,
-            density_mass_unit=ingredient.massUnit.value if ingredient.massUnit is not None else None,
-            density_volume_unit=ingredient.volumeUnit.value if ingredient.volumeUnit is not None else None,
+            # The multi-class volumeUnit column reads back plain strings, while a just-validated
+            # instance holds enum members. Both are `str` (str-mixin enums) and convert_quantity
+            # re-parses them, so pass them through. Never use str(member): it yields the member name.
+            density_mass_unit=ingredient.massUnit,
+            density_volume_unit=ingredient.volumeUnit,
         )
     except ValueError as exc:
         # This is the router's first 400 response (existing 4xx handling here is

@@ -10,8 +10,8 @@ from app import (
     instantiate_db_rooms,
     instantiate_db_sample_recipe_ingredients,
 )
-from enums import ContainerUnit, IngredientLineUnit, countUnitsEnum, densityUnitsEnum, massUnitsEnum, packagingUnitsEnum, volumeUnitsEnum
-from models.ingredient import Ingredient
+from enums import ContainerUnit, IngredientLineUnit, countUnitsEnum, densityUnitsEnum, massUnitsEnum, volumeUnitsEnum
+from models.ingredient import Ingredient, IngredientCreate
 from models.pantry import PantryItem
 from services.sample_recipes_fixture import SAMPLE_RECIPE_INGREDIENTS
 
@@ -65,25 +65,25 @@ def test_count_units_enum_values():
     assert [member.value for member in countUnitsEnum] == ["ea"]
 
 
-def test_packaging_units_enum_values():
-    assert [member.value for member in packagingUnitsEnum] == ["jar", "box", "bag", "can", "bottle", "carton", "pkg"]
+PACKAGING_DESCRIPTORS = {"jar", "box", "bag", "can", "bottle", "carton", "pkg"}
 
 
-def test_container_unit_vocabulary_is_unchanged_by_the_split():
+def test_container_unit_vocabulary_is_measures_and_each():
+    # F31 removed the packaging descriptors: a Product is sized in a measure or a count.
+    assert get_args(ContainerUnit) == (massUnitsEnum, volumeUnitsEnum, countUnitsEnum)
     container_values = {member.value for enum_class in get_args(ContainerUnit) for member in enum_class}
     expected_values = (
         {member.value for member in massUnitsEnum}
         | {member.value for member in volumeUnitsEnum}
-        | {"ea", "jar", "box", "bag", "can", "bottle", "carton", "pkg"}
+        | {"ea"}
     )
     assert container_values == expected_values
 
 
-def test_ingredient_line_unit_excludes_packaging():
+def test_ingredient_line_unit_is_measures_and_each():
     assert get_args(IngredientLineUnit) == (massUnitsEnum, volumeUnitsEnum, countUnitsEnum)
     line_unit_values = {member.value for enum_class in get_args(IngredientLineUnit) for member in enum_class}
-    packaging_values = {member.value for member in packagingUnitsEnum}
-    assert line_unit_values.isdisjoint(packaging_values)
+    assert PACKAGING_DESCRIPTORS.isdisjoint(line_unit_values)
 
 
 def test_sample_recipe_ingredient_units_are_valid_enum_members():
@@ -92,13 +92,23 @@ def test_sample_recipe_ingredient_units_are_valid_enum_members():
     # normal pytest run never seeds through the real app lifespan and would never
     # catch a re-introduced literal mismatch (e.g. an ASCII "cm^3" creeping back
     # in) in the fixture module. Check the raw literals against the enums directly.
+    valid_volume_units = {m.value for m in volumeUnitsEnum} | {m.value for m in countUnitsEnum}
     for row in SAMPLE_RECIPE_INGREDIENTS:
         mass_unit = row.get("massUnit")
         if mass_unit is not None:
             assert massUnitsEnum(mass_unit).value == mass_unit
         volume_unit = row.get("volumeUnit")
         if volume_unit is not None:
-            assert volumeUnitsEnum(volume_unit).value == volume_unit
+            # F31: volumeUnit is the density's denominator, a volume unit or `ea`.
+            assert volume_unit in valid_volume_units
+
+    # F31: the seed egg carries a mass-per-`ea` density (50 g per egg).
+    egg_rows = [row for row in SAMPLE_RECIPE_INGREDIENTS if row["name"] == "egg"]
+    assert len(egg_rows) == 1
+    egg = egg_rows[0]
+    assert egg["volumeUnit"] == "ea"
+    assert egg["density"] == 50
+    assert egg["massUnit"] == "g"
 
 
 def test_pantry_seed_rows_reference_products(session: Session):
@@ -140,8 +150,9 @@ def test_pantry_seed_rows_reference_products(session: Session):
 
 def test_density_units_enum_is_cartesian_product():
     members = list(densityUnitsEnum)
-    assert len(members) == len(massUnitsEnum) * len(volumeUnitsEnum)
+    assert len(members) == len(massUnitsEnum) * (len(volumeUnitsEnum) + len(countUnitsEnum))
     assert any(m.value == "g/mL" for m in members)
+    assert any(m.value == "g/ea" for m in members)
     assert any(m.value == "lbm/gal" for m in members)
 
 
@@ -155,10 +166,9 @@ def test_post_ingredient_invalid_volume_unit_returns_422(client):
     assert response.status_code == 422
 
 
-def test_ingredient_each_unit_conversion_is_deferred():
-    # Placeholder marking deferred scope, not a bug: countUnitsEnum-based
-    # density/conversion math on Ingredient (e.g. "1 egg = 50g = 60mL") is
-    # intentionally not yet implemented — distinct from packagingUnitsEnum
-    # values being valid Product.containerUnit entries. No Ingredient field is
-    # typed against countUnitsEnum yet.
+def test_ingredient_volume_unit_accepts_each():
+    # F31: a per-`ea` density lives in the existing volumeUnit column (DD-1), so
+    # no separate "eachUnit" field is added to Ingredient.
+    egg = IngredientCreate(name="egg", density=50, massUnit="g", volumeUnit="ea")
+    assert egg.volumeUnit == countUnitsEnum.EACH
     assert "eachUnit" not in Ingredient.model_fields

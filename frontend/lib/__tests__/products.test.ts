@@ -15,7 +15,12 @@ const bananas: Product = { id: 5, name: 'Bananas', containerSize: 1, containerUn
 describe('productLabel', () => {
     it('includes the brand when present', () => {
         expect(productLabel(strawberries)).toBe('Strawberries · Driscoll (8 ozm)');
-        expect(productLabel(bananas)).toBe('Bananas (1 ea)');
+        expect(productLabel(bananas)).toBe('Bananas (1x)');
+    });
+
+    it("keeps the space before a measure unit such as 'fl oz'", () => {
+        const sauce: Product = { id: 6, name: 'Sauce', containerSize: 24, containerUnit: 'fl oz' };
+        expect(productLabel(sauce)).toBe('Sauce (24 fl oz)');
     });
 });
 
