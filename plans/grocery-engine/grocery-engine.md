@@ -344,11 +344,11 @@ The wire shape of `POST /grocery_items/generate` (DD-5), defined before anything
 Create the pure service module with its input models and the collation rules (Algorithm 1–2).
 
 **To-do:**
-- [ ] Create `backend/services/grocery_generation.py` with a module docstring. It is pure (no
+- [x] Create `backend/services/grocery_generation.py` with a module docstring. It is pure (no
   Session, no queries; the router loads and writes), it implements the META-PLAN F12 contract,
   and its shortfall function is reusable with any availability source (pantry + list now,
   pantry-only for the later recipe explorer).
-- [ ] Define the Pydantic `BaseModel` inputs (all units are plain `str`; the loader passes them
+- [x] Define the Pydantic `BaseModel` inputs (all units are plain `str`; the loader passes them
   through `enums.unit_value`):
   - `MealSlot(date: date, mealOfDay: str, recipe_id: int, leftover: bool)`;
   - `NeedLine(recipe_id: int, ingredient_id: int, order: int, qty: float | None, unit: str | None)`;
@@ -357,7 +357,7 @@ Create the pure service module with its input models and the collation rules (Al
   - `StockRow(product_id: int, qty: float)` (listed pantry rows only);
   - `ListLine(id: int, product_id: int | None, ingredient_id: int | None, qty: float, unit: str | None, checked: bool, source: grocerySourceEnum)`;
   - `Amount(qty: float, unit: str | None, recipe_id: int | None = None)`.
-- [ ] Red: create `backend/tests/test_grocery_generation.py` (pure tests, no fixtures, like
+- [x] Red: create `backend/tests/test_grocery_generation.py` (pure tests, no fixtures, like
   `test_units.py`) for `collate_needs(meals: list[MealSlot], links: list[NeedLine]) -> list[NeedLine]`:
   - three slots with the same `(date, "Dinner", recipe_id)` (a three-person shared dinner)
     yield the recipe's links once;
@@ -369,8 +369,8 @@ Create the pure service module with its input models and the collation rules (Al
   - the output is ordered by `(date, mealOfDay, recipe_id, order)`;
   - a recipe that appears in `meals` but has no links yields nothing.
   Run them and confirm they fail (ImportError / missing function).
-- [ ] Green: implement `collate_needs`. Then refactor and confirm green.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_generation.py -q`.
+- [x] Green: implement `collate_needs`. Then refactor and confirm green.
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_generation.py -q`.
 
 ### 6. Service: the shared shortfall function and availability
 "Need − available" as one reusable pure function (Algorithm 4–6, DD-7, DD-10).
