@@ -232,12 +232,12 @@ Tidy `unit_conversion.py` (F12 calls it), add the shared unit read-back helper t
 loader uses, and close #46's backend test, script and README items.
 
 **To-do:**
-- [ ] Red: in `backend/tests/test_units.py` add
+- [x] Red: in `backend/tests/test_units.py` add
   `test_convert_mass_to_count_with_per_volume_density_raises`:
   `convert_quantity(100, "g", "ea", density=1, density_mass_unit="g", density_volume_unit="mL")`
   raises `ValueError` matching `"requires a per-x ingredient density"`. Run it (it pins current
   behavior, so it should pass).
-- [ ] Red: in `backend/tests/test_units.py` add exact-message tests (`str(exc) == …`) for all
+- [x] Red: in `backend/tests/test_units.py` add exact-message tests (`str(exc) == …`) for all
   three prefixed count-path messages (DD-11, DD-16):
   - `convert_quantity(1, "ea", "cup")` →
     `"Cannot convert x to cup: Count units (x) do not convert to volume units"`;
@@ -250,14 +250,14 @@ loader uses, and close #46's backend test, script and README items.
   `test_get_ingredient_convert_each_to_volume_returns_400` to
   `"Cannot convert x to cup: Count units (x) do not convert to volume units"`. Run both files
   and confirm the new and updated tests fail.
-- [ ] Add `unit_value(unit: str | Enum | None) -> str | None` to `backend/enums.py`. It returns
+- [x] Add `unit_value(unit: str | Enum | None) -> str | None` to `backend/enums.py`. It returns
   `None` for `None`, `unit.value` for an `Enum` member (checked before `str`, since the unit enums
   subclass `str`) and the string otherwise, with a docstring explaining the multi-enum
   plain-string vs single-enum member read-back. Create `backend/tests/test_enums.py` with the
   three cases; the enum case asserts `unit_value(massUnitsEnum.GRAMS) == "g"` and
   `type(unit_value(massUnitsEnum.GRAMS)) is str`. It comes before `_display_unit`, which
   calls it (DD-18); `enums.py` imports nothing from `services/`, so there is no cycle.
-- [ ] Green: in `services/unit_conversion.py` extend the existing `from enums import …` line
+- [x] Green: in `services/unit_conversion.py` extend the existing `from enums import …` line
   with `unit_value`, add `from enum import Enum` and `from typing import Literal` beside
   `import math`, and add a private `_display_unit(unit: str | Enum) -> str` that computes
   `normalize_unit(unit_value(unit))` and shows `ea` as `x` (DD-11, DD-18), and
@@ -265,29 +265,30 @@ loader uses, and close #46's backend test, script and README items.
   `f"Cannot convert {_display_unit(from_unit)} to {_display_unit(to_unit)}: "`. Leave the other
   messages as they are. The existing `match=` substrings in `test_units.py`'s count-path tests
   still match.
-- [ ] Add a public `unit_family(unit: str) -> Literal["mass", "volume", "count"]` to
+- [x] Add a public `unit_family(unit: str) -> Literal["mass", "volume", "count"]` to
   `services/unit_conversion.py` (DD-14): it returns `_resolve(unit)[0]`, so `x` → `"count"`, and
   raises `ValueError` for an unknown unit. Add tests in `test_units.py`: `"g"` → `"mass"`,
   `"cup"` → `"volume"`, `"ea"` and `"x"` → `"count"`, `"box"` raises `ValueError`.
-- [ ] Delete the unreachable same-family `if from_family == "count": return qty` branch and its
+- [x] Delete the unreachable same-family `if from_family == "count": return qty` branch and its
   comment (`:152-156`). In `_resolve`'s count branch (`:105-109`), move the final raise into the
   `except ValueError:` as `raise ValueError(f"'{unit}' is not a recognized mass, volume or count unit") from None`.
-- [ ] `CLAUDE.md` "Unit columns" bullet (DD-13): after "only single-enum columns such as
+- [x] `CLAUDE.md` "Unit columns" bullet (DD-13): after "only single-enum columns such as
   `massUnit` read back members.", add "Read any unit column through `enums.unit_value`, which
   returns the plain value string either way."
-- [ ] `backend/tests/test_canonical_recipe.py`: add a `render_canonical` case whose instruction
+- [x] `backend/tests/test_canonical_recipe.py`: add a `render_canonical` case whose instruction
   has a ref segment with `unit` `ea`, asserting `2x egg` appears in the Instructions section
   (follow the file's `_seed_flour_with_link` style).
-- [ ] `backend/tests/test_sample_recipes_seed.py`: after seeding, assert that the egg ingredient
+- [x] `backend/tests/test_sample_recipes_seed.py`: after seeding, assert that the egg ingredient
   has `volumeUnit == "ea"`, `density == 50` and `massUnit` value `"g"`.
-- [ ] `backend/scripts/migrate_unit_strings.py`: remove the blank line after the comment at
+- [x] `backend/scripts/migrate_unit_strings.py`: remove the blank line after the comment at
   `:76`, and add one module-docstring sentence saying `'ea'` volume units are no longer
   normalized (F31).
-- [ ] The root `README.md` (not `backend/README.md`) "Backups" section (`:104`): add one short paragraph telling operators to run
+- [x] The root `README.md` (not `backend/README.md`) "Backups" section (`:104`): add one short paragraph telling operators to run
   `SELECT DISTINCT containerUnit FROM product` (through `backend/.venv/bin/python`'s `sqlite3`,
   read-only) on an older DB copy and look for packaging units before running post-F31 code on it.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_units.py tests/test_ingredients_router.py tests/test_canonical_recipe.py tests/test_sample_recipes_seed.py tests/test_enums.py -q`, then, as a separate command from the repo root, the full
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_units.py tests/test_ingredients_router.py tests/test_canonical_recipe.py tests/test_sample_recipes_seed.py tests/test_enums.py -q`, then, as a separate command from the repo root, the full
   `cd backend && .venv/bin/pytest -q`.
+- ✅ COMPLETE (2026-11-27): three exact-message tests and the router detail red before the fix, green after; Verify 112 passed; full backend suite 584 passed, 5 skipped. Step-review minors fixed: `_display_unit` asserts a non-None value, a comment on the same-family branch says a second count unit needs its own factor table, and the `unit_family` parametrized test is type-hinted.
 
 ### 3. Fold in #46's frontend minors
 The converter cleanup, its missing `x` test and the stale `constants.ts` comment.

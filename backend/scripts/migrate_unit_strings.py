@@ -32,6 +32,9 @@ database runs this script before ``scripts.rebuild_pantryitem_table``, whose
 recorded fixes expect the strawberries row's ``'oz'`` already normalized to
 ``'ozm'``.
 
+An ``'ea'`` ``volumeUnit`` is no longer normalized: F31 made it a valid unit
+(the denominator of a mass-per-``ea`` density).
+
 Run from ``backend/`` (matching the lifespan's DB path convention):
 
     .venv/bin/python scripts/migrate_unit_strings.py
@@ -74,7 +77,6 @@ MIGRATION_STATEMENTS: list[MigrationStatement] = [
         "UPDATE ingredient SET volumeUnit = 'cm³' WHERE volumeUnit = 'cm^3'",
     ),
     # F31 made 'ea' a valid volumeUnit (mass-per-'ea' density), so it is no longer normalized away.
-
     # The seeded (now archived) strawberries pantry row was weight-measured, so its
     # ambiguous 'oz' maps to massUnitsEnum.OUNCES ('ozm'), not 'fl oz'. The live
     # DISTINCT queries (2026-08-27) found no other non-enum containerUnit value on

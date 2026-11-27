@@ -289,6 +289,45 @@ def test_ref_segment_qty_unit_override(session: Session) -> None:
     assert "Reserve 2tbsp flour, whole wheat for dusting." in text
 
 
+def test_ref_segment_each_unit_renders_as_x(session: Session) -> None:
+    # F31 DD-5: an instruction's `ea` ref reads "2x egg", like an ingredient line.
+    kind = _seed_recipe_kind(session)
+    recipe = Recipe(title="Egg wash recipe", recipe_kind_id=kind.id)
+    session.add(recipe)
+    session.commit()
+    session.refresh(recipe)
+
+    egg = Ingredient(name="egg")
+    session.add(egg)
+    session.commit()
+    session.refresh(egg)
+    link = RecipeIngredientLink(
+        recipe_id=recipe.id, ingredient_id=egg.id, order=0, qty=3, unit="ea"
+    )
+    session.add(link)
+    session.commit()
+    session.refresh(link)
+
+    instruction = RecipeInstruction(
+        recipe_id=recipe.id,
+        order=0,
+        content=[
+            {"t": "text", "v": "Whisk "},
+            {"t": "ref", "ri_id": link.id, "qty": 2, "unit": "ea"},
+            {"t": "text", "v": " for the wash."},
+        ],
+    )
+    session.add(instruction)
+    session.commit()
+    session.refresh(instruction)
+
+    text = render_canonical(recipe, [(link, egg)], [instruction])
+    instructions_section = text[text.index("Instructions"):]
+
+    assert "Whisk 2x egg for the wash." in instructions_section
+    assert "2ea" not in instructions_section
+
+
 def test_unresolved_ri_id_raises(session: Session) -> None:
     kind = _seed_recipe_kind(session)
     recipe = Recipe(title="Bad ref recipe", recipe_kind_id=kind.id)

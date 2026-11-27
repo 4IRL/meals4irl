@@ -123,6 +123,8 @@ Before pulling any schema-changing commit or running any data migration, back up
 
 > **No `sqlite3` CLI installed?** The same online backup works through Python's built-in `sqlite3` module, e.g. via the backend venv: `backend/.venv/bin/python -c "import sqlite3; src = sqlite3.connect('backend/M4I.db'); dst = sqlite3.connect('backend/M4I.db.bak'); src.backup(dst); dst.close(); src.close()"` — then verify with a `SELECT name FROM sqlite_master WHERE type='table'` query against the `.bak` file instead of `.tables`.
 
+**Older database copies and packaging units.** F31 removed the packaging units (`jar`, `box`, …) from `Product.containerUnit`, and a stored value outside the vocabulary fails on read. Before running post-F31 code on an older DB copy, list its container units read-only through the backend venv, e.g. `backend/.venv/bin/python -c "import sqlite3; db = sqlite3.connect('file:path/to/older-copy.db?mode=ro', uri=True); print(db.execute('SELECT DISTINCT containerUnit FROM product').fetchall())"`, and look for packaging units in the result.
+
 ### Schema changes: additive, or reviewed table rebuilds (delete-and-reseed is retired)
 
 The database may hold real household data (Phase 1 shipped 2026-07-24), so **delete-and-reseed is retired**. From this point forward, schema changes must be:

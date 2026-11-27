@@ -9,7 +9,7 @@ import math
 import pytest
 
 from enums import massUnitsEnum, volumeUnitsEnum
-from services.unit_conversion import convert_quantity, normalize_unit
+from services.unit_conversion import convert_quantity, normalize_unit, unit_family
 
 # Documented real-world factors — full-precision NIST/US-customary definitional
 # values, stated here independently of MASS_TO_GRAMS/VOLUME_TO_ML in
@@ -271,3 +271,47 @@ def test_convert_quantity_per_each_density_overflow_raises():
 def test_normalize_unit_maps_x_to_each():
     assert normalize_unit("x") == "ea"
     assert normalize_unit("cup") == "cup"
+
+
+def test_convert_mass_to_count_with_per_volume_density_raises():
+    with pytest.raises(ValueError, match=r"requires a per-x ingredient density"):
+        convert_quantity(100, "g", "ea", density=1, density_mass_unit="g", density_volume_unit="mL")
+
+
+def test_convert_count_to_volume_message_names_the_units():
+    with pytest.raises(ValueError) as exc_info:
+        convert_quantity(1, "ea", "cup")
+    assert str(exc_info.value) == (
+        "Cannot convert x to cup: Count units (x) do not convert to volume units"
+    )
+
+
+def test_convert_mass_to_volume_with_per_each_density_message_names_the_units():
+    with pytest.raises(ValueError) as exc_info:
+        convert_quantity(100, "g", "cup", density=50, density_mass_unit="g", density_volume_unit="ea")
+    assert str(exc_info.value) == (
+        "Cannot convert g to cup: This ingredient's density is per x, "
+        "so it cannot convert between mass and volume"
+    )
+
+
+def test_convert_mass_to_count_with_per_volume_density_message_names_the_units():
+    with pytest.raises(ValueError) as exc_info:
+        convert_quantity(100, "g", "ea", density=1, density_mass_unit="g", density_volume_unit="mL")
+    assert str(exc_info.value) == (
+        "Cannot convert g to x: Converting between mass and count (x) "
+        "requires a per-x ingredient density"
+    )
+
+
+@pytest.mark.parametrize(
+    ("unit", "family"),
+    [("g", "mass"), ("cup", "volume"), ("ea", "count"), ("x", "count")],
+)
+def test_unit_family_returns_family_of_recognized_unit(unit: str, family: str):
+    assert unit_family(unit) == family
+
+
+def test_unit_family_unrecognized_unit_raises():
+    with pytest.raises(ValueError, match="'box' is not a recognized mass, volume or count unit"):
+        unit_family("box")

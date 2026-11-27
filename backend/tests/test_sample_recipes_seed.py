@@ -14,6 +14,7 @@ from app import (
     instantiate_db_recipes,
     instantiate_db_sample_recipe_ingredients,
 )
+from enums import unit_value
 from models.ingredient import Ingredient
 from models.recipe import Recipe
 from models.recipe_ingredient import RecipeIngredientLink
@@ -92,3 +93,14 @@ def test_authored_ingredients_replace_the_old_stub(session: Session) -> None:
     # The old copy-paste stub would have rendered these; the authored list must not.
     assert "baking powder" not in rendered
     assert "sugar, white, granulated" not in rendered
+
+
+def test_sample_egg_ingredient_seeds_a_per_each_density(session: Session) -> None:
+    """F31: the sample egg is the per-`ea` density example (50 g per `ea`)."""
+    _seed_all(session)
+
+    egg = session.exec(select(Ingredient).where(Ingredient.name == "egg")).one()
+
+    assert egg.volumeUnit == "ea"
+    assert egg.density == 50
+    assert unit_value(egg.massUnit) == "g"
