@@ -294,7 +294,7 @@ loader uses, and close #46's backend test, script and README items.
 The converter cleanup, its missing `x` test and the stale `constants.ts` comment.
 
 **To-do:**
-- [ ] In `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx`
+- [x] In `frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx`
   add a case that renders with `unitOverride='x'` and a per-`ea` density (e.g. `density 50`,
   `massUnit 'g'`, `volumeUnit 'ea'`) on a recipe ingredient whose own `unit` is `'g'`
   (`makeRecipeIngredient({ unit: 'g', ... })`; the helper's default is `'cup'`), so the test
@@ -302,21 +302,21 @@ The converter cleanup, its missing `x` test and the stale `constants.ts` comment
   through `unitLabel`) and that the convert request sends `'ea'`. Follow the file's existing API
   mock. Run it with `npx vitest run frontend/components/MealPlanner/RecipePanel/__tests__/IngredientUnitConverter.test.tsx`:
   it pins current behavior, so it should pass, and it guards the refactor below.
-- [ ] In `IngredientUnitConverter.tsx`, replace the `allConvertibleUnits[0]` fallback (`:41`)
+- [x] In `IngredientUnitConverter.tsx`, replace the `allConvertibleUnits[0]` fallback (`:41`)
   with `massUnitsWithoutX[0]`. Remove `allConvertibleUnits` (`:28`) and its comment
   (`:26-27`): the fallback was its only use, and `noUnusedLocals` would otherwise fail typecheck.
   Choose the bridged families from `volumeUnit === countUnits[0]` (`:56-57`, replacing the
   `'ea'` literal), and replace the array-identity `bridgedFamilies.includes(...)`/`find(...)`
   logic (`:59-61`) with a direct family check. Delete or reword the
   `// Families compare by identity…` comment above it to match. Rendered options and requests must not change.
-- [ ] Move the component-local `normalizeUnit` (`:19`) to `frontend/lib/format.ts` next to
+- [x] Move the component-local `normalizeUnit` (`:19`) to `frontend/lib/format.ts` next to
   `unitLabel`, export it, import it through `@/lib/format`, and add a unit test (`'x'` → `'ea'`,
   any other unit unchanged) in `frontend/lib/__tests__/format.test.ts`.
-- [ ] `frontend/assets/constants.ts`: reword the `'x' is a display-only pseudo-unit…` comment above
+- [x] `frontend/assets/constants.ts`: reword the `'x' is a display-only pseudo-unit…` comment above
   `massUnits` to say that `x` is the display and
   alias form of `ea`. The conversion endpoint accepts it, it is never stored, and it is excluded
   from `massUnitsWithoutX`.
-- [ ] Verify: `npm run test && npm run typecheck && npm run lint`.
+- [x] Verify: `npm run test && npm run typecheck && npm run lint`.
 
 ### 4. Generate response models
 The wire shape of `POST /grocery_items/generate` (DD-5), defined before anything returns it.

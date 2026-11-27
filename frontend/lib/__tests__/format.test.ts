@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQty, formatQtyUnit, unitLabel } from '@/lib/format';
+import { formatQty, formatQtyUnit, normalizeUnit, unitLabel } from '@/lib/format';
 
 describe('formatQty', () => {
     it('leaves whole numbers bare', () => {
@@ -27,6 +27,18 @@ describe('formatQty', () => {
         expect(formatQty(Infinity)).toBe('0');
         expect(formatQty(-Infinity)).toBe('0');
         expect(formatQty(undefined as unknown as number)).toBe('0');
+    });
+});
+
+describe('normalizeUnit', () => {
+    it('normalizes the display alias x to ea', () => {
+        expect(normalizeUnit('x')).toBe('ea');
+    });
+
+    it('leaves any other unit unchanged', () => {
+        expect(normalizeUnit('ea')).toBe('ea');
+        expect(normalizeUnit('cup')).toBe('cup');
+        expect(normalizeUnit('g')).toBe('g');
     });
 });
 

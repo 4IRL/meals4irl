@@ -238,15 +238,14 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         expect(renderedOptions).toEqual([...volumeUnits, ...massUnitsWithoutX]);
     });
 
-    it('falls back to the first convertible unit when the ingredient has no unit and no override', () => {
+    it('falls back to the first mass unit when the ingredient has no unit and no override', () => {
         // RecipeIngredient.unit is optional, so an ingredient with no unit
         // recorded is reachable in production. Overriding it to undefined
         // strips the helper's default 'cup' so the fallback path is exercised.
         const unitless = makeRecipeIngredient({ unit: undefined });
         render(<IngredientUnitConverter recipeIngredient={unitless} />);
 
-        // The fallback is the first entry of the flattened unitFamilies, i.e.
-        // the first mass unit — never 'undefined' rendered as text.
+        // The fallback is the first mass unit — never 'undefined' rendered as text.
         expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(`2 ${massUnitsWithoutX[0]}`);
         expect(screen.getByTestId('ingredient-unit-1')).not.toHaveTextContent('undefined');
     });
@@ -346,6 +345,32 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         });
         await waitFor(() => {
             expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent('150 g');
+        });
+    });
+
+    it("honors a unitOverride 'x' over the recipe unit and converts it as 'ea'", async () => {
+        mockedIngredients.convertIngredientUnit.mockResolvedValue(
+            conversionResult({ qty: 2, fromUnit: 'ea', toUnit: 'g', convertedQty: 100 })
+        );
+        // The recipe's own unit is 'g', so a component that ignored the override
+        // would offer mass units first and send 'g' as the source unit.
+        const eggs = makeRecipeIngredient({
+            unit: 'g',
+            ingredient: { id: 1, name: 'egg', density: 50, massUnit: 'g', volumeUnit: 'ea' },
+        });
+        const user = userEvent.setup();
+        render(<IngredientUnitConverter recipeIngredient={eggs} unitOverride="x" />);
+
+        expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(/^2x$/);
+
+        await user.click(screen.getByTestId('ingredient-unit-1'));
+        const select = await screen.findByLabelText('Unit for egg');
+        const renderedOptions = within(select).getAllByRole('option').map((option) => option.textContent);
+        expect(renderedOptions).toEqual(['x', ...massUnitsWithoutX]);
+
+        await user.selectOptions(select, 'g');
+        await waitFor(() => {
+            expect(mockedIngredients.convertIngredientUnit).toHaveBeenCalledWith(1, 2, 'ea', 'g');
         });
     });
 
