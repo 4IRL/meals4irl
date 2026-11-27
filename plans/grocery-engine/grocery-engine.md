@@ -376,7 +376,7 @@ Create the pure service module with its input models and the collation rules (Al
 "Need − available" as one reusable pure function (Algorithm 4–6, DD-7, DD-10).
 
 **To-do:**
-- [ ] Red: tests in `test_grocery_generation.py` for
+- [x] Red: tests in `test_grocery_generation.py` for
   `shortfall(needs: list[Amount], available: list[Amount], target_unit: str, ingredient: IngredientInfo) -> ShortfallResult`,
   where `ShortfallResult(BaseModel)` has `amount: float` (≥ 0, in `target_unit`) and
   `unresolved: list[UnresolvedAmount]`, and `UnresolvedAmount(BaseModel)` has `amount: Amount`
@@ -391,18 +391,19 @@ Create the pure service module with its input models and the collation rules (Al
   - conversion drift is rounded away (DD-10): need `4 qt`, available `[1 gal]`, target `gal` →
     `0`, not `5.28e-7`;
   - an unconvertible available amount is left out and listed as unresolved (DD-7).
-- [ ] Red: tests for `availability_from(products: list[ProductInfo], stock: list[StockRow], lines: list[ListLine], ingredient_id: int) -> list[Amount]`:
+- [x] Red: tests for `availability_from(products: list[ProductInfo], stock: list[StockRow], lines: list[ListLine], ingredient_id: int) -> list[Amount]`:
   - a pantry row of `0.5` × a 12-`ea` carton → `Amount(6, "ea")`;
   - unchecked product lines of any of the ingredient's Products count as `qty × containerSize`;
   - the unchecked ingredient line counts as `qty` in `unit`;
   - checked lines and other ingredients' rows are excluded;
   - shuffled `products`/`stock`/`lines` give the same list, in the Algorithm 5 walk order.
   Run and confirm failure.
-- [ ] Green: implement `shortfall` and `availability_from`. Pass `density=ingredient.density,
+- [x] Green: implement `shortfall` and `availability_from`. Pass `density=ingredient.density,
   density_mass_unit=ingredient.massUnit, density_volume_unit=ingredient.volumeUnit` into
   `convert_quantity`. Catch only `ValueError` per amount. Sort the inputs as in Algorithm 5 before
   converting. Compute `max(0.0, round(total_needs − total_available, 4))` (DD-10).
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_generation.py tests/test_units.py -q`.
+  Review triage: finiteness of summed totals accepted, not guarded (assumed: dd-policy, dd-261127-008).
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_generation.py tests/test_units.py -q`.
 
 ### 7. Service: product resolution and the write plan
 Turn the shortfalls into concrete line writes and reports (Algorithm 3, 7–9; DD-2, DD-3, DD-4,

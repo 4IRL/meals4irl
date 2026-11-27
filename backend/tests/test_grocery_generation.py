@@ -3,9 +3,23 @@
 No client/session fixture needed — matches test_units.py's fixture-free style.
 """
 
+import random
 from datetime import date
 
-from services.grocery_generation import MealSlot, NeedLine, collate_needs
+from enums import grocerySourceEnum
+from services.grocery_generation import (
+    Amount,
+    IngredientInfo,
+    ListLine,
+    MealSlot,
+    NeedLine,
+    ProductInfo,
+    StockRow,
+    UnresolvedAmount,
+    availability_from,
+    collate_needs,
+    shortfall,
+)
 
 _MONDAY = date(2026, 11, 23)
 _TUESDAY = date(2026, 11, 24)
@@ -123,3 +137,214 @@ def test_collate_needs_recipe_without_links_yields_nothing() -> None:
 
 def test_collate_needs_empty_inputs() -> None:
     assert collate_needs([], []) == []
+
+
+# --- shortfall ---------------------------------------------------------------
+
+_PLAIN = IngredientInfo(id=1, density=None, massUnit=None, volumeUnit=None)
+_EGG = IngredientInfo(id=2, density=50.0, massUnit="g", volumeUnit="ea")
+
+
+def test_shortfall_capability_example() -> None:
+    result = shortfall(
+        [Amount(qty=50, unit="fl oz")], [Amount(qty=12, unit="fl oz")], "fl oz", _PLAIN
+    )
+
+    assert result.amount == 38
+    assert result.unresolved == []
+
+
+def test_shortfall_converts_mass_to_each_through_per_each_density() -> None:
+    result = shortfall([Amount(qty=100, unit="g")], [], "ea", _EGG)
+
+    assert result.amount == 2
+    assert result.unresolved == []
+
+
+def test_shortfall_need_in_x_converts_as_each() -> None:
+    result = shortfall([Amount(qty=3, unit="x")], [Amount(qty=1, unit="ea")], "ea", _EGG)
+
+    assert result.amount == 2
+    assert result.unresolved == []
+
+
+def test_shortfall_mass_vs_x_without_density_is_unresolved() -> None:
+    need = Amount(qty=100, unit="g", recipe_id=7)
+
+    result = shortfall([need], [], "ea", _PLAIN)
+
+    assert result.amount == 0
+    assert result.unresolved == [
+        UnresolvedAmount(
+            amount=need, reason="Cross-family conversion requires ingredient density"
+        )
+    ]
+
+
+def test_shortfall_need_without_unit_is_unresolved() -> None:
+    need = Amount(qty=2, unit=None, recipe_id=3)
+
+    result = shortfall([need, Amount(qty=1, unit="cup")], [], "cup", _PLAIN)
+
+    assert result.amount == 1
+    assert result.unresolved == [UnresolvedAmount(amount=need, reason="No unit")]
+
+
+def test_shortfall_available_above_need_is_zero_not_negative() -> None:
+    result = shortfall([Amount(qty=1, unit="cup")], [Amount(qty=3, unit="cup")], "cup", _PLAIN)
+
+    assert result.amount == 0
+
+
+def test_shortfall_rounds_conversion_drift_away() -> None:
+    result = shortfall([Amount(qty=4, unit="qt")], [Amount(qty=1, unit="gal")], "gal", _PLAIN)
+
+    assert result.amount == 0
+
+
+def test_shortfall_rounds_to_four_decimals() -> None:
+    result = shortfall([Amount(qty=0.3, unit="cup")], [Amount(qty=0.1, unit="cup")], "cup", _PLAIN)
+
+    assert result.amount == 0.2
+
+
+def test_shortfall_leaves_out_unconvertible_available_and_lists_it() -> None:
+    unconvertible = Amount(qty=24, unit="fl oz")
+
+    result = shortfall(
+        [Amount(qty=100, unit="g")],
+        [unconvertible, Amount(qty=30, unit="g")],
+        "g",
+        _PLAIN,
+    )
+
+    assert result.amount == 70
+    assert result.unresolved == [
+        UnresolvedAmount(
+            amount=unconvertible,
+            reason="Cross-family conversion requires ingredient density",
+        )
+    ]
+
+
+def test_shortfall_lists_unresolved_needs_before_unresolved_available() -> None:
+    bad_need = Amount(qty=1, unit="box", recipe_id=1)
+    bad_available = Amount(qty=1, unit=None)
+
+    result = shortfall([bad_need], [bad_available], "g", _PLAIN)
+
+    assert result.amount == 0
+    assert result.unresolved == [
+        UnresolvedAmount(
+            amount=bad_need, reason="'box' is not a recognized mass, volume or count unit"
+        ),
+        UnresolvedAmount(amount=bad_available, reason="No unit"),
+    ]
+
+
+def test_shortfall_with_no_inputs_is_zero() -> None:
+    result = shortfall([], [], "g", _PLAIN)
+
+    assert result.amount == 0
+    assert result.unresolved == []
+
+
+# --- availability_from -------------------------------------------------------
+
+_CARTON = ProductInfo(
+    id=5, ingredient_id=2, containerSize=12, containerUnit="ea", lastStocked=None
+)
+_SIX_PACK = ProductInfo(
+    id=6, ingredient_id=2, containerSize=6, containerUnit="ea", lastStocked=None
+)
+_OTHER_PRODUCT = ProductInfo(
+    id=7, ingredient_id=3, containerSize=1, containerUnit="cup", lastStocked=None
+)
+
+
+def _line(
+    line_id: int,
+    *,
+    product_id: int | None = None,
+    ingredient_id: int | None = None,
+    qty: float = 1.0,
+    unit: str | None = None,
+    checked: bool = False,
+    source: grocerySourceEnum = grocerySourceEnum.GENERATED,
+) -> ListLine:
+    return ListLine(
+        id=line_id,
+        product_id=product_id,
+        ingredient_id=ingredient_id,
+        qty=qty,
+        unit=unit,
+        checked=checked,
+        source=source,
+    )
+
+
+def test_availability_from_pantry_row_counts_qty_times_container_size() -> None:
+    result = availability_from([_CARTON], [StockRow(product_id=5, qty=0.5)], [], 2)
+
+    assert result == [Amount(qty=6, unit="ea")]
+
+
+def test_availability_from_counts_unchecked_product_lines_of_any_product() -> None:
+    lines = [
+        _line(1, product_id=5, qty=1),
+        _line(2, product_id=6, qty=2, source=grocerySourceEnum.MANUAL),
+    ]
+
+    result = availability_from([_CARTON, _SIX_PACK], [], lines, 2)
+
+    assert result == [Amount(qty=12, unit="ea"), Amount(qty=12, unit="ea")]
+
+
+def test_availability_from_counts_unchecked_ingredient_line_in_its_unit() -> None:
+    result = availability_from([], [], [_line(1, ingredient_id=2, qty=3, unit="x")], 2)
+
+    assert result == [Amount(qty=3, unit="x")]
+
+
+def test_availability_from_excludes_checked_lines_and_other_ingredients() -> None:
+    stock = [StockRow(product_id=7, qty=4)]
+    lines = [
+        _line(1, product_id=5, qty=1, checked=True),
+        _line(2, ingredient_id=2, qty=3, unit="ea", checked=True),
+        _line(3, product_id=7, qty=1),
+        _line(4, ingredient_id=3, qty=1, unit="cup"),
+    ]
+
+    result = availability_from([_CARTON, _OTHER_PRODUCT], stock, lines, 2)
+
+    assert result == []
+
+
+def test_availability_from_is_independent_of_input_order() -> None:
+    products = [_CARTON, _SIX_PACK, _OTHER_PRODUCT]
+    stock = [
+        StockRow(product_id=6, qty=1),
+        StockRow(product_id=5, qty=2),
+        StockRow(product_id=5, qty=0.5),
+        StockRow(product_id=7, qty=1),
+    ]
+    lines = [
+        _line(9, ingredient_id=2, qty=4, unit="ea"),
+        _line(3, product_id=6, qty=1),
+        _line(4, product_id=5, qty=3),
+    ]
+    expected = [
+        Amount(qty=6, unit="ea"),
+        Amount(qty=24, unit="ea"),
+        Amount(qty=6, unit="ea"),
+        Amount(qty=6, unit="ea"),
+        Amount(qty=36, unit="ea"),
+        Amount(qty=4, unit="ea"),
+    ]
+    shuffler = random.Random(12)
+
+    for _attempt in range(5):
+        shuffler.shuffle(products)
+        shuffler.shuffle(stock)
+        shuffler.shuffle(lines)
+        assert availability_from(products, stock, lines, 2) == expected

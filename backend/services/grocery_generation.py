@@ -19,6 +19,7 @@ from datetime import date
 from pydantic import BaseModel
 
 from enums import grocerySourceEnum
+from services.unit_conversion import convert_quantity
 
 
 class MealSlot(BaseModel):
@@ -86,6 +87,20 @@ class Amount(BaseModel):
     recipe_id: int | None = None
 
 
+class UnresolvedAmount(BaseModel):
+    """An amount left out of a shortfall because it cannot be converted."""
+
+    amount: Amount
+    reason: str
+
+
+class ShortfallResult(BaseModel):
+    """`amount` is the non-negative shortfall in the target unit."""
+
+    amount: float
+    unresolved: list[UnresolvedAmount]
+
+
 def collate_needs(meals: list[MealSlot], links: list[NeedLine]) -> list[NeedLine]:
     """Return the week's needs, one per link per distinct planned meal.
 
@@ -113,3 +128,94 @@ def collate_needs(meals: list[MealSlot], links: list[NeedLine]) -> list[NeedLine
         for _meal_date, _meal_of_day, recipe_id in meal_keys
         for link in links_by_recipe.get(recipe_id, [])
     ]
+
+
+def _convert_total(
+    amounts: list[Amount],
+    target_unit: str,
+    ingredient: IngredientInfo,
+    unresolved: list[UnresolvedAmount],
+) -> float:
+    """Sum `amounts` in `target_unit`, appending each unconvertible one to `unresolved`."""
+    total = 0.0
+    for amount in amounts:
+        if amount.unit is None:
+            unresolved.append(UnresolvedAmount(amount=amount, reason="No unit"))
+            continue
+        try:
+            total += convert_quantity(
+                amount.qty,
+                amount.unit,
+                target_unit,
+                density=ingredient.density,
+                density_mass_unit=ingredient.massUnit,
+                density_volume_unit=ingredient.volumeUnit,
+            )
+        except ValueError as exc:
+            unresolved.append(UnresolvedAmount(amount=amount, reason=str(exc)))
+    return total
+
+
+def shortfall(
+    needs: list[Amount],
+    available: list[Amount],
+    target_unit: str,
+    ingredient: IngredientInfo,
+) -> ShortfallResult:
+    """Return how much of `target_unit` the needs exceed what is available.
+
+    Each amount converts to `target_unit` through the ingredient's density. An
+    amount that cannot convert (no unit, or a `ValueError` from
+    `convert_quantity`) is left out of its total and listed in `unresolved`,
+    needs first, then available amounts, each in input order. The difference
+    is rounded to 4 decimal places, so conversion drift cannot leave a tiny
+    positive shortfall, and is never negative.
+    """
+    unresolved: list[UnresolvedAmount] = []
+    total_needs = _convert_total(needs, target_unit, ingredient, unresolved)
+    total_available = _convert_total(available, target_unit, ingredient, unresolved)
+    # convert_quantity rejects non-finite amounts; ~1e308 sums unguarded (2026-11-27, dd-261127-008)
+    return ShortfallResult(
+        amount=max(0.0, round(total_needs - total_available, 4)),
+        unresolved=unresolved,
+    )
+
+
+def availability_from(
+    products: list[ProductInfo],
+    stock: list[StockRow],
+    lines: list[ListLine],
+    ingredient_id: int,
+) -> list[Amount]:
+    """Return what is already on hand or on the list for one ingredient.
+
+    Counts every listed pantry row of the ingredient's Products and every
+    unchecked list line for it: its Products' lines as `qty × containerSize`
+    in `containerUnit`, and its ingredient line as `qty` in `unit`. Checked
+    lines count nowhere. The walk order is fixed (stock rows by `(product_id,
+    qty)`, then list lines by `id`) so the result does not depend on input
+    order.
+    """
+    products_by_id = {
+        product.id: product for product in products if product.ingredient_id == ingredient_id
+    }
+
+    available = [
+        Amount(
+            qty=row.qty * products_by_id[row.product_id].containerSize,
+            unit=products_by_id[row.product_id].containerUnit,
+        )
+        for row in sorted(stock, key=lambda row: (row.product_id, row.qty))
+        if row.product_id in products_by_id
+    ]
+    for line in sorted(lines, key=lambda line: line.id):
+        if line.checked:
+            continue
+        if line.product_id in products_by_id:
+            product = products_by_id[line.product_id]
+            available.append(
+                Amount(qty=line.qty * product.containerSize, unit=product.containerUnit)
+            )
+        elif line.ingredient_id == ingredient_id:
+            available.append(Amount(qty=line.qty, unit=line.unit))
+    return available
