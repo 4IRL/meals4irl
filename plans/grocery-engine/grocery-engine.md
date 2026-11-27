@@ -193,38 +193,39 @@ Clear the open #39 push-review items in `routers/grocery_items.py` and its tests
 router grows.
 
 **To-do:**
-- [ ] Red: in `backend/tests/test_grocery_items_router.py` add
+- [x] Red: in `backend/tests/test_grocery_items_router.py` add
   `test_post_grocery_item_upsert_onto_generated_product_line_makes_it_manual`. Seed a product
   through `_seed_product(client)`, insert `_seed_generated_line(session, product_id=1, qty=1)`,
   POST `{"product_id": 1, "qty": 3}`, and assert the same id comes back with `qty == 3` and
   `source == "manual"`. Run it: it should pass already (it pins existing behavior), so keep it
   as a regression test.
-- [ ] Add `test_put_grocery_item_empty_body_leaves_generated_line_unchanged` (PUT `{}` → 200,
+- [x] Add `test_put_grocery_item_empty_body_leaves_generated_line_unchanged` (PUT `{}` → 200,
   unchanged, `source == "generated"`) and
   `test_put_grocery_item_qty_and_unit_together_makes_generated_ingredient_line_manual`
   (`{"qty": 2, "unit": "cup"}` sets both and makes it `manual`).
-- [ ] Red: add `test_post_grocery_item_unique_race_returns_retry_hint_409`. Seed the ingredient through
+- [x] Red: add `test_post_grocery_item_unique_race_returns_retry_hint_409`. Seed the ingredient through
   `_seed_ingredient(client)` and its line through
   `_seed_generated_line(session, ingredient_id=1, qty=1, unit="g")`. Monkeypatch so the upsert's existing-line lookup finds no row: wrap `session.exec`
   so the first call's `.first()` returns `None`, delegating the rest. POST
   `{"ingredient_id": 1, "qty": 2, "unit": "g"}` and assert 409 with detail
   `"A grocery line for this product or ingredient already exists; retry to update it."`. Run
   it and confirm it fails on the generic detail.
-- [ ] Green: in `_integrity_detail` (`grocery_items.py`), keep the FK branch. Then return
+- [x] Green: in `_integrity_detail` (`grocery_items.py`), keep the FK branch. Then return
   the retry-hint string above when `"UNIQUE" in str(exc.orig).upper()`; otherwise return the
   existing generic `"Database integrity constraint violated."`. Update the function's comment to match.
-- [ ] Change both `except IntegrityError as exc:` handlers (`:64`, `:93`) to
+- [x] Change both `except IntegrityError as exc:` handlers (`:64`, `:93`) to
   `raise HTTPException(status_code=409, detail=_integrity_detail(exc)) from exc`.
-- [ ] Rename `update_grocery_item`'s body parameter `grocery_item` → `grocery_item_data` (`:73`
+- [x] Rename `update_grocery_item`'s body parameter `grocery_item` → `grocery_item_data` (`:73`
   and its uses at `:78`, `:81`). Remove the `"Decision (a): "` prefix from the comment at `:49`,
   keeping the explanation.
-- [ ] The optional "simplify `_integrity_detail` / handler order" item is moot: its own text says
+- [x] The optional "simplify `_integrity_detail` / handler order" item is moot: its own text says
   to skip it once the UNIQUE specialization lands, which this step does. Record that in Step 9's
   findings ticks.
-- [ ] Re-wrap the `values_stored_enum` docstring paragraph in `backend/models/_column_types.py`
+- [x] Re-wrap the `values_stored_enum` docstring paragraph in `backend/models/_column_types.py`
   (around `:14-22`, "sqlalchemy.Enum cannot wrap the union directly") to the file's line width.
   Wording stays the same.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_items_router.py tests/test_grocery_list_item_model.py -q`.
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_items_router.py tests/test_grocery_list_item_model.py -q`.
+- ✅ COMPLETE (2026-11-27): race test red before the fix, green after; Verify 74 passed; full backend suite 570 passed, 5 skipped.
 
 ### 2. Fold in #46's backend minors
 Tidy `unit_conversion.py` (F12 calls it), add the shared unit read-back helper the engine's

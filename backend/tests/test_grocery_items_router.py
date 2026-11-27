@@ -107,6 +107,50 @@ def test_post_grocery_item_re_adding_checked_line_unchecks_and_sets_qty(client):
     assert body["source"] == "manual"
 
 
+def test_post_grocery_item_upsert_onto_generated_product_line_makes_it_manual(client, session: Session):
+    _seed_product(client)
+    line_id = _seed_generated_line(session, product_id=1, qty=1)
+    response = client.post("/grocery_item", json={"product_id": 1, "qty": 3})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == line_id
+    assert body["qty"] == 3
+    assert body["source"] == "manual"
+
+
+class _LookupMissResult:
+    """Wraps an exec() result so `.first()` finds no row, as a racing request would see."""
+
+    def __init__(self, result: object) -> None:
+        self._result = result
+
+    def first(self) -> None:
+        return None
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._result, name)
+
+
+def test_post_grocery_item_unique_race_returns_retry_hint_409(client, session: Session, monkeypatch):
+    _seed_ingredient(client)
+    _seed_generated_line(session, ingredient_id=1, qty=1, unit="g")
+    original_exec = session.exec
+    exec_calls = 0
+
+    def exec_missing_first_lookup(*args: object, **kwargs: object) -> object:
+        nonlocal exec_calls
+        exec_calls += 1
+        result = original_exec(*args, **kwargs)
+        return _LookupMissResult(result) if exec_calls == 1 else result
+
+    monkeypatch.setattr(session, "exec", exec_missing_first_lookup)
+    response = client.post("/grocery_item", json={"ingredient_id": 1, "qty": 2, "unit": "g"})
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "A grocery line for this product or ingredient already exists; retry to update it."
+    }
+
+
 def test_post_grocery_item_orphan_product_returns_409(client):
     response = client.post("/grocery_item", json={"product_id": 999, "qty": 1})
     assert response.status_code == 409
@@ -275,6 +319,29 @@ def test_put_grocery_item_checked_only_keeps_source(client, session: Session):
     assert unchecked_response.status_code == 200
     assert unchecked_response.json()["checked"] is False
     assert unchecked_response.json()["source"] == "generated"
+
+
+def test_put_grocery_item_empty_body_leaves_generated_line_unchanged(client, session: Session):
+    _seed_ingredient(client)
+    line_id = _seed_generated_line(session, ingredient_id=1, qty=500, unit="g")
+    response = client.put(f"/grocery_item/{line_id}", json={})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["qty"] == 500
+    assert body["unit"] == "g"
+    assert body["checked"] is False
+    assert body["source"] == "generated"
+
+
+def test_put_grocery_item_qty_and_unit_together_makes_generated_ingredient_line_manual(client, session: Session):
+    _seed_ingredient(client)
+    line_id = _seed_generated_line(session, ingredient_id=1, qty=500, unit="g")
+    response = client.put(f"/grocery_item/{line_id}", json={"qty": 2, "unit": "cup"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["qty"] == 2
+    assert body["unit"] == "cup"
+    assert body["source"] == "manual"
 
 
 def test_put_grocery_item_unit_on_product_line_returns_422(client):
