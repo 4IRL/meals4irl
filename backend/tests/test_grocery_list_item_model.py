@@ -5,6 +5,7 @@ from sqlmodel import Session, select
 
 from enums import countUnitsEnum, grocerySourceEnum
 from models.grocery_list_item import (
+    GroceryGenerateResult,
     GroceryListItem,
     GroceryListItemCreate,
     GroceryListItemUpdate,
@@ -237,3 +238,56 @@ def test_update_rejects_non_finite_qty():
 @pytest.mark.parametrize("immutable_field", ["source", "product_id", "ingredient_id"])
 def test_update_model_has_no_immutable_fields(immutable_field: str):
     assert immutable_field not in GroceryListItemUpdate.model_fields
+
+
+# --- Generate response model ---
+
+
+def test_generate_result_round_trips_every_field_name():
+    payload = {
+        "lines": [
+            {
+                "id": 7,
+                "ingredient_id": 3,
+                "product_id": None,
+                "qty": 1.5,
+                "unit": "ea",
+                "checked": False,
+                "source": "generated",
+            }
+        ],
+        "manualConflicts": [
+            {
+                "grocery_item_id": 9,
+                "product_id": 4,
+                "ingredient_id": None,
+                "qty": 1,
+                "neededQty": 2,
+                "unit": None,
+            }
+        ],
+        "unresolved": [
+            {
+                "ingredient_id": 5,
+                "recipe_id": 11,
+                "qty": 2,
+                "unit": None,
+                "reason": "No unit",
+            }
+        ],
+        "sufficient": False,
+        "reset": [7],
+    }
+
+    result = GroceryGenerateResult.model_validate(payload)
+    dumped = result.model_dump(mode="json")
+
+    assert set(dumped) == {"lines", "manualConflicts", "unresolved", "sufficient", "reset"}
+    assert dumped["manualConflicts"] == payload["manualConflicts"]
+    assert dumped["unresolved"] == payload["unresolved"]
+    assert dumped["sufficient"] is False
+    assert dumped["reset"] == [7]
+    line = dumped["lines"][0]
+    assert {key: line[key] for key in payload["lines"][0]} == payload["lines"][0]
+    assert line["product"] is None
+    assert line["ingredient"] is None

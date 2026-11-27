@@ -322,7 +322,7 @@ The converter cleanup, its missing `x` test and the stale `constants.ts` comment
 The wire shape of `POST /grocery_items/generate` (DD-5), defined before anything returns it.
 
 **To-do:**
-- [ ] In `backend/models/grocery_list_item.py`, after `GroceryListItemPublic`, add non-table
+- [x] In `backend/models/grocery_list_item.py`, after `GroceryListItemPublic`, add non-table
   `SQLModel` classes, following the `IngredientConversionResult` precedent (camelCase compound
   fields, snake_case FK ids):
   - `GroceryManualConflict`: `grocery_item_id: int`, `product_id: int | None`,
@@ -335,10 +335,10 @@ The wire shape of `POST /grocery_items/generate` (DD-5), defined before anything
 
   Docstring on `GroceryGenerateResult`: `reset` holds the ids of checked lines that were
   unchecked and reset, and each of them also appears in `lines`.
-- [ ] Add a round-trip test in `backend/tests/test_grocery_list_item_model.py`:
+- [x] Add a round-trip test in `backend/tests/test_grocery_list_item_model.py`:
   `GroceryGenerateResult.model_validate({...})` with one entry of each list keeps every field
   name.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_list_item_model.py -q`.
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_list_item_model.py -q`.
 
 ### 5. Service: inputs and need collation
 Create the pure service module with its input models and the collation rules (Algorithm 1–2).
