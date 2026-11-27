@@ -642,18 +642,19 @@ Close the Expected end state's spec-comment fix and record the re-score and the 
 Run the full test suites to confirm nothing is broken:
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (5 expected
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (5 expected
   DailyNote skips)
-- [ ] Run `npm run test` and confirm all frontend tests pass
-- [ ] Run the META-PLAN Verification command from the repo root:
+- [x] Run `npm run test` and confirm all frontend tests pass
+- [x] Run the META-PLAN Verification command from the repo root:
   `cd backend && .venv/bin/pytest && cd .. && npm run test && npm run typecheck && npm run lint`
   and confirm exit 0
-- [ ] Check every F12 Expected-end-state fact against the tree: the service file exists in
+- [x] Check every F12 Expected-end-state fact against the tree: the service file exists in
   `backend/services/`; `grep -n '"/grocery_items/generate"' backend/routers/grocery_items.py`
   prints the route; each Step 8 scenario bullet maps to a test in
   `backend/tests/test_grocery_generate_router.py` (read the file and match each bullet to a test
   function by name and body; a bullet with no test is a failure); the spec comment is fixed
-- [ ] Investigate and fix any failures before marking the plan finished
+- [x] Investigate and fix any failures before marking the plan finished
+- ✅ COMPLETE (2026-11-27): pytest 683 passed, 5 skipped (DailyNote); vitest 33 files / 371 tests passed; typecheck and lint clean; the META-PLAN Verification chain exits 0. End state: `backend/services/grocery_generation.py` exists, the route is at `routers/grocery_items.py:192`, every Step 8 scenario bullet maps to a test in `test_grocery_generate_router.py`, and the spec comment is fixed. No failures to fix.
 
 ## Status
-finished: false
+finished: true
