@@ -76,6 +76,7 @@ Contract: `plans/META-PLAN.md` § F12 (Expected end state, Open risks (a)–(e),
   ratio to 4 decimals before the ceiling. Ingredient deltas: `ea` → `ceil(round(x, 4))`; mass and
   volume → `ceil(round(round(x, 4) × 100, 4)) / 100` (the scaled value is rounded again, since
   `1.1 × 100` is `110.00000000000001`). A delta `<= 0` writes nothing (asked, dd-261126-041).
+  A product target whose rounded shortfall is positive buys at least 1 container (dd-261127-009).
 - **DD-11 — Count-path message prefix.** **Chosen:** the prefix names units in display form
   through a private `_display_unit(unit)` in `unit_conversion.py`:
   `normalize_unit(unit_value(unit))` (DD-18), then `ea` shown as `x`, e.g.
@@ -410,7 +411,7 @@ Turn the shortfalls into concrete line writes and reports (Algorithm 3, 7–9; D
 DD-10, DD-12, DD-14, DD-17, DD-20, DD-21, DD-22).
 
 **To-do:**
-- [ ] Define the outputs:
+- [x] Define the outputs:
   `LineWrite(BaseModel)` (`kind: Literal["create", "raise", "reset"]`, `line_id: int | None`,
   `product_id: int | None`, `ingredient_id: int | None`, `qty: float`, `unit: str | None`).
   Exactly one of `product_id`/`ingredient_id` is set: a product-target write has
@@ -424,12 +425,12 @@ DD-10, DD-12, DD-14, DD-17, DD-20, DD-21, DD-22).
   `GroceryUnresolved(ingredient_id=<the ingredient's id>, recipe_id=u.amount.recipe_id, qty=u.amount.qty, unit=u.amount.unit, reason=u.reason)`,
   and builds the Algorithm 3 no-resolve entries the same way from each need, then drops
   duplicate entries per Algorithm 4 (DD-22).
-- [ ] Red: tests for `rank_products(products: list[ProductInfo]) -> list[ProductInfo]`. Stocked
+- [x] Red: tests for `rank_products(products: list[ProductInfo]) -> list[ProductInfo]`. Stocked
   Products come first by `lastStocked` desc and then `id` desc; never-stocked ones follow by `id`
   desc. Add a two-product default case: the most recently stocked Product wins even when another
   has a higher id. Add a tie-break case (DD-16): two Products with equal `lastStocked` rank by
   `id` desc.
-- [ ] Red: tests for `plan_generation(meals, links, ingredients: dict[int, IngredientInfo], products, stock, lines) -> GenerationPlan`:
+- [x] Red: tests for `plan_generation(meals, links, ingredients: dict[int, IngredientInfo], products, stock, lines) -> GenerationPlan`:
   - the capability example: need 50 fl oz, pantry 0.5 × 24 fl oz → `create` with product line
     `qty 2`;
   - eggs: 3 `x` + 9 `x` across two recipes, with a 12-`ea` carton Product → one `create` of
@@ -487,12 +488,13 @@ DD-10, DD-12, DD-14, DD-17, DD-20, DD-21, DD-22).
     target, and `unresolved` holds exactly one entry for the `100 g` need, not one per day;
   - determinism: shuffled inputs give the same plan.
   Run and confirm failure.
-- [ ] Green: implement `rank_products`, `_convertible(need: Amount, unit: str, ingredient) -> bool`
+- [x] Green: implement `rank_products`, `_convertible(need: Amount, unit: str, ingredient) -> bool`
   (a `convert_quantity` trial in `try/except ValueError`), `_target_for(...)` (the DD-3 base unit
   from `unit_conversion.unit_family`, DD-14), `_round_delta(...)` (DD-10) and `plan_generation`,
   exactly as in the Algorithm section. Write ingredient-line units through
   `normalize_unit`. Refactor and confirm green.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_generation.py -q`.
+  Review triage: min-1-container (dd-261127-009), non-finite ratio accepted (dd-261127-010), ingredients precondition kept (dd-261127-011); all assumed: dd-policy.
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_grocery_generation.py -q`.
 
 ### 8. Router: `POST /grocery_items/generate`
 Load the week, run the plan, apply it in one commit and return `GroceryGenerateResult`.
