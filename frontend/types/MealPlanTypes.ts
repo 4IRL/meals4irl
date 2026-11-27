@@ -30,9 +30,9 @@ type ContainerUnit = typeof containerUnitOptions[number];
 // Products are purchasable packages (size/unit/brand), usually linked to an Ingredient
 // PantryItems are stock of a Product: a number of its packages, read through the Product
 // MealIngredients are specific, small qtys of Ingredients used in Meals
-// GroceryIngredients are autopopulated (and manually amendable) by cross-referencing the MealPlan MealIngredients with PantryItems. 
-// // e.g. if a Meal in MealPlan needs MealIngredient "2 tbsp butter", and PantryIngrdients contains >= "28.25 g butter", then "4x 113 g butter" is not added to GroceryIngredients
-// // e.g. if a Meal in MealPlan needs MealIngredient "2 cups flour, all-purpose", and PantryIngrdients contains < "240 g flour, all-purpose", "1x 5 lbm flour, all-purpose" is not added to GroceryIngredients
+// GroceryIngredients are autopopulated (and manually amendable) by cross-referencing the MealPlan MealIngredients with PantryItems.
+// // e.g. if a Meal in MealPlan needs MealIngredient "2 tbsp butter", and PantryItems contains >= "28.25 g butter", then "4x 113 g butter" is not added to GroceryIngredients
+// // e.g. if a Meal in MealPlan needs MealIngredient "2 cups flour, all-purpose", and PantryItems contains < "240 g flour, all-purpose", "1x 5 lbm flour, all-purpose" is added to GroceryIngredients
 // // e.g. if "1x 100g chocolate, melting" is not in a Meal in MealPlan, user should be able to manually add it to GroceryIngredients. Should appear as a suggest from substring search
 
 // "{name}',' {qualifier[i]},...""

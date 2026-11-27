@@ -606,10 +606,10 @@ Load the week, run the plan, apply it in one commit and return `GroceryGenerateR
 Close the Expected end state's spec-comment fix and record the re-score and the fold-ins.
 
 **To-do:**
-- [ ] `frontend/types/MealPlanTypes.ts`, in the GroceryIngredients comment block: the flour example says the bag "is not added" when
+- [x] `frontend/types/MealPlanTypes.ts`, in the GroceryIngredients comment block: the flour example says the bag "is not added" when
   the pantry holds `< 240 g`. Change it to "is added". Fix the `PantryIngrdients` typo on
   `:34-35` (→ `PantryItems`) and the trailing space on `:33`.
-- [ ] `plans/META-PLAN.md`, F12 only: replace F12's whole
+- [x] `plans/META-PLAN.md`, F12 only: replace F12's whole
   `**Sizing.** unscored (intake estimate L); split check pending.` line with
   `**Sizing.** 5/14 (surfaces 1, unknowns 1, data 0, gates 0, test-infra 1, coupling 2, capabilities 0) → **M**; split check pass (re-scored 2026-11-26).`
   Set its section title's and Backlog row's Effort to `M`, and lower the Effort tally by 1
@@ -621,11 +621,11 @@ Close the Expected end state's spec-comment fix and record the re-score and the 
   "**Open push-review minors from #46**" (each runs to its closing "S."), since this PR resolves
   all of their items (DD-6); then in F12's own section change "#39's open push-review minors
   (Deferred follow-ups)" to "#39's open push-review minors (`plans/PUSH-REVIEW-FINDINGS.md`)".
-- [ ] `plans/PUSH-REVIEW-FINDINGS.md`: in the F11 (#39, `:248`) and F31 (#46, `:300`) sections,
+- [x] `plans/PUSH-REVIEW-FINDINGS.md`: in the F11 (#39, `:248`) and F31 (#46, `:300`) sections,
   tick every item this PR resolved, with inline evidence (`resolved in F12: <file>`), following
   the file's legend. Tick the optional handler-order item as obsolete ("skipped by its own
   condition: the UNIQUE specialization landed").
-- [ ] Verify: `npm run typecheck && npm run lint`, and
+- [x] Verify: `npm run typecheck && npm run lint`, and
   `grep -n "is not added to GroceryIngredients" frontend/types/MealPlanTypes.ts` shows only the
   butter line. From the repo root, `grep -n "re-scored 2026-11-26" plans/META-PLAN.md` prints
   the new F12 Sizing line, and
@@ -635,6 +635,7 @@ Close the Expected end state's spec-comment fix and record the re-score and the 
   exits 0 (before the edit it exits 1). It checks F12's heading and Backlog-row Effort, the
   39-pt tally, and that F12's own section no longer holds the old Sizing line (other features
   keep that text, so the check is scoped to F12's section).
+- ✅ COMPLETE (2026-11-27): spec comment fixed; META-PLAN F12 re-scored M (title, Backlog row, tally 39, Sizing line, Shortest path) and the #39/#46 Deferred follow-ups bullets deleted (DD-19); all 8 #39 and 12 #46 PUSH-REVIEW-FINDINGS items ticked with commit evidence (95340dd, 64bc69b, bc7de58; handler-order item obsolete). Verify: typecheck and lint pass, all grep gates exit 0. Step-review minor fixed: two META-PLAN lines re-wrapped.
 
 ### 10. Verify All Tests Pass
 

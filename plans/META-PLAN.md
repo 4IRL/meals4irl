@@ -70,11 +70,10 @@ Completed-feature contracts below.
 ### Shortest path to the focus feature
 
 Nothing gates F12: `main` is green and its prerequisites (F11 #39, F29 #42, F31 #46) have
-all merged. The grocery critical path is F12 → F13 → F14. F12 is the largest remaining
-Phase 3 feature (intake estimate L, unscored): re-score it at planning, where a §4.2 split
-may fire. F30 (the UI) gates nothing in Phase 3's chain. F10, F19, F8 and F30 can run
-beside F12 in worktrees; F19 and F20 must both land before F13. F30 and F15 both edit the
-planner grid (see *Couplings to honor (planner)*).
+all merged. The grocery critical path is F12 → F13 → F14. F12 was re-scored M at
+planning (2026-11-26); the split check passed. F30 (the UI) gates nothing in Phase 3's
+chain. F10, F19, F8 and F30 can run beside F12 in worktrees; F19 and F20 must both land
+before F13. F30 and F15 both edit the planner grid (see *Couplings to honor (planner)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -119,7 +118,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F12** — Grocery generation engine (visible week) **[FOCUS]** | L | — | 3 |
+| ★ 1 | **F12** — Grocery generation engine (visible week) **[FOCUS]** | M | — | 3 |
 | 2 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
 | 3 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
 | 4 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
@@ -139,7 +138,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 18 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
 | 19 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 40 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 39 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -539,27 +538,12 @@ through `frontend/lib/format.ts` (`unitLabel`, `formatQtyUnit`) and sends `ea`
 - **`containerSize` accepts +Infinity** *(from F18 Step 3 review)*: `Product`
   `containerSize` (`gt=0`) lets `inf` through, and a stored `inf` 500s every product list
   (the pantry column is gone since F7). Reuse `models/_validators.reject_non_finite`. S.
-- **Open push-review minors from #39** *(`plans/completed/grocery-list-model/reviews/push-review-feature-grocery-list-model.md`)*:
-  missing tests (an upsert onto a `generated` product line becoming `manual`, an empty-body
-  PUT, a PUT of `qty` + `unit` together, the non-FK UNIQUE-race 409); `raise … from exc` in
-  `grocery_items.py`; a retry-hint 409 detail for the UNIQUE race; renaming the PUT body
-  param to `grocery_item_data`; and comment/docstring tidies. Promote through `/new-feature`
-  or fold into F12, which edits the same router. S.
 - **Open push-review minors from #42** *(`plans/completed/recipe-mealplan-schema/reviews/push-review-feature-recipe-mealplan-schema.md`)*:
   use the shared `reject_null_for_required_field` validator on `MealPlanUpdate`; print the
   child rows dropped with merged duplicates; drop or report stray views on recipe/mealplan;
   simplify the duplicate-group query; test a `leftover` True → False PUT, a recipe-side
   missing-column abort and a row-count-mismatch abort. None may change the recipe/mealplan DDL or model columns. Promote
   through `/new-feature`, or fold the `MealPlanUpdate` one into F30, which edits meal plans. S.
-- **Open push-review minors from #46** *(`plans/completed/convertible-units/reviews/push-review-feature-convertible-units.md`)*:
-  drop `convert_quantity`'s unreachable count passthrough and tighten `_resolve`'s count
-  branch; name the attempted units in the count-path errors; fix the stale `x` comment in
-  `frontend/assets/constants.ts`; simplify `IngredientUnitConverter`'s family bridge; tests
-  for `unitOverride='x'`, an instruction ref in `ea`, mass → count with a per-volume
-  density and a seeded egg read back; optionally an operator note to check older DB copies
-  for packaging `containerUnit` values before running F31 code on them. The review file
-  lists the rest (smaller simplifications and style nits). Promote through `/new-feature`,
-  or fold the `unit_conversion` ones into F12, which calls it. S.
 - **Store/storeOrder invariants for F19/F20** *(from #30 type review)*: `Store.name` accepts
   empty/whitespace; `color` case is not normalized; `storeOrder` may be set while `store_id`
   is null; per-FK 409 messages would need `session.get` pre-checks.
@@ -651,7 +635,7 @@ small and frontend-only.
 
 ---
 
-## F12 — Grocery generation engine (visible week) · Phase 3 · Effort L · ★FOCUS · (added 2026-10-13)
+## F12 — Grocery generation engine (visible week) · Phase 3 · Effort M · ★FOCUS · (added 2026-10-13)
 
 **Goal.** Generating for the planner's visible week adds that week's shortfall (needs minus
 pantry stock minus what the list already holds) to the standing list, correctly enough to
@@ -663,7 +647,7 @@ and never duplicates or drops lines (owner decision, 2026-10-13).
 
 **Dependencies.** F31 merged (#46: every `containerUnit` is a measure or `ea`, an Ingredient's density may be mass per `ea`, and `x` reads as `ea`, so every need converts; owner decision 2026-10-23, dd-261023-004..010). F29 merged (#42: `MealPlan.leftover`, which generation skips; F30's UI is not needed). F11 merged (#39: writes `GroceryListItem`).
 
-**Sizing.** unscored (intake estimate L); split check pending.
+**Sizing.** 5/14 (surfaces 1, unknowns 1, data 0, gates 0, test-infra 1, coupling 2, capabilities 0) → **M**; split check pass (re-scored 2026-11-26).
 
 **Assumed starting state** = **Baseline**, plus F11's, F29's and F31's shipped contracts
 (Completed-feature contracts). The local, unpushed `feature/grocery-engine` branch
@@ -741,8 +725,8 @@ bought line whose need the pantry does not cover (listed in `reset`). Whether th
 outlives F14 for ingredient-only lines turns on F14 risk (a), still open. Aggregation:
 an ingredient's needs are summed in the chosen Product's `containerUnit`, so the container
 count is clear; a new ingredient line (no Product) uses base units (g / mL / `ea`). Fold
-#39's open push-review minors (Deferred follow-ups) into F12, which edits the same router.
-Assumed per DD policy (reviewed at F12's merge gate): the endpoint is
+#39's open push-review minors (`plans/PUSH-REVIEW-FINDINGS.md`) into F12, which edits the
+same router. Assumed per DD policy (reviewed at F12's merge gate): the endpoint is
 `POST /grocery_items/generate?start_date=YYYY-MM-DD` (7-day half-open window, Sunday-start
 planner), returning `{lines, manualConflicts, unresolved, sufficient, reset}`. The `reset`
 field is the owner's decision (2026-10-25), not a DD assumption: it lists the ids of the
