@@ -500,7 +500,7 @@ DD-10, DD-12, DD-14, DD-17, DD-20, DD-21, DD-22).
 Load the week, run the plan, apply it in one commit and return `GroceryGenerateResult`.
 
 **To-do:**
-- [ ] Red: create `backend/tests/test_grocery_generate_router.py` using the `client`/`session`
+- [x] Red: create `backend/tests/test_grocery_generate_router.py` using the `client`/`session`
   fixtures and module-local direct-session builders: `_seed_kind(session)`,
   `_seed_user(session, name)`, `_seed_ingredient(session, name, density=None, massUnit=None, volumeUnit=None)`,
   `_seed_recipe(session, title, links: list[tuple[int, float | None, str | None]])` (a
@@ -556,7 +556,7 @@ Load the week, run the plan, apply it in one commit and return `GroceryGenerateR
     then assert the two counts are equal.
 
   Run and confirm failure (404/405).
-- [ ] Green: in `routers/grocery_items.py`, keeping the three alphabetized import groups, add
+- [x] Green: in `routers/grocery_items.py`, keeping the three alphabetized import groups, add
   `from datetime import date, timedelta` (a new stdlib group above fastapi), `Query` on the
   existing `fastapi` line, `from sqlalchemy import func` (before `sqlalchemy.exc`), `MealPlan`
   (`models.meal_plan`), `RecipeIngredientLink` (`models.recipe_ingredient`), `Ingredient`
@@ -567,7 +567,7 @@ Load the week, run the plan, apply it in one commit and return `GroceryGenerateR
   `def generate_grocery_items(*, session: Session = Depends(get_session), start_date: date = Query()):`,
   plus a comment that it is a fixed collection-level path (no trailing slash, and the literal
   must match exactly for the `/api` proxy).
-- [ ] Private loader `_load_generation_inputs(session, start_date)`. It selects the `MealPlan`s
+- [x] Private loader `_load_generation_inputs(session, start_date)`. It selects the `MealPlan`s
   with `MealPlan.date >= start_date` and `< start_date + timedelta(days=7)` (the
   `read_meal_plans` idiom in `meal_plans.py`) → `MealSlot`s; the `RecipeIngredientLink`s for those recipe ids →
   `NeedLine`s; the `Ingredient`s for the needed ingredient ids → `IngredientInfo` (units through
@@ -578,14 +578,15 @@ Load the week, run the plan, apply it in one commit and return `GroceryGenerateR
   `StockRow`; and every `GroceryListItem` → `ListLine`. It returns those inputs plus
   `lines_by_id: dict[int, GroceryListItem]` of the loaded ORM rows (DD-9). Keep the query count
   fixed (no per-row queries).
-- [ ] Private `_apply_plan(session, plan, lines_by_id) -> list[int]` (DD-8, DD-9). `create`
+  Review triage: `start_date` near `date.max` overflowing `+ 7 days` (a 500) accepted, no guard (assumed: dd-policy, dd-261127-012).
+- [x] Private `_apply_plan(session, plan, lines_by_id) -> list[int]` (DD-8, DD-9). `create`
   builds and adds
   `GroceryListItem(product_id=…, ingredient_id=…, qty=…, unit=…, checked=False, source=grocerySourceEnum.GENERATED)`.
   `raise` sets `line.qty`. `reset` sets `checked=False`, `qty`, `unit` (ingredient lines only)
   and `source=GENERATED`. Take each existing line from `lines_by_id[write.line_id]` (no
   `session.get`, no query). After all writes call `session.flush()` once, so created lines get
   ids, then return the written ids in plan order.
-- [ ] In the handler, run `plan_generation(...)`, then call `_apply_plan` *and* `session.commit()`
+- [x] In the handler, run `plan_generation(...)`, then call `_apply_plan` *and* `session.commit()`
   inside one
   `try/except IntegrityError as exc: session.rollback(); raise HTTPException(status_code=409, detail=_integrity_detail(exc)) from exc`
   (its flush can raise the UNIQUE race, DD-8). Add a comment in the handler naming the accepted
@@ -594,10 +595,11 @@ Load the week, run the plan, apply it in one commit and return `GroceryGenerateR
   `selectinload(GroceryListItem.ingredient)` (`WHERE id IN ids`, then re-ordered in Python to
   the written-id order). Return
   `GroceryGenerateResult(lines=…, manualConflicts=…, unresolved=…, sufficient=plan.sufficient, reset=[ids of reset writes])`.
-- [ ] `CLAUDE.md` § Backend architecture, "Layout" bullet: change "recipe-draft parsing, seed
+  Review triage: concurrent line delete (StaleDataError/KeyError, a 500) accepted and documented in the DD-15 comment, no extra code (asked: owner, dd-261127-013).
+- [x] `CLAUDE.md` § Backend architecture, "Layout" bullet: change "recipe-draft parsing, seed
   fixtures" to "recipe-draft parsing, grocery generation (`grocery_generation.py`, the reusable
   shortfall math), seed fixtures".
-- [ ] Refactor and confirm green. Verify:
+- [x] Refactor and confirm green. Verify:
   `cd backend && .venv/bin/pytest tests/test_grocery_generate_router.py tests/test_grocery_items_router.py tests/test_grocery_generation.py -q`.
 
 ### 9. Docs: spec comment, Sizing line, review ticks

@@ -43,7 +43,7 @@ Dependencies: `requirements/requirements.txt` for the backend, `npm install` at 
 
 ## Backend architecture
 
-- **Layout:** `app.py` (lifespan, seeders, CORS, router registration) → `routers/` (one per resource) → `models/` (SQLModel) → `services/` (pure logic: unit conversion, canonical-markdown rendering, recipe-draft parsing, seed fixtures). `pytest.ini` sets `pythonpath = .`, so imports are top-level (`from models.room import Room`, `from database import get_session`).
+- **Layout:** `app.py` (lifespan, seeders, CORS, router registration) → `routers/` (one per resource) → `models/` (SQLModel) → `services/` (pure logic: unit conversion, canonical-markdown rendering, recipe-draft parsing, grocery generation (`grocery_generation.py`, the reusable shortfall math), seed fixtures). `pytest.ini` sets `pythonpath = .`, so imports are top-level (`from models.room import Room`, `from database import get_session`).
 - **Model pattern:** each resource defines `XBase` → `X(table=True)` → `XCreate` / `XPublic` / `XUpdate`. On `Update` models, all fields are optional. Required fields reject explicit `null` through a `field_validator(mode="before")`. Routers apply PUTs with `routers/_utils.apply_update`, which uses `exclude_unset`.
 - **Routes:** singular nouns for single items (`POST /room`, `GET|PUT|DELETE /room/{id}`). Lists use a plural with a trailing slash (`GET /rooms/`). A fixed path such as `/recipe/draft` must be registered before any parameterized sibling of it.
 - **FK enforcement:** `database.enable_sqlite_foreign_keys` turns on `PRAGMA foreign_keys`. Routers catch `IntegrityError` and call `is_fk_violation()` to map FK violations to 409.
