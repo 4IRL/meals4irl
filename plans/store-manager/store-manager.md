@@ -285,10 +285,13 @@ Render it after `RoomManager` and keep `Utils.test.tsx` isolated from its fetch.
 Run the full suites and check every Expected-end-state fact.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all pass (5 expected deferred-feature skips).
-- [ ] Run `npm run test` and confirm all pass.
-- [ ] Run `npm run typecheck` and `npm run lint` with zero errors.
-- [ ] Check the Expected end state: `grep -n "stores" backend/app.py` shows the import and
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all pass (5 expected deferred-feature skips).
+  - ✅ 712 passed, 5 skipped (2026-12-04).
+- [x] Run `npm run test` and confirm all pass.
+  - ✅ 35 files / 392 tests passed (2026-12-04).
+- [x] Run `npm run typecheck` and `npm run lint` with zero errors.
+  - ✅ both exit 0 (2026-12-04).
+- [x] Check the Expected end state: `grep -n "stores" backend/app.py` shows the import and
   `include_router`; `grep -nE "'/stores/'|'/store'|/store/\\$\\{" frontend/api/storesAPI.ts` shows the
   exact literals; `grep -n "StoreManager" frontend/components/Utils/_Utils.tsx
   frontend/components/Utils/__tests__/Utils.test.tsx` hits both; `grep -rn --exclude-dir=.venv
@@ -297,7 +300,11 @@ Run the full suites and check every Expected-end-state fact.
   `grep -n "overflow-hidden" frontend/components/Utils/_Utils.tsx` prints nothing;
   `grep -rn "@mui" frontend/components/Utils/StoreManager.tsx` prints nothing. For every "prints
   nothing" gate, grep's exit status 1 (no match) is the pass; exit 0 means a hit to fix.
-- [ ] Investigate and fix any failures before marking the plan finished.
+  - ✅ (2026-12-04) app.py import (l.19) + `include_router(stores.router)` (l.365); storesAPI literals
+    `'/store'`, `'/stores/'`, `` `/store/${storeId}` `` x3; StoreManager hits `_Utils.tsx` (l.10, 148) and
+    `Utils.test.tsx` (l.12-13); "No store router", "overflow-hidden" and "@mui" gates all exit 1.
+- [x] Investigate and fix any failures before marking the plan finished.
+  - ✅ No failures (2026-12-04).
 
 ## Manual checks (reference for the merge-gate verification; not executor boxes)
 These are not read by `/run-feature`, whose Phase B brief is built from the diff; use them in place of
@@ -312,4 +319,4 @@ any brief step that would create Products on `M4I.db` (review DD-2).
   visible and usable (review DD-1).
 
 ## Status
-finished: false
+finished: true
