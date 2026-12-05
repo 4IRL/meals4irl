@@ -52,8 +52,8 @@ catalog reshape that has landed: F18's schema and rebuild template (#30) and F7'
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
 (#42: `Recipe.abbreviation`, `MealPlan.leftover`), F31's convertible units (#46) and F12's
 generation engine (#49) and F19's store manager (#52) have landed; F13–F14 remain, with F20
-(product form) assigning Products the stores the grocery list sorts and filters by, F30 (abbreviation +
-leftover UI) building on F29, and F8 and F10 alongside. Phase 4's household deployment is
+(product form) assigning Products the stores the grocery list sorts and filters by, F30
+(abbreviation + leftover UI) building on F29, and F8 and F10 alongside. Phase 4's household deployment is
 F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing
 (F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
 and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
