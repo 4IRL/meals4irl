@@ -63,7 +63,7 @@ Backlog row and Effort tally are updated on this branch to match.
 Add the CRUD router, register it, and clean the stale "no router yet" comments.
 
 **To-do:**
-- [ ] **Red:** create `backend/tests/test_stores_router.py` (uses the `client` fixture from
+- [x] **Red:** create `backend/tests/test_stores_router.py` (uses the `client` fixture from
   `tests/conftest.py`). Tests:
   - `test_post_store_creates`: `client.post("/store", json={"name": "Costco", "color": "#2e7d32"})` →
     200, body `{"id": 1, "name": "Costco", "color": "#2e7d32"}`.
@@ -102,7 +102,7 @@ Add the CRUD router, register it, and clean the stale "no router yet" comments.
   Run `cd backend && .venv/bin/pytest tests/test_stores_router.py tests/test_store_model.py` and confirm
   the new tests fail (the router tests 404 on every route, the missing-id tests on the pinned detail;
   the model tests because nothing strips or rejects blank names yet).
-- [ ] **Green (model, DD-3):** in `backend/models/store.py`, beside `_validate_hex_color`, add
+- [x] **Green (model, DD-3):** in `backend/models/store.py`, beside `_validate_hex_color`, add
   `_strip_non_blank_name(raw_value: object) -> object`: `None` passes through (comment: as in
   `_validate_hex_color`, StoreUpdate's reject-null validator owns that message); otherwise strip it,
   `raise ValueError("name cannot be blank")` if the result is empty, and return the stripped string.
@@ -112,7 +112,7 @@ Add the CRUD router, register it, and clean the stale "no router yet" comments.
   changes. `StorePublic` inherits `StoreBase`, so FastAPI's response validation also runs the validator
   on reads; the live `store` table has 0 rows (read-only check, 2026-12-04), so no stored row can fail it
   and no value-normalizing script is needed.
-- [ ] **Green (router):** create `backend/routers/stores.py` following `routers/recipe_kinds.py`:
+- [x] **Green (router):** create `backend/routers/stores.py` following `routers/recipe_kinds.py`:
   imports `from fastapi import APIRouter, Depends, HTTPException`, `from sqlalchemy import func`,
   `from sqlalchemy.exc import IntegrityError` (this order, as in `routers/grocery_items.py`),
   `from sqlmodel import Session, select`, `from database import get_session`,
@@ -129,16 +129,18 @@ Add the CRUD router, register it, and clean the stale "no router yet" comments.
     if `product_count`: 409 with detail `f"Store is used by {product_count} product{'' if product_count == 1 else 's'}."`;
     else `session.delete(store)`, commit; `except IntegrityError` → rollback, 409 `"Store is referenced
     by another resource."` (race backstop); return the deleted store.
-- [ ] Register it in `backend/app.py`: add `stores` to the `from routers import …` line and
+- [x] Register it in `backend/app.py`: add `stores` to the `from routers import …` line and
   `app.include_router(stores.router)` after `app.include_router(rooms.router)`.
-- [ ] Remove the stale `# No store router yet: the CRUD endpoints and UI arrive with the
+- [x] Remove the stale `# No store router yet: the CRUD endpoints and UI arrive with the
   store-manager feature.` comment in `backend/models/store.py`, and reword the `_seed_store` comment in
   `backend/tests/test_products_router.py` and `backend/tests/test_grocery_items_router.py` to say the
   store is seeded through the shared session for brevity (drop the "No store router exists yet (F19)"
   wording; the helper itself stays).
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_stores_router.py tests/test_store_model.py
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_stores_router.py tests/test_store_model.py
   tests/test_products_router.py tests/test_grocery_items_router.py` passes, then the full
   `cd backend && .venv/bin/pytest` (expect only the 5 deferred-feature skips).
+  - ✅ COMPLETE (2026-12-04): red confirmed (22 router + 6 model tests failed); targeted run 171 passed;
+    full suite 712 passed, 5 skipped. Review added a whitespace-duplicate 409 test (POST and PUT).
 
 ### 2. Frontend: `Store` type and `storesAPI` (TDD)
 Add the wire types and the API client whose literals match the backend routes exactly.

@@ -13,15 +13,25 @@ def _validate_hex_color(raw_value: object) -> object:
     raise ValueError("color must be a #rrggbb hex code")
 
 
+def _strip_non_blank_name(raw_value: object) -> object:
+    # None passes through, as in `_validate_hex_color`: StoreUpdate's reject-null validator owns that message.
+    if not isinstance(raw_value, str):
+        return raw_value
+    stripped_name = raw_value.strip()
+    if not stripped_name:
+        raise ValueError("name cannot be blank")
+    return stripped_name
+
+
 class StoreBase(SQLModel):
     """A shop the household buys from; Products point at it via `product.store_id`."""
     name: str = Field(unique=True)
     color: str  # "#rrggbb", e.g. "#2e7d32"
 
     validate_color = field_validator("color", mode="after")(_validate_hex_color)
+    validate_name = field_validator("name", mode="after")(_strip_non_blank_name)
 
 
-# No store router yet: the CRUD endpoints and UI arrive with the store-manager feature.
 class Store(StoreBase, table=True):
     id: int | None = Field(default=None, primary_key=True)
 
@@ -39,6 +49,7 @@ class StoreUpdate(SQLModel):
     color: str | None = None
 
     validate_color = field_validator("color", mode="after")(_validate_hex_color)
+    validate_name = field_validator("name", mode="after")(_strip_non_blank_name)
 
     @field_validator("name", "color", mode="before")
     @classmethod

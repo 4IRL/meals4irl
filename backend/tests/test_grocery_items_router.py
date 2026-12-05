@@ -30,8 +30,8 @@ def _seed_product(client, name: str = "Ragu", store_id: int | None = None, store
 
 
 def _seed_store(session: Session) -> int:
-    # No store router exists yet (F19), so the store is seeded through the
-    # shared session that the `client` fixture also uses.
+    # For brevity the store is seeded through the shared session that the
+    # `client` fixture also uses.
     store = Store(name="Costco", color="#2e7d32")
     session.add(store)
     session.commit()
