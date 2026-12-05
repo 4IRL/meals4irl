@@ -804,14 +804,21 @@ this plan.
 Run the full test suites to confirm nothing is broken.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all tests pass (five expected skips in
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all tests pass (five expected skips in
   `tests/test_deferred_features.py`).
-- [ ] Run `npm run test` and confirm all vitest tests pass.
-- [ ] Run `npm run typecheck` and `npm run lint` at zero errors, and
+  - ✅ 717 passed, 5 skipped (all in `tests/test_deferred_features.py`), 0 failed (2026-12-05)
+- [x] Run `npm run test` and confirm all vitest tests pass.
+  - ✅ 35/35 files, 416/416 tests passed
+- [x] Run `npm run typecheck` and `npm run lint` at zero errors, and
   `npx eslint . --max-warnings 0` exits 0.
-- [ ] Investigate and fix any failures before marking the plan finished.
-- [ ] Confirm META-PLAN § F20's Expected end state (updated in Step 7) covers each behavior in
+  - ✅ typecheck 0 errors; lint 0 errors/0 warnings; `--max-warnings 0` exit 0
+- [x] Investigate and fix any failures before marking the plan finished.
+  - ✅ No failures to fix
+- [x] Confirm META-PLAN § F20's Expected end state (updated in Step 7) covers each behavior in
   Manual checks below; /run-feature builds the owner's merge-gate brief from it.
+  - ✅ Create, Edit and Stores map to its bullets (ingredient-optional create + store select fed
+    by `storesAPI`; pantry list shows ingredient-less rows; In Pantry store/ingredient + Edit
+    product PUT with storeOrder reset). Repeats checks unchanged Baseline scan behavior.
 
 ## Manual checks (for the owner)
 These run against the live household database (`backend/M4I.db`; DD-9), so every row they
@@ -852,4 +859,4 @@ write must be genuine, and they start with a backup.
   pick it from the list; "New product" again would create a second Product.
 
 ## Status
-finished: false
+finished: true
