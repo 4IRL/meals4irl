@@ -157,7 +157,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F19 — Store manager** | in-progress | `feature/store-manager` | — |
+| **F19 — Store manager** | in-review | `feature/store-manager` | [#52](https://github.com/4IRL/meals4irl/pull/52) |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
