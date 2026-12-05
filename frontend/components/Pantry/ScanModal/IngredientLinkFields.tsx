@@ -9,12 +9,14 @@ import {
     DENSITY_UNPARSEABLE_HINT,
     ingredientOptionLabel,
     IngredientLinkFieldsProps,
-    NEW_INGREDIENT
+    NEW_INGREDIENT,
+    NO_INGREDIENT
 } from '@/hooks/useIngredientLink';
 
 // The ingredient-link card shared by the product forms: the ingredient picker,
-// then either the picked ingredient's density/unit fields or the
-// new-ingredient fields. State and validation live in useIngredientLink.
+// then the picked ingredient's density/unit fields, the new-ingredient fields,
+// or (for "No ingredient") one line saying none is linked. State and
+// validation live in useIngredientLink.
 
 // Dark-theme overrides so the MUI combobox matches the Tailwind inputs
 // (bg-gray-700 / border-gray-600 / indigo focus) and the gray-800 cards.
@@ -142,10 +144,10 @@ const IngredientLinkFields = ({
     densityUnparseable,
     setDensityUnparseable,
     heading = 'Ingredient Link',
-    description = 'Every product must map to an ingredient. Pick an existing one or create a new one.'
+    description = 'Pick an existing ingredient, create a new one, or choose "No ingredient" for non-food items.'
 }: IngredientLinkFieldsProps & { heading?: string; description?: string }) => (
     <div className="bg-gray-800 rounded-lg p-4 mb-4 border border-gray-700">
-        {/* Required ingredient link */}
+        {/* Ingredient link (optional) */}
         <h3 className="font-bold mb-1">{heading}</h3>
         <p className="text-sm text-gray-400 mb-3">{description}</p>
         <div className="mb-4">
@@ -169,7 +171,9 @@ const IngredientLinkFields = ({
                 )}
             />
         </div>
-        {selectedIngredient ? (
+        {ingredientChoice === NO_INGREDIENT ? (
+            <p className="text-sm text-gray-400">This product is saved without an ingredient.</p>
+        ) : selectedIngredient ? (
             <>
                 <p className="text-sm text-gray-400 mb-3">
                     Changes to these values update this ingredient everywhere it is used.

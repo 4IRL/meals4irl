@@ -7,6 +7,7 @@ import InstanceList, { AddInstancePayload } from './InstanceList';
 import ProductCreateForm, { ProductCreatePayload } from './ProductCreateForm';
 import ProductPicker from './ProductPicker';
 import { useCamera } from '@/hooks/useCamera';
+import { IngredientLink } from '@/hooks/useIngredientLink';
 import { useScanLoop } from '@/hooks/useScanLoop';
 import { APIError } from '@/api/baseAPI';
 import { productsAPI } from '@/api/productsAPI';
@@ -28,7 +29,7 @@ import {
 //   scan mode:   scan → GET /product/by_barcode/{code}
 //   manual mode: pick a product from a searchable list, or "New product"
 //     known product   → list mode (adjust qty / archive-at-zero / restore / add another)
-//     unknown product → create form (product with its required ingredient link, then
+//     unknown product → create form (product with its optional ingredient link, then
 //                       the first pantry instance of that product); manual mode
 //                       creates the product without a barcode
 // Closing the modal unmounts it, which releases the camera via useCamera's
@@ -53,6 +54,15 @@ const errorReason = (err: unknown): string =>
 
 // End a message with a full stop so a follow-on sentence can be appended.
 const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+// Every save error names the step that failed ("Could not <step>: …") and
+// says what an earlier step already wrote, so a failure after the ingredient
+// write doesn't read as "nothing was saved". Each step overwrites failedStep
+// before its first await.
+type SaveProgress = { failedStep: string; savedNote: string | null };
+
+const withSavedNote = (progress: SaveProgress, message: string): string =>
+    progress.savedNote ? `${message} ${progress.savedNote}` : message;
 
 // One confirm for both modes: the archived row moves to "Previously removed"
 // right away and is listed there whenever this product is reopened.
@@ -345,61 +355,58 @@ const ScanModal = ({
         }
     };
 
-    // Unknown product: resolve/create the ingredient, then the product, then
-    // the first instance — each id awaited before the next POST (avoids the
-    // create race between dependent POSTs).
+    // Resolve the create form's ingredient link to an id: an existing
+    // ingredient (saving any density/unit edits first), or a new one, reused
+    // when it already exists by (name, qualifiers). A null link ("No
+    // ingredient") resolves to null without any call. Records the step in
+    // flight and what it already wrote in `progress`.
+    const resolveIngredient = async (
+        link: IngredientLink | null,
+        progress: SaveProgress
+    ): Promise<number | null> => {
+        if (link === null) return null;
+        if (link.kind === 'existing') {
+            // Save edited density/units before the product POST; if this
+            // fails, nothing else has been created and the user can retry.
+            if (link.update) {
+                progress.failedStep = 'Could not update ingredient';
+                const updatedIngredient = await ingredientsAPI.updateIngredient(link.id, link.update);
+                progress.savedNote = 'Ingredient changes were saved.';
+                setIngredients(previous =>
+                    previous.map(ingredient =>
+                        ingredient.id === updatedIngredient.id ? updatedIngredient : ingredient
+                    )
+                );
+            }
+            return link.id;
+        }
+        progress.failedStep = 'Could not look up ingredient';
+        const existingId = await checkDBForIngredient(link.ingredient);
+        if (existingId) return existingId;
+        progress.failedStep = 'Could not create ingredient';
+        const createdIngredient = await ingredientsAPI.createIngredient(link.ingredient);
+        // A retry finds this ingredient by (name, qualifiers) and reuses it,
+        // so say it exists rather than implying a redo.
+        progress.savedNote = 'Ingredient was created.';
+        // Keep the picker current: a later "Scan another" create form should
+        // offer ingredients created during this session.
+        setIngredients(previous => [...previous, createdIngredient]);
+        return createdIngredient.id;
+    };
+
+    // Unknown product: resolve/create the ingredient (none for "No
+    // ingredient"), then the product, then the first instance — each id
+    // awaited before the next POST (avoids the create race between dependent
+    // POSTs).
     const createProductAndInstance = async (payload: ProductCreatePayload) => {
         setSaving(true);
         setApiError(null);
-        // Every save error names the step that failed ("Could not <step>: …")
-        // and says what an earlier step already wrote, so a failure after the
-        // ingredient write doesn't read as "nothing was saved".
-        // Each step overwrites this before its first await; the initial value
-        // is only a defensive default.
-        let failedStep = 'Could not save product';
-        let savedNote: string | null = null;
-        const withSavedNote = (message: string) =>
-            savedNote ? `${message} ${savedNote}` : message;
+        // The initial step is only a defensive default.
+        const progress: SaveProgress = { failedStep: 'Could not save product', savedNote: null };
         try {
-            let ingredientId: number;
-            if (payload.ingredient.kind === 'existing') {
-                ingredientId = payload.ingredient.id;
-                // Save edited density/units before the product POST; if this
-                // fails, nothing else has been created and the user can retry.
-                if (payload.ingredient.update) {
-                    failedStep = 'Could not update ingredient';
-                    const updatedIngredient = await ingredientsAPI.updateIngredient(
-                        ingredientId,
-                        payload.ingredient.update
-                    );
-                    savedNote = 'Ingredient changes were saved.';
-                    setIngredients(previous =>
-                        previous.map(ingredient =>
-                            ingredient.id === updatedIngredient.id ? updatedIngredient : ingredient
-                        )
-                    );
-                }
-            } else {
-                // A "new" ingredient that already exists by (name, qualifiers) is
-                // reused rather than duplicated.
-                failedStep = 'Could not look up ingredient';
-                ingredientId = await checkDBForIngredient(payload.ingredient.ingredient);
-                if (!ingredientId) {
-                    failedStep = 'Could not create ingredient';
-                    const createdIngredient = await ingredientsAPI.createIngredient(
-                        payload.ingredient.ingredient
-                    );
-                    // A retry finds this ingredient by (name, qualifiers) and
-                    // reuses it, so say it exists rather than implying a redo.
-                    savedNote = 'Ingredient was created.';
-                    ingredientId = createdIngredient.id;
-                    // Keep the picker current: a later "Scan another" create form
-                    // should offer ingredients created during this session.
-                    setIngredients(previous => [...previous, createdIngredient]);
-                }
-            }
+            const ingredientId = await resolveIngredient(payload.ingredient, progress);
 
-            failedStep = 'Could not create product';
+            progress.failedStep = 'Could not create product';
             let createdProduct: Product;
             try {
                 // Manual mode (no detection) creates a barcode-less product.
@@ -411,7 +418,7 @@ const ScanModal = ({
                     description: payload.description || undefined,
                     containerSize: payload.containerSize,
                     containerUnit: payload.containerUnit,
-                    ingredient_id: ingredientId
+                    ...(ingredientId !== null && { ingredient_id: ingredientId })
                 });
             } catch (err) {
                 // 409: the barcode was created concurrently elsewhere. Resubmitting
@@ -426,19 +433,20 @@ const ScanModal = ({
                         '— loading the existing product:',
                         err.message
                     );
-                    failedStep = 'Could not load the existing product';
+                    progress.failedStep = 'Could not load the existing product';
                     const existing = await productsAPI.getProductByBarcode(detected.value);
                     if (existing) {
                         await refetchInstances(existing.id);
                         setProduct(existing);
                         setApiError(
                             withSavedNote(
+                                progress,
                                 'This barcode was just added elsewhere — showing the existing product.'
                             )
                         );
                         return;
                     }
-                    failedStep = 'Could not create product';
+                    progress.failedStep = 'Could not create product';
                 }
                 throw err;
             }
@@ -469,12 +477,13 @@ const ScanModal = ({
                 setProduct(createdProduct);
                 setApiError(
                     withSavedNote(
+                        progress,
                         `Could not add to pantry: ${asSentence(reason)} The product was saved — use "Add another" to retry.`
                     )
                 );
             }
         } catch (err) {
-            setApiError(withSavedNote(`${failedStep}: ${asSentence(errorReason(err))}`));
+            setApiError(withSavedNote(progress, `${progress.failedStep}: ${asSentence(errorReason(err))}`));
         } finally {
             setSaving(false);
         }

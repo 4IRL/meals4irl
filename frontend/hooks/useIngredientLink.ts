@@ -15,13 +15,21 @@ import {
 } from '@/lib/ingredients';
 
 // State and validation for the ingredient-link section of the product forms
-// (pick an existing Ingredient, optionally editing its density/units, or
-// create one with its full fields). IngredientLinkFields renders it.
+// (pick an existing Ingredient, optionally editing its density/units, create
+// one with its full fields, or choose "No ingredient" for non-food items).
+// IngredientLinkFields renders it.
 
 // Ingredient select value for creating a new ingredient inline.
 export const NEW_INGREDIENT = 'new';
 
 export const NEW_INGREDIENT_LABEL = '+ New ingredient';
+
+// Ingredient select value for saving the product without an ingredient.
+export const NO_INGREDIENT = 'none';
+
+export const NO_INGREDIENT_LABEL = 'No ingredient';
+
+const isSentinel = (choice: string): boolean => choice === NEW_INGREDIENT || choice === NO_INGREDIENT;
 
 // `update` carries only the density/unit fields the user changed on an
 // existing ingredient; absent when nothing changed.
@@ -65,7 +73,7 @@ export type IngredientLinkFieldsProps = {
 // the hook once `ingredients` holds that id, or the fallback below resets the
 // choice to "+ New ingredient" and existingEdits stays empty.
 export const useIngredientLink = (ingredients: Ingredient[], initialChoice: string = NEW_INGREDIENT) => {
-    // "+ New ingredient" is the one option always present (even with no ingredients loaded).
+    // "+ New ingredient" and "No ingredient" are always present (even with no ingredients loaded).
     const [ingredientChoice, setIngredientChoice] = useState<string>(initialChoice);
     const [newIngredient, setNewIngredient] = useState<IngredientFormData>(emptyIngredientForm);
     // Edits to the picked existing ingredient's density/units, seeded from the
@@ -83,14 +91,15 @@ export const useIngredientLink = (ingredients: Ingredient[], initialChoice: stri
     ): void => setNewIngredient(previous => ({ ...previous, [field]: value }));
 
     // Combobox options are ingredientChoice values (stringified ingredient ids,
-    // or NEW_INGREDIENT): NEW_INGREDIENT pinned first, then ids sorted by their
-    // display label.
+    // NEW_INGREDIENT or NO_INGREDIENT): the two sentinels pinned first, then
+    // ids sorted by their display label.
     const { labelsById, ingredientOptions } = useMemo(() => {
         const labels = new Map(
             ingredients.map(ingredient => [String(ingredient.id), ingredientOptionLabel(ingredient)])
         );
         const options = [
             NEW_INGREDIENT,
+            NO_INGREDIENT,
             ...[...labels.keys()].sort((first, second) =>
                 (labels.get(first) ?? '').localeCompare(labels.get(second) ?? '')
             )
@@ -102,27 +111,30 @@ export const useIngredientLink = (ingredients: Ingredient[], initialChoice: stri
     // prop-change pattern, no effect) rather than leave the combobox holding a
     // value outside its options. Its density input unmounts with it, so any
     // unparseable flag goes too; existingEdits is reseeded on the next pick.
-    if (ingredientChoice !== NEW_INGREDIENT && !labelsById.has(ingredientChoice)) {
+    if (!isSentinel(ingredientChoice) && !labelsById.has(ingredientChoice)) {
         setIngredientChoice(NEW_INGREDIENT);
         setDensityUnparseable(false);
     }
-    const choiceLabel = (choice: string): string =>
-        choice === NEW_INGREDIENT ? NEW_INGREDIENT_LABEL : (labelsById.get(choice) ?? '');
-    // Substring match on the label; "+ New ingredient" always stays available.
+    const choiceLabel = (choice: string): string => {
+        if (choice === NEW_INGREDIENT) return NEW_INGREDIENT_LABEL;
+        if (choice === NO_INGREDIENT) return NO_INGREDIENT_LABEL;
+        return labelsById.get(choice) ?? '';
+    };
+    // Substring match on the label; "+ New ingredient" and "No ingredient"
+    // always stay available.
     const filterIngredientOptions = (
         options: string[],
         { inputValue }: { inputValue: string }
     ): string[] => {
         const search = inputValue.trim().toLowerCase();
         return options.filter(
-            option => option === NEW_INGREDIENT || choiceLabel(option).toLowerCase().includes(search)
+            option => isSentinel(option) || choiceLabel(option).toLowerCase().includes(search)
         );
     };
 
     const findIngredientById = (choice: string): Ingredient | undefined =>
         ingredients.find(ingredient => String(ingredient.id) === choice);
-    const selectedIngredient =
-        ingredientChoice === NEW_INGREDIENT ? undefined : findIngredientById(ingredientChoice);
+    const selectedIngredient = isSentinel(ingredientChoice) ? undefined : findIngredientById(ingredientChoice);
     // A "new" ingredient whose (name, qualifiers) already exists would be
     // linked to that ingredient on save, so warn and offer to edit it instead.
     const matchingIngredient =
@@ -155,11 +167,12 @@ export const useIngredientLink = (ingredients: Ingredient[], initialChoice: stri
         });
     };
 
-    // Validates the section and builds the link to save, or returns the form
-    // error to show. Unparseable density text is checked first, so it can never
-    // save as a cleared density.
-    const buildLink = (): { link: IngredientLink } | { error: string } => {
+    // Validates the section and builds the link to save (null for "No
+    // ingredient"), or returns the form error to show. Unparseable density text
+    // is checked first, so it can never save as a cleared density.
+    const buildLink = (): { link: IngredientLink | null } | { error: string } => {
         if (densityUnparseable) return { error: DENSITY_UNPARSEABLE_ERROR };
+        if (ingredientChoice === NO_INGREDIENT) return { link: null };
         if (selectedIngredient) {
             if (!isValidDensity(parseDensity(existingEdits.density))) return { error: DENSITY_ERROR };
             const update = ingredientValuesUpdate(selectedIngredient, existingEdits);
@@ -172,7 +185,7 @@ export const useIngredientLink = (ingredients: Ingredient[], initialChoice: stri
             };
         }
         if (!newIngredient.name.trim()) {
-            return { error: 'An ingredient link is required (pick or create one).' };
+            return { error: 'Enter an ingredient name, or choose "No ingredient".' };
         }
         const ingredient = toIngredientCreate({ ...newIngredient, name: newIngredient.name.trim() });
         if (!isValidDensity(ingredient.density)) return { error: DENSITY_ERROR };

@@ -326,13 +326,13 @@ only its component, so `react-refresh/only-export-components` stays quiet.
   `npm run typecheck`, `npm run lint` and `npx eslint . --max-warnings 0`: all green with no
   test edits (pure refactor), and the last exits 0 (no new lint warnings).
 
-### 3. "No ingredient" option: create form and save path (TDD)
+### 3. "No ingredient" option: create form and save path (TDD) - COMPLETE (2026-12-05)
 
 Make the ingredient optional through an explicit picker option, and skip ingredient
 resolution on save when it is chosen.
 
 **To-do:**
-- [ ] **Red.** In `ScanModal.test.tsx` replace 'rejects a missing ingredient link without
+- [x] **Red.** In `ScanModal.test.tsx` replace 'rejects a missing ingredient link without
   calling the API' (L1091-1106) with 'rejects a blank new-ingredient name without calling the
   API': Ingredient Name `'   '`, Save, `findByText('Enter an ingredient name, or choose "No ingredient".')`,
   `expectNoCreateCalls()` (it stays in describe 'ProductCreateForm validation', whose
@@ -366,7 +366,7 @@ resolution on save when it is chosen.
   popup highlights "+ New ingredient", so three ArrowDowns walk past "No ingredient" and
   "butter (salted)" to "butter (unsalted)" (its `Mui-focused` and Enter assertions stay).
   Run the file: the new tests and the updated option-list tests fail.
-- [ ] **Green (form).** In `frontend/hooks/useIngredientLink.ts` add
+- [x] **Green (form).** In `frontend/hooks/useIngredientLink.ts` add
   `export const NO_INGREDIENT = 'none';` and `export const NO_INGREDIENT_LABEL = 'No ingredient';`;
   pin options as `[NEW_INGREDIENT, NO_INGREDIENT, ...sorted ids]`; `choiceLabel` returns
   `NO_INGREDIENT_LABEL` for `NO_INGREDIENT`, and `filterIngredientOptions` keeps both
@@ -381,7 +381,7 @@ resolution on save when it is chosen.
   ingredient.`); the default copy becomes `Pick an existing ingredient, create a new one, or
   choose "No ingredient" for non-food items.`; change the JSX comment
   `{/* Required ingredient link */}` to `{/* Ingredient link (optional) */}`.
-- [ ] **Green (payload + save).** In `ProductCreateForm.tsx` change
+- [x] **Green (payload + save).** In `ProductCreateForm.tsx` change
   `ProductCreatePayload.ingredient` to `IngredientLink | null` and update the header comment
   ("a required ingredient link" → "an optional ingredient link"). In `_ScanModal.tsx` add a
   module-level `type SaveProgress = { failedStep: string; savedNote: string | null }` and a
@@ -407,10 +407,10 @@ resolution on save when it is chosen.
   body. Import `IngredientLink` from `@/hooks/useIngredientLink`. Update the header comment
   ("product with its required ingredient link") and the `createProductAndInstance` comment
   to say the ingredient is optional.
-- [ ] Update the `ProductBase` comment in `frontend/types/MealPlanTypes.ts` to drop
+- [x] Update the `ProductBase` comment in `frontend/types/MealPlanTypes.ts` to drop
   "The ProductCreateForm still requires one today; that changes in F20." and say the create
   form offers "No ingredient".
-- [ ] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`
+- [x] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`
   (all green, including every pre-existing create-flow test and the updated option-list
   tests), `npm run typecheck`, `npm run lint`, `npx eslint . --max-warnings 0`.
 

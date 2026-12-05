@@ -478,6 +478,32 @@ describe('ScanModal unknown-product create flow', () => {
             expect.objectContaining({ ingredient_id: 5 })
         );
     });
+
+    it('saves a product with no ingredient without looking up or creating one', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9, ingredient_id: null });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 26, product_id: 9 });
+
+        const props = renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        fireEvent.change(screen.getByLabelText(/Product Name/i), {
+            target: { value: 'Paper towels' }
+        });
+        await chooseIngredient('no ing', 'No ingredient');
+        expect(screen.queryByLabelText(/Ingredient Name/i)).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/^Density$/i)).not.toBeInTheDocument();
+        expect(screen.getByText('This product is saved without an ingredient.')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(props.checkDBForIngredient).not.toHaveBeenCalled();
+        expect(mockedIngredients.createIngredient).not.toHaveBeenCalled();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
+        const created = mockedProducts.createProduct.mock.calls[0][0];
+        expect(created.ingredient_id).toBeUndefined();
+        expect(created.barcode).toBe('036200002506');
+    });
 });
 
 describe('ProductCreateForm ingredient search', () => {
@@ -498,7 +524,7 @@ describe('ProductCreateForm ingredient search', () => {
             .map(option => option.textContent);
     }
 
-    it('lists ingredients alphabetically under a pinned "+ New ingredient"', async () => {
+    it('lists ingredients alphabetically under pinned "+ New ingredient" and "No ingredient"', async () => {
         renderModal();
         await screen.findByLabelText(/Product Name/i);
         await waitFor(() => expect(mockedIngredients.getIngredients).toHaveBeenCalled());
@@ -508,6 +534,7 @@ describe('ProductCreateForm ingredient search', () => {
         await waitFor(async () =>
             expect(await optionNames()).toEqual([
                 '+ New ingredient',
+                'No ingredient',
                 'apples (gala)',
                 'butter (salted)',
                 'butter (unsalted)',
@@ -524,13 +551,24 @@ describe('ProductCreateForm ingredient search', () => {
         await waitFor(async () =>
             expect(await optionNames()).toEqual([
                 '+ New ingredient',
+                'No ingredient',
                 'butter (salted)',
                 'butter (unsalted)'
             ])
         );
 
         typeIngredientSearch('zzz');
-        await waitFor(async () => expect(await optionNames()).toEqual(['+ New ingredient']));
+        await waitFor(async () => expect(await optionNames()).toEqual(['+ New ingredient', 'No ingredient']));
+    });
+
+    it('keeps "No ingredient" offered while searching', async () => {
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+
+        typeIngredientSearch('xyz');
+        await waitFor(async () =>
+            expect(await optionNames()).toEqual(['+ New ingredient', 'No ingredient'])
+        );
     });
 
     it('switches back to the new-ingredient fields when "+ New ingredient" is picked', async () => {
@@ -558,6 +596,7 @@ describe('ProductCreateForm ingredient search', () => {
         await waitFor(async () =>
             expect(await optionNames()).toEqual([
                 '+ New ingredient',
+                'No ingredient',
                 'apples (gala)',
                 'butter (salted)',
                 'butter (unsalted)',
@@ -572,7 +611,7 @@ describe('ProductCreateForm ingredient search', () => {
         await screen.findByLabelText(/Product Name/i);
 
         typeIngredientSearch('  Gala  ');
-        await waitFor(async () => expect(await optionNames()).toEqual(['+ New ingredient', 'apples (gala)']));
+        await waitFor(async () => expect(await optionNames()).toEqual(['+ New ingredient', 'No ingredient', 'apples (gala)']));
     });
 
     it('sorts mixed-case ingredient names case-insensitively', async () => {
@@ -588,7 +627,7 @@ describe('ProductCreateForm ingredient search', () => {
 
         fireEvent.keyDown(screen.getByLabelText(/^Ingredient$/i), { key: 'ArrowDown' });
         await waitFor(async () =>
-            expect(await optionNames()).toEqual(['+ New ingredient', 'Apple', 'banana', 'cherry', 'Date'])
+            expect(await optionNames()).toEqual(['+ New ingredient', 'No ingredient', 'Apple', 'banana', 'cherry', 'Date'])
         );
     });
 
@@ -600,13 +639,15 @@ describe('ProductCreateForm ingredient search', () => {
         await waitFor(async () =>
             expect(await optionNames()).toEqual([
                 '+ New ingredient',
+                'No ingredient',
                 'butter (salted)',
                 'butter (unsalted)'
             ])
         );
         const input = screen.getByLabelText(/^Ingredient$/i);
-        // The open popup highlights the current value ("+ New ingredient"),
-        // so two ArrowDowns walk to "butter (unsalted)".
+        // The open popup highlights "+ New ingredient", so three ArrowDowns
+        // walk past "No ingredient" and "butter (salted)" to "butter (unsalted)".
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
         fireEvent.keyDown(input, { key: 'ArrowDown' });
         fireEvent.keyDown(input, { key: 'ArrowDown' });
         expect(screen.getByRole('option', { name: 'butter (unsalted)' })).toHaveClass('Mui-focused');
@@ -1088,7 +1129,7 @@ describe('ProductCreateForm validation', () => {
         expectNoCreateCalls();
     });
 
-    it('rejects a missing ingredient link without calling the API', async () => {
+    it('rejects a blank new-ingredient name without calling the API', async () => {
         await openCreateForm();
 
         fireEvent.change(screen.getByLabelText(/Product Name/i), {
@@ -1100,7 +1141,7 @@ describe('ProductCreateForm validation', () => {
         fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
 
         expect(
-            await screen.findByText('An ingredient link is required (pick or create one).')
+            await screen.findByText('Enter an ingredient name, or choose "No ingredient".')
         ).toBeInTheDocument();
         expectNoCreateCalls();
     });

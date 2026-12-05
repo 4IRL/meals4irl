@@ -10,11 +10,12 @@ import { findSameNamedProducts, productLabel } from '@/lib/products';
 import IngredientLinkFields from './IngredientLinkFields';
 
 // New-product "create form", shown for an unknown barcode (scan mode) or
-// "New product" (manual mode, barcode-less): product fields + a required
-// ingredient link (pick an existing Ingredient, or create one with its full
-// fields) + the first pantry-instance fields. In manual mode it also warns
-// when the typed name matches an existing product. The parent owns the POST
-// sequence (ingredient → product → pantry item, each awaited in order).
+// "New product" (manual mode, barcode-less): product fields + an optional
+// ingredient link (pick an existing Ingredient, create one with its full
+// fields, or choose "No ingredient") + the first pantry-instance fields. In
+// manual mode it also warns when the typed name matches an existing product.
+// The parent owns the POST sequence ([ingredient →] product → pantry item,
+// each awaited in order).
 
 export interface ProductCreatePayload {
     name: string;
@@ -22,7 +23,8 @@ export interface ProductCreatePayload {
     description: string;
     containerSize: number;
     containerUnit: ProductCreate['containerUnit'];
-    ingredient: IngredientLink;
+    // null: "No ingredient" (a non-food item).
+    ingredient: IngredientLink | null;
     qty: number;
     room_id: number | null;
     lastStocked: string;
