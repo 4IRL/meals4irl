@@ -8,6 +8,7 @@ import { productsAPI } from '@/api/productsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
 import { roomsAPI } from '@/api/roomsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { storesAPI } from '@/api/storesAPI';
 import { Ingredient, PantryItem, Product } from '@/types/MealPlanTypes';
 import { containerUnitOptions } from '@/assets/constants';
 
@@ -46,11 +47,13 @@ vi.mock('@/api/roomsAPI', () => ({
 vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn(), updateIngredient: vi.fn() }
 }));
+vi.mock('@/api/storesAPI', () => ({ storesAPI: { getStores: vi.fn() } }));
 
 const mockedProducts = vi.mocked(productsAPI);
 const mockedPantry = vi.mocked(pantryAPI);
 const mockedRooms = vi.mocked(roomsAPI);
 const mockedIngredients = vi.mocked(ingredientsAPI);
+const mockedStores = vi.mocked(storesAPI);
 
 const ragu: Product = {
     id: 1,
@@ -137,6 +140,7 @@ beforeEach(() => {
     scanState.detected = { value: '036200002506', format: 'ean_13' };
     mockedRooms.getRooms.mockResolvedValue([{ id: 1, name: 'Pantry', parent_id: null }]);
     mockedIngredients.getIngredients.mockResolvedValue([]);
+    mockedStores.getStores.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -503,6 +507,60 @@ describe('ScanModal unknown-product create flow', () => {
         const created = mockedProducts.createProduct.mock.calls[0][0];
         expect(created.ingredient_id).toBeUndefined();
         expect(created.barcode).toBe('036200002506');
+    });
+});
+
+describe('ScanModal create-form store select', () => {
+    // Each test sets its own create mocks: vi.clearAllMocks() keeps
+    // implementations, so relying on an earlier test's values would break a
+    // test run alone. fillNewProduct types Ingredient Name too, and
+    // renderModal's checkDBForIngredient resolves 0, so each save creates it.
+    beforeEach(() => {
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'spaghetti sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 27, product_id: 9 });
+    });
+
+    it('sends the chosen store with the new product', async () => {
+        mockedStores.getStores.mockResolvedValue([
+            { id: 4, name: 'Trader Joe’s', color: '#b91c1c' },
+            { id: 3, name: 'Costco', color: '#2e7d32' }
+        ]);
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fillNewProduct('Spaghetti Sauce');
+
+        const storeSelect = screen.getByLabelText(/^Store$/i);
+        // Stores load with the other reference data; they list sorted by name.
+        await within(storeSelect).findByRole('option', { name: 'Costco' });
+        expect(
+            within(storeSelect)
+                .getAllByRole('option')
+                .map(option => option.textContent)
+        ).toEqual(['No store', 'Costco', 'Trader Joe’s']);
+
+        fireEvent.change(storeSelect, { target: { value: '3' } });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith(
+            expect.objectContaining({ store_id: 3 })
+        );
+    });
+
+    it('omits store_id when no store is chosen', async () => {
+        mockedStores.getStores.mockResolvedValue([{ id: 3, name: 'Costco', color: '#2e7d32' }]);
+
+        renderModal();
+        await screen.findByLabelText(/Product Name/i);
+        fillNewProduct('Spaghetti Sauce');
+        await within(screen.getByLabelText(/^Store$/i)).findByRole('option', { name: 'Costco' });
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedProducts.createProduct.mock.calls[0][0].store_id).toBeUndefined();
     });
 });
 
@@ -1400,6 +1458,29 @@ describe('ScanModal sad paths', () => {
         expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load rooms:', 'rooms down');
         // Products loaded fine, so the duplicate check isn't reported as off.
         expect(screen.queryByText(/same-name product check is off/i)).not.toBeInTheDocument();
+    });
+
+    it('surfaces a non-blocking notice when the stores fetch rejects', async () => {
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedStores.getStores.mockRejectedValue(new Error('stores down'));
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 42, name: 'spaghetti sauce' });
+        mockedProducts.createProduct.mockResolvedValue({ ...ragu, id: 9 });
+        mockedPantry.createPantryItem.mockResolvedValue({ ...raguInstance, id: 27, product_id: 9 });
+
+        renderModal();
+
+        expect(
+            await screen.findByText(/Failed to load stores — pickers may be empty/i)
+        ).toBeInTheDocument();
+        expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to load stores:', 'stores down');
+
+        // The form still saves, with no store.
+        await screen.findByLabelText(/Product Name/i);
+        fillNewProduct('Spaghetti Sauce');
+        fireEvent.click(screen.getByRole('button', { name: /^Save$/i }));
+        await waitFor(() => expect(mockedPantry.createPantryItem).toHaveBeenCalled());
+        expect(mockedProducts.createProduct.mock.calls[0][0].store_id).toBeUndefined();
     });
 
     it('shows the lookup error and offers Scan another when the barcode lookup fails', async () => {

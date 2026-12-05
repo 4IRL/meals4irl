@@ -14,13 +14,15 @@ import { productsAPI } from '@/api/productsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
 import { roomsAPI } from '@/api/roomsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { storesAPI } from '@/api/storesAPI';
 import { restorePantryItem } from '@/lib/pantry';
 import {
     Ingredient,
     IngredientCreate,
     PantryItem,
     Product,
-    Room
+    Room,
+    Store
 } from '@/types/MealPlanTypes';
 
 // Full-screen pantry modal behind both "Scan Item" and "Add Item". Flow ported
@@ -90,6 +92,7 @@ const ScanModal = ({
     const [instances, setInstances] = useState<PantryItem[]>([]);
     const [rooms, setRooms] = useState<Room[]>([]);
     const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+    const [stores, setStores] = useState<Store[]>([]);
     const [products, setProducts] = useState<Product[]>([]);
     const [saving, setSaving] = useState<boolean>(false);
     const [apiError, setApiError] = useState<string | null>(null);
@@ -113,19 +116,20 @@ const ScanModal = ({
         if (!manual) void startCamera();
     }, [manual, startCamera]);
 
-    // Reference data for the room and ingredient pickers (and, in manual mode,
-    // the product picker). Failures are non-fatal to the flow (the pickers just
-    // render their empty/default options), but are logged and surfaced as a
-    // non-blocking notice so a failed fetch isn't indistinguishable from "no
-    // rooms/ingredients exist".
+    // Reference data for the room, ingredient and store pickers (and, in
+    // manual mode, the product picker). Failures are non-fatal to the flow
+    // (the pickers just render their empty/default options), but are logged
+    // and surfaced as a non-blocking notice so a failed fetch isn't
+    // indistinguishable from "no rooms/ingredients/stores exist".
     useEffect(() => {
         let cancelled = false;
         void Promise.allSettled([
             roomsAPI.getRooms(),
             ingredientsAPI.getIngredients(),
-            manual ? productsAPI.getProducts() : Promise.resolve([])
+            manual ? productsAPI.getProducts() : Promise.resolve([]),
+            storesAPI.getStores()
         ]).then(
-            ([roomsResult, ingredientsResult, productsResult]) => {
+            ([roomsResult, ingredientsResult, productsResult, storesResult]) => {
                 if (cancelled) return;
                 const failed: string[] = [];
                 if (roomsResult.status === 'fulfilled') {
@@ -160,8 +164,22 @@ const ScanModal = ({
                     console.error('Failed to load products:', reason);
                     failed.push('products');
                 }
+                if (storesResult.status === 'fulfilled') {
+                    setStores(
+                        [...storesResult.value].sort((first, second) =>
+                            first.name.localeCompare(second.name)
+                        )
+                    );
+                } else {
+                    const reason =
+                        storesResult.reason instanceof Error
+                            ? storesResult.reason.message
+                            : String(storesResult.reason);
+                    console.error('Failed to load stores:', reason);
+                    failed.push('stores');
+                }
                 // Non-blocking: a failed fetch here would otherwise be
-                // indistinguishable from "no rooms/ingredients exist yet".
+                // indistinguishable from "no rooms/ingredients/stores exist yet".
                 // Without the product list, a typed name can't be matched
                 // against existing products, so say the duplicate check is off.
                 setRefDataWarning(
@@ -418,7 +436,8 @@ const ScanModal = ({
                     description: payload.description || undefined,
                     containerSize: payload.containerSize,
                     containerUnit: payload.containerUnit,
-                    ...(ingredientId !== null && { ingredient_id: ingredientId })
+                    ...(ingredientId !== null && { ingredient_id: ingredientId }),
+                    ...(payload.store_id !== null && { store_id: payload.store_id })
                 });
             } catch (err) {
                 // 409: the barcode was created concurrently elsewhere. Resubmitting
@@ -604,6 +623,7 @@ const ScanModal = ({
                             <ProductCreateForm
                                 rooms={rooms}
                                 ingredients={ingredients}
+                                stores={stores}
                                 // Without a barcode, a same-named product is the
                                 // only duplicate signal; scan mode skips it.
                                 sameNameMatch={

@@ -414,12 +414,12 @@ resolution on save when it is chosen.
   (all green, including every pre-existing create-flow test and the updated option-list
   tests), `npm run typecheck`, `npm run lint`, `npx eslint . --max-warnings 0`.
 
-### 4. Store select in the create form (TDD)
+### 4. Store select in the create form (TDD) - COMPLETE (2026-12-05)
 
 Load stores with the other reference data and send the chosen `store_id`.
 
 **To-do:**
-- [ ] **Red.** In `ScanModal.test.tsx` add `vi.mock('@/api/storesAPI', () => ({ storesAPI: { getStores: vi.fn() } }));`,
+- [x] **Red.** In `ScanModal.test.tsx` add `vi.mock('@/api/storesAPI', () => ({ storesAPI: { getStores: vi.fn() } }));`,
   `import { storesAPI } from '@/api/storesAPI';`, `const mockedStores = vi.mocked(storesAPI);`,
   and in the global `beforeEach` `mockedStores.getStores.mockResolvedValue([])`. Each new
   store test below sets its own create mocks, as the existing create-flow tests do:
@@ -444,19 +444,19 @@ Load stores with the other reference data and send the chosen `store_id`.
   `findByText(/Failed to load stores — pickers may be empty/i)` and
   `console.error('Failed to load stores:', 'stores down')` (match the existing spy pattern
   there), and the form still saves with no store.
-- [ ] In `frontend/components/Pantry/__tests__/Pantry.test.tsx` add
+- [x] In `frontend/components/Pantry/__tests__/Pantry.test.tsx` add
   `vi.mock('@/api/storesAPI', () => ({ storesAPI: { getStores: vi.fn() } }))`, plus
   `import { storesAPI } from '@/api/storesAPI';` beside the other API imports,
   `const mockedStores = vi.mocked(storesAPI);` beside the other `mocked*` constants, and, in
   its top-level `beforeEach`, `mockedStores.getStores.mockResolvedValue([])`, so opening
   ScanModal never hits a real fetch.
-- [ ] **Green.** In `_ScanModal.tsx` import `storesAPI` from `@/api/storesAPI` and `Store` from
+- [x] **Green.** In `_ScanModal.tsx` import `storesAPI` from `@/api/storesAPI` and `Store` from
   `@/types/MealPlanTypes`; add `const [stores, setStores] = useState<Store[]>([]);`; add
   `storesAPI.getStores()` as the 4th `Promise.allSettled` entry (L111-168), handled like rooms:
   fulfilled → `setStores([...value].sort((first, second) => first.name.localeCompare(second.name)))`,
   rejected → `console.error('Failed to load stores:', <same reason formatting as rooms>)` and
   `failed.push('stores')`. Pass `stores={stores}` to `<ProductCreateForm>`.
-- [ ] In `ProductCreateForm.tsx` add the prop `stores?: Store[]` (optional, default `[]`, so the
+- [x] In `ProductCreateForm.tsx` add the prop `stores?: Store[]` (optional, default `[]`, so the
   direct-render `formProps` at test L622 keep compiling) and add `Store` to its
   `@/types/MealPlanTypes` import, add `store_id: number | null` to
   `ProductCreatePayload`, state `const [storeId, setStoreId] = useState<string>('');`, and in the
@@ -465,9 +465,9 @@ Load stores with the other reference data and send the chosen `store_id`.
   `<select id="product-store" className="w-40 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white" value={storeId} onChange={event => setStoreId(event.target.value)}>`
   with `<option value="">No store</option>` then one `<option key={store.id} value={store.id}>{store.name}</option>`
   per store (DD-4). In `onSubmit` add `store_id: storeId === '' ? null : Number(storeId)`.
-- [ ] In `createProductAndInstance` add `...(payload.store_id !== null && { store_id: payload.store_id })`
+- [x] In `createProductAndInstance` add `...(payload.store_id !== null && { store_id: payload.store_id })`
   to the `createProduct` body.
-- [ ] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx frontend/components/Pantry/__tests__/Pantry.test.tsx`
+- [x] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx frontend/components/Pantry/__tests__/Pantry.test.tsx`
   (green, including the rooms-notice test at L1347-1362, whose message must still read
   `Failed to load rooms — …` because stores resolve), `npm run typecheck`, `npm run lint`,
   `npx eslint . --max-warnings 0`.

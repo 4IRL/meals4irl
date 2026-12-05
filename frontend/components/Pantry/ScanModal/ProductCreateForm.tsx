@@ -2,7 +2,7 @@ import { useState } from 'react';
 import dayjs from 'dayjs';
 
 import { containerUnitOptions } from '@/assets/constants';
-import { Ingredient, Product, ProductCreate, Room } from '@/types/MealPlanTypes';
+import { Ingredient, Product, ProductCreate, Room, Store } from '@/types/MealPlanTypes';
 import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
 import { IngredientLink, useIngredientLink } from '@/hooks/useIngredientLink';
 import { unitLabel } from '@/lib/format';
@@ -10,10 +10,11 @@ import { findSameNamedProducts, productLabel } from '@/lib/products';
 import IngredientLinkFields from './IngredientLinkFields';
 
 // New-product "create form", shown for an unknown barcode (scan mode) or
-// "New product" (manual mode, barcode-less): product fields + an optional
-// ingredient link (pick an existing Ingredient, create one with its full
-// fields, or choose "No ingredient") + the first pantry-instance fields. In
-// manual mode it also warns when the typed name matches an existing product.
+// "New product" (manual mode, barcode-less): product fields (with an
+// optional store) + an optional ingredient link (pick an existing Ingredient,
+// create one with its full fields, or choose "No ingredient") + the first
+// pantry-instance fields. In manual mode it also warns when the typed name
+// matches an existing product.
 // The parent owns the POST sequence ([ingredient →] product → pantry item,
 // each awaited in order).
 
@@ -25,6 +26,8 @@ export interface ProductCreatePayload {
     containerUnit: ProductCreate['containerUnit'];
     // null: "No ingredient" (a non-food item).
     ingredient: IngredientLink | null;
+    // null: "No store".
+    store_id: number | null;
     qty: number;
     room_id: number | null;
     lastStocked: string;
@@ -33,6 +36,8 @@ export interface ProductCreatePayload {
 type ProductCreateFormProps = {
     rooms: Room[];
     ingredients: Ingredient[];
+    // Sorted by name by the parent; optional so direct renders need not pass it.
+    stores?: Store[];
     // Manual (barcode-less) mode only: existing products to warn about when the
     // typed name matches one, and the handler that switches to it instead.
     // Omitted (scan mode), the same-name check is off.
@@ -48,6 +53,7 @@ type ProductCreateFormProps = {
 const ProductCreateForm = ({
     rooms,
     ingredients,
+    stores = [],
     sameNameMatch,
     saving,
     onSubmit,
@@ -63,6 +69,7 @@ const ProductCreateForm = ({
     const [containerUnit, setContainerUnit] = useState<ProductCreate['containerUnit']>('ea');
     const [qty, setQty] = useState<string>('1');
     const [roomId, setRoomId] = useState<string>('');
+    const [storeId, setStoreId] = useState<string>('');
     const [lastStocked, setLastStocked] = useState<string>(dayjs().format('YYYY-MM-DD'));
     const [formError, setFormError] = useState<string | null>(null);
     const { fieldsProps, buildLink } = useIngredientLink(ingredients);
@@ -102,6 +109,7 @@ const ProductCreateForm = ({
             containerSize: parsedContainerSize,
             containerUnit,
             ingredient: result.link,
+            store_id: storeId === '' ? null : Number(storeId),
             qty: parsedQty,
             room_id: roomId === '' ? null : Number(roomId),
             // A cleared date input submits '' which the backend 422s — fall back to today.
@@ -213,6 +221,24 @@ const ProductCreateForm = ({
                             ))}
                         </select>
                     </div>
+                </div>
+                <div className="mt-4">
+                    <label htmlFor="product-store" className={labelClasses}>
+                        Store
+                    </label>
+                    <select
+                        id="product-store"
+                        className="w-40 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                        value={storeId}
+                        onChange={event => setStoreId(event.target.value)}
+                    >
+                        <option value="">No store</option>
+                        {stores.map(store => (
+                            <option key={store.id} value={store.id}>
+                                {store.name}
+                            </option>
+                        ))}
+                    </select>
                 </div>
             </div>
 
