@@ -75,6 +75,11 @@ except the optional `is_fk_violation()` discrimination in `routers/stores.py` (D
   in the edit form moves its pantry stock and any unchecked product-target grocery-list
   lines to the new ingredient at the next generation (to none when cleared). Accepted
   (DD-18); re-editing the Product reverses it.
+- **Accepted race (Step 4 review, owner, dd-261205-029):** if a store is deleted after the scan modal loads its
+  stores and before Save, `POST /product` returns 409 "Referenced ingredient or store does not exist."; in
+  scan mode the barcode-conflict recovery treats any 409 as a duplicate first (a misleading `console.warn`
+  and one extra `getProductByBarcode`), then shows the correct message. The deleted store stays in the
+  dropdown until the modal reopens. Ingredients already behave this way. Accepted, no code change.
 
 ## Design decisions
 
@@ -472,14 +477,14 @@ Load stores with the other reference data and send the chosen `store_id`.
   `Failed to load rooms — …` because stores resolve), `npm run typecheck`, `npm run lint`,
   `npx eslint . --max-warnings 0`.
 
-### 5. "Edit product" control for an existing Product (TDD)
+### 5. "Edit product" control for an existing Product (TDD) - COMPLETE (2026-12-05)
 
 From the "In Pantry" view, edit the Product's store and ingredient, saved with one PUT after
 any ingredient write (DD-1, DD-6, DD-7, DD-8, DD-10, DD-11, DD-13 to DD-23, DD-25, DD-27,
 DD-28).
 
 **To-do:**
-- [ ] **Red.** In `ScanModal.test.tsx` extend the productsAPI mock factory with
+- [x] **Red.** In `ScanModal.test.tsx` extend the productsAPI mock factory with
   `updateProduct: vi.fn()` and add `Store` to the `@/types/MealPlanTypes` import. Add
   `describe('ScanModal edit product', …)` with describe-local constants (leave the shared
   `ragu` fixture, whose `ingredient_id` is 7, unchanged):
@@ -598,7 +603,7 @@ DD-28).
     the global `beforeEach` resolves stores to `[]` after Step 4, and ragu's ingredient id 7
     (not in `[]`) falls back to + New ingredient in the form.
   Run the file: the new tests fail.
-- [ ] **Green.** Create `frontend/components/Pantry/ScanModal/ProductEditForm.tsx` (default
+- [x] **Green.** Create `frontend/components/Pantry/ScanModal/ProductEditForm.tsx` (default
   export the component; the payload interface is a type export, which the react-refresh rule
   allows) with props
   `{ product: Product; ingredients: Ingredient[]; stores: Store[]; saving: boolean; onSubmit: (payload: ProductEditPayload) => void; onCancel: () => void }`
@@ -625,7 +630,7 @@ DD-28).
   the create form's. Submit: `event.preventDefault()`, `const result = buildLink()`; on
   error `setFormError(result.error)`; else `setFormError(null)` (DD-15) and
   `onSubmit({ ingredient: result.link, store_id: storeId === '' ? null : Number(storeId) })`.
-- [ ] In `_ScanModal.tsx` import `ProductEditForm, { ProductEditPayload }` from
+- [x] In `_ScanModal.tsx` import `ProductEditForm, { ProductEditPayload }` from
   `./ProductEditForm`, `ingredientOptionLabel` from `@/hooks/useIngredientLink` and add
   `Pencil` to the `lucide-react` import; add `const [editingProduct, setEditingProduct] = useState<boolean>(false);`,
   reset to `false` in `startOver`, `startNewProduct` and `pickProduct` (before
@@ -647,7 +652,7 @@ DD-28).
   ``setApiError(withSavedNote(progress, `${progress.failedStep}: ${asSentence(errorReason(err))}`))``
   (the module-level helper from Step 3, as `createProductAndInstance`'s outer catch uses it);
   `finally` `setSaving(false)`.
-- [ ] In the render's `lookupState === 'done' && product` branch: when `editingProduct`,
+- [x] In the render's `lookupState === 'done' && product` branch: when `editingProduct`,
   render `<ProductEditForm product={product} ingredients={ingredients} stores={stores} saving={saving} onSubmit={payload => void saveProductEdit(payload)} onCancel={() => { setEditingProduct(false); setApiError(null); }} />`
   (Cancel also clears a failed save's error, DD-20)
   instead of the instance list and its button row (no start-over or Edit product button
@@ -667,7 +672,7 @@ DD-28).
   never reads as an edit failure, DD-27) beside the start-over button. Extend the `title`
   chain so `editingProduct` shows `Edit Product`. The
   header close button is already `disabled={saving}` (U6).
-- [ ] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`,
+- [x] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`,
   `npm run typecheck`, `npm run lint`, `npx eslint . --max-warnings 0`: all green.
 
 ### 6. Fold in the #52 Store manager push-review minors (TDD)

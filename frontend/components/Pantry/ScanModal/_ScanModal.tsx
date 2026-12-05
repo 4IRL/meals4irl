@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, PackagePlus, RotateCcw, ScanLine, X } from 'lucide-react';
+import { CheckCircle2, PackagePlus, Pencil, RotateCcw, ScanLine, X } from 'lucide-react';
 
 import ScannerView from './ScannerView';
 import BarcodeResult from './BarcodeResult';
 import InstanceList, { AddInstancePayload } from './InstanceList';
 import ProductCreateForm, { ProductCreatePayload } from './ProductCreateForm';
+import ProductEditForm, { ProductEditPayload } from './ProductEditForm';
 import ProductPicker from './ProductPicker';
 import { useCamera } from '@/hooks/useCamera';
-import { IngredientLink } from '@/hooks/useIngredientLink';
+import { IngredientLink, ingredientOptionLabel } from '@/hooks/useIngredientLink';
 import { useScanLoop } from '@/hooks/useScanLoop';
 import { APIError } from '@/api/baseAPI';
 import { productsAPI } from '@/api/productsAPI';
@@ -30,7 +31,8 @@ import {
 // over the meals4irl REST services:
 //   scan mode:   scan → GET /product/by_barcode/{code}
 //   manual mode: pick a product from a searchable list, or "New product"
-//     known product   → list mode (adjust qty / archive-at-zero / restore / add another)
+//     known product   → list mode (adjust qty / archive-at-zero / restore / add another,
+//                       or "Edit product" to set its store and ingredient)
 //     unknown product → create form (product with its optional ingredient link, then
 //                       the first pantry instance of that product); manual mode
 //                       creates the product without a barcode
@@ -66,6 +68,16 @@ type SaveProgress = { failedStep: string; savedNote: string | null };
 const withSavedNote = (progress: SaveProgress, message: string): string =>
     progress.savedNote ? `${message} ${progress.savedNote}` : message;
 
+// The In Pantry line's halves. An unknown or unset store or ingredient (absent,
+// null, or not in the loaded list) reads as none, never as "unknown".
+const productStoreName = (product: Product, stores: Store[]): string =>
+    stores.find(store => store.id === product.store_id)?.name ?? 'No store';
+
+const productIngredientLabel = (product: Product, ingredients: Ingredient[]): string => {
+    const ingredient = ingredients.find(candidate => candidate.id === product.ingredient_id);
+    return ingredient ? ingredientOptionLabel(ingredient) : 'No ingredient';
+};
+
 // One confirm for both modes: the archived row moves to "Previously removed"
 // right away and is listed there whenever this product is reopened.
 const ARCHIVE_CONFIRM_MESSAGE =
@@ -97,7 +109,12 @@ const ScanModal = ({
     const [saving, setSaving] = useState<boolean>(false);
     const [apiError, setApiError] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState<boolean>(false);
+    // The known product's "Edit product" form is open (replaces the list view).
+    const [editingProduct, setEditingProduct] = useState<boolean>(false);
     const [refDataWarning, setRefDataWarning] = useState<string | null>(null);
+    // The reference-data fetch has settled (fulfilled or not): Edit product and
+    // the store/ingredient line wait for it, so they never read empty lists.
+    const [refDataSettled, setRefDataSettled] = useState<boolean>(false);
     // Manual mode's product list failed to load: the picker can't tell this
     // from "no products exist", and the same-name duplicate check is off.
     const [productsLoadFailed, setProductsLoadFailed] = useState<boolean>(false);
@@ -131,6 +148,7 @@ const ScanModal = ({
         ]).then(
             ([roomsResult, ingredientsResult, productsResult, storesResult]) => {
                 if (cancelled) return;
+                setRefDataSettled(true);
                 const failed: string[] = [];
                 if (roomsResult.status === 'fulfilled') {
                     setRooms(roomsResult.value);
@@ -253,6 +271,7 @@ const ScanModal = ({
             });
             if (requestId !== pickRequestRef.current) return;
             setInstances(items);
+            setEditingProduct(false);
             setProduct(picked);
             setLookupState('done');
         } catch (err) {
@@ -271,6 +290,7 @@ const ScanModal = ({
         pickRequestRef.current += 1;
         setProduct(null);
         setInstances([]);
+        setEditingProduct(false);
         setApiError(null);
         setLookupState('done');
     };
@@ -284,6 +304,7 @@ const ScanModal = ({
         setInstances([]);
         setLookupState('idle');
         setJustSaved(false);
+        setEditingProduct(false);
         setApiError(null);
         if (!manual) {
             clearDetected();
@@ -508,6 +529,37 @@ const ScanModal = ({
         }
     };
 
+    // "Edit product": resolve the ingredient link like the create path, then
+    // one PUT with the store and ingredient (explicit nulls clear them). A
+    // store change also resets storeOrder, a position within the old store.
+    // On failure the form stays open with the user's values for a retry.
+    const saveProductEdit = async (payload: ProductEditPayload) => {
+        if (!product) return;
+        setSaving(true);
+        setApiError(null);
+        const progress: SaveProgress = { failedStep: 'Could not update product', savedNote: null };
+        try {
+            const ingredientId = await resolveIngredient(payload.ingredient, progress);
+            progress.failedStep = 'Could not update product';
+            // The frontend type allows store_id to be absent.
+            const storeChanged = payload.store_id !== (product.store_id ?? null);
+            const updated = await productsAPI.updateProduct(product.id, {
+                ingredient_id: ingredientId,
+                store_id: payload.store_id,
+                ...(storeChanged && { storeOrder: null })
+            });
+            setProduct(updated);
+            // Manual mode re-picks from this list, so keep it current.
+            setProducts(previous => previous.map(item => (item.id === updated.id ? updated : item)));
+            refreshPantry();
+            setEditingProduct(false);
+        } catch (err) {
+            setApiError(withSavedNote(progress, `${progress.failedStep}: ${asSentence(errorReason(err))}`));
+        } finally {
+            setSaving(false);
+        }
+    };
+
     // Scan mode starts once a barcode is detected; manual mode once a product
     // (or "New product") is chosen.
     const started = manual ? lookupState !== 'idle' : detected !== null;
@@ -520,7 +572,9 @@ const ScanModal = ({
           ? 'Saved'
           : lookupState === 'done'
             ? product
-                ? 'In Pantry'
+                ? editingProduct
+                    ? 'Edit Product'
+                    : 'In Pantry'
                 : 'New Product'
             : idleTitle;
 
@@ -605,8 +659,28 @@ const ScanModal = ({
                         {lookupState === 'error' && (
                             <div className="flex space-x-2">{startOverButton}</div>
                         )}
-                        {lookupState === 'done' && product && (
+                        {lookupState === 'done' && product && editingProduct && (
+                            <ProductEditForm
+                                product={product}
+                                ingredients={ingredients}
+                                stores={stores}
+                                saving={saving}
+                                onSubmit={payload => void saveProductEdit(payload)}
+                                // Cancel also clears a failed save's error.
+                                onCancel={() => {
+                                    setEditingProduct(false);
+                                    setApiError(null);
+                                }}
+                            />
+                        )}
+                        {lookupState === 'done' && product && !editingProduct && (
                             <>
+                                {refDataSettled && (
+                                    <p className="text-sm text-gray-400 mb-2 truncate">
+                                        {productStoreName(product, stores)} ·{' '}
+                                        {productIngredientLabel(product, ingredients)}
+                                    </p>
+                                )}
                                 <InstanceList
                                     product={product}
                                     instances={instances}
@@ -616,7 +690,24 @@ const ScanModal = ({
                                     onRestore={restoreInstance}
                                     onAddInstance={addInstance}
                                 />
-                                <div className="mt-4 flex space-x-2">{startOverButton}</div>
+                                <div className="mt-4 flex space-x-2">
+                                    {startOverButton}
+                                    {/* Hidden, not disabled, until the pickers' data loads. */}
+                                    {refDataSettled && (
+                                        <button
+                                            className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors flex items-center disabled:opacity-50"
+                                            disabled={saving}
+                                            // An earlier message must not read as an edit failure.
+                                            onClick={() => {
+                                                setEditingProduct(true);
+                                                setApiError(null);
+                                            }}
+                                        >
+                                            <Pencil size={16} className="mr-2" />
+                                            Edit product
+                                        </button>
+                                    )}
+                                </div>
                             </>
                         )}
                         {lookupState === 'done' && !product && (
