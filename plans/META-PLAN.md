@@ -43,16 +43,16 @@
 
 ## Where the work stands
 
-**★FOCUS: `F13` — Groceries tab (store order + filter) + entry points** (gated on F19 →
-F20; branch `feature/groceries-tab`). Its engine prerequisite F12 merged as #49. See
+**★FOCUS: `F13` — Groceries tab (store order + filter) + entry points** (gated on F20;
+branch `feature/groceries-tab`). Its engine prerequisite F12 merged as #49. See
 *Shortest path to the focus feature* below.
 
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that has landed: F18's schema and rebuild template (#30) and F7's
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
 (#42: `Recipe.abbreviation`, `MealPlan.leftover`), F31's convertible units (#46) and F12's
-generation engine (#49) have landed; F13–F14 remain, with F19 (store manager) → F20 (product
-form) supplying the stores the grocery list sorts and filters by, F30 (abbreviation +
+generation engine (#49) and F19's store manager (#52) have landed; F13–F14 remain, with F20
+(product form) assigning Products the stores the grocery list sorts and filters by, F30 (abbreviation +
 leftover UI) building on F29, and F8 and F10 alongside. Phase 4's household deployment is
 F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing
 (F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
@@ -70,10 +70,10 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-The path to F13 is F19 → F20 → F13, each from `main`: F13's engine prerequisite F12 has
-merged (#49), and F19 (store manager) then F20 (product form) supply the stores and store
-assignments its sort and filter need. F30 (the UI) gates nothing in Phase 3's chain. F30,
-F10 and F8 can run beside F19/F20 in worktrees. F30 and F15 both edit the planner grid (see
+The path to F13 is F20 → F13, each from `main`: F13's engine prerequisite F12 has merged
+(#49) and F19's stores exist (#52), so F20 (product form) supplies the store assignments its
+sort and filter need. F30 (the UI) gates nothing in Phase 3's chain. F30, F10 and F8 can
+run beside F20 in worktrees. F30 and F15 both edit the planner grid (see
 *Couplings to honor (planner)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
@@ -100,7 +100,6 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F15** (added 2026-10-13): capture free-text notes about each day that will help inform what recipes to select for the mealplan. For example, if a user adds a note 'Kids have soccer this evening' then they may select a less involved recipe for that day's dinner. notes should be displayed within the corresponding 'Days' column cell.
 - [ ] **F16** (added 2026-10-14): Household deployment at meals.milarachi.app. Run meals4irl on the household Pi 5, following the hosting decision `_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md`: Caddy serves the built frontend and proxies /api to uvicorn on loopback, stripping the prefix (F1's contract, with no VITE_API_BASE_URL needed); uvicorn runs in a Docker container; M4I.db moves to the Pi using an online backup, with a verified restore; Caddy gets a Let's Encrypt certificate via Cloudflare DNS-01, and the name is reachable over Tailscale; the hostname m4i gives a plain-http m4i.local fallback; retires F1's self-signed certificate for phone use. Exit check: camera scanning on iOS Safari and Android Chrome via https://meals.milarachi.app, both on the LAN and over cellular. (intake decisions 2026-10-14: uvicorn runs in a Docker container per the rollout record §3, not systemd; deploy-on-merge is split out as F17; `dev:lan` and the self-signed plugin are removed entirely; meals4irl ships its Caddy site snippet for `homelab`'s Caddyfile to import; `http://m4i.local/` serves meals; gated on Phase 3 closing.)
 - [ ] **F17** (added 2026-10-14): Deploy-on-merge for meals4irl, split from F16: a GitHub Actions test job, and the per-app deploy script the `homelab` poller runs (pre-deploy online backup, migrations, `/api/healthz` check, roll back to the previous image), per the rollout record §3.
-- [ ] **F19** (added 2026-10-15): Store manager (split from F6): GET /stores/, POST /store, GET|PUT|DELETE /store/{id} (409 on delete while a Product references it, preferably via an explicit pre-check), storesAPI.ts, and a StoreManager in Utils after RoomManager (Tailwind + lucide like RoomManager, no MUI).
 - [ ] **F20** (added 2026-10-15): Product form: no ingredient + store picker (split from F6): ProductCreateForm makes the ingredient optional and adds an optional store select; the scan flow skips ingredient resolve/create when the ingredient is blank.
 - [ ] **F21** (added 2026-10-19): DOM-ID-based outside-click detection. (intake decisions 2026-10-19: replace the `getElementById` lookups with React refs so a click outside an open planner panel actually closes it, which it never does today; remove the copied handler in `Utils/_Utils.tsx`.)
 - [ ] **F22** (added 2026-10-19): empty-state UI for users. (intake decisions 2026-10-19: zero users must not be possible, so no empty-state UI; the household's initial user is permanent and cannot be deleted unless the whole account and household is closed; an explicit founder flag on `User` via a user-table rebuild script marks it, Rehan on the live DB, and `DELETE /user/{id}` refuses it with 409; closing a household is out of scope, since no account or household model exists.)
@@ -118,26 +117,25 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| 1 | **F19** — Store manager (Store CRUD + Utils UI) | S | — | 3 |
-| 2 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
-| 3 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
-| 4 | **F8** — Ingredient substitutes link table | S | — | 3 |
-| 5 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| ★ 6 | **F13** — Groceries tab (store order + filter) + entry points **[FOCUS]** | L | F20 | 3 |
-| 7 | **F14** — Restock on check-off | M | F13 | 3 |
-| 8 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 9 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 10 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 11 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 12 | **F22** — Permanent founding user | M | — | 6 |
-| 13 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 14 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 15 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 16 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 17 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 18 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 1 | **F20** — Product form: no ingredient + store picker | M | — | 3 |
+| 2 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
+| 3 | **F8** — Ingredient substitutes link table | S | — | 3 |
+| 4 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
+| ★ 5 | **F13** — Groceries tab (store order + filter) + entry points **[FOCUS]** | L | F20 | 3 |
+| 6 | **F14** — Restock on check-off | M | F13 | 3 |
+| 7 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 8 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 9 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 10 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 11 | **F22** — Permanent founding user | M | — | 6 |
+| 12 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 13 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 14 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 15 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 16 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 17 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 36 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 35 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -157,7 +155,6 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F19 — Store manager** | in-review | `feature/store-manager` | [#52](https://github.com/4IRL/meals4irl/pull/52) |
 | **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
@@ -189,7 +186,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #49 / `6456279`)
+## Baseline: the codebase as it exists today (`main` at #52 / `75e6a6b`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -216,8 +213,8 @@ DDL DEFAULT, so every writer must set it, which the model default does); `User`;
 constraint on `day`; the live table is empty); `Product` (nullable unique barcode, `brand`, package
 size `containerSize`/`containerUnit`, nullable `ingredient_id`, nullable `store_id` FK
 `store.id`, nullable finite float `storeOrder` meaningful only within its `store_id`, null =
-top); `Store` (`name` unique, `color` required `#rrggbb`; model and table only, no router or
-UI); `Room` (hierarchical);
+top); `Store` (`name` unique, stripped and non-blank on create/update, `color` required
+`#rrggbb`; the live table is empty); `Room` (hierarchical);
 `PantryItem` (stock of a Product: required `product_id` with a `product` relationship,
 nullable `room_id`, float `qty` = number of the Product's containers, `expiryDate`,
 `lastStocked`, soft-delete `listed`; no size, unit, brand, store or ingredient of its own;
@@ -257,7 +254,8 @@ the count-path messages name both units, with `ea` shown as `x` ("Cannot convert
 
 **Interfaces.** One router per resource in `backend/routers/`, no path prefix: singular
 item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a trailing slash
-(`GET /rooms/`), plus `GET /product/by_barcode/{barcode}`, `GET /ingredient/{id}/convert`,
+(`GET /rooms/`; `GET /stores/` sorts by name, and `DELETE /store/{id}` is a 409
+`Store is used by N product(s).` while Products reference it), plus `GET /product/by_barcode/{barcode}`, `GET /ingredient/{id}/convert`,
 `POST /recipe/draft` (deterministic stub), `GET /recipe/{id}/canonical`, `GET /healthz`
 (503 with the same body when a dependency is unhealthy). Recipe POST/PUT 409s name the cause
 (orphan FK, duplicate title or other). Recipe and meal-plan responses carry `abbreviation` and
@@ -314,7 +312,9 @@ origins (5173/8000 × http/https; see invariant 10).
   `services/canonical_recipe.py` renders `ea` as `x` too. `frontend/assets/constants.ts`
   mirrors the backend: `countUnits` (`['ea']`), `containerUnitOptions`,
   `ingredientVolumeUnitOptions` (volume units plus `ea`).
-- `frontend/components/Utils/`: users, recipe kinds, `RoomManager`.
+- `frontend/components/Utils/`: users, recipe kinds, `RoomManager`, `StoreManager` (list with
+  color swatches, native color input, inline edit, inline delete confirm showing the backend's
+  409 detail); the Utils tab's inner column scrolls (`overflow-y-auto`).
 - `frontend/api/*API.ts` extend `BaseAPI`; `baseAPI.ts`'s `resolveApiBase` defaults the
   base to same-origin `/api`, overridable at build time by `VITE_API_BASE_URL` (trailing
   slash stripped).
@@ -486,14 +486,23 @@ serial. Monitor between sessions with `gh pr list`, `gh pr checks <n>` and
 > Only the implemented contract of a merged feature that a **remaining** feature builds
 > on, edits or must remove. When the last dependent feature ships, delete the entry.
 
-**F18 — Catalog schema: product table rebuild** (#30). Targeted by F19 (the `store` table),
-F20 (ingredient-less Products, `store_id`), F13 (`store_id`/`storeOrder` sort and
+**F18 — Catalog schema: product table rebuild** (#30). Targeted by F20 (ingredient-less
+Products, `store_id`), F13 (`store_id`/`storeOrder` sort and
 filter) and F17 (its deploy script runs the rebuild scripts). The contract: `store(name
 UNIQUE, color #rrggbb, id)`; `product` columns `…, ingredient_id NULL, store_id NULL FK
 store.id, storeOrder FLOAT NULL, id`, with `storeOrder` rejecting NaN/Infinity at the API;
 `ProductUpdate` may clear `ingredient_id`. Rebuild scripts follow `rebuild_product_table.py`
 (Baseline, Key modules), run as `python -m scripts.<name>`, and stay idempotent and
 backup-gated (`rebuild_pantryitem_table.py` is the second).
+
+**F19 — Store manager** (#52). Targeted by F20 (its store select reads
+`storesAPI.getStores()`) and F13 (store names and colors for its pills and filter). The
+contract: `GET /stores/` (sorted by name), `POST /store`, `GET|PUT|DELETE /store/{id}`, all
+returning `StorePublic` (`id`, `name`, `color`); duplicate name → 409 `Store already exists.`;
+bad color or blank name → 422; deleting a store Products reference → 409
+`Store is used by N product(s).`. `frontend/api/storesAPI.ts` (`createStore`, `getStores`,
+`getStore`, `updateStore`, `deleteStore`) and `Store`/`StoreCreate`/`StoreUpdate` in
+`frontend/types/MealPlanTypes.ts`.
 
 **F11 — Standing grocery list: model + API** (#39). Targeted by F13 (renders, checks off
 and manually adds lines) and F14 (restocks on check-off). The contract:
@@ -583,9 +592,15 @@ on F14 risk (a).
   simplify the duplicate-group query; test a `leftover` True → False PUT, a recipe-side
   missing-column abort and a row-count-mismatch abort. None may change the recipe/mealplan DDL or model columns. Promote
   through `/new-feature`, or fold the `MealPlanUpdate` one into F30, which edits meal plans. S.
-- **Store/storeOrder invariants for F19/F20** *(from #30 type review)*: `Store.name` accepts
-  empty/whitespace; `color` case is not normalized; `storeOrder` may be set while `store_id`
-  is null; per-FK 409 messages would need `session.get` pre-checks.
+- **Store/storeOrder invariants for F20** *(from #30 type review; F19 #52 closed the blank-name
+  one)*: `color` case is not normalized; `storeOrder` may be set while `store_id` is null;
+  per-FK 409 messages would need `session.get` pre-checks.
+- **Open push-review minors from #52** *(`plans/store-manager/reviews/push-review-feature-store-manager.md`)*:
+  StoreManager should clear a stale error on edit/delete start and hide the empty state after a
+  failed load; tests for Utils mounting StoreManager, the delete race backstop, a PUT resending
+  the unchanged name, Enter-to-submit and blank-name Save; optionally `is_fk_violation()`
+  discrimination in `routers/stores.py` and a trimmed StoreManager header comment. Promote
+  through `/new-feature` or fold into F20, which touches the store UI's consumer. S.
 - **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: the deployment half
   is now F16 + F17, following the 2026-10-11 and 2026-10-13 hosting decisions (Caddy with
   Let's Encrypt via Cloudflare DNS-01, not `tailscale cert`; rejected earlier:
@@ -970,47 +985,6 @@ check can poll its status code. (c) Where the migration list comes from
 
 ---
 
-## F19 — Store manager · Phase 3 · Effort S · (added 2026-10-15)
-
-**Goal.** The household can list, add, rename, recolor and delete stores from the Utils
-tab, so Products have stores to point at ([Feature list](#feature-list-intake-record)).
-
-**Rank rationale.** F20's store picker and F13's store pills and filter need real stores;
-small and self-contained now that F18 has shipped the table.
-
-**Dependencies.** None open (F18 merged, #30: the `Store` table and `product.store_id`).
-
-**Sizing.** 3/14 (surfaces 1 — API + Utils UI, coupling 1 — reads invariant 10's trailing-slash
-literals, capabilities 1) → **S**; split check pass.
-
-**Assumed starting state** = **Baseline**. Verify:
-`ls backend/routers | grep -i store` prints nothing; `grep -rln "class Store" backend/models`
-hits.
-
-**Expected end state** (repo-checkable):
-- `backend/routers/stores.py`, registered in `app.py`: `GET /stores/`, `POST /store`,
-  `GET|PUT|DELETE /store/{id}`; PUT through `routers/_utils.apply_update`. A duplicate name
-  returns 409; a malformed `color` returns 422. Deleting a store that a Product still
-  references returns 409, preferably through an explicit pre-check rather than relying on
-  the FK error.
-- `frontend/api/storesAPI.ts` extends `BaseAPI` (literals match the trailing-slash routes,
-  invariant 10); a `Store` type in `frontend/types/`.
-- `frontend/components/Utils/StoreManager.tsx`, rendered in `_Utils.tsx` after
-  `RoomManager`, styled like `RoomManager` (Tailwind + `lucide-react`, no MUI): list with
-  color swatches, add, inline edit, delete with the 409 surfaced as a message.
-- `Utils.test.tsx` mocks `StoreManager` the way it mocks `RoomManager`.
-- All suites green.
-
-**Test-suite deltas.** New `backend/tests/test_stores_router.py` (CRUD, 404s, unique name,
-color validation, delete-while-referenced 409); `StoreManager.test.tsx` and a
-`storesAPI` test.
-
-**Open risks / decisions.** (a) Color input: a native `<input type="color">` or a fixed
-palette. (b) Whether deleting a store should instead offer to clear `store_id` on its
-Products (default: 409 only).
-
----
-
 ## F20 — Product form: no ingredient + store picker · Phase 3 · Effort M · (added 2026-10-15)
 
 **Goal.** When a scan creates a Product, the ingredient is optional (non-food items such
@@ -1019,13 +993,13 @@ as paper towels) and a store can be chosen ([Feature list](#feature-list-intake-
 **Rank rationale.** Without it, `store_id` is never set through the UI and F13's store
 sort and filter have nothing to show.
 
-**Dependencies.** F19 (hard: stores to pick from, `storesAPI.ts`). F31 merged (#46: the
+**Dependencies.** None open. F19 merged (#52: stores to pick from, `storesAPI.getStores`). F31 merged (#46: the
 create form's container-unit and Per Unit selects already offer only measures and `x`).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
-**Assumed starting state** = F19's *Expected end state* (on top of the Baseline, which
-includes F7's Product-only pantry).
+**Assumed starting state** = **Baseline** (which includes F7's Product-only pantry and F19's
+store manager).
 
 **Expected end state** (repo-checkable):
 - `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx` makes the ingredient
@@ -1379,7 +1353,7 @@ fill lunch two days later as leftovers ([Feature list](#feature-list-intake-reco
 from F9 on 2026-10-21 (dd-261021-005).
 
 **Rank rationale.** User-visible payoff of F29; nothing in Phase 3's grocery chain waits on
-it, so it can run beside F19/F20.
+it, so it can run beside F20.
 
 **Dependencies.** None open. F29 merged (#42: the `abbreviation` and `leftover` fields and the `PUT /recipe/{id}` route).
 
@@ -1426,7 +1400,7 @@ the dinner's users (invariant 8).
 ```
 Catalog:        F10                                  (independent since F7, #32)
 Grocery:      ★ F13 ──► F14                            (F11 #39, F29 #42, F31 #46, F12 #49 merged)
-Stores:         F19 ──► F20 ─────────► F13
+Stores:         F20 ─────────► F13                    (F19 merged, #52)
 Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
@@ -1442,7 +1416,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
                       F24 ──► [human gate: paste → review → save on a real phone]
 ```
 
-- **Hard chains:** F13 → F14 → F16 → F17; F19 → F20 → F13;
+- **Hard chains:** F13 → F14 → F16 → F17; F20 → F13;
   F23 → F24 → {F25, F26, F27, F28}.
 - **Soft preferences:** F10, F8, F15, F21, F22 and F30 are free-floating and can run in a
   worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
@@ -1481,8 +1455,8 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   `product.store_id`/`storeOrder` (columns from F18, stores from F19, assignment from F20),
   with ingredient-only lines on top in every filter. F14 restores archived pantry rows
   rather than duplicating them (invariant 5).
-- **Couplings to honor (API clients):** every new API client (`storesAPI`, `GroceryAPI`,
-  `DailyNoteAPI`) goes through the same-origin `/api` base and matches the backend's
+- **Couplings to honor (API clients):** every new API client (`GroceryAPI`, `DailyNoteAPI`;
+  `storesAPI` already does) goes through the same-origin `/api` base and matches the backend's
   trailing-slash routes exactly (invariant 10); no feature widens the CORS allowlist.
 - **Couplings to honor (deployment):** F16's Caddy snippet is the production form of
   invariant 10's dev proxy, so both strip `/api` the same way. F18/F7's table-rebuild
