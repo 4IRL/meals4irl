@@ -43,9 +43,10 @@
 
 ## Where the work stands
 
-**★FOCUS: `F12` — Grocery generation engine (visible week)** (runnable; branch
-`feature/grocery-engine`). Its prerequisite F31 (convertible units) merged as #46. See
-*Shortest path to the focus feature* below.
+**★FOCUS: `F13` — Groceries tab (store order + filter) + entry points** (gated on F19 →
+F20; branches from `feature/grocery-engine`). F12, the generation engine it builds on, is
+built and in review as #49, held open to ship with F13 (below). See *Shortest path to the
+focus feature* below.
 
 **F12 and F13 ship together (owner, 2026-12-04).** F12's PR #49 is complete (backend only,
 gates green, push review passed) but stays open until F13 gives it a UI, so both are
@@ -76,11 +77,10 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-Nothing gates F12: `main` is green and its prerequisites (F11 #39, F29 #42, F31 #46) have
-all merged. The grocery critical path is F12 → F13 → F14. F12 is the largest remaining
-Phase 3 feature (intake estimate L, unscored): re-score it at planning, where a §4.2 split
-may fire. F30 (the UI) gates nothing in Phase 3's chain. F10, F19, F8 and F30 can run
-beside F12 in worktrees; F19 and F20 must both land before F13. F30 and F15 both edit the
+F12 is built (#49, held open for F13). The path to ★FOCUS F13 is F19 → F20, both run
+from `main` as usual, then F13 on a branch cut from `feature/grocery-engine` (F13's
+*Branch exception*). The grocery critical path continues F13 → F14. F30 (the UI) gates
+nothing in Phase 3's chain. F10, F8 and F30 can run beside F19/F20 in worktrees. F30 and F15 both edit the
 planner grid (see *Couplings to honor (planner)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
@@ -126,13 +126,13 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F12** — Grocery generation engine (visible week) **[FOCUS]** | L | — | 3 |
+| 1 | **F12** — Grocery generation engine (visible week) (built; #49 held for F13) | L | — | 3 |
 | 2 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
 | 3 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
 | 4 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
 | 5 | **F8** — Ingredient substitutes link table | S | — | 3 |
 | 6 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| 7 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
+| ★ 7 | **F13** — Groceries tab (store order + filter) + entry points **[FOCUS]** | L | F12, F20 | 3 |
 | 8 | **F14** — Restock on check-off | M | F13 | 3 |
 | 9 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
 | 10 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
@@ -171,8 +171,8 @@ not on every reconcile.
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
-| **F12 — Grocery generation engine** ★FOCUS | in-review | `feature/grocery-engine` | [#49](https://github.com/4IRL/meals4irl/pull/49) |
-| **F13 — Groceries tab** | pending | `feature/groceries-tab` | — |
+| **F12 — Grocery generation engine** | in-review | `feature/grocery-engine` | [#49](https://github.com/4IRL/meals4irl/pull/49) |
+| **F13 — Groceries tab** ★FOCUS | pending | `feature/groceries-tab` | — |
 | **F14 — Restock on check-off** | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |
@@ -658,7 +658,7 @@ small and frontend-only.
 
 ---
 
-## F12 — Grocery generation engine (visible week) · Phase 3 · Effort L · ★FOCUS · (added 2026-10-13)
+## F12 — Grocery generation engine (visible week) · Phase 3 · Effort L · (added 2026-10-13)
 
 **Goal.** Generating for the planner's visible week adds that week's shortfall (needs minus
 pantry stock minus what the list already holds) to the standing list, correctly enough to
@@ -673,9 +673,9 @@ and never duplicates or drops lines (owner decision, 2026-10-13).
 **Sizing.** unscored (intake estimate L); split check pending.
 
 **Assumed starting state** = **Baseline**, plus F11's, F29's and F31's shipped contracts
-(Completed-feature contracts). The local, unpushed `feature/grocery-engine` branch
-holds only an "F12 in-progress" status commit from the stopped 2026-10-23 run; restart from
-`main` (delete or reset it).
+(Completed-feature contracts). F12 is implemented on `feature/grocery-engine`, pushed as
+PR #49 (in-review) and held open to ship with F13 (owner, 2026-12-04): never delete or reset
+that branch; F13 branches from it.
 
 **Expected end state** (repo-checkable):
 - A pure service in `backend/services/` and an endpoint taking the week (e.g.
@@ -759,7 +759,7 @@ against `lines` so each line shows once.
 
 ---
 
-## F13 — Groceries tab (store order + filter) + entry points · Phase 3 · Effort L · (added 2026-10-13)
+## F13 — Groceries tab (store order + filter) + entry points · Phase 3 · Effort L · ★FOCUS · (added 2026-10-13)
 
 **Goal.** The Groceries tab is real: one line per Product or Ingredient, check-off hides a
 line, lines sort by store order with a store filter, and the list is fed from the planner
@@ -776,9 +776,11 @@ verification through `npm run dev:lan` (until F16 retires it).
 
 **Branch exception (owner, 2026-12-04; see *Where the work stands*).** F12 is not on `main`:
 its PR #49 is held open to ship with F13. Before `/run-feature F13`, create the branch from
-F12's and bring in `main`: `git branch feature/groceries-tab feature/grocery-engine`, then
-`git checkout feature/groceries-tab && git merge main` (this carries F19/F20), and return to
-`main`; `/run-feature` then checks out the existing branch. F13's PR targets `main` and
+F12's and bring in `main`, once F19 and F20 have merged: run
+`~/.claude/hooks/gh-app-token/gh-git.sh fetch origin`, then `git branch feature/groceries-tab
+origin/feature/grocery-engine`, `git checkout feature/groceries-tab && git merge main` (this
+carries F19/F20; resolve META-PLAN conflicts by keeping `main`'s ★FOCUS/hold text and the
+branch's F12 re-score), and return to `main`; `/run-feature` then checks out the existing branch. F13's PR targets `main` and
 includes F12's commits, so its push review re-reads F12's code. When it merges, #49 shows
 merged: fold back F12, then F13.
 
@@ -1507,7 +1509,7 @@ the dinner's users (invariant 8).
 
 ```
 Catalog:        F10                                  (independent since F7, #32)
-Grocery:      ★ F12 ──► F13 ──► F14                    (F11 #39, F29 #42, F31 #46 merged)
+Grocery:        F12 ══► ★ F13 ──► F14                  (F12 built, #49 held; ══ = one PR)
 Stores:         F19 ──► F20 ─────────► F13
 Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
 Substitutes:    F8                                   (independent; swap UI later)
@@ -1524,6 +1526,8 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
                       F24 ──► [human gate: paste → review → save on a real phone]
 ```
 
+- **Ship together (owner, 2026-12-04):** F12 and F13 merge to `main` as one PR (F13's,
+  carrying F12's commits; #49 then shows merged). Fold back F12, then F13.
 - **Hard chains:** F12 → F13 → F14 → F16 → F17; F19 → F20 → F13;
   F23 → F24 → {F25, F26, F27, F28}.
 - **Soft preferences:** F10, F8, F15, F21, F22 and F30 are free-floating and can run in a
