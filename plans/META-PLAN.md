@@ -43,24 +43,25 @@
 
 ## Where the work stands
 
-**★FOCUS: `F12` — Grocery generation engine (visible week)** (runnable; branch
-`feature/grocery-engine`). Its prerequisite F31 (convertible units) merged as #46. See
+**★FOCUS: `F13` — Groceries tab (store order + filter) + entry points** (gated on F19 →
+F20; branch `feature/groceries-tab`). Its engine prerequisite F12 merged as #49. See
 *Shortest path to the focus feature* below.
 
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that has landed: F18's schema and rebuild template (#30) and F7's
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
-(#42: `Recipe.abbreviation`, `MealPlan.leftover`) and F31's convertible units (#46) have
-landed; F12–F14 remain, with F19 (store manager) → F20 (product form) supplying the stores the
-grocery list sorts and filters by, F30 (abbreviation + leftover UI) building on F29, and F8
-and F10 alongside. Phase 4's household deployment is F16 (go-live at `meals.milarachi.app`)
-→ F17 (deploy-on-merge), gated on Phase 3 closing (F14) and on the external `homelab` step 1
-(`milarachi-factory` bootstrap). Phase 4's kiosk and PWA work, and the rest of Phases 5–6, get F-IDs
-through `/new-feature` when they come up. F15, F21 and F22 (Phase 6: per-day notes, planner
-outside-click, permanent founding user) already have one and are free-floating, runnable
-whenever the owner picks them up. Phase 5's recipe ingestion is F23 (the format) → F24
-(shared draft review → save flow) → F25–F28 (one source each: pasted text, website URLs,
-cooking videos, photos); F23 has no prerequisites but sits after Phase 4 by phase order.
+(#42: `Recipe.abbreviation`, `MealPlan.leftover`), F31's convertible units (#46) and F12's
+generation engine (#49) have landed; F13–F14 remain, with F19 (store manager) → F20 (product
+form) supplying the stores the grocery list sorts and filters by, F30 (abbreviation +
+leftover UI) building on F29, and F8 and F10 alongside. Phase 4's household deployment is
+F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing
+(F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
+and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
+up. F15, F21 and F22 (Phase 6: per-day notes, planner outside-click, permanent founding
+user) already have one and are free-floating, runnable whenever the owner picks them up.
+Phase 5's recipe ingestion is F23 (the format) → F24 (shared draft review → save flow) →
+F25–F28 (one source each: pasted text, website URLs, cooking videos, photos); F23 has no
+prerequisites but sits after Phase 4 by phase order.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -69,11 +70,11 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-Nothing gates F12: `main` is green and its prerequisites (F11 #39, F29 #42, F31 #46) have
-all merged. The grocery critical path is F12 → F13 → F14. F12 was re-scored M at
-planning (2026-11-26); the split check passed. F30 (the UI) gates nothing in Phase 3's
-chain. F10, F19, F8 and F30 can run beside F12 in worktrees; F19 and F20 must both land
-before F13. F30 and F15 both edit the planner grid (see *Couplings to honor (planner)*).
+The path to F13 is F19 → F20 → F13, each from `main`: F13's engine prerequisite F12 has
+merged (#49), and F19 (store manager) then F20 (product form) supply the stores and store
+assignments its sort and filter need. F30 (the UI) gates nothing in Phase 3's chain. F30,
+F10 and F8 can run beside F19/F20 in worktrees. F30 and F15 both edit the planner grid (see
+*Couplings to honor (planner)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -94,7 +95,6 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 - [ ] **F8** (added 2026-10-13): Ingredient substitutes: a link table to back the later swap UI.
 - [ ] **F10** (added 2026-10-13): Scan to attach a barcode to an existing Product from the pantry list.
-- [ ] **F12** (added 2026-10-13): Standing grocery list (rewrite of F3): generation engine for the planner's visible week; "to taste" and leftover meals skipped. (amended 2026-10-13: generation always diffs needs against pantry + current list and adds only the shortfall, so regenerating never duplicates; the shortfall function is reusable; `manual` lines, including generated lines the user re-quantified, are counted but never modified.) (amended 2026-10-25: depends on F31, convertible units; the owner's 2026-10-23 answers to risks (d) and (e) and the aggregation unit are recorded in its section; (e) narrows never-modify to unchecked `manual` lines, since a checked line with a shortfall is reset as `generated`.)
 - [ ] **F13** (added 2026-10-13): Standing grocery list (rewrite of F4): Groceries tab, check-off hides a line, sorted by store order with a store filter.
 - [ ] **F14** (added 2026-10-13): Standing grocery list (rewrite of F5): check-off restocks the pantry automatically. (amended 2026-10-13: was an offer, now automatic; restock goes into the latest room for previously stocked Products or no room for new ones; rooms are fixed manually afterwards.)
 - [ ] **F15** (added 2026-10-13): capture free-text notes about each day that will help inform what recipes to select for the mealplan. For example, if a user adds a note 'Kids have soccer this evening' then they may select a less involved recipe for that day's dinner. notes should be displayed within the corresponding 'Days' column cell.
@@ -118,27 +118,26 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F12** — Grocery generation engine (visible week) **[FOCUS]** | M | — | 3 |
-| 2 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
-| 3 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
-| 4 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
-| 5 | **F8** — Ingredient substitutes link table | S | — | 3 |
-| 6 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| 7 | **F13** — Groceries tab (store order + filter) + entry points | L | F12, F20 | 3 |
-| 8 | **F14** — Restock on check-off | M | F13 | 3 |
-| 9 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 10 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 11 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 12 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 13 | **F22** — Permanent founding user | M | — | 6 |
-| 14 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 15 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 16 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 17 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 18 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 19 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 1 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
+| 2 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
+| 3 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
+| 4 | **F8** — Ingredient substitutes link table | S | — | 3 |
+| 5 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
+| ★ 6 | **F13** — Groceries tab (store order + filter) + entry points **[FOCUS]** | L | F20 | 3 |
+| 7 | **F14** — Restock on check-off | M | F13 | 3 |
+| 8 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 9 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 10 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 11 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 12 | **F22** — Permanent founding user | M | — | 6 |
+| 13 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 14 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 15 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 16 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 17 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 18 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 39 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 37 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -163,8 +162,7 @@ not on every reconcile.
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
-| **F12 — Grocery generation engine** ★FOCUS | in-review | `feature/grocery-engine` | [#49](https://github.com/4IRL/meals4irl/pull/49) |
-| **F13 — Groceries tab** | pending | `feature/groceries-tab` | — |
+| **F13 — Groceries tab** ★FOCUS | pending | `feature/groceries-tab` | — |
 | **F14 — Restock on check-off** | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |
@@ -191,7 +189,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #46 / `0bbee44`)
+## Baseline: the codebase as it exists today (`main` at #49 / `6456279`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -245,14 +243,17 @@ script); from then on its DDL is frozen. Unit columns are enum-typed via
 (`values_stored_enum(volumeUnitsEnum, countUnitsEnum)`), so a density is mass per volume or
 mass per each; `densityUnitsEnum` covers both (`g/mL`, `g/ea`, …). A multi-enum column
 (`Ingredient.volumeUnit`, `Product.containerUnit`, `GroceryListItem.unit`) reads back plain
-strings, never enum members. `x` is never a column value: the API rejects it (422) and only
+strings, never enum members; `enums.unit_value` reads any unit column as its plain value
+string either way. `x` is never a column value: the API rejects it (422) and only
 `convert_quantity` accepts it, as an alias of `ea`. The seed egg is 50 g per `ea`.
 `models/_validators.reject_non_finite` is the shared NaN/Infinity field validator.
 `backend/services/unit_conversion.py` holds the conversion math: `convert_quantity` resolves
-mass, volume and count families (`normalize_unit` maps `x` → `ea`), bridges mass ↔ volume
-through a per-volume density and mass ↔ `ea` through a per-`ea` density, and raises a
-`ValueError` (a 400 from `GET /ingredient/{id}/convert`) for count ↔ volume or a density of
-the wrong kind.
+mass, volume and count families (`normalize_unit` maps `x` → `ea`; `unit_family` returns a
+recognized unit's family, `ValueError` otherwise), bridges mass ↔ volume through a
+per-volume density and mass ↔ `ea` through a per-`ea` density, and raises a `ValueError` (a
+400 from `GET /ingredient/{id}/convert`) for count ↔ volume or a density of the wrong kind;
+the count-path messages name both units, with `ea` shown as `x` ("Cannot convert x to mL:
+…").
 
 **Interfaces.** One router per resource in `backend/routers/`, no path prefix: singular
 item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a trailing slash
@@ -267,7 +268,10 @@ only unless `include_checked=true`), `POST /grocery_item` (an upsert: an existin
 that Product/Ingredient is unchecked, gets the posted `qty`/`unit`, never summed, and becomes
 `manual`), and `PUT|DELETE /grocery_item/{id}`, with no single-item GET. A PUT that sets
 `qty` or `unit` makes the line `manual`, but a PUT of `checked` alone leaves `source` as it is.
-A `unit` on a product line is a 422.
+A `unit` on a product line is a 422. A UNIQUE collision from two concurrent writes for the
+same target is a 409 whose detail says to retry (`_integrity_detail` in
+`routers/grocery_items.py`). `POST /grocery_items/generate?start_date=YYYY-MM-DD` writes the
+week's shortfall onto the list (F12 contract under Completed-feature contracts).
 FK violations map to 409 via `is_fk_violation()` (SQLite does not name the column, so
 product's 409 reads "Referenced ingredient or store does not exist.", pantry's
 "Referenced product or room does not exist." and the grocery list's "Referenced product or
@@ -280,7 +284,11 @@ origins (5173/8000 × http/https; see invariant 10).
 
 **Key modules / UI.**
 - `frontend/components/M4I.tsx`: tab shell (Meals, Pantry, Groceries, Utils); the
-  Groceries tab is a static mock (`sampleGrocery`).
+  Groceries tab is a static mock (`sampleGrocery`), and no frontend calls the grocery API.
+- `backend/services/grocery_generation.py`: the pure generation engine (no Session, no
+  queries): `collate_needs`, `shortfall`, `availability_from`, `rank_products` and
+  `plan_generation`; the generate route in `routers/grocery_items.py` loads the rows, applies
+  the planned writes and commits.
 - `frontend/components/MealPlanner/`: planner grid, recipe panel, create-recipe modal;
   logic split into `_MealPlannerFunctions/`.
 - `frontend/components/Pantry/`: pantry table (Item = Product name, size/unit from the
@@ -299,8 +307,10 @@ origins (5173/8000 × http/https; see invariant 10).
   `unitLabel` and `formatQtyUnit` (`12x`, `2 cup`) back the product label, the pantry size
   cell, the Edit modal, ScanModal's `InstanceList`, the unit selects and the recipe panel's
   `IngredientUnitConverter`; option values and API payloads stay `ea`. The converter treats
-  `x` as `ea`, offers the line's own unit family first and opens only with two or more
-  options (mass ↔ `x` with a per-`ea` density, mass ↔ volume with a per-volume one).
+  `x` as `ea` through `format.ts`'s exported `normalizeUnit` (the frontend mirror of the
+  backend's `x` → `ea` alias), offers the line's own unit family first and opens only
+  with two or more options (mass ↔ `x` with a per-`ea` density, mass ↔ volume with a
+  per-volume one).
   `services/canonical_recipe.py` renders `ea` as `x` too. `frontend/assets/constants.ts`
   mirrors the backend: `countUnits` (`['ea']`), `containerUnitOptions`,
   `ingredientVolumeUnitOptions` (volume units plus `ea`).
@@ -351,8 +361,8 @@ origins (5173/8000 × http/https; see invariant 10).
   a missing table or legacy column, or a failed `foreign_key_check` or row count. On the live
   DB it is now a no-op ("already rebuilt"); tests in `backend/tests/test_rebuild_recipe_mealplan_tables.py`.
 
-**Tests & CI.** Backend 566 passed / 5 skipped (the skips are the deferred DailyNote
-contracts in `backend/tests/test_deferred_features.py`); frontend 33 files / 368 tests;
+**Tests & CI.** Backend 683 passed / 5 skipped (the skips are the deferred DailyNote
+contracts in `backend/tests/test_deferred_features.py`); frontend 33 files / 371 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
 
@@ -477,7 +487,7 @@ serial. Monitor between sessions with `gh pr list`, `gh pr checks <n>` and
 > on, edits or must remove. When the last dependent feature ships, delete the entry.
 
 **F18 — Catalog schema: product table rebuild** (#30). Targeted by F19 (the `store` table),
-F20 (ingredient-less Products, `store_id`), F12–F13 (`store_id`/`storeOrder` sort and
+F20 (ingredient-less Products, `store_id`), F13 (`store_id`/`storeOrder` sort and
 filter) and F17 (its deploy script runs the rebuild scripts). The contract: `store(name
 UNIQUE, color #rrggbb, id)`; `product` columns `…, ingredient_id NULL, store_id NULL FK
 store.id, storeOrder FLOAT NULL, id`, with `storeOrder` rejecting NaN/Infinity at the API;
@@ -485,33 +495,33 @@ store.id, storeOrder FLOAT NULL, id`, with `storeOrder` rejecting NaN/Infinity a
 (Baseline, Key modules), run as `python -m scripts.<name>`, and stay idempotent and
 backup-gated (`rebuild_pantryitem_table.py` is the second).
 
-**F11 — Standing grocery list: model + API** (#39). Targeted by F12 (writes lines), F13
-(renders, checks off and manually adds them) and F14 (restocks on check-off). The contract:
+**F11 — Standing grocery list: model + API** (#39). Targeted by F13 (renders, checks off
+and manually adds lines) and F14 (restocks on check-off). The contract:
 one `grocerylistitem` row per Product or Ingredient (exactly one target, each unique,
 `ON DELETE CASCADE`). A product line's `qty` counts containers and its `unit` is null. An
 ingredient line's `qty` is an amount in its required `IngredientLineUnit` (mass | volume |
 `ea`). `checked` means bought and hidden from the default list. **`source` records who owns
 the quantity.** `manual` lines (created by `POST /grocery_item`, or any PUT that sets `qty` or
-`unit`) are never written by generation (F12 narrows this, owner 2026-10-23: a checked line
-with a positive shortfall may be reset as `generated`; F12 risk (e)). A PUT of `checked`
-alone leaves `source` unchanged, and the API never writes `source` directly. A manual re-add
-of an existing line unchecks it and sets its `qty`/`unit` to the posted values, never
-summing. A checked line keeps its Product/Ingredient's unique slot. List responses embed the
-Product (`store_id`, `storeOrder`) and the Ingredient. Routes and 409/422 behavior are as in
-Baseline *Interfaces*; a rebuild of `product` or `ingredient` must keep invariant 12.
+`unit`) are never written by generation while unchecked (a checked line with a positive
+shortfall is reset as `generated`; see the F12 contract). A PUT of `checked` alone leaves
+`source` unchanged, and the API never writes `source` directly. A manual re-add of an
+existing line unchecks it and sets its `qty`/`unit` to the posted values, never summing. A
+checked line keeps its Product/Ingredient's unique slot. List responses embed the Product
+(`store_id`, `storeOrder`) and the Ingredient. Routes and 409/422 behavior are as in Baseline
+*Interfaces*; a rebuild of `product` or `ingredient` must keep invariant 12.
 
-**F29 — Recipe/meal-plan schema: abbreviation + leftover** (#42). Targeted by F12 (skips
-`leftover` meal plans), F30 (sets and shows `abbreviation`, labels and creates `leftover`
-lunches, edits recipes through `PUT /recipe/{id}`) and F17 (its deploy script runs the
-rebuild). The contract: `recipe.abbreviation VARCHAR NULL` (stripped, blank → null, not
-unique, uncapped; on `RecipeBase`, so in every recipe response and the nested create body,
-and on `RecipeUpdate`, where null clears it); `recipe` `UNIQUE(title)`; `mealplan.leftover
-BOOLEAN NOT NULL` with no DDL DEFAULT (model default false; explicit null is 422 on POST and
-PUT; lax bool coercion like the repo's other bools). `rebuild_recipe_mealplan_tables.py` is
-idempotent and backup-gated and keeps the data policy in invariant 2.
+**F29 — Recipe/meal-plan schema: abbreviation + leftover** (#42). Targeted by F30 (sets and
+shows `abbreviation`, labels and creates `leftover` lunches, edits recipes through
+`PUT /recipe/{id}`) and F17 (its deploy script runs the rebuild). The contract:
+`recipe.abbreviation VARCHAR NULL` (stripped, blank → null, not unique, uncapped; on
+`RecipeBase`, so in every recipe response and the nested create body, and on `RecipeUpdate`,
+where null clears it); `recipe` `UNIQUE(title)`; `mealplan.leftover BOOLEAN NOT NULL` with
+no DDL DEFAULT (model default false; explicit null is 422 on POST and PUT; lax bool coercion
+like the repo's other bools). `rebuild_recipe_mealplan_tables.py` is idempotent and
+backup-gated and keeps the data policy in invariant 2.
 
-**F31 — Convertible units** (#46). Targeted by F12 (converts every need and stock row), F13
-(its manual-add unit picker and line display) and F20 (edits the same Product create form).
+**F31 — Convertible units** (#46). Targeted by F13 (its manual-add unit picker and line
+display) and F20 (edits the same Product create form).
 The contract: `ContainerUnit` = mass | volume | `ea`; `Ingredient.volumeUnit` holds a volume
 unit or `ea`, and it reads back as a plain string (never call `.value` on it);
 `services/unit_conversion.convert_quantity(qty, from_unit, to_unit, density=…,
@@ -520,6 +530,35 @@ converts mass ↔ `ea` only through a per-`ea` density and raises `ValueError` f
 cannot bridge, which a caller reports rather than drops. The frontend shows `ea` as `x`
 through `frontend/lib/format.ts` (`unitLabel`, `formatQtyUnit`) and sends `ea`
 (invariant 13). Stored recipe links with unit `x` are left as they are.
+
+**F12 — Grocery generation engine** (#49). Targeted by F13 (calls the endpoint and renders
+`manualConflicts`, `unresolved`, `reset` and `sufficient`), F14 (closes the pre-F14 gap
+below for product lines) and the recipe-sufficiency views (Deferred follow-ups; they reuse
+the shortfall function). The contract: `POST /grocery_items/generate?start_date=YYYY-MM-DD`
+(required; a 7-day half-open window from `start_date`, Sunday not enforced; 422 when missing
+or malformed; a UNIQUE race with a concurrent write is a 409 with the retry hint) returns
+`GroceryGenerateResult {lines, manualConflicts, unresolved, sufficient, reset}`. Generation
+is a diff: shortfall = the week's needs − listed pantry stock − unchecked list lines, with a
+shared (broadcast) meal counted once and `leftover` meals and "to taste" (null `qty`) links
+skipped. It never modifies an unchecked `manual` line, which it reports in `manualConflicts`
+(`qty`, `neededQty`, `unit`) instead, and apart from the reset below it never lowers or
+deletes a line. A checked line with a positive shortfall is unchecked and reset to the
+shortfall as `generated`, and is listed in both `reset` (ids) and `lines` (every line
+written); a checked line with no shortfall stays as it is. Product targets: the first
+Product, ranked by its latest `PantryItem.lastStocked` (listed or archived rows) then `id`
+desc with never-stocked Products after, that a need converts to; it gets whole containers,
+at least 1 while a shortfall remains. Without one, an ingredient line takes the shortfall in
+the existing unchecked line's unit, else in the base unit g / mL / `ea`, rounded up (`ea` to
+a whole count, mass and volume to 2 decimals); differences are rounded to 4 decimals so
+conversion drift adds nothing. A need or stock amount that cannot convert goes to
+`unresolved` (one entry per distinct `(ingredient_id, recipe_id, qty, unit, reason)`), never
+silently dropped or stored as free text. `sufficient` is true only with no lines, conflicts
+or unresolved entries. The pure, reusable functions live in `services/grocery_generation.py`
+(`shortfall`, `availability_from`, `plan_generation`). **Pre-F14 gap** (accepted by the
+owner, 2026-10-25): until F14 ships, checked (bought) lines are neither restocked nor
+counted as available, so regenerating after a shopping trip resets every bought line whose
+need the pantry does not cover. Whether the gap outlives F14 for ingredient-only lines turns
+on F14 risk (a).
 
 ## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)
 
@@ -556,11 +595,21 @@ through `frontend/lib/format.ts` (`unitLabel`, `formatQtyUnit`) and sends `ea`
   cook mode whose "mark cooked" decrement clamps pantry stock at zero and flags
   shortfalls, wake lock; hardware research in `plans/kiosk/research-kiosk-hardware.md`)
   and the installable PWA with the all-functions-on-mobile audit.
-- **Recipe-sufficiency views** *(owner idea, 2026-10-13; enter through `/new-feature`
-  after F12)*: a per-recipe indicator in the planner's recipe-selection pane (do pantry +
-  grocery list cover it?) and a minimizable recipe explorer on the pantry tab (recipes
-  makeable from the pantry alone). Both reuse F12's shortfall function with a different
+- **Recipe-sufficiency views** *(owner idea, 2026-10-13; enter through `/new-feature`)*: a
+  per-recipe indicator in the planner's recipe-selection pane (do pantry + grocery list
+  cover it?) and a minimizable recipe explorer on the pantry tab (recipes makeable from the
+  pantry alone). Both reuse the F12 contract's `shortfall` function with a different
   availability source.
+- **Open push-review minors from #49** *(`plans/grocery-engine/reviews/push-review-feature-grocery-engine.md`)*:
+  drop the unreachable delta guard, consolidate the conversion-trial helpers, build the
+  count-path error prefix lazily, add a generate-endpoint UNIQUE-race test, drop bare plan
+  labels from service comments, re-wrap the `plan_generation` docstring and make the
+  `_target_for` zip `strict=True`; optionally a `LineWrite` validator, a typed `reason` and a
+  frozen `_GenerationInputs`. Promote through `/new-feature`. S.
+- **Planner week selector** *(owner, 2026-12-04)*: the planner only shows the current week
+  (TODO in `frontend/components/MealPlanner/_MealPlannerStates.tsx`), though ROADMAP and F13
+  say "visible week"; the generate endpoint already takes any `start_date`. Owner to intake
+  through `/new-feature`, ideally before F13.
 - **Phase 6 inputs** *(from the pre-adoption roadmap)*: the NavBar Utilities tab's
   active-state bug (`frontend/components/NavBar.tsx` checks `view === 'groceries'` on the
   Utilities button). The DailyNote router that was listed here is now F15.
@@ -600,8 +649,8 @@ chain.
 **Test-suite deltas.** New `backend/tests/test_ingredient_substitutes*.py`.
 
 **Open risks / decisions.** (a) Whether deleting an Ingredient cascades its substitute
-rows or is blocked (409). (b) Whether F12 uses substitutes at all before the swap UI
-(default: no).
+rows or is blocked (409). (b) Whether grocery generation (the F12 contract) uses
+substitutes before the swap UI (default: no; it does not today).
 
 ---
 
@@ -635,108 +684,7 @@ small and frontend-only.
 
 ---
 
-## F12 — Grocery generation engine (visible week) · Phase 3 · Effort M · ★FOCUS · (added 2026-10-13)
-
-**Goal.** Generating for the planner's visible week adds that week's shortfall (needs minus
-pantry stock minus what the list already holds) to the standing list, correctly enough to
-meet the ROADMAP capability 3 example ([Feature list](#feature-list-intake-record)).
-Generation is always a diff, so re-running it is safe: it adds only what is still missing
-and never duplicates or drops lines (owner decision, 2026-10-13).
-
-**Rank rationale.** The app's core promise; all of the hard math lives here.
-
-**Dependencies.** F31 merged (#46: every `containerUnit` is a measure or `ea`, an Ingredient's density may be mass per `ea`, and `x` reads as `ea`, so every need converts; owner decision 2026-10-23, dd-261023-004..010). F29 merged (#42: `MealPlan.leftover`, which generation skips; F30's UI is not needed). F11 merged (#39: writes `GroceryListItem`).
-
-**Sizing.** 5/14 (surfaces 1, unknowns 1, data 0, gates 0, test-infra 1, coupling 2, capabilities 0) → **M**; split check pass (re-scored 2026-11-26).
-
-**Assumed starting state** = **Baseline**, plus F11's, F29's and F31's shipped contracts
-(Completed-feature contracts). The local, unpushed `feature/grocery-engine` branch
-holds only an "F12 in-progress" status commit from the stopped 2026-10-23 run; restart from
-`main` (delete or reset it).
-
-**Expected end state** (repo-checkable):
-- A pure service in `backend/services/` and an endpoint taking the week (e.g.
-  `POST /grocery_items/generate` with a start date).
-- **Collation:** `MealPlan` rows in the week are de-duplicated by `(date, mealOfDay,
-  recipe_id)` (a broadcast meal counts once); `leftover` rows are skipped. Links with a
-  null `qty` ("to taste") are skipped. Remaining `RecipeIngredientLink.qty` is summed per
-  ingredient after converting with `services/unit_conversion.convert_quantity`.
-- **Available = pantry + list:** subtract `Σ qty × product.containerSize` over `listed`
-  pantry rows whose Product links that ingredient, **and** every unchecked grocery line for
-  that ingredient (product lines as `qty × product.containerSize`, ingredient lines as
-  `qty` in `unit`), all converted to the same unit. Checked lines are not counted: F14
-  turns them into pantry stock (until F14 ships they count nowhere, risk (e); after F14,
-  whether ingredient-only lines still count nowhere turns on F14 risk (a)).
-- **Shared shortfall function:** the "need − available" computation is a pure function
-  taking meals and an availability source, so the later recipe-sufficiency indicator
-  (pantry + list) and pantry recipe explorer (pantry only) can reuse it.
-- **Product resolution:** with several Products, take the most recently stocked
-  (`lastStocked`, highest `id` breaks ties); the shortfall becomes a product line of
-  rounded-up whole containers. With no usable Product, an ingredient line carries the
-  amount and unit.
-- **`source` decides what generation may write.** Every unchecked line, `manual` or
-  `generated`, counts as available in the shortfall. A positive shortfall is written only
-  to an unchecked `generated` line (raising its `qty`), to a checked line (reset, below) or
-  to a new `generated` line. An **unchecked `manual` line is never modified**: its `qty`,
-  `unit` and `source` come out of generation byte-for-byte unchanged. When the remaining
-  shortfall would land on a Product/Ingredient whose line is unchecked and `manual`, nothing
-  is written, and the response lists it as "you set N, the plan needs M" for F13 to show. A
-  **checked** line (`manual` or `generated`) whose Product/Ingredient has a positive
-  shortfall is unchecked and reset to the shortfall as `generated`, overwriting its old
-  `qty`, `unit` and `source` (owner, 2026-10-23, risk (e)), and the response lists it in
-  `reset`; a checked line with no shortfall stays checked and unchanged. Apart from that
-  reset, generation never lowers or deletes any line.
-- A zero shortfall everywhere adds nothing, and the response says the list is already
-  sufficient (no confirm modal).
-- Tests pin the owner's `ea` examples (F31): 3 eggs plus at most 9 more across the plan →
-  one 12-`ea` carton; a pantry row of 0.5 egg cartons counts as 6 eggs; 3 red bell peppers
-  with a size-1 `ea` Product → a 3-container line.
-- Tests pin the capability 3 example (need 50 fl oz; 0.5 × 24 fl oz in stock → 2 × 24 fl
-  oz containers), a three-person shared dinner counted once, a leftover lunch adding nothing, a
-  "to taste" skip, a zero-product ingredient line, a two-product default, **regenerating
-  twice adds nothing**, swapping one recipe and regenerating adds only that recipe's
-  shortfall, **a manual line below the need is left unchanged and reported**, **a
-  generated line the user lowered (now `manual`) is not raised back**, a manual line
-  above the need is not lowered, **a checked line (`manual` or `generated`) with a positive
-  shortfall is unchecked and reset to it as `generated` and listed in `reset`**, and a
-  checked line with no shortfall is left checked, unchanged and not in `reset`.
-- The inverted second example in the spec comment at `frontend/types/MealPlanTypes.ts:12-23`
-  is fixed in passing. All suites green.
-
-**Test-suite deltas.** Service unit tests (math and resolution) plus router tests for the
-generate endpoint.
-
-**Open risks / decisions.** (a) Generation only adds, so a recipe removed from the plan
-leaves its lines on the list for the user to delete. The standing list does not record
-which week a line came from, so lowering lines safely would need provenance, which is out
-of scope. (b) `RecipeIngredientLink.unit` is free text, but a grocery ingredient line's
-`unit` is enum-typed (`IngredientLineUnit`, F11). F31 supplies the `x` → `ea` read alias
-(`unit_conversion.normalize_unit`); assumed per DD policy (reviewed at F12's merge gate): a link unit that still cannot convert
-(unparseable, or cross-family with no density) is skipped and listed in the response's
-`unresolved`, never silently dropped or stored as free text. (c) Container units against
-recipe needs: resolved by F31 (no packaging units; mass ↔ `ea` through a per-`ea` density).
-Resolved by the owner, 2026-10-23: (d) never-stocked Products are eligible as the default
-Product, ranked after stocked ones (highest `id` first). (e) A checked line with a new
-shortfall is reset as `generated`, and never-modify covers only unchecked `manual` lines
-(stated in the `source` bullet above). Known pre-F14 gap, accepted by the owner
-(2026-10-25): until F14 ships, checked (bought) lines are neither restocked into the pantry
-nor counted as available, so regenerating after a shopping trip unchecks and resets every
-bought line whose need the pantry does not cover (listed in `reset`). Whether this gap
-outlives F14 for ingredient-only lines turns on F14 risk (a), still open. Aggregation:
-an ingredient's needs are summed in the chosen Product's `containerUnit`, so the container
-count is clear; a new ingredient line (no Product) uses base units (g / mL / `ea`). Fold
-#39's open push-review minors (`plans/PUSH-REVIEW-FINDINGS.md`) into F12, which edits the
-same router. Assumed per DD policy (reviewed at F12's merge gate): the endpoint is
-`POST /grocery_items/generate?start_date=YYYY-MM-DD` (7-day half-open window, Sunday-start
-planner), returning `{lines, manualConflicts, unresolved, sufficient, reset}`. The `reset`
-field is the owner's decision (2026-10-25), not a DD assumption: it lists the ids of the
-checked lines generation unchecked and reset, so F13 can tell the user. A reset line also
-appears in `lines`, the full set of lines generation wrote; F13 matches `reset` ids
-against `lines` so each line shows once.
-
----
-
-## F13 — Groceries tab (store order + filter) + entry points · Phase 3 · Effort L · (added 2026-10-13)
+## F13 — Groceries tab (store order + filter) + entry points · Phase 3 · Effort L · ★FOCUS · (added 2026-10-13)
 
 **Goal.** The Groceries tab is real: one line per Product or Ingredient, check-off hides a
 line, lines sort by store order with a store filter, and the list is fed from the planner
@@ -745,13 +693,15 @@ and the pantry ([Feature list](#feature-list-intake-record)).
 **Rank rationale.** The user-facing half of capability 3; it carries the phase's
 real-device exit criteria.
 
-**Dependencies.** F12 (hard: its API); F20 (hard: stores exist through F19 and Products
-can be assigned a store, so the store sort, pills and filter have data). Mobile
+**Dependencies.** F20 (hard: stores exist through F19 and Products can be assigned a
+store, so the store sort, pills and filter have data). F12 merged (#49: the generate
+endpoint, Completed-feature contracts). Mobile
 verification through `npm run dev:lan` (until F16 retires it).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
-**Assumed starting state** = F12's and F20's *Expected end states*. Verify:
+**Assumed starting state** = F20's *Expected end state* plus the F12 contract
+(Completed-feature contracts). Verify:
 - `grep -n sampleGrocery frontend/components/M4I.tsx` hits.
 - `grep -n 'aria-disabled="true"' frontend/components/Pantry/_Pantry.tsx` hits the
   placeholder "Add to Grocery List" button.
@@ -764,10 +714,10 @@ verification through `npm run dev:lan` (until F16 retires it).
   line shows its store pill (`store.color`); store filter chips narrow the list.
 - Drag-and-drop reorders lines and writes `product.storeOrder` (through `PUT /product/{id}`).
 - One-tap check-off hides the line; manual add searches Products and Ingredients.
-- After generating, the tab shows F12's "you set N, the plan needs M" notices for manual
-  lines left below the plan's need, so a user-owned quantity is never silently short, and
-  names the checked lines listed in F12's `reset` (unchecked and reset to the shortfall;
-  they also appear in `lines`, so the tab shows each once, by id).
+- After generating, the tab shows the F12 contract's "you set N, the plan needs M" notices
+  (`manualConflicts`) for manual lines left below the plan's need, so a user-owned quantity
+  is never silently short, and names the checked lines listed in its `reset` (unchecked and
+  reset to the shortfall; they also appear in `lines`, so the tab shows each once, by id).
 - The planner has a "generate list" action for the visible week; the pantry's "Add to
   Grocery List" button is enabled and adds a manual line for the row's Product.
 - Mobile-first layout. The plan's Status records the human gate: one-handed check-off
@@ -817,12 +767,12 @@ stocked Product, archived row restored); Vitest for check-off and the "no room" 
 
 **Open risks / decisions.** (a) Ingredient-only lines have no Product to stock: ask for
 one at check-off (pick or create, barcode attachable later via F10), or check off without
-restocking. (a)'s outcome decides whether F12's reset gap (risk (e)) continues after F14:
-an ingredient-only line checked off without restocking still counts nowhere, so
+restocking. (a)'s outcome decides whether the F12 contract's pre-F14 gap continues after
+F14: an ingredient-only line checked off without restocking still counts nowhere, so
 regenerating resets it while the plan still needs it. (b) Un-checking a line by mistake:
 reverse the restock or leave the pantry alone. A manual re-add (`POST /grocery_item`, F11
 decision a) also unchecks a checked line and means buy again, so it must never reverse a
-restock; nor may generation's reset of a checked line (F12 risk (e)). Restock, and any
+restock; nor may generation's reset of a checked line (the F12 contract). Restock, and any
 reversal (b) settles on, hooks only into the user's check/uncheck PUT of `checked` and
 fires only when `checked` actually changes (false→true, or true→false), so a repeated PUT
 is idempotent; F14 planning settles the details.
@@ -1428,7 +1378,7 @@ fill lunch two days later as leftovers ([Feature list](#feature-list-intake-reco
 from F9 on 2026-10-21 (dd-261021-005).
 
 **Rank rationale.** User-visible payoff of F29; nothing in Phase 3's grocery chain waits on
-it, so it can run beside F19/F20/F12.
+it, so it can run beside F19/F20.
 
 **Dependencies.** None open. F29 merged (#42: the `abbreviation` and `leftover` fields and the `PUT /recipe/{id}` route).
 
@@ -1474,7 +1424,7 @@ the dinner's users (invariant 8).
 
 ```
 Catalog:        F10                                  (independent since F7, #32)
-Grocery:      ★ F12 ──► F13 ──► F14                    (F11 #39, F29 #42, F31 #46 merged)
+Grocery:      ★ F13 ──► F14                            (F11 #39, F29 #42, F31 #46, F12 #49 merged)
 Stores:         F19 ──► F20 ─────────► F13
 Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
 Substitutes:    F8                                   (independent; swap UI later)
@@ -1491,7 +1441,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
                       F24 ──► [human gate: paste → review → save on a real phone]
 ```
 
-- **Hard chains:** F12 → F13 → F14 → F16 → F17; F19 → F20 → F13;
+- **Hard chains:** F13 → F14 → F16 → F17; F19 → F20 → F13;
   F23 → F24 → {F25, F26, F27, F28}.
 - **Soft preferences:** F10, F8, F15, F21, F22 and F30 are free-floating and can run in a
   worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
@@ -1518,15 +1468,15 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   pattern (invariant 2) and runs before the backend starts (invariant 3). F20 and F13 build
   on F31's narrowed `containerUnit` vocabulary and per-`ea` density (#46, invariants 6
   and 13).
-- **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is
-  the contract F12 merges into and F13 renders; F12 only ever adds (it diffs against
-  pantry + unchecked lines) and writes only `generated` lines, apart from resetting a
-  checked line with a new shortfall to that shortfall as `generated`, which may lower it
-  (F12 risk (e)). F11's rule that a user's quantity edit makes a line `manual` is what
-  protects adjusted lines. F14 turns checked product lines into pantry stock, and neither
-  feature double-counts a purchase. The open case is an undercount, where a bought line
-  counts nowhere and regenerating resets it: see F12 risk (e) (the accepted gap before F14)
-  and F14 risk (a) (ingredient-only lines after it). Sort and filter come from
+- **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is the
+  contract generation (F12, #49) writes into and F13 renders; generation only ever adds (it
+  diffs against pantry + unchecked lines) and writes only `generated` lines, apart from
+  resetting a checked line with a new shortfall to that shortfall as `generated`, which may
+  lower it (the F12 contract). F11's rule that a user's quantity edit makes a line `manual`
+  is what protects adjusted lines. F14 turns checked product lines into pantry stock, and
+  neither generation nor F14 double-counts a purchase. The open case is an undercount, where
+  a bought line counts nowhere and regenerating resets it: see the F12 contract's pre-F14
+  gap and F14 risk (a) (ingredient-only lines after it). Sort and filter come from
   `product.store_id`/`storeOrder` (columns from F18, stores from F19, assignment from F20),
   with ingredient-only lines on top in every filter. F14 restores archived pantry rows
   rather than duplicating them (invariant 5).
