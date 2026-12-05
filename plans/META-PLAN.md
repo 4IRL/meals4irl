@@ -47,6 +47,13 @@
 `feature/grocery-engine`). Its prerequisite F31 (convertible units) merged as #46. See
 *Shortest path to the focus feature* below.
 
+**F12 and F13 ship together (owner, 2026-12-04).** F12's PR #49 is complete (backend only,
+gates green, push review passed) but stays open until F13 gives it a UI, so both are
+verified through the app at once. F13 is built on `feature/grocery-engine` and its PR to
+`main` carries F12's commits; the repo merge-commits, so merging F13's PR also marks #49
+merged. Then fold back F12 first, then F13 (`/run-feature F12`, `/run-feature F13`).
+F19 → F20 run from `main` as usual in the meantime. See F13's *Assumed starting state*.
+
 ROADMAP Phase 3 is active: one standing, store-ordered grocery list (F11–F14) resting on a
 catalog reshape that has landed: F18's schema and rebuild template (#30) and F7's
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
@@ -164,7 +171,7 @@ not on every reconcile.
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
-| **F12 — Grocery generation engine** ★FOCUS | pending | `feature/grocery-engine` | — |
+| **F12 — Grocery generation engine** ★FOCUS | in-review | `feature/grocery-engine` | [#49](https://github.com/4IRL/meals4irl/pull/49) |
 | **F13 — Groceries tab** | pending | `feature/groceries-tab` | — |
 | **F14 — Restock on check-off** | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
@@ -767,7 +774,17 @@ verification through `npm run dev:lan` (until F16 retires it).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
-**Assumed starting state** = F12's and F20's *Expected end states*. Verify:
+**Branch exception (owner, 2026-12-04; see *Where the work stands*).** F12 is not on `main`:
+its PR #49 is held open to ship with F13. Before `/run-feature F13`, create the branch from
+F12's and bring in `main`: `git branch feature/groceries-tab feature/grocery-engine`, then
+`git checkout feature/groceries-tab && git merge main` (this carries F19/F20), and return to
+`main`; `/run-feature` then checks out the existing branch. F13's PR targets `main` and
+includes F12's commits, so its push review re-reads F12's code. When it merges, #49 shows
+merged: fold back F12, then F13.
+
+**Assumed starting state** = F20's *Expected end state* on `main`, plus F12's *Expected end
+state* as it stands on `feature/grocery-engine` (PR #49, unmerged by design; check its facts
+with `git show feature/grocery-engine:<path>` or on the F13 branch after the merge above). Verify:
 - `grep -n sampleGrocery frontend/components/M4I.tsx` hits.
 - `grep -n 'aria-disabled="true"' frontend/components/Pantry/_Pantry.tsx` hits the
   placeholder "Add to Grocery List" button.
