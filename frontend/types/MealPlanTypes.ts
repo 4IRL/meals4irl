@@ -224,6 +224,26 @@ export interface RoomUpdate {
   parent_id?: number | null;
 }
 
+// Store — wire mirror of backend `StorePublic` (backend/models/store.py).
+// The backend strips `name` and rejects a blank one; `name` is unique.
+interface StoreBase {
+  name: string;
+  color: string; // "#rrggbb"
+}
+
+export interface Store extends StoreBase {
+  id: number;
+}
+
+export type StoreCreate = StoreBase;
+
+// Wire mirror of backend `StoreUpdate`: an exclude_unset partial update.
+// Either field may be omitted but never null.
+export interface StoreUpdate {
+  name?: string;
+  color?: string;
+}
+
 // A pantry row is stock of a Product: `qty` packages of it. The row's size,
 // unit, brand and ingredient are the Product's (embedded as `product` on reads).
 // Ex. 1.75x Ragu Sauce (24 fl oz) = 1.75 jars

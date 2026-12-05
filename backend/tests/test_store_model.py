@@ -79,3 +79,31 @@ def test_store_round_trips_and_name_is_unique(session: Session):
     session.rollback()
 
     assert session.get(Store, store_id).name == "Costco"
+
+
+def test_store_create_strips_name():
+    store = StoreCreate.model_validate({"name": "  Costco  ", "color": "#2e7d32"})
+    assert store.name == "Costco"
+
+
+def test_store_update_strips_name():
+    update = StoreUpdate.model_validate({"name": "  Costco  "})
+    assert update.name == "Costco"
+
+
+@pytest.mark.parametrize("blank_name", ["", "   "])
+def test_store_create_blank_name_raises(blank_name: str):
+    with pytest.raises(ValidationError) as exc_info:
+        StoreCreate.model_validate({"name": blank_name, "color": "#2e7d32"})
+    errors = exc_info.value.errors()
+    assert any(err["loc"] == ("name",) for err in errors)
+    assert any("name cannot be blank" in err["msg"] for err in errors)
+
+
+@pytest.mark.parametrize("blank_name", ["", "   "])
+def test_store_update_blank_name_raises(blank_name: str):
+    with pytest.raises(ValidationError) as exc_info:
+        StoreUpdate.model_validate({"name": blank_name})
+    errors = exc_info.value.errors()
+    assert any(err["loc"] == ("name",) for err in errors)
+    assert any("name cannot be blank" in err["msg"] for err in errors)
