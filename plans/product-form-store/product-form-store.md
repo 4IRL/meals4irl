@@ -755,14 +755,14 @@ not a gate: once Red lands, the same grep matches.
   `cd backend && .venv/bin/pytest tests/test_stores_router.py`, `npm run typecheck`,
   `npm run lint` and `npx eslint . --max-warnings 0`: all green, and the last exits 0.
 
-### 7. Record the sizing and scope change in META-PLAN
+### 7. Record the sizing and scope change in META-PLAN - COMPLETE (2026-12-05)
 
 The per-feature contract re-scores Sizing at planning, and the owner widened F20 with an
 edit surface and the #52 Store manager minors (DD-26); the next sessions read META-PLAN, not
 this plan.
 
 **To-do:**
-- [ ] In `plans/META-PLAN.md` § F20 (`## F20 — Product form: no ingredient + store picker`),
+- [x] In `plans/META-PLAN.md` § F20 (`## F20 — Product form: no ingredient + store picker`),
   replace the Sizing line directly below its **Dependencies.** paragraph (anchor the edit on
   that paragraph's last line, `` create form's container-unit and Per Unit selects already
   offer only measures and `x`). ``; the same Sizing text appears in other sections, so an
@@ -771,13 +771,13 @@ this plan.
   (Re-scored with the #52 minors: they stay in the same two layers and add no capability, so
   the score is unchanged at 4/14.) Keep the Effort `M` in the section title and Backlog row
   (unchanged).
-- [ ] In the same section add to *Expected end state*: `- The scan modal's "In Pantry" view shows the product's store and ingredient and offers "Edit product", which sets an existing Product's store and ingredient (existing, new inline or none) with one PUT /product/{id}; a store change also resets storeOrder to null.`
+- [x] In the same section add to *Expected end state*: `- The scan modal's "In Pantry" view shows the product's store and ingredient and offers "Edit product", which sets an existing Product's store and ingredient (existing, new inline or none) with one PUT /product/{id}; a store change also resets storeOrder to null.`
   and `- The Utilities tab's StoreManager clears a stale error when an edit or delete starts, and after a failed load shows neither the empty state nor the store count.`,
   and mark open risk (b) `**Resolved at planning (2026-12-05):** F20 adds a minimal edit control (DD-1 of plans/product-form-store/product-form-store.md).`
-- [ ] In the same section, after open risk (b) (its last line reads
+- [x] In the same section, after open risk (b) (its last line reads
   `becomes a deferred follow-up is a planning decision.`, then the resolution note above),
   add: `(c) **Deferred follow-ups addressed to F20 (2026-12-05):** the #52 Store manager push-review minors are folded into F20 (DD-26 and Step 6 of plans/product-form-store/product-form-store.md) except the optional is_fk_violation() discrimination in routers/stores.py, which stays in Deferred follow-ups. The Store/storeOrder invariants item stays deferred, except that F20's edit PUT resets storeOrder to null on a store change (DD-11).`
-- [ ] In the same section, in *Expected end state* replace `skips ingredient resolve/create
+- [x] In the same section, in *Expected end state* replace `skips ingredient resolve/create
   when the ingredient is blank` (the text wraps after `when the`) with `skips ingredient
   resolve/create when "No ingredient" is chosen (a blank name under "+ New ingredient" blocks
   the save)`, and replace the *Test-suite deltas* sentence (`` `ScanModal.test.tsx` cases for
@@ -788,15 +788,16 @@ this plan.
   cases for the stale-error clears, the failed-load empty state, Enter-to-submit and a
   blank-name Save; `Utils.test.tsx` asserts Utils mounts StoreManager; `test_stores_router.py`
   tests the delete race backstop and a PUT resending the unchanged name. ``
-- [ ] In `## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)`, replace the whole
+- [x] In `## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)`, replace the whole
   bullet that starts `- **Open push-review minors from #52**` and ends
   `which touches the store UI's consumer. S.` (each anchor occurs once in META-PLAN; the
   bullet spans six lines) with:
   `- **Open push-review minor from #52** *(`plans/store-manager/reviews/push-review-feature-store-manager.md`; F20 folded in the rest)*: optionally use the is_fk_violation() discrimination on the IntegrityError catches in routers/stores.py, as routers/products.py does (only UNIQUE(name) is reachable today). Promote through /new-feature. S.`
   Leave the **Store/storeOrder invariants for F20** bullet as it is (F20's section records
   its outcome).
-- [ ] Check `git diff -- plans/META-PLAN.md` shows only the F20 section edits and the one
+- [x] Check `git diff -- plans/META-PLAN.md` shows only the F20 section edits and the one
   Deferred follow-ups bullet.
+  - ✅ Also recorded the owner-accepted store-deleted-before-Save race (dd-261205-029) as F20 open risk (d), one sentence.
 
 ### 8. Verify All Tests Pass
 

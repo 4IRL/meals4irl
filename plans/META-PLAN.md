@@ -595,12 +595,11 @@ on F14 risk (a).
 - **Store/storeOrder invariants for F20** *(from #30 type review; F19 #52 closed the blank-name
   one)*: `color` case is not normalized; `storeOrder` may be set while `store_id` is null;
   per-FK 409 messages would need `session.get` pre-checks.
-- **Open push-review minors from #52** *(`plans/store-manager/reviews/push-review-feature-store-manager.md`)*:
-  StoreManager should clear a stale error on edit/delete start and hide the empty state after a
-  failed load; tests for Utils mounting StoreManager, the delete race backstop, a PUT resending
-  the unchanged name, Enter-to-submit and blank-name Save; optionally `is_fk_violation()`
-  discrimination in `routers/stores.py` and a trimmed StoreManager header comment. Promote
-  through `/new-feature` or fold into F20, which touches the store UI's consumer. S.
+- **Open push-review minor from #52**
+  *(`plans/store-manager/reviews/push-review-feature-store-manager.md`;
+  F20 folded in the rest)*: optionally use the `is_fk_violation()` discrimination on the
+  create/update IntegrityError catches in `routers/stores.py`, as `routers/products.py` does
+  (only UNIQUE(name) is reachable there today). Promote through `/new-feature`. S.
 - **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: the deployment half
   is now F16 + F17, following the 2026-10-11 and 2026-10-13 hosting decisions (Caddy with
   Let's Encrypt via Cloudflare DNS-01, not `tailscale cert`; rejected earlier:
@@ -996,7 +995,9 @@ sort and filter have nothing to show.
 **Dependencies.** None open. F19 merged (#52: stores to pick from, `storesAPI.getStores`). F31 merged (#46: the
 create form's container-unit and Per Unit selects already offer only measures and `x`).
 
-**Sizing.** unscored (intake estimate M); split check pending.
+**Sizing.** 4/14 (surfaces 1 — frontend create form, new edit control and Store manager fixes,
+backend tests only; coupling 1 — reads the F18/F19 contracts; capabilities 2 — ingredient-less
+products and store assignment on create and edit) → **M**; split check pass.
 
 **Assumed starting state** = **Baseline** (which includes F7's Product-only pantry and F19's
 store manager).
@@ -1004,14 +1005,25 @@ store manager).
 **Expected end state** (repo-checkable):
 - `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx` makes the ingredient
   optional and adds an optional store select fed by `storesAPI`.
-- `_ScanModal.tsx`'s `createProductAndInstance` skips ingredient resolve/create when the
-  ingredient is blank and sends `store_id` when one is chosen; neither scan path
-  (`addInstance`, `createProductAndInstance`) 500s on an ingredient-less Product.
+- `_ScanModal.tsx`'s `createProductAndInstance` skips ingredient resolve/create when "No
+  ingredient" is chosen (a blank name under "+ New ingredient" blocks the save) and sends
+  `store_id` when one is chosen; neither scan path (`addInstance`, `createProductAndInstance`)
+  500s on an ingredient-less Product.
 - The pantry list still shows rows whose Product has no ingredient.
+- The scan modal's "In Pantry" view shows the product's store and ingredient and offers
+  "Edit product", which sets an existing Product's store and ingredient (existing, new inline
+  or none) with one `PUT /product/{id}`; a store change also resets `storeOrder` to null.
+- The Utilities tab's StoreManager clears a stale error when an edit or delete starts, and
+  after a failed load shows neither the empty state nor the store count.
 - All suites green.
 
-**Test-suite deltas.** `ScanModal.test.tsx` cases for a blank ingredient and a chosen
-store.
+**Test-suite deltas.** `ScanModal.test.tsx` cases for "No ingredient", a blank new-ingredient
+name, the store select and the Edit product control; `Pantry.test.tsx` mocks `storesAPI`;
+backend tests for an ingredient-less Product with a store in `test_pantry_router.py` and
+`test_products_router.py`; `StoreManager.test.tsx` cases for the stale-error clears, the
+failed-load empty state, Enter-to-submit and a blank-name Save; `Utils.test.tsx` asserts Utils
+mounts StoreManager; `test_stores_router.py` tests the delete race backstop and a PUT resending
+the unchanged name.
 
 **Open risks / decisions.** (a) **Resolved by F7** (#32): `pantryitem` is Product-only (no
 `ingredient_id`), the pantry list renders from the embedded Product, and `addInstance`
@@ -1019,7 +1031,17 @@ already accepts ingredient-less Products, so F20's ingredient-less path needs no
 change; the rest of F20's scope stands. (b) There is no product edit UI today, so existing
 Products get a store only through `PUT /product/{id}` until something edits them (F13's
 drag-and-drop writes `storeOrder` only). Whether F20 adds a minimal edit surface or that
-becomes a deferred follow-up is a planning decision.
+becomes a deferred follow-up is a planning decision. **Resolved at planning (2026-12-05):**
+F20 adds a minimal edit control (DD-1 of `plans/product-form-store/product-form-store.md`).
+(c) **Deferred follow-ups addressed to F20 (2026-12-05):** the #52 Store manager push-review
+minors are folded into F20 (DD-26 and Step 6 of `plans/product-form-store/product-form-store.md`)
+except the optional `is_fk_violation()` discrimination in `routers/stores.py`, which stays in
+Deferred follow-ups. The Store/storeOrder invariants item stays deferred, except that F20's
+edit PUT resets `storeOrder` to null on a store change (DD-11). (d) **Accepted race** (owner,
+dd-261205-029): a store deleted after the scan modal loads its stores and before Save makes
+`POST /product` return 409, shown after a misleading duplicate-barcode check, with the
+deleted store left in the dropdown until the modal reopens (as ingredients already behave);
+no code change.
 
 ---
 
