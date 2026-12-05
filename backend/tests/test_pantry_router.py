@@ -1,6 +1,8 @@
 from sqlalchemy import event
 from sqlmodel import Session
 
+from models.store import Store
+
 
 def _seed_ingredient(client):
     client.post("/ingredient", json={"name": "strawberries"})
@@ -24,6 +26,23 @@ def _full_pantry_payload(product_id: int = 1):
 def _seed_ingredient_and_product(client):
     _seed_ingredient(client)
     _seed_product(client)
+
+
+INGREDIENT_LESS_BARCODE = "0123456789012"
+
+
+def _seed_ingredient_less_product(client, session: Session) -> tuple[int, int]:
+    store = Store(name="Costco", color="#2e7d32")
+    session.add(store)
+    session.commit()
+    session.refresh(store)
+    assert store.id is not None
+    response = client.post(
+        "/product",
+        json={"barcode": INGREDIENT_LESS_BARCODE, "format": "ean_13", "name": "Paper towels", "store_id": store.id},
+    )
+    assert response.status_code == 200
+    return response.json()["id"], store.id
 
 
 EXPECTED_SEEDED_PRODUCT = {
@@ -435,3 +454,27 @@ def test_get_pantry_items_product_filter_with_unlisted(client):
         "/pantry_items/", params={"product_id": 1, "include_unlisted": True}
     )
     assert [item["id"] for item in full_response.json()] == [1, 2]
+
+
+def test_post_pantry_item_for_ingredient_less_product_creates(client, session):
+    product_id, store_id = _seed_ingredient_less_product(client, session)
+    response = client.post("/pantry_item", json={"product_id": product_id, "qty": 1, "lastStocked": "2026-12-05"})
+    assert response.status_code == 200
+    product = response.json()["product"]
+    assert product["ingredient_id"] is None
+    assert product["store_id"] == store_id
+
+
+def test_get_pantry_items_lists_ingredient_less_product(client, session):
+    product_id, _ = _seed_ingredient_less_product(client, session)
+    created = client.post("/pantry_item", json={"product_id": product_id, "qty": 1, "lastStocked": "2026-12-05"})
+    assert created.status_code == 200
+    item_id = created.json()["id"]
+
+    listed = client.get("/pantry_items/")
+    assert listed.status_code == 200
+    assert item_id in [item["id"] for item in listed.json()]
+
+    filtered = client.get("/pantry_items/", params={"barcode": INGREDIENT_LESS_BARCODE})
+    assert filtered.status_code == 200
+    assert item_id in [item["id"] for item in filtered.json()]
