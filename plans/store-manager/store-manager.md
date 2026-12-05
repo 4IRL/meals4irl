@@ -146,7 +146,7 @@ Add the CRUD router, register it, and clean the stale "no router yet" comments.
 Add the wire types and the API client whose literals match the backend routes exactly.
 
 **To-do:**
-- [ ] In `frontend/types/MealPlanTypes.ts`, after the Room block, add (comment: wire mirror of backend
+- [x] In `frontend/types/MealPlanTypes.ts`, after the Room block, add (comment: wire mirror of backend
   `StorePublic`, `backend/models/store.py`):
   a multi-line `StoreBase` written like `RoomBase` (one field per line, so the trailing comment
   cannot swallow the closing brace):
@@ -158,7 +158,7 @@ Add the wire types and the API client whose literals match the backend routes ex
   ```
   then `export interface Store extends StoreBase { id: number; }`, `export type StoreCreate = StoreBase;`,
   `export interface StoreUpdate { name?: string; color?: string; }`.
-- [ ] **Red:** create `frontend/api/__tests__/storesAPI.test.ts` on the `roomsAPI.test.ts` pattern
+- [x] **Red:** create `frontend/api/__tests__/storesAPI.test.ts` on the `roomsAPI.test.ts` pattern
   (`fetchResponse` stub, `vi.stubGlobal('fetch', fetchMock)`): `createStore` → `'/api/store'` POST with
   `JSON.stringify({ name: 'Costco', color: '#2e7d32' })`; `getStores` → `'/api/stores/'`, no method/body;
   `getStore(3)` → `'/api/store/3'`; `updateStore(3, { color: '#123456' })` → `'/api/store/3'` PUT with
@@ -167,12 +167,12 @@ Add the wire types and the API client whose literals match the backend routes ex
   `toMatchObject({ status: 409, message: 'Store is used by 1 product.' })` (spy `console.error` with a
   no-op `mockImplementation`). Run `npx vitest run frontend/api/__tests__/storesAPI.test.ts`; confirm it
   fails (module missing).
-- [ ] **Green:** create `frontend/api/storesAPI.ts` mirroring `roomsAPI.ts`: unexported `class StoresAPI
+- [x] **Green:** create `frontend/api/storesAPI.ts` mirroring `roomsAPI.ts`: unexported `class StoresAPI
   extends BaseAPI` with `createStore(store: StoreCreate)`, `getStores()`, `getStore(storeId: number)`,
   `updateStore(storeId: number, store: StoreUpdate)`, `deleteStore(storeId: number)` (comment: the
   backend refuses with 409 while a Product references the store), and `export const storesAPI = new
   StoresAPI();`. Imports `@/types/MealPlanTypes` and `./baseAPI`.
-- [ ] Verify: `npx vitest run frontend/api/__tests__/storesAPI.test.ts` passes; `npm run typecheck` and
+- [x] Verify: `npx vitest run frontend/api/__tests__/storesAPI.test.ts` passes; `npm run typecheck` and
   `npm run lint`.
 
 ### 3. Frontend: `StoreManager` component (TDD)
