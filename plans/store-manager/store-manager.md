@@ -179,7 +179,7 @@ Add the wire types and the API client whose literals match the backend routes ex
 Build the Utils card that lists, adds, edits and deletes stores, styled like `RoomManager`.
 
 **To-do:**
-- [ ] **Red:** create `frontend/components/Utils/__tests__/StoreManager.test.tsx` on the
+- [x] **Red:** create `frontend/components/Utils/__tests__/StoreManager.test.tsx` on the
   `RoomManager.test.tsx` pattern (`vi.mock('@/api/storesAPI', () => ({ storesAPI: { getStores: vi.fn(),
   createStore: vi.fn(), updateStore: vi.fn(), deleteStore: vi.fn() } }))`, `fireEvent`, default
   `getStores` resolving `[{ id: 1, name: 'Costco', color: '#2e7d32' }, { id: 2, name: 'Aldi', color:
@@ -221,7 +221,7 @@ Build the Utils card that lists, adds, edits and deletes stores, styled like `Ro
   - delete 409: `deleteStore` rejects with `new APIError('Store is used by 2 products.', 409)` → the
     message is shown and the Costco row remains after `Cancel delete`.
   Run it and confirm it fails (module missing).
-- [ ] **Green:** create `frontend/components/Utils/StoreManager.tsx` (default export, no props), copying
+- [x] **Green:** create `frontend/components/Utils/StoreManager.tsx` (default export, no props), copying
   `RoomManager.tsx`'s classes, structure and handlers minus the room hierarchy and pantry fetch:
   - imports `useEffect, useState` from `react`, `Check, Edit, Plus, X` from `lucide-react`,
     `Store` from `@/types/MealPlanTypes`, `storesAPI` from `@/api/storesAPI`;
@@ -258,8 +258,10 @@ Build the Utils card that lists, adds, edits and deletes stores, styled like `Ro
   - every failure path sets `error` to `err instanceof Error ? err.message : '<fallback>'` (fallbacks
     `Failed to create store`, `Failed to update store`, `Failed to delete store`), so a 409's backend
     detail reaches the user; error shown as `<p className="text-red-500 text-sm mt-2">`.
-- [ ] Verify: `npx vitest run frontend/components/Utils/__tests__/StoreManager.test.tsx` passes;
+- [x] Verify: `npx vitest run frontend/components/Utils/__tests__/StoreManager.test.tsx` passes;
   `npm run typecheck` and `npm run lint`.
+  - ✅ COMPLETE (2026-12-04): red confirmed (module missing); StoreManager suite 15/15 passed;
+    typecheck and lint clean. Review: 3/3 PASS, no fixes.
 
 ### 4. Wire `StoreManager` into the Utils tab
 Render it after `RoomManager` and keep `Utils.test.tsx` isolated from its fetch.
