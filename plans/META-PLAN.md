@@ -155,7 +155,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
+| **F20 — Product form: no ingredient + store picker** | in-progress | `feature/product-form-store` | — |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
