@@ -7,6 +7,7 @@ import CreateRecipeKindModal from "./CreateRecipeKindModal";
 import ColorPicker from "@/components/shared/ColorPicker";
 import CreateUserModal from "./CreateUserModal";
 import RoomManager from "./RoomManager";
+import StoreManager from "./StoreManager";
 
 interface UtilsProps {
     fetchUsers: () => void;
@@ -69,7 +70,7 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
 
     return (
         <div id="utilsContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
-            <div className="h-full flex flex-col overflow-hidden">
+            <div className="h-full flex flex-col overflow-y-auto">
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-xl font-bold">Users</h2>
                     <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
@@ -142,6 +143,9 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
 
                 {/* Rooms (pantry storage locations) */}
                 <RoomManager />
+
+                {/* Stores (shops products are bought from) */}
+                <StoreManager />
             </div>
 
             {/* Create Recipe Kind Modal */}

@@ -9,6 +9,11 @@ vi.mock('@/components/Utils/RoomManager', () => ({
     default: () => null,
 }));
 
+// StoreManager fetches on mount and is covered by its own suite.
+vi.mock('@/components/Utils/StoreManager', () => ({
+    default: () => null,
+}));
+
 let fetchUsers: Mock<() => void>;
 let fetchRecipeKinds: Mock<() => void>;
 

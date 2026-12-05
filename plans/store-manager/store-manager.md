@@ -267,17 +267,19 @@ Build the Utils card that lists, adds, edits and deletes stores, styled like `Ro
 Render it after `RoomManager` and keep `Utils.test.tsx` isolated from its fetch.
 
 **To-do:**
-- [ ] In `frontend/components/Utils/_Utils.tsx`, add `import StoreManager from "./StoreManager";` after
+- [x] In `frontend/components/Utils/_Utils.tsx`, add `import StoreManager from "./StoreManager";` after
   `import RoomManager from "./RoomManager";`, and render `{/* Stores (shops products are bought from) */}`
   `<StoreManager />` directly after `<RoomManager />`.
-- [ ] In the same file, change the inner wrapper `<div className="h-full flex flex-col overflow-hidden">`
+- [x] In the same file, change the inner wrapper `<div className="h-full flex flex-col overflow-hidden">`
   (the one directly inside `#utilsContainer`) to `<div className="h-full flex flex-col overflow-y-auto">`
   so the Utils tab scrolls and a StoreManager past the viewport stays reachable (review DD-1). The
   inner Users and Meal Kinds lists keep their own `flex-grow overflow-y-auto`.
-- [ ] In `frontend/components/Utils/__tests__/Utils.test.tsx`, add beside the RoomManager mock:
+- [x] In `frontend/components/Utils/__tests__/Utils.test.tsx`, add beside the RoomManager mock:
   `// StoreManager fetches on mount and is covered by its own suite.` and
   `vi.mock('@/components/Utils/StoreManager', () => ({ default: () => null }));`.
-- [ ] Verify: `npx vitest run frontend/components/Utils` passes; `npm run typecheck` and `npm run lint`.
+- [x] Verify: `npx vitest run frontend/components/Utils` passes; `npm run typecheck` and `npm run lint`.
+  - ✅ COMPLETE (2026-12-04): Utils vitest 5 files / 39 tests passed; typecheck and lint clean.
+    Review: 3/3 PASS, no fixes.
 
 ### 5. Verify All Tests Pass
 Run the full suites and check every Expected-end-state fact.
