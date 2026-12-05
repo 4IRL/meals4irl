@@ -4,9 +4,8 @@ import { Check, Edit, Plus, X } from 'lucide-react';
 import { Store } from '@/types/MealPlanTypes';
 import { storesAPI } from '@/api/storesAPI';
 
-// Stores section for the Utilities tab: create (name + color), inline edit,
-// and delete-with-confirm, styled like RoomManager. The backend refuses to
-// delete a store that Products reference (409); its detail is shown as-is.
+// Stores section for the Utilities tab, styled like RoomManager. A refused
+// delete (409: Products still use the store) shows the backend's detail as-is.
 
 const DEFAULT_STORE_COLOR = '#2e7d32';
 
@@ -22,6 +21,7 @@ const StoreManager = () => {
     const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
     const [saving, setSaving] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
+    const [loadFailed, setLoadFailed] = useState<boolean>(false);
 
     useEffect(() => {
         const loadStores = async () => {
@@ -31,6 +31,7 @@ const StoreManager = () => {
             } catch (err) {
                 console.error('Failed to load stores:', err instanceof Error ? err.message : String(err));
                 setError('Failed to load stores');
+                setLoadFailed(true);
             }
         };
         void loadStores();
@@ -60,6 +61,7 @@ const StoreManager = () => {
         setEditName(store.name);
         setEditColor(store.color);
         setConfirmDeleteId(null);
+        setError(null);
     };
 
     const handleEditSubmit = async (storeId: number) => {
@@ -85,6 +87,7 @@ const StoreManager = () => {
     const handleDeleteRequest = (storeId: number) => {
         setConfirmDeleteId(storeId);
         setEditingId(null);
+        setError(null);
     };
 
     const handleDeleteConfirm = async (storeId: number) => {
@@ -106,9 +109,11 @@ const StoreManager = () => {
         <>
             <div className="flex justify-between items-center mb-6">
                 <h2 className="text-xl font-bold">Stores</h2>
-                <span className="text-gray-400 text-sm">
-                    {stores.length} {stores.length === 1 ? 'store' : 'stores'}
-                </span>
+                {!loadFailed && (
+                    <span className="text-gray-400 text-sm">
+                        {stores.length} {stores.length === 1 ? 'store' : 'stores'}
+                    </span>
+                )}
             </div>
 
             <div className="bg-gray-800 rounded-lg p-4 mb-4">
@@ -143,7 +148,7 @@ const StoreManager = () => {
                 {error && <p className="text-red-500 text-sm mt-2">{error}</p>}
 
                 {stores.length === 0 ? (
-                    <p className="text-gray-400 mt-3">No stores yet. Add one above.</p>
+                    !loadFailed && <p className="text-gray-400 mt-3">No stores yet. Add one above.</p>
                 ) : (
                     stores.map(store => {
                         const isEditing = editingId === store.id;

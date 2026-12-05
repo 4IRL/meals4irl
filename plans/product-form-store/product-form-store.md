@@ -675,7 +675,7 @@ DD-28).
 - [x] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`,
   `npm run typecheck`, `npm run lint`, `npx eslint . --max-warnings 0`: all green.
 
-### 6. Fold in the #52 Store manager push-review minors (TDD)
+### 6. Fold in the #52 Store manager push-review minors (TDD) - COMPLETE (2026-12-05)
 
 Per DD-26, close the #52 push-review minors that META-PLAN's Deferred follow-ups item "Open
 push-review minors from #52" addresses to F20 (source:
@@ -687,7 +687,7 @@ prints nothing (exit 1), and `Utils.test.tsx` mocks StoreManager to `null`. A pl
 not a gate: once Red lands, the same grep matches.
 
 **To-do:**
-- [ ] **Red.** In `frontend/components/Utils/__tests__/StoreManager.test.tsx`, add to
+- [x] **Red.** In `frontend/components/Utils/__tests__/StoreManager.test.tsx`, add to
   describe 'StoreManager' (the file's top-level `beforeEach` serves Costco and Aldi; `renderManager()` awaits
   `Costco`):
   - 'clears an earlier error when an edit starts':
@@ -716,13 +716,13 @@ not a gate: once Red lands, the same grep matches.
   - 'disables Save store while the edit name is blank' (characterization; passes today):
     `await renderManager()`; `fireEvent.click(screen.getByLabelText('Edit Costco'))`; change
     `Store name` to `'   '`; `expect(screen.getByLabelText('Save store')).toBeDisabled()`.
-- [ ] In `frontend/components/Utils/__tests__/Utils.test.tsx` change the StoreManager mock to
+- [x] In `frontend/components/Utils/__tests__/Utils.test.tsx` change the StoreManager mock to
   `default: () => <div data-testid="store-manager" />` (its comment adds that the marker lets
   a test assert the mount), import `screen` beside `render` from `@testing-library/react`,
   and add `describe('Utils sections', …)` with 'mounts the store manager':
   `render(utilsElement({ fetchUsers, fetchRecipeKinds }))`;
   `expect(screen.getByTestId('store-manager')).toBeInTheDocument()`.
-- [ ] In `backend/tests/test_stores_router.py` add `from sqlalchemy.exc import IntegrityError`
+- [x] In `backend/tests/test_stores_router.py` add `from sqlalchemy.exc import IntegrityError`
   and `from sqlmodel import Session` below `import pytest` (one import group, as
   `tests/test_grocery_items_router.py` has), and two characterization tests (they pass on
   first run):
@@ -738,9 +738,9 @@ not a gate: once Red lands, the same grep matches.
     `assert not session.deleted` (the router's `session.rollback()` discarded the pending
     delete; without it this fails, while the GET below still passes from the identity map),
     and `client.get("/store/1").status_code == 200`.
-- [ ] Run `npx vitest run frontend/components/Utils`: the three Red tests fail, everything
+- [x] Run `npx vitest run frontend/components/Utils`: the three Red tests fail, everything
   else passes.
-- [ ] **Green.** In `frontend/components/Utils/StoreManager.tsx`: add `setError(null);` to
+- [x] **Green.** In `frontend/components/Utils/StoreManager.tsx`: add `setError(null);` to
   `handleEditStart` and to `handleDeleteRequest`; add
   `const [loadFailed, setLoadFailed] = useState<boolean>(false);` and
   `setLoadFailed(true);` in the load's `catch` after `setError('Failed to load stores')`;
@@ -751,7 +751,7 @@ not a gate: once Red lands, the same grep matches.
   and delete-with-confirm" list the code already shows:
   `// Stores section for the Utilities tab, styled like RoomManager. A refused` /
   `// delete (409: Products still use the store) shows the backend's detail as-is.`
-- [ ] Run `npx vitest run frontend/components/Utils`,
+- [x] Run `npx vitest run frontend/components/Utils`,
   `cd backend && .venv/bin/pytest tests/test_stores_router.py`, `npm run typecheck`,
   `npm run lint` and `npx eslint . --max-warnings 0`: all green, and the last exits 0.
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Mock } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 
 import Utils from '@/components/Utils/_Utils';
 
@@ -9,9 +9,10 @@ vi.mock('@/components/Utils/RoomManager', () => ({
     default: () => null,
 }));
 
-// StoreManager fetches on mount and is covered by its own suite.
+// StoreManager fetches on mount and is covered by its own suite; the marker
+// lets a test assert that Utils mounts it.
 vi.mock('@/components/Utils/StoreManager', () => ({
-    default: () => null,
+    default: () => <div data-testid="store-manager" />,
 }));
 
 let fetchUsers: Mock<() => void>;
@@ -56,5 +57,13 @@ describe('Utils on-load fetching', () => {
 
         expect(replacementFetchUsers).toHaveBeenCalledTimes(1);
         expect(fetchRecipeKinds).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('Utils sections', () => {
+    it('mounts the store manager', () => {
+        render(utilsElement({ fetchUsers, fetchRecipeKinds }));
+
+        expect(screen.getByTestId('store-manager')).toBeInTheDocument();
     });
 });
