@@ -4,9 +4,9 @@ export const mealsOfDay: string[] = ['Breakfast', 'Lunch', 'Dinner'];
 // Unit vocabularies mirror backend/enums.py (massUnitsEnum / volumeUnitsEnum /
 // countUnitsEnum). No `: string[]` annotations — the `as const` literal tuples
 // are what let MealPlanTypes.ts derive closed literal unions from them.
-// 'x' is a display-only pseudo-unit for RecipeIngredientLink.unit rendering; it
-// is not part of the backend vocabulary and is excluded via massUnitsWithoutX
-// below.
+// 'x' is the display and alias form of the count unit 'ea' (see unitLabel).
+// The conversion endpoint accepts it, it is never stored, and it is excluded
+// from massUnitsWithoutX below.
 export const massUnits = ['kg', 'g', 'lbm', 'ozm', 'x'] as const;
 export const volumeUnits = ['gal', 'cup', 'fl oz', 'tbsp', 'tsp', 'cm³', 'mL', 'L', 'qt', 'pt'] as const;
 // Mirrors backend countUnitsEnum; shown as 'x' (see unitLabel).

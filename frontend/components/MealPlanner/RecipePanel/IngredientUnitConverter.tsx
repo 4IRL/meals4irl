@@ -4,28 +4,29 @@ import { IngredientConversionResult, RecipeIngredient } from '@/types/MealPlanTy
 import { APIError } from '@/api/baseAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { countUnits, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
-import { formatQtyUnit, unitLabel } from '@/lib/format';
+import { formatQtyUnit, normalizeUnit, unitLabel } from '@/lib/format';
 
 type MassUnit = typeof massUnitsWithoutX[number];
 type VolumeUnit = typeof volumeUnits[number];
 type CountUnit = typeof countUnits[number];
 type UnitOption = MassUnit | VolumeUnit | CountUnit;
+type UnitFamily = 'mass' | 'volume' | 'count';
 
 // The convertible families the backend knows. 'x' is how 'ea' is shown, so a
 // recipe unit 'x' is normalized to 'ea' and joins the count family. 'ea'
 // converts only to mass, through a per-'ea' density.
-const unitFamilies: readonly (readonly UnitOption[])[] = [massUnitsWithoutX, volumeUnits, countUnits];
-
-const normalizeUnit = (unit: string): string => (unit === 'x' ? 'ea' : unit);
+const unitFamilies: Readonly<Record<UnitFamily, readonly UnitOption[]>> = {
+    mass: massUnitsWithoutX,
+    volume: volumeUnits,
+    count: countUnits,
+};
 
 // Returns the family containing `unit`, or undefined when it is in none.
-function familyFor(unit: string): readonly UnitOption[] | undefined {
-    return unitFamilies.find((family) => family.some((member) => member === unit));
+function familyFor(unit: string): UnitFamily | undefined {
+    return (Object.keys(unitFamilies) as UnitFamily[]).find((family) =>
+        unitFamilies[family].some((member) => member === unit)
+    );
 }
-
-// Derived from unitFamilies so the fallback and the per-family lookup cannot
-// drift; its first entry (the first mass unit) is the no-unit fallback.
-const allConvertibleUnits: readonly UnitOption[] = unitFamilies.flat();
 
 interface IngredientUnitConverterProps {
     recipeIngredient: RecipeIngredient;
@@ -38,7 +39,7 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
     const initialUnit = unitOverride ?? recipeIngredient.unit;
     // Loose `!= null`: both a missing unit and the API's null fall back.
     const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
-        (initialUnit != null ? normalizeUnit(initialUnit) : allConvertibleUnits[0]) as UnitOption
+        (initialUnit != null ? normalizeUnit(initialUnit) : massUnitsWithoutX[0]) as UnitOption
     );
     const [showUnitDropdown, setShowUnitDropdown] = useState<boolean>(false);
     const [loading, setLoading] = useState<boolean>(false);
@@ -52,14 +53,17 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
     // per-'ea' density bridges mass and count; any other density bridges mass
     // and volume. Volume <-> count is never bridged. A unit in no family gets
     // no targets.
-    const sameFamilyUnits: readonly UnitOption[] = familyFor(selectedUnit) ?? [];
-    const bridgedFamilies: readonly (readonly UnitOption[])[] =
-        volumeUnit === 'ea' ? [massUnitsWithoutX, countUnits] : [massUnitsWithoutX, volumeUnits];
-    // Families compare by identity: familyFor returns the shared constant arrays.
-    const bridgedUnits: readonly UnitOption[] =
-        density && bridgedFamilies.includes(sameFamilyUnits)
-            ? bridgedFamilies.find((family) => family !== sameFamilyUnits) ?? []
-            : [];
+    const sameFamily = familyFor(selectedUnit);
+    const sameFamilyUnits: readonly UnitOption[] = sameFamily ? unitFamilies[sameFamily] : [];
+    const bridgedFamily: UnitFamily = volumeUnit === countUnits[0] ? 'count' : 'volume';
+    // Mass bridges to the density's denominator family, and that family back to mass.
+    let bridgedTarget: UnitFamily | undefined;
+    if (density && sameFamily === 'mass') {
+        bridgedTarget = bridgedFamily;
+    } else if (density && sameFamily === bridgedFamily) {
+        bridgedTarget = 'mass';
+    }
+    const bridgedUnits: readonly UnitOption[] = bridgedTarget ? unitFamilies[bridgedTarget] : [];
     const availableUnits: readonly UnitOption[] = [...sameFamilyUnits, ...bridgedUnits];
 
     // A list holding just the current unit offers no conversion.

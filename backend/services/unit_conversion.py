@@ -23,8 +23,10 @@ negative, physically-meaningless result.
 """
 
 import math
+from enum import Enum
+from typing import Literal
 
-from enums import countUnitsEnum, massUnitsEnum, volumeUnitsEnum
+from enums import countUnitsEnum, massUnitsEnum, unit_value, volumeUnitsEnum
 
 # Recipes store ``x`` for a count; it is the same unit as ``ea``.
 UNIT_ALIASES: dict[str, str] = {"x": countUnitsEnum.EACH.value}
@@ -75,6 +77,14 @@ def normalize_unit(unit: str) -> str:
     return UNIT_ALIASES.get(unit, unit)
 
 
+def _display_unit(unit: str | Enum) -> str:
+    """Return a unit as the user sees it: its canonical value, with ``ea`` shown as ``x``."""
+    plain_unit = unit_value(unit)
+    assert plain_unit is not None  # `unit` is never None, so neither is its value
+    canonical_unit = normalize_unit(plain_unit)
+    return "x" if canonical_unit == countUnitsEnum.EACH.value else canonical_unit
+
+
 def _resolve(unit: str) -> tuple[str, massUnitsEnum | volumeUnitsEnum | countUnitsEnum]:
     """Return ``("mass" | "volume" | "count", parsed enum member)`` for a recognized unit value.
 
@@ -105,8 +115,15 @@ def _resolve(unit: str) -> tuple[str, massUnitsEnum | volumeUnitsEnum | countUni
     try:
         return "count", countUnitsEnum(canonical_unit)
     except ValueError:
-        pass
-    raise ValueError(f"'{unit}' is not a recognized mass, volume or count unit")
+        raise ValueError(f"'{unit}' is not a recognized mass, volume or count unit") from None
+
+
+def unit_family(unit: str) -> Literal["mass", "volume", "count"]:
+    """Return the family of a recognized unit (``x`` and ``ea`` are ``"count"``).
+
+    Raises ``ValueError`` for an unrecognized unit.
+    """
+    return _resolve(unit)[0]
 
 
 def convert_quantity(
@@ -149,18 +166,20 @@ def convert_quantity(
         return qty
 
     if from_family == to_family:
-        if from_family == "count":
-            # Unreachable while `ea` is the only count unit (the member
-            # passthrough above returns first); it keeps the count family from
-            # ever falling through to the mass/volume factor tables.
-            return qty
+        # `ea` is the only count unit, so a count pair returned above; a second
+        # count unit would need its own factor table here.
         if from_family == "mass":
             return _finite_result(qty * MASS_TO_GRAMS[from_member] / MASS_TO_GRAMS[to_member])
         return _finite_result(qty * VOLUME_TO_ML[from_member] / VOLUME_TO_ML[to_member])
 
+    # Prefix for the count-path messages, which name the units the user asked about.
+    conversion_prefix = f"Cannot convert {_display_unit(from_unit)} to {_display_unit(to_unit)}: "
+
     # No density can bridge a count and a volume.
     if {from_family, to_family} == {"count", "volume"}:
-        raise ValueError("Count units (x) do not convert to volume units")
+        raise ValueError(
+            f"{conversion_prefix}Count units (x) do not convert to volume units"
+        )
 
     # Cross-family: bridge through the ingredient's density (mass-per-volume
     # or mass-per-`ea`, in the ingredient's own recorded massUnit/volumeUnit pair).
@@ -199,7 +218,8 @@ def convert_quantity(
         # Per-`ea` density: bridges mass <-> count only.
         if "count" not in (from_family, to_family):
             raise ValueError(
-                "This ingredient's density is per x, so it cannot convert between mass and volume"
+                f"{conversion_prefix}This ingredient's density is per x, "
+                "so it cannot convert between mass and volume"
             )
         grams_per_each = density * MASS_TO_GRAMS[density_mass_member]
         if not math.isfinite(grams_per_each) or grams_per_each <= 0.0:
@@ -209,7 +229,10 @@ def convert_quantity(
         return _finite_result(qty * MASS_TO_GRAMS[from_member] / grams_per_each)
 
     if "count" in (from_family, to_family):
-        raise ValueError("Converting between mass and count (x) requires a per-x ingredient density")
+        raise ValueError(
+            f"{conversion_prefix}Converting between mass and count (x) "
+            "requires a per-x ingredient density"
+        )
 
     density_g_per_ml = (
         density

@@ -370,4 +370,6 @@ def test_get_ingredient_convert_each_to_volume_returns_400(client):
         f"/ingredient/{ingredient_id}/convert", params={"qty": 1, "from_unit": "ea", "to_unit": "cup"}
     )
     assert response.status_code == 400
-    assert response.json() == {"detail": "Count units (x) do not convert to volume units"}
+    assert response.json() == {
+        "detail": "Cannot convert x to cup: Count units (x) do not convert to volume units"
+    }

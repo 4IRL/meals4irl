@@ -15,11 +15,12 @@ def values_stored_enum(*enum_classes: type[Enum]) -> SAEnum:
     With a single enum class, ``values_callable`` flips storage to the values
     themselves and result rows come back as enum members. With multiple classes
     (a union-typed field like containerUnit's mass|volume|count),
-    sqlalchemy.Enum cannot wrap the union directly, so the combined member values are passed as
-    plain strings — binds still accept both strings and str-mixin enum members
-    (they hash/compare equal to their values), the vocabulary check is identical,
-    and result rows come back as plain value strings that the models' Pydantic
-    enum typing re-validates into members at the API boundary.
+    sqlalchemy.Enum cannot wrap the union directly, so the combined member
+    values are passed as plain strings — binds still accept both strings and
+    str-mixin enum members (they hash/compare equal to their values), the
+    vocabulary check is identical, and result rows come back as plain value
+    strings that the models' Pydantic enum typing re-validates into members at
+    the API boundary.
 
     Read-side failure mode: a stored value outside the vocabulary (an
     unmigrated legacy row or a hand-edited one) raises a LookupError in the

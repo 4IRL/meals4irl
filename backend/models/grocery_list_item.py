@@ -105,6 +105,42 @@ class GroceryListItemPublic(GroceryListItemBase):
     ingredient: IngredientPublic | None = None
 
 
+class GroceryManualConflict(SQLModel):
+    """A manual line that covers less than the visible week needs (plain, non-table).
+
+    Wire fields are camelCase per the API's compound-field convention; FK ids
+    stay snake_case, as on `IngredientConversionResult`.
+    """
+    grocery_item_id: int
+    product_id: int | None
+    ingredient_id: int | None
+    qty: float
+    neededQty: float
+    unit: str | None
+
+
+class GroceryUnresolved(SQLModel):
+    """A need the engine could not turn into a list line, with the reason why."""
+    ingredient_id: int
+    recipe_id: int | None
+    qty: float | None
+    unit: str | None
+    reason: str
+
+
+class GroceryGenerateResult(SQLModel):
+    """Response schema for `POST /grocery_items/generate` (plain, non-table).
+
+    `reset` holds the ids of checked lines that were unchecked and reset, and
+    each of them also appears in `lines`.
+    """
+    lines: list[GroceryListItemPublic]
+    manualConflicts: list[GroceryManualConflict]
+    unresolved: list[GroceryUnresolved]
+    sufficient: bool
+    reset: list[int]
+
+
 class GroceryListItemUpdate(SQLModel):
     qty: float | None = Field(default=None, gt=0)
     unit: IngredientLineUnit | None = None

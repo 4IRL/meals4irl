@@ -75,6 +75,23 @@ class grocerySourceEnum(str, Enum):
     MANUAL = "manual"
 
 
+def unit_value(unit: str | Enum | None) -> str | None:
+    """Return a unit column's plain value string, whichever way it read back.
+
+    A column built from one enum (``Ingredient.massUnit``) reads back an enum
+    member, while a column built from several (``Ingredient.volumeUnit``,
+    ``Product.containerUnit``, ``GroceryListItem.unit``) reads back a plain
+    string. This returns ``'g'`` for both ``massUnitsEnum.GRAMS`` and ``'g'``,
+    and ``None`` for ``None``. The ``Enum`` check comes first because the unit
+    enums subclass ``str``.
+    """
+    if unit is None:
+        return None
+    if isinstance(unit, Enum):
+        return unit.value
+    return unit
+
+
 
 # function generateDensityUnits(): DensityUnit[] {
 #     return massUnits.flatMap(m => volumeUnits.map(v => `${m}/${v}` as DensityUnit));

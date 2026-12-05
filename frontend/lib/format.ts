@@ -8,6 +8,10 @@
 export const formatQty = (qty: number): string =>
     Number.isFinite(qty) ? String(Number(qty.toFixed(2))) : '0';
 
+// 'x' is the display and alias form of 'ea': normalize it to 'ea' before a
+// unit reaches the API or a family lookup; any other unit is returned unchanged.
+export const normalizeUnit = (unit: string): string => (unit === 'x' ? 'ea' : unit);
+
 // The count unit 'ea' is never displayed (F31): it and its alias 'x' render as 'x'.
 export const unitLabel = (unit: string): string => (unit === 'ea' || unit === 'x' ? 'x' : unit);
 
