@@ -777,8 +777,8 @@ verification through `npm run dev:lan` (until F16 retires it).
 **Branch exception (owner, 2026-12-04; see *Where the work stands*).** F12 is not on `main`:
 its PR #49 is held open to ship with F13. Before `/run-feature F13`, create the branch from
 F12's and bring in `main`, once F19 and F20 have merged: run
-`~/.claude/hooks/gh-app-token/gh-git.sh fetch origin`, then `git branch feature/groceries-tab
-origin/feature/grocery-engine`, `git checkout feature/groceries-tab && git merge main` (this
+`~/.claude/hooks/gh-app-token/gh-git.sh fetch origin`, then `git branch --no-track feature/groceries-tab
+origin/feature/grocery-engine`, `git checkout feature/groceries-tab && git merge origin/main` (this
 carries F19/F20; resolve META-PLAN conflicts by keeping `main`'s ★FOCUS/hold text and the
 branch's F12 re-score), and return to `main`; `/run-feature` then checks out the existing branch. F13's PR targets `main` and
 includes F12's commits, so its push review re-reads F12's code. When it merges, #49 shows
@@ -1463,7 +1463,7 @@ fill lunch two days later as leftovers ([Feature list](#feature-list-intake-reco
 from F9 on 2026-10-21 (dd-261021-005).
 
 **Rank rationale.** User-visible payoff of F29; nothing in Phase 3's grocery chain waits on
-it, so it can run beside F19/F20/F12.
+it, so it can run beside F19/F20.
 
 **Dependencies.** None open. F29 merged (#42: the `abbreviation` and `leftover` fields and the `PUT /recipe/{id}` route).
 
