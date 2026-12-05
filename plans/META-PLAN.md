@@ -118,7 +118,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| 1 | **F19** — Store manager (Store CRUD + Utils UI) | M | — | 3 |
+| 1 | **F19** — Store manager (Store CRUD + Utils UI) | S | — | 3 |
 | 2 | **F20** — Product form: no ingredient + store picker | M | F19 | 3 |
 | 3 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
 | 4 | **F8** — Ingredient substitutes link table | S | — | 3 |
@@ -137,7 +137,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 17 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
 | 18 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 37 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 36 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -970,7 +970,7 @@ check can poll its status code. (c) Where the migration list comes from
 
 ---
 
-## F19 — Store manager · Phase 3 · Effort M · (added 2026-10-15)
+## F19 — Store manager · Phase 3 · Effort S · (added 2026-10-15)
 
 **Goal.** The household can list, add, rename, recolor and delete stores from the Utils
 tab, so Products have stores to point at ([Feature list](#feature-list-intake-record)).
@@ -980,7 +980,8 @@ small and self-contained now that F18 has shipped the table.
 
 **Dependencies.** None open (F18 merged, #30: the `Store` table and `product.store_id`).
 
-**Sizing.** unscored (intake estimate M); split check pending.
+**Sizing.** 3/14 (surfaces 1 — API + Utils UI, coupling 1 — reads invariant 10's trailing-slash
+literals, capabilities 1) → **S**; split check pass.
 
 **Assumed starting state** = **Baseline**. Verify:
 `ls backend/routers | grep -i store` prints nothing; `grep -rln "class Store" backend/models`
