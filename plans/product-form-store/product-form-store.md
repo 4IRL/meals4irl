@@ -255,7 +255,7 @@ backend already supports it, so these pass on first run; they guard against regr
 - [x] Run `cd backend && .venv/bin/pytest tests/test_pantry_router.py tests/test_products_router.py -v`;
   all pass.
 
-### 2. Extract the shared ingredient-link section (pure refactor)
+### 2. Extract the shared ingredient-link section (pure refactor) - COMPLETE (2026-12-05)
 
 Move the create form's ingredient state, picker and fields into a reusable hook + component
 so the edit form (Step 5) can reuse them; behavior is unchanged. Per DD-12 the hook and the
@@ -264,7 +264,7 @@ and the JSX in `frontend/components/Pantry/ScanModal/IngredientLinkFields.tsx`, 
 only its component, so `react-refresh/only-export-components` stays quiet.
 
 **To-do:**
-- [ ] Create `frontend/hooks/useIngredientLink.ts`. Move into it from `ProductCreateForm.tsx`
+- [x] Create `frontend/hooks/useIngredientLink.ts`. Move into it from `ProductCreateForm.tsx`
   and export: `NEW_INGREDIENT`, `NEW_INGREDIENT_LABEL`, `type IngredientLink`,
   `DENSITY_ERROR`, `DENSITY_UNPARSEABLE_ERROR`, `DENSITY_UNPARSEABLE_HINT` (with its comment)
   and `ingredientOptionLabel` (the hook's labels and the component's match warning both use
@@ -273,7 +273,7 @@ only its component, so `react-refresh/only-export-components` stays quiet.
   `emptyIngredientForm`, `emptyIngredientValuesForm`, `findMatchingIngredient`,
   `IngredientFormData`, `ingredientValuesUpdate`, `IngredientValuesForm`, `isValidDensity`,
   `parseDensity`, `toIngredientCreate`, `toIngredientValuesForm`.
-- [ ] In it, add `export const useIngredientLink = (ingredients: Ingredient[], initialChoice: string = NEW_INGREDIENT)`
+- [x] In it, add `export const useIngredientLink = (ingredients: Ingredient[], initialChoice: string = NEW_INGREDIENT)`
   holding the moved state (`ingredientChoice`, `newIngredient`, `existingEdits`,
   `densityUnparseable`), plus `updateNewIngredient`, the `useMemo` that builds
   `labelsById`/`ingredientOptions`, the adjust-state-on-prop-change fallback, `choiceLabel`,
@@ -294,7 +294,7 @@ only its component, so `react-refresh/only-export-components` stays quiet.
   `densityUnparseable` check (`{ error: DENSITY_UNPARSEABLE_ERROR }`, DD-10), then today's
   ingredient validation from `handleSubmit` unchanged (the `let ingredientLink` block: density
   checks, existing branch with `update`, new branch with trimmed name).
-- [ ] Create `frontend/components/Pantry/ScanModal/IngredientLinkFields.tsx`. Move into it
+- [x] Create `frontend/components/Pantry/ScanModal/IngredientLinkFields.tsx`. Move into it
   `comboboxInputSx`/`comboboxPaperSx` (with their comment), `unitSelectClasses` and the
   `IngredientValueFields` sub-component (with its comment), none of them exported, and
   `export default IngredientLinkFields`, the ingredient card JSX from `ProductCreateForm.tsx`
@@ -309,7 +309,7 @@ only its component, so `react-refresh/only-export-components` stays quiet.
   `@/hooks/useIngredientLink`. Keep every `id`/`htmlFor` (`ingredient-choice`,
   `ingredient-name`, `ingredient-qualifiers`, the density/unit ids) unchanged; tests query by
   label.
-- [ ] Rewire `ProductCreateForm.tsx`: `const { fieldsProps, buildLink } = useIngredientLink(ingredients);`,
+- [x] Rewire `ProductCreateForm.tsx`: `const { fieldsProps, buildLink } = useIngredientLink(ingredients);`,
   render `<IngredientLinkFields {...fieldsProps} />` where the card was (`import
   IngredientLinkFields from './IngredientLinkFields';`), and import `IngredientLink` (for
   `ProductCreatePayload`) and `useIngredientLink` from `@/hooks/useIngredientLink`. In `handleSubmit` delete the `if (densityUnparseable)` check
@@ -322,7 +322,7 @@ only its component, so `react-refresh/only-export-components` stays quiet.
   `@/assets/constants`, no longer imports `Autocomplete`, `TextField`, `IngredientCreate`,
   `IngredientUpdate` or anything from `@/lib/ingredients`, and keeps `inputClasses`,
   `labelClasses`, `unitLabel`, `findSameNamedProducts` and `productLabel`.
-- [ ] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`,
+- [x] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`,
   `npm run typecheck`, `npm run lint` and `npx eslint . --max-warnings 0`: all green with no
   test edits (pure refactor), and the last exits 0 (no new lint warnings).
 
