@@ -8,6 +8,7 @@ import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlan
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from "@/api/ingredientsAPI";
 import { roomsAPI } from "@/api/roomsAPI";
+import { groceryAPI } from "@/api/groceryAPI";
 import { formatQty, formatQtyUnit } from "@/lib/format";
 import { restorePantryItem } from "@/lib/pantry";
 import { buildRoomOptions, getRoomPath } from "@/lib/rooms";
@@ -41,11 +42,18 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     // "Scan Item" and "Add Item" open the same modal; null = closed.
     const [itemModalMode, setItemModalMode] = useState<PantryItemModalMode | null>(null);
     const [editItem, setEditItem] = useState<PantryItem | null>(null);
+    // Products with an unchecked grocery line (their row hides "Add to Grocery
+    // List"); null = unknown (not loaded yet, or the last load failed), which
+    // hides every row's button.
+    const [listedProductIds, setListedProductIds] = useState<Set<number> | null>(null);
+    const [groceryListError, setGroceryListError] = useState<boolean>(false);
 
     const initialLoadRef = useRef(true);
     // Only the latest in-flight fetch may write state, so an out-of-order
     // response can't set or clear the staleness notice incorrectly.
     const fetchSeqRef = useRef(0);
+    // Same latest-wins guard for the grocery-list load.
+    const grocerySeqRef = useRef(0);
 
     // Filters pantry by archived state, room, stock, and the user's substring search
     const filteredPantryItems: PantryItem[] = pantry.filter(item => {
@@ -125,6 +133,49 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         fetchPantry(initialLoadRef.current);
         initialLoadRef.current = false;
     }, [fetchPantry]);
+
+    // Loaded on its own, apart from fetchPantry, so a grocery failure never
+    // blocks the pantry.
+    const loadGroceryList = useCallback(async () => {
+        const grocerySeq = ++grocerySeqRef.current;
+        try {
+            const lines = await groceryAPI.getGroceryItems();
+            if (grocerySeq !== grocerySeqRef.current) return;
+            const productIds = new Set<number>();
+            for (const line of lines) {
+                if (line.product_id != null) productIds.add(line.product_id);
+            }
+            setListedProductIds(productIds);
+            setGroceryListError(false);
+        } catch (err) {
+            if (grocerySeq !== grocerySeqRef.current) return;
+            setListedProductIds(null);
+            setGroceryListError(true);
+            console.error('Load grocery list error:', err);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadGroceryList();
+    }, [loadGroceryList]);
+
+    // One container of the row's Product (an upsert: a checked line comes back
+    // unchecked at qty 1), then refetch so the row's button hides.
+    const addToGroceryList = async (item: PantryItem) => {
+        if (actionBusy) return;
+        setActionError(null);
+        setActionBusy(true);
+        try {
+            await groceryAPI.createGroceryItem({ product_id: item.product_id, qty: 1 });
+        } catch (err) {
+            setActionError(err instanceof Error ? err.message : 'Failed to add to grocery list');
+            setActionBusy(false);
+            return;
+        }
+        // loadGroceryList never throws: a failed refetch shows its own notice.
+        await loadGroceryList();
+        setActionBusy(false);
+    };
 
     // X button: soft-delete (listed:false) with confirm — rows are never DELETEd.
     const archiveItem = async (item: PantryItem) => {
@@ -243,6 +294,15 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                 </p>
             )}
 
+            {groceryListError && (
+                <p className="text-yellow-500 mb-2" role="status">
+                    Couldn't check the grocery list.{' '}
+                    <button className="underline" onClick={() => loadGroceryList()}>
+                        Retry
+                    </button>
+                </p>
+            )}
+
             {/* Pantry Items */}
             <div className="bg-gray-800 rounded-lg p-4 mb-4">
                 <div className="flex-grow ">
@@ -294,15 +354,17 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                             </button>
                                         ) : (
                                             <>
-                                                {/* Placeholder: the grocery engine is a future plan */}
-                                                <button
-                                                    className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center cursor-not-allowed opacity-60"
-                                                    title="Grocery list generation is coming in a future plan"
-                                                    aria-disabled="true"
-                                                >
-                                                    <Plus size={16} className="mr-2" />
-                                                    Add to Grocery List
-                                                </button>
+                                                {listedProductIds !== null && !listedProductIds.has(item.product_id) && (
+                                                    <button
+                                                        className="bg-indigo-600 text-white px-4 py-2 min-h-12 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
+                                                        disabled={actionBusy}
+                                                        aria-label={`Add to Grocery List: ${item.product.name}`}
+                                                        onClick={() => addToGroceryList(item)}
+                                                    >
+                                                        <Plus size={16} className="mr-2" />
+                                                        Add to Grocery List
+                                                    </button>
+                                                )}
                                                 <button
                                                     aria-label="Archive item"
                                                     title="Archive (soft-delete) this item"

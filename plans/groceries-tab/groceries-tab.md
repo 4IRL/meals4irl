@@ -655,7 +655,7 @@ The visible week's generate action, with the F12 result shown on the tab (DD-3).
 Enable the row button and hide it while the Product is already listed (DD-6).
 
 **To-do:**
-- [ ] **Red:** in `frontend/components/Pantry/__tests__/Pantry.test.tsx` add
+- [x] **Red:** in `frontend/components/Pantry/__tests__/Pantry.test.tsx` add
   `vi.mock('@/api/groceryAPI', () => ({ groceryAPI: { getGroceryItems: vi.fn(), createGroceryItem: vi.fn() } }))`
   (in the file's existing top-level `beforeEach`, call `mockReset()` on `getGroceryItems` and
   `createGroceryItem`, then default `getGroceryItems.mockResolvedValue([])` and
@@ -687,7 +687,7 @@ Enable the row button and hide it while the Product is already listed (DD-6).
   button and a notice "Couldn't check the grocery list." with a Retry button appears (Retry
   reloads it); a failed refetch after a successful add hides every row's button and shows that
   notice. Run; confirm failure.
-- [ ] **Green:** in `frontend/components/Pantry/_Pantry.tsx`: add
+- [x] **Green:** in `frontend/components/Pantry/_Pantry.tsx`: add
   `listedProductIds: Set<number> | null` (null = unknown) loaded in its **own** effect/callback
   `loadGroceryList` via `groceryAPI.getGroceryItems()` (not inside `fetchPantry`, so a grocery
   failure never blocks the pantry), plus `groceryListError`. On any `getGroceryItems` failure
@@ -705,7 +705,7 @@ Enable the row button and hide it while the Product is already listed (DD-6).
   `archiveItem`'s `actionBusy`/`actionError` pattern, calls
   `groceryAPI.createGroceryItem({ product_id: item.product_id, qty: 1 })`, then `loadGroceryList()`.
   Remove any import left unused.
-- [ ] Verify: `npx vitest run frontend/components/Pantry && npm run typecheck && npm run lint`.
+- [x] Verify: `npx vitest run frontend/components/Pantry && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): Pantry folder 144 tests (Pantry.test.tsx 37: the placeholder test replaced, 5 new); full vitest 38 files / 527 tests; typecheck and lint clean. Implementation notes: `groceryListError` is a boolean (the notice text is fixed); `loadGroceryList` has its own latest-wins `grocerySeqRef` and logs failures with `console.error`; the notice is a `role="status"` paragraph under `actionError`, styled like the stale-list notice, with a "Retry" button; the button also gets `disabled:opacity-50` (as Restore); `addToGroceryList` releases `actionBusy` only after the refetch settles, and a failed POST skips the refetch. Review fixes (3 minor, applied inline): `productLine` fixture lost its unused `lineId` param; the add-then-hide test awaits the Black Beans button before the absence check; the no-op try/finally around `loadGroceryList()` became a plain call with a comment.
 
 ### 8. NavBar: active-state fix and phone fit
 Fix the Utilities highlight and fit four tabs at 360 px (DD-5).
