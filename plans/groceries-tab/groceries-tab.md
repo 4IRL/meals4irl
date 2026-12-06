@@ -741,19 +741,19 @@ only a human can do accurate.
 Run the full test suites to confirm nothing is broken.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (5 expected
-  DailyNote skips; no backend file changed).
-- [ ] Run `npm run test` and confirm all Vitest suites pass.
-- [ ] Run `npm run typecheck` and `npm run lint` at zero errors.
-- [ ] Check the repo-checkable Expected end state (each "prints nothing" grep exits 1 on success):
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (5 expected
+  DailyNote skips; no backend file changed). COMPLETE (2026-12-06): 717 passed, 5 skipped (all 5 in `tests/test_deferred_features.py`), exit 0.
+- [x] Run `npm run test` and confirm all Vitest suites pass. COMPLETE (2026-12-06): 39 files / 538 tests passed, exit 0.
+- [x] Run `npm run typecheck` and `npm run lint` at zero errors. COMPLETE (2026-12-06): both exit 0, no output beyond the script banners; `npm run build` also exit 0 with only the >500 kB chunk-size warning.
+- [x] Check the repo-checkable Expected end state (each "prints nothing" grep exits 1 on success):
   `grep -rn sampleGrocery frontend --include='*.ts' --include='*.tsx' --exclude-dir=node_modules`,
   `grep -n sampleGrocery CLAUDE.md` and
   `grep -n 'interface GroceryItem ' frontend/types/MealPlanTypes.ts` print nothing;
   `grep -n 'extends BaseAPI' frontend/api/groceryAPI.ts` hits;
   `frontend/components/Groceries/_Groceries.tsx` and `frontend/components/Groceries/__tests__/`
   exist; `grep -n 'aria-disabled' frontend/components/Pantry/_Pantry.tsx` prints nothing;
-  `grep -n "view === 'groceries'" frontend/components/NavBar.tsx` prints nothing.
-- [ ] Investigate and fix any failures before marking the plan finished.
+  `grep -n "view === 'groceries'" frontend/components/NavBar.tsx` prints nothing. COMPLETE (2026-12-06): the five "prints nothing" greps exit 1; `extends BaseAPI` hits `groceryAPI.ts:9`; `_Groceries.tsx` and `Groceries/__tests__/` (`Groceries.test.tsx`) exist.
+- [x] Investigate and fix any failures before marking the plan finished. COMPLETE (2026-12-06): no failures.
 
 ## Deferred (for the fold-back to record in META-PLAN)
 - **Drag-and-drop reorder** (DD-1): reconsider whether DnD (e.g. `@dnd-kit` with touch sensors) is
@@ -811,5 +811,5 @@ merge-gate verification brief, which that skill builds "from the change itself" 
   "Back on the list".
 
 ## Status
-finished: false
+finished: true
 human gate: pending (see Human verification: one-handed phone check-off, kiosk legibility and generate switch/notices, F12 click-through)
