@@ -730,12 +730,12 @@ Carry the deltas to the fold-back, refresh CLAUDE.md's Groceries sentence and ke
 only a human can do accurate.
 
 **To-do:**
-- [ ] Confirm the *Deferred* and *Human verification* sections below are still accurate after
-  steps 1-8 (update names or wording that changed during implementation).
-- [ ] Re-read `CLAUDE.md`, then in "Frontend architecture" > **Structure** replace the sentence
+- [x] Confirm the *Deferred* and *Human verification* sections below are still accurate after
+  steps 1-8 (update names or wording that changed during implementation). COMPLETE (2026-12-06): names re-checked against the code (`groceryAPI.ts`, `components/shared/formStyles.ts` with five Pantry importers plus `GroceryAddForm.tsx`, the notice texts, the `Item #<id>` fallback, M4I remounting the planner per tab); added a *Deferred* entry for the accepted DD-39/DD-40 generate timing gaps; the week-selector hold (DD-36) was already recorded; the kiosk check now also covers the switch to Groceries and the notices' Dismiss.
+- [x] Re-read `CLAUDE.md`, then in "Frontend architecture" > **Structure** replace the sentence
   "The Groceries tab is still a static mock (`sampleGrocery`)." with one saying the Groceries tab
   (`Groceries/_Groceries.tsx`) renders the standing grocery list through `groceryAPI`; add
-  `_Groceries.tsx` to the `_`-prefixed entry-file examples if that list is still accurate.
+  `_Groceries.tsx` to the `_`-prefixed entry-file examples if that list is still accurate. COMPLETE (2026-12-06): sentence replaced (also names `frontend/lib/groceries.ts`); `_Groceries.tsx` added to the entry-file examples; `grep -n sampleGrocery CLAUDE.md` prints nothing.
 
 ### 10. Verify All Tests Pass
 Run the full test suites to confirm nothing is broken.
@@ -762,6 +762,15 @@ Run the full test suites to confirm nothing is broken.
   week selector (owner, 2026-12-06). Until then Generate uses `dateWeekStartsWith`, fixed when the
   planner mounts (a page left open across a Sunday generates the previous week; switching tabs
   remounts the planner and refreshes it).
+- **Generate timing gaps, accepted** (step 6): a generate that resolves while Groceries is already
+  mounted (the user opened it mid-request) does not reload the list until the next visit, so
+  newly generated lines are missing until then and a conflict name may fall back to its
+  product or ingredient label (or `Item #<id>`) (DD-39); a generate that succeeds after the
+  user left Meals for Pantry or Utils still switches to Groceries (DD-40, owner chose "Always
+  jump"). Revisit only if the household hits either.
+- **Stale "next phase" intros:** `CLAUDE.md` (overview paragraph) and `README.md` (line 3) still
+  call the grocery-list engine "the next major phase"; the fold-back that closes the grocery
+  ROADMAP phase rewords both.
 - No line delete or qty edit on the tab (not in F13's contract; check-off hides a line, and a
   manual re-add sets its qty).
 - **API file name:** the client is `frontend/api/groceryAPI.ts` (lowercase, like the other API
@@ -793,7 +802,9 @@ merge-gate verification brief, which that skill builds "from the change itself" 
 - On a real phone via `npm run dev:lan`: one-handed check-off passes (tap targets reachable,
   Undo visible above the fold), scrolling a long list keeps Undo visible, the store filter chips
   wrap, and all four NavBar tabs fit.
-- On the kiosk viewport: the planner's "Generate grocery list" action is legible.
+- On the kiosk viewport: the planner's "Generate grocery list" action is legible, and a
+  successful generate switches to Groceries with the "Grocery list generated" notices (Dismiss
+  clears them).
 - F12 click-through (deferred from #49): generate for the current week; generating again adds
   nothing; a manual line below the plan's need shows the "you set N, the plan needs M" notice
   and keeps its qty; a checked (bought) line with a shortfall comes back and is named under
@@ -801,4 +812,4 @@ merge-gate verification brief, which that skill builds "from the change itself" 
 
 ## Status
 finished: false
-human gate: pending (see Human verification: one-handed phone check-off, kiosk legibility, F12 click-through)
+human gate: pending (see Human verification: one-handed phone check-off, kiosk legibility and generate switch/notices, F12 click-through)
