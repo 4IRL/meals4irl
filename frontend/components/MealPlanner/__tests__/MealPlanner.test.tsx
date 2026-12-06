@@ -3,7 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import MealPlanner from '@/components/MealPlanner/_MealPlanner';
-import { MealPlan, User } from '@/types/MealPlanTypes';
+import { GroceryGenerateResult, MealPlan, User } from '@/types/MealPlanTypes';
+import { groceryAPI } from '@/api/groceryAPI';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 
@@ -13,6 +14,7 @@ vi.mock('@/api/mealPlanAPI', () => ({
 vi.mock('@/api/recipesAPI', () => ({
     recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn() },
 }));
+vi.mock('@/api/groceryAPI', () => ({ groceryAPI: { generateGroceryList: vi.fn() } }));
 
 // The real panel is a search box over a recipe list; this suite only needs a
 // way to trigger selectMeal, so a one-button stand-in keeps the test on the
@@ -26,6 +28,11 @@ vi.mock('@/components/MealPlanner/MealSelectionPanel/_MealSelectionPanel', () =>
 const getMealPlansDateBounded = vi.mocked(mealPlanAPI.getMealPlansDateBounded);
 const createMealPlan = vi.mocked(mealPlanAPI.createMealPlan);
 const getRecipes = vi.mocked(recipesAPI.getRecipes);
+const generateGroceryList = vi.mocked(groceryAPI.generateGroceryList);
+
+const EMPTY_GENERATE_RESULT: GroceryGenerateResult = {
+    lines: [], manualConflicts: [], unresolved: [], sufficient: true, reset: [],
+};
 
 const USERS: User[] = [{ id: 1, name: 'Sam' }];
 const CREATED_MEAL_PLAN: MealPlan = {
@@ -36,12 +43,18 @@ const CREATED_MEAL_PLAN: MealPlan = {
     user_id: 1,
 };
 
-function renderPlanner() {
-    return render(<MealPlanner users={USERS} recipeKinds={[]} />);
+function renderPlanner(onGroceryListGenerated?: (result: GroceryGenerateResult) => void) {
+    return render(
+        <MealPlanner users={USERS} recipeKinds={[]} onGroceryListGenerated={onGroceryListGenerated} />
+    );
 }
 
 beforeEach(() => {
     vi.clearAllMocks();
+    // clearAllMocks keeps implementations, so a deferred or rejection queued by
+    // one generate test must be reset here before the next.
+    generateGroceryList.mockReset();
+    generateGroceryList.mockResolvedValue(EMPTY_GENERATE_RESULT);
     getRecipes.mockResolvedValue([]);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -171,5 +184,85 @@ describe('MealPlanner dual fetch failure', () => {
         expect(await screen.findAllByText('Add Meal')).toHaveLength(21);
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('MealPlanner "Generate grocery list"', () => {
+    const GENERATE = 'Generate grocery list';
+
+    it("generates the visible week's list and hands the result to onGroceryListGenerated", async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            // A Wednesday: the visible week starts on Sunday 2026-12-06.
+            vi.setSystemTime(new Date(2026, 11, 9, 12));
+            const result: GroceryGenerateResult = { ...EMPTY_GENERATE_RESULT, sufficient: false };
+            generateGroceryList.mockResolvedValueOnce(result);
+            getMealPlansDateBounded.mockResolvedValue([]);
+            const onGenerated = vi.fn();
+
+            renderPlanner(onGenerated);
+            await screen.findAllByText('Add Meal');
+            await userEvent.click(screen.getByRole('button', { name: GENERATE }));
+
+            await waitFor(() => expect(onGenerated).toHaveBeenCalledWith(result));
+            expect(onGenerated).toHaveBeenCalledTimes(1);
+            expect(generateGroceryList).toHaveBeenCalledTimes(1);
+            const startDate = generateGroceryList.mock.calls[0][0];
+            expect(startDate.toLocaleDateString('en-CA')).toBe('2026-12-06');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('disables the button and reads "Generating…" while the request is pending', async () => {
+        let resolveGenerate: (result: GroceryGenerateResult) => void = () => undefined;
+        generateGroceryList.mockReturnValueOnce(new Promise((resolve) => { resolveGenerate = resolve; }));
+        getMealPlansDateBounded.mockResolvedValue([]);
+        const onGenerated = vi.fn();
+
+        renderPlanner(onGenerated);
+        await screen.findAllByText('Add Meal');
+        await userEvent.click(screen.getByRole('button', { name: GENERATE }));
+
+        const pending = await screen.findByRole('button', { name: 'Generating…' });
+        expect(pending).toBeDisabled();
+        expect(onGenerated).not.toHaveBeenCalled();
+
+        resolveGenerate(EMPTY_GENERATE_RESULT);
+
+        expect(await screen.findByRole('button', { name: GENERATE })).toBeEnabled();
+        expect(onGenerated).toHaveBeenCalledWith(EMPTY_GENERATE_RESULT);
+    });
+
+    it('shows an alert beside the button on failure and does not call onGroceryListGenerated', async () => {
+        generateGroceryList.mockRejectedValueOnce(new Error('Backend down'));
+        getMealPlansDateBounded.mockResolvedValue([]);
+        const onGenerated = vi.fn();
+
+        renderPlanner(onGenerated);
+        await screen.findAllByText('Add Meal');
+        await userEvent.click(screen.getByRole('button', { name: GENERATE }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            "Couldn't generate the grocery list: Backend down"
+        );
+        expect(onGenerated).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: GENERATE })).toBeEnabled();
+    });
+
+    it('clears the failure alert when a retry succeeds', async () => {
+        generateGroceryList.mockRejectedValueOnce(new Error('Backend down'));
+        getMealPlansDateBounded.mockResolvedValue([]);
+        const onGenerated = vi.fn();
+
+        renderPlanner(onGenerated);
+        await screen.findAllByText('Add Meal');
+        await userEvent.click(screen.getByRole('button', { name: GENERATE }));
+        await screen.findByRole('alert');
+
+        await userEvent.click(screen.getByRole('button', { name: GENERATE }));
+
+        await waitFor(() => expect(onGenerated).toHaveBeenCalledWith(EMPTY_GENERATE_RESULT));
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 });

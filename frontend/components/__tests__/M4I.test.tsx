@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import Meals4IRL from '@/components/M4I';
 import { fetchRecipeKinds, fetchUsers } from '@/components/_M4IFunctions/APIFunctions';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
-import { IngredientCreate } from '@/types/MealPlanTypes';
+import { GroceryGenerateResult, IngredientCreate } from '@/types/MealPlanTypes';
 
 vi.mock('@/components/_M4IFunctions/APIFunctions', () => ({
     fetchRecipeKinds: vi.fn(),
@@ -12,9 +12,13 @@ vi.mock('@/components/_M4IFunctions/APIFunctions', () => ({
 }));
 
 // The default tab mounts the meal planner, which has its own data loading and
-// its own suite; keep this one about the fetchers M4I itself owns.
+// its own suite; the stub only captures its generate callback.
+const plannerProps: { onGroceryListGenerated?: (result: GroceryGenerateResult) => void } = {};
 vi.mock('@/components/MealPlanner/_MealPlanner', () => ({
-    default: () => null,
+    default: (props: typeof plannerProps) => {
+        plannerProps.onGroceryListGenerated = props.onGroceryListGenerated;
+        return null;
+    },
 }));
 
 // getIngredientID is private to M4I and only reaches the app as Pantry's
@@ -28,10 +32,14 @@ vi.mock('@/components/Pantry/_Pantry', () => ({
 }));
 
 // The Groceries tab has its own suite; the stub records that it rendered and
-// the props it received (none until step 6 adds the generate result).
-let groceriesProps: Record<string, unknown> | undefined;
+// the props it received.
+type GroceriesStubProps = {
+    generateResult: GroceryGenerateResult | null;
+    onDismissGenerateResult: () => void;
+};
+let groceriesProps: GroceriesStubProps | undefined;
 vi.mock('@/components/Groceries/_Groceries', () => ({
-    default: (props: Record<string, unknown>) => {
+    default: (props: GroceriesStubProps) => {
         groceriesProps = props;
         return <p>Groceries stub</p>;
     },
@@ -44,6 +52,7 @@ vi.mock('@/api/ingredientsAPI', () => ({
 beforeEach(() => {
     vi.clearAllMocks();
     pantryProps.checkDBForIngredient = undefined;
+    plannerProps.onGroceryListGenerated = undefined;
     groceriesProps = undefined;
 });
 
@@ -120,7 +129,45 @@ describe('Meals4IRL Groceries tab', () => {
         fireEvent.click(screen.getByRole('button', { name: /Groceries/i }));
 
         expect(screen.getByText('Groceries stub')).toBeInTheDocument();
-        expect(groceriesProps).toBeDefined();
-        expect(groceriesProps).not.toHaveProperty('generateResult');
+        expect(groceriesProps?.generateResult).toBeNull();
+    });
+});
+
+describe('Meals4IRL generate result', () => {
+    const fixture: GroceryGenerateResult = {
+        lines: [], manualConflicts: [], unresolved: [], sufficient: true, reset: []
+    };
+    const fixture2: GroceryGenerateResult = { ...fixture, sufficient: false, reset: [7] };
+
+    const generate = (result: GroceryGenerateResult) => {
+        const onGenerated = plannerProps.onGroceryListGenerated;
+        if (!onGenerated) throw new Error('MealPlanner did not receive onGroceryListGenerated');
+        act(() => onGenerated(result));
+    };
+
+    it('switches to the Groceries tab with the result, keeps it across tabs, replaces and dismisses it', () => {
+        render(<Meals4IRL />);
+
+        generate(fixture);
+
+        expect(screen.getByText('Groceries stub')).toBeInTheDocument();
+        expect(groceriesProps?.generateResult).toBe(fixture);
+
+        // Persistence (DD-27): a round trip through Pantry keeps the result.
+        fireEvent.click(screen.getByRole('button', { name: /Pantry/i }));
+        expect(screen.queryByText('Groceries stub')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Groceries/i }));
+        expect(groceriesProps?.generateResult).toBe(fixture);
+
+        // A second generate from the planner replaces it.
+        fireEvent.click(screen.getByRole('button', { name: /Meal/i }));
+        generate(fixture2);
+        expect(screen.getByText('Groceries stub')).toBeInTheDocument();
+        expect(groceriesProps?.generateResult).toBe(fixture2);
+
+        const dismiss = groceriesProps?.onDismissGenerateResult;
+        if (!dismiss) throw new Error('Groceries did not receive onDismissGenerateResult');
+        act(() => dismiss());
+        expect(groceriesProps?.generateResult).toBeNull();
     });
 });

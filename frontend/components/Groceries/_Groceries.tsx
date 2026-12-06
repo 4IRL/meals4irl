@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Circle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Circle, X } from 'lucide-react';
 
 import { groceryAPI } from '@/api/groceryAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
@@ -15,7 +15,16 @@ import {
     planMove,
     sortGroceryLines
 } from '@/lib/groceries';
-import { GroceryListItem, Ingredient, Product, Store } from '@/types/MealPlanTypes';
+import { ingredientOptionLabel } from '@/lib/ingredients';
+import { productLabel } from '@/lib/products';
+import {
+    GroceryGenerateResult,
+    GroceryListItem,
+    GroceryManualConflict,
+    Ingredient,
+    Product,
+    Store
+} from '@/types/MealPlanTypes';
 
 // Every tap target on the tab is at least 48 x 48 px (DD-13).
 const TAP_TARGET = 'min-h-12 min-w-12';
@@ -35,7 +44,19 @@ const lineQtyLabel = (line: GroceryListItem): string =>
         ? `${formatQty(line.qty)}x`
         : formatQtyUnit(formatQty(line.qty), line.unit ?? 'ea');
 
-const Groceries = () => {
+// A conflict's quantity: containers for a product, the line's unit otherwise.
+const conflictQtyLabel = (conflict: GroceryManualConflict, qty: number): string =>
+    conflict.product_id !== null
+        ? `${formatQty(qty)}x`
+        : formatQtyUnit(formatQty(qty), conflict.unit ?? 'ea');
+
+type GroceriesProps = {
+    // The last planner "Generate grocery list" result, shown until dismissed (DD-3).
+    generateResult: GroceryGenerateResult | null;
+    onDismissGenerateResult: () => void;
+};
+
+const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) => {
     const [lines, setLines] = useState<GroceryListItem[]>([]);
     const [stores, setStores] = useState<Store[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
@@ -43,6 +64,11 @@ const Groceries = () => {
     // list on screen with the error above it (DD-10) instead of replacing it.
     const [loaded, setLoaded] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
+    // Set once the first loadList / loadCatalog attempt has settled (success or
+    // failure) and never reset, so the generate notices wait for the data their
+    // names come from and a later reload or Retry never hides them (DD-34).
+    const [listSettled, setListSettled] = useState<boolean>(false);
+    const [catalogSettled, setCatalogSettled] = useState<boolean>(false);
     // null = All.
     const [storeFilter, setStoreFilter] = useState<number | null>(null);
 
@@ -89,7 +115,10 @@ const Groceries = () => {
             if (fetchSeq !== fetchSeqRef.current) return;
             setError(errorMessage(err, 'Failed to load the grocery list'));
         } finally {
-            if (fetchSeq === fetchSeqRef.current) setLoading(false);
+            if (fetchSeq === fetchSeqRef.current) {
+                setLoading(false);
+                setListSettled(true);
+            }
         }
     }, []);
 
@@ -107,6 +136,8 @@ const Groceries = () => {
             console.error('Load products and ingredients error:', err);
             if (fetchSeq !== catalogSeqRef.current) return;
             setCatalogError(errorMessage(err, 'Failed to load products and ingredients'));
+        } finally {
+            if (fetchSeq === catalogSeqRef.current) setCatalogSettled(true);
         }
     }, []);
 
@@ -217,10 +248,72 @@ const Groceries = () => {
         loadList();
     };
 
+    const renderGenerateNotices = () => {
+        if (generateResult === null || !listSettled || !catalogSettled) return null;
+        const linesById = new Map(lines.map(line => [line.id, line]));
+        const products = catalog?.products ?? [];
+        const ingredients = catalog?.ingredients ?? [];
+        const conflictName = (conflict: GroceryManualConflict): string => {
+            const line = linesById.get(conflict.grocery_item_id);
+            if (line) return groceryLineName(line);
+            const product = products.find(candidate => candidate.id === conflict.product_id);
+            if (product) return productLabel(product);
+            const ingredient = ingredients.find(candidate => candidate.id === conflict.ingredient_id);
+            if (ingredient) return ingredientOptionLabel(ingredient);
+            return `Item #${conflict.grocery_item_id}`;
+        };
+        const ingredientName = (ingredientId: number): string => {
+            const ingredient = ingredients.find(candidate => candidate.id === ingredientId);
+            return ingredient ? ingredientOptionLabel(ingredient) : `Ingredient #${ingredientId}`;
+        };
+        // Every reset id is one of the lines this run wrote, so name it from there.
+        const writtenById = new Map(generateResult.lines.map(line => [line.id, line]));
+        const resetNames = [...new Set(generateResult.reset)].map(lineId => {
+            const line = writtenById.get(lineId);
+            return line ? groceryLineName(line) : `Item #${lineId}`;
+        });
+        const writtenCount = generateResult.lines.length;
+        return (
+            <section
+                aria-label="Grocery list generated"
+                className="flex items-start gap-2 p-3 mb-2 rounded-lg bg-gray-800"
+            >
+                <div className="flex-grow min-w-0 flex flex-col gap-1 [overflow-wrap:anywhere]">
+                    {generateResult.sufficient && <p>Nothing to buy for this week.</p>}
+                    {writtenCount > 0 && (
+                        <p>
+                            Grocery list updated: {writtenCount} {writtenCount === 1 ? 'line' : 'lines'} added or updated.
+                        </p>
+                    )}
+                    {generateResult.manualConflicts.map(conflict => (
+                        <p key={`conflict-${conflict.grocery_item_id}`}>
+                            {conflictName(conflict)}: you set {conflictQtyLabel(conflict, conflict.qty)}, the plan
+                            needs {conflictQtyLabel(conflict, conflict.neededQty)}
+                        </p>
+                    ))}
+                    {generateResult.unresolved.map((entry, index) => (
+                        <p key={`unresolved-${index}`}>{ingredientName(entry.ingredient_id)}: {entry.reason}</p>
+                    ))}
+                    {resetNames.length > 0 && <p>Back on the list: {resetNames.join(', ')}</p>}
+                </div>
+                <button
+                    type="button"
+                    className={`${TAP_TARGET} flex items-center justify-center gap-1 px-2 rounded-lg hover:bg-gray-700`}
+                    onClick={onDismissGenerateResult}
+                >
+                    <X size={20} aria-hidden="true" />
+                    Dismiss
+                </button>
+            </section>
+        );
+    };
+
     if (!loaded) {
-        if (loading) return <p>Loading...</p>;
+        // The notices still show over a failed first load (DD-34: success or failure).
+        if (loading) return <>{renderGenerateNotices()}<p>Loading...</p></>;
         return (
             <div className="flex flex-col items-start gap-2">
+                {renderGenerateNotices()}
                 <p role="alert" className="text-red-400">Error: {error}</p>
                 <button
                     type="button"
@@ -285,6 +378,8 @@ const Groceries = () => {
             <div className="flex justify-between items-center mb-4">
                 <h2 className="text-xl font-bold">Grocery List</h2>
             </div>
+
+            {renderGenerateNotices()}
 
             {error && <p role="alert" className="text-red-400 mb-2">Error: {error}</p>}
 

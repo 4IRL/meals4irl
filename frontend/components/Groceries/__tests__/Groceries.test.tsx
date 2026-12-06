@@ -11,6 +11,7 @@ import { ingredientLineUnitOptions } from '@/assets/constants';
 import { groceryLineName } from '@/lib/groceries';
 import { productLabel } from '@/lib/products';
 import {
+    GroceryGenerateResult,
     GroceryListItem,
     Ingredient,
     IngredientLineUnit,
@@ -104,8 +105,17 @@ const eggLine = ingredientLine(6, egg, 3, 'ea');
 // Deliberately out of order: the tab must sort them.
 const fixtureList: GroceryListItem[] = [breadLine, flourLine, eggsLine, milkLine, eggLine, candleLine];
 
-// Every test renders through this helper (step 6 adds props here, DD-16).
-const renderGroceries = () => render(<Groceries />);
+// Every test renders through this helper, so the required props never break a
+// test that doesn't care about them (DD-16).
+const renderGroceries = ({
+    generateResult = null,
+    onDismissGenerateResult = vi.fn()
+}: {
+    generateResult?: GroceryGenerateResult | null;
+    onDismissGenerateResult?: () => void;
+} = {}) => render(
+    <Groceries generateResult={generateResult} onDismissGenerateResult={onDismissGenerateResult} />
+);
 
 const listRows = async () => {
     const list = await screen.findByRole('list', { name: 'Grocery items' });
@@ -904,5 +914,189 @@ describe('Groceries tab: manual add', () => {
 
         expect(await addInput()).toBeInTheDocument();
         expect(screen.queryByText("Couldn't load products and ingredients.")).not.toBeInTheDocument();
+    });
+});
+
+describe('Groceries tab: generate notices', () => {
+    const REGION = { name: 'Grocery list generated' };
+    const notices = () => screen.findByRole('region', REGION);
+
+    const emptyResult: GroceryGenerateResult = {
+        lines: [], manualConflicts: [], unresolved: [], sufficient: false, reset: []
+    };
+
+    // Milk (line 1) is listed as a manual line the plan needs more of; egg has
+    // no conversion; Eggs (line 3) was checked off and generate put it back.
+    const manualMilkLine: GroceryListItem = { ...milkLine, source: 'manual' };
+    const fullResult: GroceryGenerateResult = {
+        lines: [eggsLine],
+        manualConflicts: [{
+            grocery_item_id: 1, product_id: 11, ingredient_id: null, qty: 2, neededQty: 3, unit: null
+        }],
+        unresolved: [{ ingredient_id: 42, recipe_id: 7, qty: 2, unit: 'cup', reason: 'no density for cup' }],
+        sufficient: false,
+        reset: [3]
+    };
+
+    beforeEach(() => {
+        mockedGrocery.getGroceryItems.mockResolvedValue(
+            fixtureList.map(line => (line.id === manualMilkLine.id ? manualMilkLine : line))
+        );
+        mockedProducts.getProducts.mockResolvedValue(catalogFixture);
+        mockedIngredients.getIngredients.mockResolvedValue([flour, egg]);
+    });
+
+    it('shows no notices region without a generate result', async () => {
+        renderGroceries();
+
+        await listRows();
+        expect(screen.queryByRole('region', REGION)).not.toBeInTheDocument();
+    });
+
+    it('lists conflicts, unresolved ingredients, reset lines and written lines', async () => {
+        renderGroceries({ generateResult: fullResult });
+
+        const region = await notices();
+        expect(within(region).getByText(`${milkName}: you set 2x, the plan needs 3x`)).toBeInTheDocument();
+        expect(within(region).getByText('egg: no density for cup')).toBeInTheDocument();
+        expect(within(region).getByText(`Back on the list: ${eggsName}`)).toBeInTheDocument();
+        expect(within(region).getByText('Grocery list updated: 1 line added or updated.')).toBeInTheDocument();
+        expect(within(region).queryByText('Nothing to buy for this week.')).not.toBeInTheDocument();
+    });
+
+    it('shows an ingredient conflict with its unit', async () => {
+        renderGroceries({
+            generateResult: {
+                ...emptyResult,
+                manualConflicts: [{
+                    grocery_item_id: 5, product_id: null, ingredient_id: 41, qty: 2, neededQty: 3.5, unit: 'cup'
+                }]
+            }
+        });
+
+        expect(within(await notices()).getByText('flour: you set 2 cup, the plan needs 3.5 cup')).toBeInTheDocument();
+    });
+
+    it('says "Nothing to buy for this week." when the pantry covers the week', async () => {
+        renderGroceries({ generateResult: { ...emptyResult, sufficient: true } });
+
+        expect(within(await notices()).getByText('Nothing to buy for this week.')).toBeInTheDocument();
+    });
+
+    it('counts the written lines in the plural', async () => {
+        renderGroceries({ generateResult: { ...emptyResult, lines: [milkLine, breadLine] } });
+
+        const region = await notices();
+        expect(within(region).getByText('Grocery list updated: 2 lines added or updated.')).toBeInTheDocument();
+        expect(within(region).queryByText(/Back on the list/)).not.toBeInTheDocument();
+    });
+
+    it('names a reset line from the result even when the refetched list lacks it', async () => {
+        mockedGrocery.getGroceryItems.mockResolvedValue([milkLine, breadLine]);
+        renderGroceries({ generateResult: { ...emptyResult, lines: [eggsLine], reset: [3, 3] } });
+
+        expect(within(await notices()).getByText(`Back on the list: ${eggsName}`)).toBeInTheDocument();
+    });
+
+    it('names a conflict from the catalog when its line is not loaded', async () => {
+        mockedGrocery.getGroceryItems.mockResolvedValue([breadLine]);
+        renderGroceries({ generateResult: fullResult });
+
+        expect(within(await notices()).getByText(`${milkName}: you set 2x, the plan needs 3x`)).toBeInTheDocument();
+    });
+
+    it('names an ingredient conflict from the catalog when its line is not loaded', async () => {
+        renderGroceries({
+            generateResult: {
+                ...emptyResult,
+                manualConflicts: [{
+                    grocery_item_id: 99, product_id: null, ingredient_id: 41, qty: 2, neededQty: 3.5, unit: 'cup'
+                }]
+            }
+        });
+
+        expect(within(await notices()).getByText('flour: you set 2 cup, the plan needs 3.5 cup')).toBeInTheDocument();
+    });
+
+    it('falls back to "Item #<id>" for a conflict that resolves nowhere', async () => {
+        renderGroceries({
+            generateResult: {
+                ...emptyResult,
+                manualConflicts: [{
+                    grocery_item_id: 99, product_id: 98, ingredient_id: null, qty: 1, neededQty: 2, unit: null
+                }]
+            }
+        });
+
+        expect(within(await notices()).getByText('Item #99: you set 1x, the plan needs 2x')).toBeInTheDocument();
+    });
+
+    it('falls back to "Ingredient #<id>" for an unknown unresolved ingredient', async () => {
+        renderGroceries({
+            generateResult: {
+                ...emptyResult,
+                unresolved: [{ ingredient_id: 77, recipe_id: null, qty: null, unit: null, reason: 'no unit' }]
+            }
+        });
+
+        expect(within(await notices()).getByText('Ingredient #77: no unit')).toBeInTheDocument();
+    });
+
+    it('calls onDismissGenerateResult from the Dismiss button', async () => {
+        const user = userEvent.setup();
+        const onDismissGenerateResult = vi.fn();
+        renderGroceries({ generateResult: fullResult, onDismissGenerateResult });
+
+        await user.click(within(await notices()).getByRole('button', { name: 'Dismiss' }));
+
+        expect(onDismissGenerateResult).toHaveBeenCalledTimes(1);
+    });
+
+    // DD-34: names never flash from a fallback to the real name.
+    it('waits for the first list and catalog loads before showing the notices', async () => {
+        const listDeferred = createDeferred<GroceryListItem[]>();
+        const productsDeferred = createDeferred<Product[]>();
+        mockedGrocery.getGroceryItems.mockReturnValueOnce(listDeferred.promise);
+        mockedProducts.getProducts.mockReturnValueOnce(productsDeferred.promise);
+        renderGroceries({
+            generateResult: {
+                ...fullResult,
+                manualConflicts: [{
+                    grocery_item_id: 99, product_id: 11, ingredient_id: null, qty: 2, neededQty: 3, unit: null
+                }]
+            }
+        });
+
+        expect(screen.queryByRole('region', REGION)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Item #|Ingredient #/)).not.toBeInTheDocument();
+
+        await act(async () => { listDeferred.resolve(fixtureList); });
+        await listRows();
+        expect(screen.queryByRole('region', REGION)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Item #|Ingredient #/)).not.toBeInTheDocument();
+
+        await act(async () => { productsDeferred.resolve(catalogFixture); });
+
+        const region = await notices();
+        expect(within(region).getByText(`${milkName}: you set 2x, the plan needs 3x`)).toBeInTheDocument();
+        expect(within(region).getByText('egg: no density for cup')).toBeInTheDocument();
+        expect(screen.queryByText(/Item #|Ingredient #/)).not.toBeInTheDocument();
+    });
+
+    it('shows the notices with fallback names when the first catalog load fails', async () => {
+        mockedProducts.getProducts.mockRejectedValueOnce(new Error('catalog down'));
+        renderGroceries({ generateResult: { ...emptyResult, unresolved: fullResult.unresolved } });
+
+        expect(within(await notices()).getByText('Ingredient #42: no density for cup')).toBeInTheDocument();
+        expect(screen.getByText("Couldn't load products and ingredients.")).toBeInTheDocument();
+    });
+
+    it('keeps the notices on the initial-load error view', async () => {
+        mockedGrocery.getGroceryItems.mockRejectedValueOnce(new Error('list down'));
+        renderGroceries({ generateResult: fullResult });
+
+        const region = await notices();
+        expect(within(region).getByText(`Back on the list: ${eggsName}`)).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('Error: list down');
     });
 });

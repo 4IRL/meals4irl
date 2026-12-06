@@ -192,6 +192,13 @@ is a deferred follow-up for the fold-back to record (see *Deferred*).
   follow-up `getGroceryItems` rejects; step 3 has no second-load trigger (its Retry exists only
   for an initial-load failure), while step 3's Green still keeps `lines` on a later failure
   (assumed: dd-policy, dd-261206-024).
+- **DD-39 Generate resolving while Groceries is mounted.** **Chosen:** no code change; if the user
+  opens Groceries while a generate request is still pending, the result arrives while Groceries is
+  already mounted and its list is not reloaded until the next visit (conflict names may fall back).
+  Accepted as a rare timing case (assumed: dd-policy, dd-261206-025).
+- **DD-40 Late generate result after leaving Meals.** **Chosen:** no code change; when a generate
+  succeeds after the user has left Meals for Pantry or Utils, M4I still always switches to
+  Groceries (DD-3 kept; owner chose "Always jump") (asked, dd-261206-026).
 
 **Sort spec (DD-2, DD-7, DD-15), one function used by every view.** Section 1, *unordered*:
 ingredient-only lines and store-less product lines, sorted by display name (case-insensitive),
@@ -560,7 +567,7 @@ Search the catalog and add a manual line.
 The visible week's generate action, with the F12 result shown on the tab (DD-3).
 
 **To-do:**
-- [ ] **Red (planner):** in `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx` add
+- [x] **Red (planner):** in `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx` add
   `vi.mock('@/api/groceryAPI', () => ({ groceryAPI: { generateGroceryList: vi.fn() } }))` and tests:
   with the system date pinned (`vi.useFakeTimers({ toFake: ['Date'] })`,
   `vi.setSystemTime(new Date(2026, 11, 9, 12))`, a Wednesday) a "Generate grocery list" button
@@ -581,12 +588,12 @@ The visible week's generate action, with the F12 result shown on the tab (DD-3).
   / `mockRejectedValueOnce(...)`. Do not switch this file to `vi.resetAllMocks()`: its existing
   tests set persistent implementations (e.g. `getMealPlansDateBounded.mockResolvedValue([])` in
   the recipe-fetch `describe`) whose cross-test behaviour this feature must not change.
-- [ ] **Green (planner):** in `frontend/components/MealPlanner/_MealPlanner.tsx` add optional prop
+- [x] **Green (planner):** in `frontend/components/MealPlanner/_MealPlanner.tsx` add optional prop
   `onGroceryListGenerated?: (result: GroceryGenerateResult) => void`; above `<MealPlanGrid>` (after
   the `recipesError` block) render a toolbar `div` with the button (`min-h-12`, primary indigo
   style, lucide `ShoppingCart` icon), local `generating`/`generateError` state, calling
   `groceryAPI.generateGroceryList(dateWeekStartsWith)`.
-- [ ] **Red (tab):** in Groceries.test.tsx, extend `renderGroceries()` to take optional
+- [x] **Red (tab):** in Groceries.test.tsx, extend `renderGroceries()` to take optional
   `generateResult` (default `null`) and `onDismissGenerateResult` (default `vi.fn()`) and always
   pass both, so the step 3-5 tests keep compiling unchanged once the props are required (DD-16).
   Render with a `generateResult` fixture holding one
@@ -618,7 +625,7 @@ The visible week's generate action, with the F12 result shown on the tab (DD-3).
   need the loaded data, `queryByRole('region', {name: 'Grocery list generated'})` is null and
   `queryByText(/Item #|Ingredient #/)` is null before the deferreds resolve; after resolving both,
   the region shows the real names and no `Item #` / `Ingredient #` text.
-- [ ] **Green (tab):** add the props `{ generateResult: GroceryGenerateResult | null; onDismissGenerateResult: () => void }`
+- [x] **Green (tab):** add the props `{ generateResult: GroceryGenerateResult | null; onDismissGenerateResult: () => void }`
   to `Groceries` (import `GroceryGenerateResult` from `@/types/MealPlanTypes`) and render that
   notices region at the top of `_Groceries.tsx` when `generateResult` is non-null **and** the first
   `loadList` and the first `loadCatalog` attempt have both settled, success or failure (DD-34, rule
@@ -627,7 +634,7 @@ The visible week's generate action, with the F12 result shown on the tab (DD-3).
   "Grocery list updated: N lines added or updated." sentence when `lines.length > 0` (DD-18),
   singular for one ("Grocery list updated: 1 line added or updated."; add that case to the Red
   test).
-- [ ] **Wire M4I:** in `frontend/components/M4I.tsx` add `GroceryGenerateResult` to the existing
+- [x] **Wire M4I:** in `frontend/components/M4I.tsx` add `GroceryGenerateResult` to the existing
   `@/types/MealPlanTypes` import and
   `const [generateResult, setGenerateResult] = useState<GroceryGenerateResult | null>(null);`;
   `case 'groceries':` now returns
@@ -642,7 +649,7 @@ The visible week's generate action, with the F12 result shown on the tab (DD-3).
   Groceries tab, and the stub still receives the same `generateResult`; a second
   `onGroceryListGenerated(fixture2)` replaces it with `fixture2`; calling the captured
   `onDismissGenerateResult()` inside `act` makes the stub receive `null`.
-- [ ] Verify: `npx vitest run frontend/components/MealPlanner frontend/components/Groceries frontend/components/__tests__/M4I.test.tsx && npm run typecheck && npm run lint`.
+- [x] Verify: `npx vitest run frontend/components/MealPlanner frontend/components/Groceries frontend/components/__tests__/M4I.test.tsx && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): pending DDs settled with no code change (DD-39 accepted; DD-40 always jump to Groceries). Implemented and validated (2026-12-06): MealPlanner.test.tsx 9 tests (4 new), Groceries.test.tsx 66 tests (14 new), M4I.test.tsx 7 tests (1 new); full vitest 38 files / 522 tests; typecheck and lint clean. Left unticked pending two review-triage DDs (see below). Implementation notes: the notices region is a `<section aria-label="Grocery list generated">` rendered by `renderGenerateNotices()` right after the header, and also above the initial-load error view and the Loading text (so a failed first list load still shows it, DD-34 "success or failure"); `listSettled`/`catalogSettled` are set in each loader's `finally` only when that attempt is still the latest (`fetchSeq` guard); the Dismiss button's name is "Dismiss" (X icon aria-hidden); the planner's error alert is `role="alert"` in a toolbar `div` above `<MealPlanGrid>`; M4I's callback is `handleGroceryListGenerated`. Extra tests: retry clears the planner alert; ingredient-conflict catalog fallback; notices on a failed first catalog load and on the initial-load error view. Review fixes: `@/lib` import order; ingredient-conflict fallback test. Pending DDs: (1) auto-candidate (triage/error-handling): a generate that resolves while Groceries is already mounted (user switched tabs mid-request) doesn't reload the list; Recommended accept (C3) vs reload on a new `generateResult`; (2) ask (triage/ux): a late result switches to Groceries even if the user moved to Pantry/Utils; Recommended keep (DD-3) vs switch only while on Meals.
 
 ### 7. Pantry "Add to Grocery List" goes live
 Enable the row button and hide it while the Product is already listed (DD-6).
