@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
@@ -7,6 +7,7 @@ import { groceryAPI } from '@/api/groceryAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { groceryLineName } from '@/lib/groceries';
 import {
     GroceryListItem,
     Ingredient,
@@ -51,6 +52,12 @@ const eggs: Product = {
 };
 const candle: Product = {
     id: 31, name: 'Candle', containerSize: 7, containerUnit: 'fl oz', store_id: null, storeOrder: null
+};
+
+// Unlisted Aldi product (no grocery line) between Milk and Bread in Aldi's
+// catalog sequence: a move must renumber it too (DD-32).
+const butter: Product = {
+    id: 13, name: 'Butter', containerSize: 16, containerUnit: 'ozm', store_id: 1, storeOrder: 1.5
 };
 
 const flour: Ingredient = { id: 41, name: 'flour' };
@@ -217,5 +224,432 @@ describe('Groceries tab: list, store pills, filter chips, states', () => {
         expect(await rowFor('Milk')).toBeInTheDocument();
         expect(screen.queryByText(/network down/)).not.toBeInTheDocument();
         expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+    });
+});
+
+// A manually resolvable promise, so a test controls exactly when a request settles.
+function createDeferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+}
+
+// Fixture mapping for the plan's names: Aldi#1 = Milk (11, storeOrder 1),
+// Aldi#2 = Bread (12, storeOrder 2), the Costco line between them = Eggs (21,
+// storeOrder 1), the unlisted Aldi product = Butter (13, storeOrder 1.5).
+const catalogFixture: Product[] = [milk, butter, bread, eggs, candle];
+const renumberedCatalog: Product[] = [
+    { ...milk, storeOrder: 2 }, { ...butter, storeOrder: 3 }, { ...bread, storeOrder: 1 }, eggs, candle
+];
+const renumberedList: GroceryListItem[] = [
+    productLine(1, { ...milk, storeOrder: 2 }, 2),
+    productLine(2, { ...bread, storeOrder: 1 }, 1),
+    eggsLine, candleLine, flourLine, eggLine
+];
+
+const milkName = groceryLineName(milkLine);
+const breadName = groceryLineName(breadLine);
+const eggsName = groceryLineName(eggsLine);
+
+const button = (name: string) => screen.getByRole('button', { name });
+
+// Every check-off and move button currently on the tab.
+const rowButtons = () => screen.getAllByRole('button', { name: /^(Check off |Move )/ });
+
+// Each row's text up to any row error, so an error never changes the order compared.
+const rowNames = async () => (await listRows()).map(row => (row.textContent ?? '').split('Error:')[0]);
+
+// The egg ingredient's row (rowFor('egg') would also match "Eggs").
+const eggRow = async () => {
+    const row = (await listRows()).find(candidate => within(candidate).queryByText('egg'));
+    if (!row) throw new Error('No row for egg');
+    return row;
+};
+
+describe('Groceries tab: check-off with Undo, and reorder', () => {
+    beforeEach(() => {
+        mockedProducts.getProducts.mockResolvedValue(catalogFixture);
+    });
+
+    const waitForMovesEnabled = async () => {
+        await waitFor(() => expect(button(`Move ${breadName} up`)).toBeEnabled());
+    };
+
+    it('checks a line off, refetches, hides it and offers Undo', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+        mockedGrocery.getGroceryItems.mockResolvedValue(fixtureList.filter(line => line.id !== milkLine.id));
+
+        await user.click(button(`Check off ${milkName}`));
+
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledWith(milkLine.id, { checked: true });
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.queryByText(milkName)).not.toBeInTheDocument());
+        const status = screen.getByRole('status');
+        expect(within(status).getByText(`Checked off ${milkName}`)).toBeInTheDocument();
+        expect(within(status).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    });
+
+    it('Undo unchecks the line and refetches', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+
+        await user.click(button(`Check off ${milkName}`));
+        await waitFor(() => expect(button('Undo')).toBeEnabled());
+        await user.click(button('Undo'));
+
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenLastCalledWith(milkLine.id, { checked: false });
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(3));
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument());
+    });
+
+    it('drops the Undo offer after 15 s', async () => {
+        renderGroceries();
+        await rowFor('Milk');
+
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            fireEvent.click(button(`Check off ${milkName}`));
+            for (let attempt = 0; attempt < 5 && !screen.queryByRole('button', { name: 'Undo' }); attempt++) {
+                await act(async () => {});
+            }
+            expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+            act(() => { vi.advanceTimersByTime(14_999); });
+            expect(screen.queryByRole('button', { name: 'Undo' })).toBeInTheDocument();
+            act(() => { vi.advanceTimersByTime(1); });
+            expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('a second check-off replaces the first Undo offer', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+
+        await user.click(button(`Check off ${milkName}`));
+        await waitFor(() => expect(button(`Check off ${breadName}`)).toBeEnabled());
+        await user.click(button(`Check off ${breadName}`));
+
+        const status = screen.getByRole('status');
+        await waitFor(() => expect(within(status).getByText(`Checked off ${breadName}`)).toBeInTheDocument());
+        expect(within(status).queryByText(`Checked off ${milkName}`)).not.toBeInTheDocument();
+        expect(within(status).getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+    });
+
+    it('locks every check-off and move button while a check-off is in flight', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await waitForMovesEnabled();
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.updateGroceryItem.mockReturnValueOnce(pending.promise);
+
+        await user.click(button(`Check off ${milkName}`));
+
+        // A second line's buttons spelled out (DD-17), then every row button.
+        expect(button(`Check off ${breadName}`)).toBeDisabled();
+        expect(button(`Move ${breadName} up`)).toBeDisabled();
+        rowButtons().forEach(rowButton => expect(rowButton).toBeDisabled());
+
+        await act(async () => { pending.resolve({ ...milkLine, checked: true }); });
+        await waitForMovesEnabled();
+    });
+
+    it('does not arm an Undo timer when a check-off resolves after unmount', async () => {
+        const { unmount } = renderGroceries();
+        await rowFor('Milk');
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.updateGroceryItem.mockReturnValueOnce(pending.promise);
+
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+            fireEvent.click(button(`Check off ${milkName}`));
+            unmount();
+            await act(async () => { pending.resolve({ ...milkLine, checked: true }); });
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('a failed check-off keeps the line, shows the error beside it and refetches', async () => {
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new Error('cannot check'));
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+
+        await user.click(button(`Check off ${milkName}`));
+
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        const row = await rowFor('Milk');
+        expect(await within(row).findByText(/cannot check/)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    });
+
+    it('a failed refetch keeps the lines and shows the load error above them', async () => {
+        mockedGrocery.getGroceryItems
+            .mockResolvedValueOnce(fixtureList)
+            .mockRejectedValueOnce(new Error('reload failed'));
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+
+        await user.click(button(`Check off ${milkName}`));
+
+        const loadError = await screen.findByText(/reload failed/);
+        expect(loadError).toBeInTheDocument();
+        const list = screen.getByRole('list', { name: 'Grocery items' });
+        expect(loadError.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(await rowFor('Bread')).toBeInTheDocument();
+        expect(await rowFor('Candle')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    });
+
+    it('clears the row error when another row action starts or the store filter changes', async () => {
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new Error('first failure'));
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+
+        await user.click(button(`Check off ${milkName}`));
+        expect(await screen.findByText(/first failure/)).toBeInTheDocument();
+        await waitFor(() => expect(button(`Check off ${breadName}`)).toBeEnabled());
+        await user.click(button(`Check off ${breadName}`));
+        await waitFor(() => expect(screen.queryByText(/first failure/)).not.toBeInTheDocument());
+
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new Error('second failure'));
+        await waitFor(() => expect(button(`Check off ${milkName}`)).toBeEnabled());
+        await user.click(button(`Check off ${milkName}`));
+        expect(await screen.findByText(/second failure/)).toBeInTheDocument();
+        await waitFor(() => expect(button(`Check off ${milkName}`)).toBeEnabled());
+        const group = screen.getByRole('group', { name: 'Filter by store' });
+        await user.click(within(group).getByRole('button', { name: 'Aldi' }));
+
+        expect(await rowFor('Milk')).toBeInTheDocument();
+        expect(screen.queryByText(/second failure/)).not.toBeInTheDocument();
+    });
+
+    it('a failed Undo shows the error in the status region, ends the offer and refetches', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+
+        await user.click(button(`Check off ${milkName}`));
+        await waitFor(() => expect(button('Undo')).toBeEnabled());
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new Error('undo broke'));
+        await user.click(button('Undo'));
+
+        const status = screen.getByRole('status');
+        expect(await within(status).findByText("Couldn't undo: undo broke")).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(3));
+    });
+
+    it('disables Undo and every check-off button while the Undo is in flight', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+
+        await user.click(button(`Check off ${milkName}`));
+        await waitFor(() => expect(button('Undo')).toBeEnabled());
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.updateGroceryItem.mockReturnValueOnce(pending.promise);
+        await user.click(button('Undo'));
+
+        expect(button('Undo')).toBeDisabled();
+        screen.getAllByRole('button', { name: /^Check off / }).forEach(checkOff => expect(checkOff).toBeDisabled());
+
+        await act(async () => { pending.resolve(milkLine); });
+        await waitFor(() => expect(button(`Check off ${breadName}`)).toBeEnabled());
+    });
+
+    it('moving a line up renumbers the store\'s full catalog sequence and reloads list and catalog', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await waitForMovesEnabled();
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+        expect(mockedProducts.getProducts).toHaveBeenCalledTimes(1);
+
+        await user.click(button(`Move ${breadName} up`));
+
+        expect(mockedProducts.updateProduct).toHaveBeenCalledTimes(3);
+        expect(mockedProducts.updateProduct).toHaveBeenCalledWith(bread.id, { storeOrder: 1 });
+        expect(mockedProducts.updateProduct).toHaveBeenCalledWith(milk.id, { storeOrder: 2 });
+        expect(mockedProducts.updateProduct).toHaveBeenCalledWith(butter.id, { storeOrder: 3 });
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        expect(mockedProducts.getProducts).toHaveBeenCalledTimes(2);
+    });
+
+    it('disables Move up on the top same-store line and gives unordered lines no move buttons', async () => {
+        renderGroceries();
+        await waitForMovesEnabled();
+
+        expect(button(`Move ${milkName} up`)).toBeDisabled();
+        expect(button(`Move ${milkName} down`)).toBeEnabled();
+        expect(button(`Move ${breadName} down`)).toBeDisabled();
+        expect(button(`Move ${eggsName} up`)).toBeDisabled();
+        expect(within(await rowFor('Candle')).queryAllByRole('button', { name: /^Move / })).toHaveLength(0);
+        expect(within(await rowFor('flour')).queryAllByRole('button', { name: /^Move / })).toHaveLength(0);
+        expect(within(await eggRow()).queryAllByRole('button', { name: /^Move / })).toHaveLength(0);
+    });
+
+    it('keeps the store filter pressed after a move and after a check-off', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await waitForMovesEnabled();
+        const group = screen.getByRole('group', { name: 'Filter by store' });
+        await user.click(within(group).getByRole('button', { name: 'Aldi' }));
+
+        await user.click(button(`Move ${breadName} up`));
+        await waitForMovesEnabled();
+        expect(within(group).getByRole('button', { name: 'Aldi' })).toHaveAttribute('aria-pressed', 'true');
+
+        await user.click(button(`Check off ${milkName}`));
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(3));
+        await waitForMovesEnabled();
+        expect(within(group).getByRole('button', { name: 'Aldi' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('disables every move button while the catalog loads, and check-off still works', async () => {
+        const pending = createDeferred<Product[]>();
+        mockedProducts.getProducts.mockReturnValueOnce(pending.promise);
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+
+        screen.getAllByRole('button', { name: /^Move / }).forEach(move => expect(move).toBeDisabled());
+        await user.click(button(`Check off ${milkName}`));
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledWith(milkLine.id, { checked: true });
+
+        await act(async () => { pending.resolve(catalogFixture); });
+        await waitForMovesEnabled();
+    });
+
+    it.each([
+        ['getProducts', () => mockedProducts.getProducts.mockRejectedValueOnce(new Error('catalog down'))],
+        ['getIngredients', () => mockedIngredients.getIngredients.mockRejectedValueOnce(new Error('catalog down'))]
+    ])('shows the catalog error with Retry when %s rejects; moves stay disabled until Retry succeeds', async (_name, failOnce) => {
+        failOnce();
+        mockedProducts.getProducts.mockResolvedValueOnce(catalogFixture);
+        const user = userEvent.setup();
+        renderGroceries();
+
+        expect(await screen.findByText("Couldn't load products and ingredients.")).toBeInTheDocument();
+        await rowFor('Milk');
+        screen.getAllByRole('button', { name: /^Move / }).forEach(move => expect(move).toBeDisabled());
+        expect(button(`Check off ${milkName}`)).toBeEnabled();
+        await user.click(button(`Check off ${milkName}`));
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledWith(milkLine.id, { checked: true });
+
+        await waitFor(() => expect(button(`Check off ${breadName}`)).toBeEnabled());
+        await user.click(button('Retry'));
+
+        expect(mockedProducts.getProducts).toHaveBeenCalledTimes(2);
+        expect(mockedIngredients.getIngredients).toHaveBeenCalledTimes(2);
+        await waitForMovesEnabled();
+        expect(screen.queryByText("Couldn't load products and ingredients.")).not.toBeInTheDocument();
+    });
+
+    it('a failed move shows the error beside the line, keeps its position and refetches', async () => {
+        mockedProducts.updateProduct.mockRejectedValue(new Error('move failed'));
+        const user = userEvent.setup();
+        renderGroceries();
+        await waitForMovesEnabled();
+        const before = await rowNames();
+
+        await user.click(button(`Move ${breadName} up`));
+
+        const row = await rowFor('Bread');
+        expect(await within(row).findByText(/move failed/)).toBeInTheDocument();
+        expect(await rowNames()).toEqual(before);
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+    });
+
+    it('locks every check-off and move button while a move is in flight', async () => {
+        const pending = createDeferred<Product>();
+        mockedProducts.updateProduct.mockReturnValue(pending.promise);
+        const user = userEvent.setup();
+        renderGroceries();
+        await waitForMovesEnabled();
+
+        await user.click(button(`Move ${breadName} up`));
+
+        rowButtons().forEach(rowButton => expect(rowButton).toBeDisabled());
+        await act(async () => { pending.resolve(bread); });
+        await waitFor(() => expect(button(`Check off ${milkName}`)).toBeEnabled());
+    });
+
+    it('waits for every PUT of a move to settle before reloading once', async () => {
+        const pending = createDeferred<Product>();
+        mockedProducts.updateProduct
+            .mockRejectedValueOnce(new Error('boom'))
+            .mockReturnValueOnce(pending.promise)
+            .mockResolvedValueOnce(butter);
+        const user = userEvent.setup();
+        renderGroceries();
+        await waitForMovesEnabled();
+
+        await user.click(button(`Move ${breadName} up`));
+        await act(async () => {});
+
+        rowButtons().forEach(rowButton => expect(rowButton).toBeDisabled());
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+        expect(mockedProducts.getProducts).toHaveBeenCalledTimes(1);
+
+        await act(async () => { pending.resolve(milk); });
+
+        await waitFor(() => expect(button(`Check off ${milkName}`)).toBeEnabled());
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+        expect(mockedProducts.getProducts).toHaveBeenCalledTimes(2);
+        expect(within(await rowFor('Bread')).getByText(/boom/)).toBeInTheDocument();
+    });
+
+    it('renumbers a second move from the reloaded catalog', async () => {
+        mockedProducts.getProducts
+            .mockResolvedValueOnce(catalogFixture)
+            .mockResolvedValueOnce(renumberedCatalog);
+        mockedGrocery.getGroceryItems
+            .mockResolvedValueOnce(fixtureList)
+            .mockResolvedValueOnce(renumberedList);
+        const user = userEvent.setup();
+        renderGroceries();
+        await waitForMovesEnabled();
+
+        await user.click(button(`Move ${breadName} up`));
+        await waitFor(() => expect(button(`Move ${breadName} down`)).toBeEnabled());
+        const names = await rowNames();
+        const breadIndex = names.findIndex(name => name.includes('Bread'));
+        expect(breadIndex).toBeLessThan(names.findIndex(name => name.includes('Eggs (')));
+        expect(breadIndex).toBeLessThan(names.findIndex(name => name.includes('Milk')));
+        mockedProducts.updateProduct.mockClear();
+
+        await user.click(button(`Move ${breadName} down`));
+
+        expect(mockedProducts.updateProduct).toHaveBeenCalledTimes(2);
+        expect(mockedProducts.updateProduct).toHaveBeenCalledWith(milk.id, { storeOrder: 1 });
+        expect(mockedProducts.updateProduct).toHaveBeenCalledWith(bread.id, { storeOrder: 2 });
+    });
+
+    it('a failed catalog reload after a move shows the catalog error and disables moves', async () => {
+        mockedProducts.getProducts
+            .mockResolvedValueOnce(catalogFixture)
+            .mockRejectedValueOnce(new Error('catalog reload failed'));
+        const user = userEvent.setup();
+        renderGroceries();
+        await waitForMovesEnabled();
+
+        await user.click(button(`Move ${breadName} up`));
+
+        expect(await screen.findByText("Couldn't load products and ingredients.")).toBeInTheDocument();
+        expect(button('Retry')).toBeInTheDocument();
+        await waitFor(() => expect(button(`Check off ${milkName}`)).toBeEnabled());
+        screen.getAllByRole('button', { name: /^Move / }).forEach(move => expect(move).toBeDisabled());
+        expect(await rowFor('Bread')).toBeInTheDocument();
+        expect(await rowFor('Candle')).toBeInTheDocument();
     });
 });

@@ -381,7 +381,7 @@ catalog, which this step starts loading (`loadCatalog`, DD-20, DD-32); step 5 ad
 that also uses it.
 
 **To-do:**
-- [ ] **Red** (in Groceries.test.tsx): tapping `Check off <name>` calls
+- [x] **Red** (in Groceries.test.tsx): tapping `Check off <name>` calls
   `updateGroceryItem(id, {checked: true})`, refetches, and the line disappears; a status region
   (`role="status"`, always mounted per U8) shows "Checked off <name>" with an `Undo` button;
   `Undo` calls `updateGroceryItem(id, {checked: false})` and refetches; the Undo is gone after
@@ -450,7 +450,7 @@ that also uses it.
   Error(...))`; after `Move <Aldi#2 name> up` settles, "Couldn't load products and ingredients."
   with `Retry` shows, every move button is disabled, the lines stay on screen and a `Check off`
   button is enabled. Run; confirm failure.
-- [ ] **Green:** in `_Groceries.tsx` load the catalog in its **own**
+- [x] **Green:** in `_Groceries.tsx` load the catalog in its **own**
   `loadCatalog = useCallback(...)` (own latest-wins sequence ref, separate from `loadList`, run on
   mount next to it; DD-20): `Promise.all([productsAPI.getProducts(), ingredientsAPI.getIngredients()])`
   into `catalog: { products: Product[]; ingredients: Ingredient[] } | null` (null until the first
@@ -482,7 +482,7 @@ that also uses it.
   `rowWritePending`; a failed Undo ends the offer (`undo` → null), sets `undoError` (rendered as
   "Couldn't undo: <message>" in the `role="status"` region, cleared by the next check-off) and
   reloads (U3).
-- [ ] Verify: `npx vitest run frontend/components/Groceries && npm run typecheck && npm run lint`.
+- [x] Verify: `npx vitest run frontend/components/Groceries && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): Groceries.test.tsx 30 tests (22 new); full vitest 38 files / 477 tests; typecheck and lint clean. Fixture mapping for the plan's names (step 3's fixtures, extended): Aldi#1 = Milk (product 11, storeOrder 1, line 1), Aldi#2 = Bread (product 12, storeOrder 2, line 2), the Costco line sorted between them = Eggs (product 21, storeOrder 1, line 3), the unlisted Aldi product = Butter (product 13, storeOrder 1.5); the catalog fixture is Milk, Butter, Bread, Eggs, Candle. Expected PUTs, recomputed with `planMove`: `Move Bread up` → Bread 1, Milk 2, Butter 3 (3 calls); after the renumbered reload, `Move Bread down` → Milk 1, Bread 2 (2 calls). Implementation notes: the check-off icon is `Circle`, or `CheckCircle2` while that line's check-off is in flight (`checkingLineId`); a row error renders under the row's controls inside its `<li>` as "Error: <message>"; the catalog error + Retry sits between the `role="status"` Undo region and the chip row (step 5's add form goes there); `handleMove` takes the render's sorted list. Review fixes: the three row handlers release `rowWritePending` in `finally`; a check-off resolving after unmount never arms an Undo timer (`mountedRef`, with a test); `loadList` uses the shared `errorMessage` helper.
 
 ### 5. Manual add over Products and Ingredients
 Search the catalog and add a manual line.
