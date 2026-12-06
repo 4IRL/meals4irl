@@ -84,7 +84,7 @@ run beside F20 in worktrees. F30 and F15 both edit the planner grid (see
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F32`
+**Next F-ID:** `F33`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -110,6 +110,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F27** (added 2026-10-19): Recipe ingestion source: cooking videos such as YouTube, Instagram Reels and TikTok (split from F23's intake).
 - [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
 - [ ] **F30** (added 2026-10-21): UI child of F9 (split), depends on F29: abbreviation in the recipe create modal and a new edit mode of CreateRecipeModal opened by the unwired Edit button in RecipePanelHeader; planner shows "<abbreviation> LO" for leftover slots (title fallback); adding a Dinner offers to fill Lunch two days later as a leftover for the dinner's users (invariant 8). Users whose target lunch is already filled are skipped and named in the prompt, never duplicated (check via GET /meal_plans/?start_date=<target date>, covering Fri/Sat dinners); declining adds nothing.
+- [ ] **F32** (added 2026-12-05): Edit a product's store and ingredient from the Pantry list: the pantry row's pencil ("Edit item", the qty/room modal) should also offer the product-level store and ingredient edit, which today is only reachable via Add Item / Scan Item → In Pantry → Edit product (F20, #54). Reuse ProductEditForm. Owner's choice: inside the row's pencil modal, not a separate row button.
 
 ---
 
@@ -121,21 +122,22 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 2 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
 | 3 | **F8** — Ingredient substitutes link table | S | — | 3 |
 | 4 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| ★ 5 | **F13** — Groceries tab (store order + filter) + entry points **[FOCUS]** | L | F20 | 3 |
-| 6 | **F14** — Restock on check-off | M | F13 | 3 |
-| 7 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 8 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 9 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 10 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 11 | **F22** — Permanent founding user | M | — | 6 |
-| 12 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 13 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 14 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 15 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 16 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 17 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 5 | **F32** — Product store + ingredient edit from the pantry row | S | F20 | 3 |
+| ★ 6 | **F13** — Groceries tab (store order + filter) + entry points **[FOCUS]** | L | F20 | 3 |
+| 7 | **F14** — Restock on check-off | M | F13 | 3 |
+| 8 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 9 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 10 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 11 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 12 | **F22** — Permanent founding user | M | — | 6 |
+| 13 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 14 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 15 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 16 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 17 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 18 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 35 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 36 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -172,6 +174,7 @@ not on every reconcile.
 | **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
 | **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
+| **F32 — Product edit from the pantry row** | pending | `feature/pantry-row-product-edit` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -1417,10 +1420,47 @@ the dinner's users (invariant 8).
 
 ---
 
+## F32 — Product store + ingredient edit from the pantry row · Phase 3 · Effort S · (added 2026-12-05)
+
+**Goal.** Let the pantry list's row pencil ("Edit item", `EditPantryItemModal`) also set or clear
+the row's Product store and ingredient, so the product-level edit F20 added is reachable
+without going through Add Item / Scan Item → In Pantry → Edit product
+([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** Small discoverability follow-up to F20: the owner looked for the store edit
+behind the row pencil first. It makes setting store assignments for F13 easier, but F13 does not
+wait on it.
+
+**Dependencies.** F20 (`ProductEditForm`, `useIngredientLink`, the `PUT /product/{id}` edit with
+the `storeOrder` reset on a store change).
+
+**Sizing.** unscored (intake estimate S); split check pending.
+
+**Assumed starting state** = **Baseline** plus F20 merged.
+
+**Expected end state** (repo-checkable):
+- The row pencil's `EditPantryItemModal` shows the row's Product store and ingredient (owner's
+  choice: inside this modal, not a separate row button) and saves them through the same
+  `PUT /product/{id}` as F20's Edit product (store change resets `storeOrder` to null), reusing
+  `ProductEditForm` / `useIngredientLink` rather than duplicating them.
+- Qty/room edits keep working unchanged; a product edit failure names the failed step and keeps
+  the modal open with its values (U7).
+- All suites green.
+
+**Test-suite deltas.** Vitest for the modal's store/ingredient edit (set, clear, failure).
+
+**Open risks / decisions.** (a) Whether the modal saves the PantryItem and Product edits with
+one Save button (two requests) or separate sections with their own Save. (b) The change applies
+to every pantry row of that Product (store and ingredient belong to the Product); the modal
+should say so. (c) Coupling with F10, which adds a "scan barcode" action to the same row.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
 Catalog:        F10                                  (independent since F7, #32)
+                F20 ──► F32                           (pantry-row product edit; shares F10's row actions)
 Grocery:      ★ F13 ──► F14                            (F11 #39, F29 #42, F31 #46, F12 #49 merged)
 Stores:         F20 ─────────► F13                    (F19 merged, #52)
 Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
