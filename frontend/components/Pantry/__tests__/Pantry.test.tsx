@@ -5,6 +5,7 @@ import Pantry from '@/components/Pantry/_Pantry';
 import { pantryAPI } from '@/api/pantryAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { roomsAPI } from '@/api/roomsAPI';
+import { storesAPI } from '@/api/storesAPI';
 import { PantryItem, Product } from '@/types/MealPlanTypes';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
@@ -33,6 +34,7 @@ vi.mock('@/api/ingredientsAPI', () => ({
 vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: { getRooms: vi.fn() }
 }));
+vi.mock('@/api/storesAPI', () => ({ storesAPI: { getStores: vi.fn() } }));
 vi.mock('@/api/productsAPI', () => ({
     productsAPI: { getProducts: vi.fn().mockResolvedValue([]), getProductByBarcode: vi.fn() }
 }));
@@ -40,6 +42,7 @@ vi.mock('@/api/productsAPI', () => ({
 const mockedPantry = vi.mocked(pantryAPI);
 const mockedIngredients = vi.mocked(ingredientsAPI);
 const mockedRooms = vi.mocked(roomsAPI);
+const mockedStores = vi.mocked(storesAPI);
 
 const sauceProduct: Product = {
     id: 1,
@@ -118,6 +121,7 @@ const archivedItem: PantryItem = {
 };
 
 beforeEach(() => {
+    mockedStores.getStores.mockResolvedValue([]);
     mockedRooms.getRooms.mockResolvedValue([
         { id: 1, name: 'Kitchen', parent_id: null },
         { id: 2, name: 'Freezer', parent_id: 1 }

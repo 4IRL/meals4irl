@@ -163,7 +163,7 @@ export interface MealPlanCellSelection {
 // but the client contract keeps them required so the create form always sends
 // an explicit package size.
 // ingredient_id is optional on the wire (non-food products have no ingredient
-// link). The ProductCreateForm still requires one today; that changes in F20.
+// link); the ProductCreateForm offers "No ingredient" for them.
 interface ProductBase {
   barcode?: string | null; // unique when present; null for non-barcoded products
   format?: string | null; // BarcodeDetector format that produced the code, e.g. "ean_13"

@@ -248,4 +248,66 @@ describe('StoreManager', () => {
         fireEvent.click(screen.getByLabelText('Cancel delete'));
         expect(screen.getByText('Costco')).toBeInTheDocument();
     });
+
+    it('clears an earlier error when an edit starts', async () => {
+        mockedStores.createStore.mockRejectedValue(new APIError('Store already exists.', 409));
+        await renderManager();
+
+        fireEvent.change(screen.getByLabelText('New store name'), { target: { value: 'Costco' } });
+        fireEvent.click(screen.getByRole('button', { name: /Add Store/i }));
+        expect(await screen.findByText('Store already exists.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByLabelText('Edit Aldi'));
+        expect(screen.queryByText('Store already exists.')).not.toBeInTheDocument();
+    });
+
+    it('clears an earlier error when a delete starts', async () => {
+        mockedStores.createStore.mockRejectedValue(new APIError('Store already exists.', 409));
+        await renderManager();
+
+        fireEvent.change(screen.getByLabelText('New store name'), { target: { value: 'Costco' } });
+        fireEvent.click(screen.getByRole('button', { name: /Add Store/i }));
+        expect(await screen.findByText('Store already exists.')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByLabelText('Delete Aldi'));
+        expect(screen.getByText('Delete "Aldi"?')).toBeInTheDocument();
+        expect(screen.queryByText('Store already exists.')).not.toBeInTheDocument();
+    });
+
+    it('hides the empty state and the count after a failed load', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedStores.getStores.mockRejectedValue(new Error('boom'));
+        render(<StoreManager />);
+
+        expect(await screen.findByText('Failed to load stores')).toBeInTheDocument();
+        expect(screen.queryByText('No stores yet. Add one above.')).not.toBeInTheDocument();
+        expect(screen.queryByText('0 stores')).not.toBeInTheDocument();
+        consoleError.mockRestore();
+    });
+
+    it('adds a store when Enter is pressed in the name field', async () => {
+        mockedStores.createStore.mockResolvedValue({ id: 3, name: 'Albertsons', color: '#2e7d32' });
+        await renderManager();
+
+        const nameInput = screen.getByLabelText('New store name');
+        fireEvent.change(nameInput, { target: { value: 'Albertsons' } });
+        fireEvent.keyDown(nameInput, { key: 'Enter' });
+
+        await waitFor(() =>
+            expect(mockedStores.createStore).toHaveBeenCalledWith({
+                name: 'Albertsons',
+                color: '#2e7d32'
+            })
+        );
+        expect(await screen.findByText('Albertsons')).toBeInTheDocument();
+        expect(nameInput).toHaveValue('');
+    });
+
+    it('disables Save store while the edit name is blank', async () => {
+        await renderManager();
+
+        fireEvent.click(screen.getByLabelText('Edit Costco'));
+        fireEvent.change(screen.getByLabelText('Store name'), { target: { value: '   ' } });
+        expect(screen.getByLabelText('Save store')).toBeDisabled();
+    });
 });

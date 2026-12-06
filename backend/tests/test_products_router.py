@@ -177,6 +177,20 @@ def test_get_product_by_barcode_hit(client):
     assert body["barcode"] == "036200002506"
 
 
+def test_get_product_by_barcode_ingredient_less_with_store(client, session):
+    store_id = _seed_store(session)
+    created = client.post(
+        "/product",
+        json={"barcode": "0123456789012", "format": "ean_13", "name": "Paper towels", "store_id": store_id},
+    )
+    assert created.status_code == 200
+    response = client.get("/product/by_barcode/0123456789012")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ingredient_id"] is None
+    assert body["store_id"] == store_id
+
+
 def test_get_product_by_barcode_miss_returns_404(client):
     response = client.get("/product/by_barcode/000000000000")
     assert response.status_code == 404

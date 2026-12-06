@@ -1,4 +1,6 @@
 import pytest
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session
 
 COSTCO = {"name": "Costco", "color": "#2e7d32"}
 
@@ -158,4 +160,36 @@ def test_delete_store_referenced_by_product_returns_409(client):
     assert response.status_code == 409
     assert response.json() == {"detail": "Store is used by 2 products."}
 
+    assert client.get("/store/1").status_code == 200
+
+
+def test_put_store_unchanged_name_returns_200(client):
+    client.post("/store", json=COSTCO)
+    response = client.put("/store/1", json={"name": "Costco", "color": "#123456"})
+    assert response.status_code == 200
+    assert response.json() == {"id": 1, "name": "Costco", "color": "#123456"}
+
+
+def test_delete_store_commit_race_returns_409(client, session: Session, monkeypatch):
+    client.post("/store", json=COSTCO)
+    original_commit = session.commit
+    commit_calls = 0
+
+    def commit_raising_once() -> None:
+        nonlocal commit_calls
+        commit_calls += 1
+        if commit_calls == 1:
+            raise IntegrityError(
+                "DELETE FROM store", {}, Exception("FOREIGN KEY constraint failed")
+            )
+        original_commit()
+
+    monkeypatch.setattr(session, "commit", commit_raising_once)
+
+    response = client.delete("/store/1")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Store is referenced by another resource."}
+    # The router's session.rollback() discarded the pending delete; without it this
+    # fails, while the GET below still passes from the identity map.
+    assert not session.deleted
     assert client.get("/store/1").status_code == 200

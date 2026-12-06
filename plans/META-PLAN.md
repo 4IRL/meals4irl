@@ -84,7 +84,7 @@ run beside F20 in worktrees. F30 and F15 both edit the planner grid (see
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F32`
+**Next F-ID:** `F33`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -110,6 +110,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F27** (added 2026-10-19): Recipe ingestion source: cooking videos such as YouTube, Instagram Reels and TikTok (split from F23's intake).
 - [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
 - [ ] **F30** (added 2026-10-21): UI child of F9 (split), depends on F29: abbreviation in the recipe create modal and a new edit mode of CreateRecipeModal opened by the unwired Edit button in RecipePanelHeader; planner shows "<abbreviation> LO" for leftover slots (title fallback); adding a Dinner offers to fill Lunch two days later as a leftover for the dinner's users (invariant 8). Users whose target lunch is already filled are skipped and named in the prompt, never duplicated (check via GET /meal_plans/?start_date=<target date>, covering Fri/Sat dinners); declining adds nothing.
+- [ ] **F32** (added 2026-12-05): Edit a product's store and ingredient from the Pantry list: the pantry row's pencil ("Edit item", the qty/room modal) should also offer the product-level store and ingredient edit, which today is only reachable via Add Item / Scan Item → In Pantry → Edit product (F20, #54). Reuse ProductEditForm. Owner's choice: inside the row's pencil modal, not a separate row button.
 
 ---
 
@@ -121,21 +122,22 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 2 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
 | 3 | **F8** — Ingredient substitutes link table | S | — | 3 |
 | 4 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| ★ 5 | **F13** — Groceries tab (store order + filter) + entry points **[FOCUS]** | L | F20 | 3 |
-| 6 | **F14** — Restock on check-off | M | F13 | 3 |
-| 7 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 8 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 9 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 10 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 11 | **F22** — Permanent founding user | M | — | 6 |
-| 12 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 13 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 14 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 15 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 16 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 17 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 5 | **F32** — Product store + ingredient edit from the pantry row | S | F20 | 3 |
+| ★ 6 | **F13** — Groceries tab (store order + filter) + entry points **[FOCUS]** | L | F20 | 3 |
+| 7 | **F14** — Restock on check-off | M | F13 | 3 |
+| 8 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 9 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 10 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 11 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 12 | **F22** — Permanent founding user | M | — | 6 |
+| 13 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 14 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 15 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 16 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 17 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 18 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 35 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 36 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -155,7 +157,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F20 — Product form: no ingredient + store picker** | pending | `feature/product-form-store` | — |
+| **F20 — Product form: no ingredient + store picker** | in-review | `feature/product-form-store` | [#54](https://github.com/4IRL/meals4irl/pull/54) |
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
@@ -172,6 +174,7 @@ not on every reconcile.
 | **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
 | **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
+| **F32 — Product edit from the pantry row** | pending | `feature/pantry-row-product-edit` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -595,12 +598,11 @@ on F14 risk (a).
 - **Store/storeOrder invariants for F20** *(from #30 type review; F19 #52 closed the blank-name
   one)*: `color` case is not normalized; `storeOrder` may be set while `store_id` is null;
   per-FK 409 messages would need `session.get` pre-checks.
-- **Open push-review minors from #52** *(`plans/store-manager/reviews/push-review-feature-store-manager.md`)*:
-  StoreManager should clear a stale error on edit/delete start and hide the empty state after a
-  failed load; tests for Utils mounting StoreManager, the delete race backstop, a PUT resending
-  the unchanged name, Enter-to-submit and blank-name Save; optionally `is_fk_violation()`
-  discrimination in `routers/stores.py` and a trimmed StoreManager header comment. Promote
-  through `/new-feature` or fold into F20, which touches the store UI's consumer. S.
+- **Open push-review minor from #52**
+  *(`plans/store-manager/reviews/push-review-feature-store-manager.md`;
+  F20 folded in the rest)*: optionally use the `is_fk_violation()` discrimination on the
+  create/update IntegrityError catches in `routers/stores.py`, as `routers/products.py` does
+  (only UNIQUE(name) is reachable there today). Promote through `/new-feature`. S.
 - **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: the deployment half
   is now F16 + F17, following the 2026-10-11 and 2026-10-13 hosting decisions (Caddy with
   Let's Encrypt via Cloudflare DNS-01, not `tailscale cert`; rejected earlier:
@@ -996,7 +998,9 @@ sort and filter have nothing to show.
 **Dependencies.** None open. F19 merged (#52: stores to pick from, `storesAPI.getStores`). F31 merged (#46: the
 create form's container-unit and Per Unit selects already offer only measures and `x`).
 
-**Sizing.** unscored (intake estimate M); split check pending.
+**Sizing.** 4/14 (surfaces 1 — frontend create form, new edit control and Store manager fixes,
+backend tests only; coupling 1 — reads the F18/F19 contracts; capabilities 2 — ingredient-less
+products and store assignment on create and edit) → **M**; split check pass.
 
 **Assumed starting state** = **Baseline** (which includes F7's Product-only pantry and F19's
 store manager).
@@ -1004,14 +1008,25 @@ store manager).
 **Expected end state** (repo-checkable):
 - `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx` makes the ingredient
   optional and adds an optional store select fed by `storesAPI`.
-- `_ScanModal.tsx`'s `createProductAndInstance` skips ingredient resolve/create when the
-  ingredient is blank and sends `store_id` when one is chosen; neither scan path
-  (`addInstance`, `createProductAndInstance`) 500s on an ingredient-less Product.
+- `_ScanModal.tsx`'s `createProductAndInstance` skips ingredient resolve/create when "No
+  ingredient" is chosen (a blank name under "+ New ingredient" blocks the save) and sends
+  `store_id` when one is chosen; neither scan path (`addInstance`, `createProductAndInstance`)
+  500s on an ingredient-less Product.
 - The pantry list still shows rows whose Product has no ingredient.
+- The scan modal's "In Pantry" view shows the product's store and ingredient and offers
+  "Edit product", which sets an existing Product's store and ingredient (existing, new inline
+  or none) with one `PUT /product/{id}`; a store change also resets `storeOrder` to null.
+- The Utilities tab's StoreManager clears a stale error when an edit or delete starts, and
+  after a failed load shows neither the empty state nor the store count.
 - All suites green.
 
-**Test-suite deltas.** `ScanModal.test.tsx` cases for a blank ingredient and a chosen
-store.
+**Test-suite deltas.** `ScanModal.test.tsx` cases for "No ingredient", a blank new-ingredient
+name, the store select and the Edit product control; `Pantry.test.tsx` mocks `storesAPI`;
+backend tests for an ingredient-less Product with a store in `test_pantry_router.py` and
+`test_products_router.py`; `StoreManager.test.tsx` cases for the stale-error clears, the
+failed-load empty state, Enter-to-submit and a blank-name Save; `Utils.test.tsx` asserts Utils
+mounts StoreManager; `test_stores_router.py` tests the delete race backstop and a PUT resending
+the unchanged name.
 
 **Open risks / decisions.** (a) **Resolved by F7** (#32): `pantryitem` is Product-only (no
 `ingredient_id`), the pantry list renders from the embedded Product, and `addInstance`
@@ -1019,7 +1034,17 @@ already accepts ingredient-less Products, so F20's ingredient-less path needs no
 change; the rest of F20's scope stands. (b) There is no product edit UI today, so existing
 Products get a store only through `PUT /product/{id}` until something edits them (F13's
 drag-and-drop writes `storeOrder` only). Whether F20 adds a minimal edit surface or that
-becomes a deferred follow-up is a planning decision.
+becomes a deferred follow-up is a planning decision. **Resolved at planning (2026-12-05):**
+F20 adds a minimal edit control (DD-1 of `plans/product-form-store/product-form-store.md`).
+(c) **Deferred follow-ups addressed to F20 (2026-12-05):** the #52 Store manager push-review
+minors are folded into F20 (DD-26 and Step 6 of `plans/product-form-store/product-form-store.md`)
+except the optional `is_fk_violation()` discrimination in `routers/stores.py`, which stays in
+Deferred follow-ups. The Store/storeOrder invariants item stays deferred, except that F20's
+edit PUT resets `storeOrder` to null on a store change (DD-11). (d) **Accepted race** (owner,
+dd-261205-029): a store deleted after the scan modal loads its stores and before Save makes
+`POST /product` return 409, shown after a misleading duplicate-barcode check, with the
+deleted store left in the dropdown until the modal reopens (as ingredients already behave);
+no code change.
 
 ---
 
@@ -1395,10 +1420,47 @@ the dinner's users (invariant 8).
 
 ---
 
+## F32 — Product store + ingredient edit from the pantry row · Phase 3 · Effort S · (added 2026-12-05)
+
+**Goal.** Let the pantry list's row pencil ("Edit item", `EditPantryItemModal`) also set or clear
+the row's Product store and ingredient, so the product-level edit F20 added is reachable
+without going through Add Item / Scan Item → In Pantry → Edit product
+([Feature list](#feature-list-intake-record)).
+
+**Rank rationale.** Small discoverability follow-up to F20: the owner looked for the store edit
+behind the row pencil first. It makes setting store assignments for F13 easier, but F13 does not
+wait on it.
+
+**Dependencies.** F20 (`ProductEditForm`, `useIngredientLink`, the `PUT /product/{id}` edit with
+the `storeOrder` reset on a store change).
+
+**Sizing.** unscored (intake estimate S); split check pending.
+
+**Assumed starting state** = **Baseline** plus F20 merged.
+
+**Expected end state** (repo-checkable):
+- The row pencil's `EditPantryItemModal` shows the row's Product store and ingredient (owner's
+  choice: inside this modal, not a separate row button) and saves them through the same
+  `PUT /product/{id}` as F20's Edit product (store change resets `storeOrder` to null), reusing
+  `ProductEditForm` / `useIngredientLink` rather than duplicating them.
+- Qty/room edits keep working unchanged; a product edit failure names the failed step and keeps
+  the modal open with its values (U7).
+- All suites green.
+
+**Test-suite deltas.** Vitest for the modal's store/ingredient edit (set, clear, failure).
+
+**Open risks / decisions.** (a) Whether the modal saves the PantryItem and Product edits with
+one Save button (two requests) or separate sections with their own Save. (b) The change applies
+to every pantry row of that Product (store and ingredient belong to the Product); the modal
+should say so. (c) Coupling with F10, which adds a "scan barcode" action to the same row.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
 Catalog:        F10                                  (independent since F7, #32)
+                F20 ──► F32                           (pantry-row product edit; shares F10's row actions)
 Grocery:      ★ F13 ──► F14                            (F11 #39, F29 #42, F31 #46, F12 #49 merged)
 Stores:         F20 ─────────► F13                    (F19 merged, #52)
 Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
