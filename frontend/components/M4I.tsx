@@ -75,7 +75,7 @@ const Meals4IRL: React.FC = () => {
             <NavBar view={activeTab} onClick={setActiveTab} />
 
             {/* Main Content */}
-            <main className="flex-grow container mx-auto p-6 overflow-hidden">
+            <main className="flex-grow container mx-auto p-3 sm:p-6 overflow-hidden">
                 {renderActiveTab()}
             </main>
 

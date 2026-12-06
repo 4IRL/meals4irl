@@ -711,19 +711,19 @@ Enable the row button and hide it while the Product is already listed (DD-6).
 Fix the Utilities highlight and fit four tabs at 360 px (DD-5).
 
 **To-do:**
-- [ ] **Red:** create `frontend/components/__tests__/NavBar.test.tsx`: for each view id
+- [x] **Red:** create `frontend/components/__tests__/NavBar.test.tsx`: for each view id
   (`meals`, `pantry`, `groceries`, `utils`) exactly one button has `aria-current="page"`: the
   matching one (Utilities when `view='utils'`, and **not** Utilities when `view='groceries'`);
   each button keeps its accessible name ("Meals", "Pantry", "Groceries", "Utilities"); clicking
   calls `onClick` with its id. Run; confirm failure.
-- [ ] **Green:** in `frontend/components/NavBar.tsx` drive the four buttons from one
+- [x] **Green:** in `frontend/components/NavBar.tsx` drive the four buttons from one
   `const tabs = [{ id: 'meals', label: 'Meals', Icon: Utensils }, …] as const` array (removes the
   copy-paste that caused the bug); active test `view === tab.id`; add `aria-current={active ? 'page' : undefined}`;
   classes `flex-1 sm:flex-none min-h-12 min-w-12 px-3 sm:px-6 py-3 flex flex-col sm:flex-row items-center justify-center gap-1 text-xs sm:text-base font-medium`
   so icon-above-label fits 360 px; the container drops `space-x-1` for `flex`.
-- [ ] In `frontend/components/M4I.tsx` change `<main>`'s `p-6` to `p-3 sm:p-6` so the mobile tab
+- [x] In `frontend/components/M4I.tsx` change `<main>`'s `p-6` to `p-3 sm:p-6` so the mobile tab
   has room (MealPlanner keeps its own padding).
-- [ ] Verify: `npx vitest run frontend/components/__tests__ && npm run typecheck && npm run lint`.
+- [x] Verify: `npx vitest run frontend/components/__tests__ && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): `__tests__` folder 18 tests (NavBar.test.tsx 11: per-view single aria-current, Groceries-not-Utilities regression, unmatched view marks none, tab order/labels, onClick id); full vitest 39 files / 538 tests; typecheck, lint, build clean; `grep "view === 'groceries'" NavBar.tsx` prints nothing. Implementation notes: icons are `aria-hidden`; buttons get `type="button"`. Review fixes (minor, applied inline): every tab gets `border-b-2` with `border-transparent` when inactive (no 2 px jump on switch); the wrapper is `<nav id="NavBar" aria-label="Main">` (landmark for `aria-current`); added `focus-visible:outline-2 focus-visible:outline-indigo-500`.
 
 ### 9. Record deferred work and the human gate in this plan
 Carry the deltas to the fold-back, refresh CLAUDE.md's Groceries sentence and keep the checks
