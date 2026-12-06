@@ -46,6 +46,11 @@ export const toIngredientCreate = (form: IngredientFormData): IngredientCreate =
     volumeUnit: form.volumeUnit
 });
 
+export const ingredientOptionLabel = (ingredient: Ingredient): string =>
+    ingredient.qualifiers?.length
+        ? `${ingredient.name} (${ingredient.qualifiers.join(', ')})`
+        : ingredient.name;
+
 // An ingredient's de facto identity is (name, qualifiers), matched exactly.
 const ingredientKey = (ingredient: IngredientCreate): string =>
     `${ingredient.name}, ${ingredient.qualifiers?.join(', ') ?? ''}`;

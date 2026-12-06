@@ -257,7 +257,7 @@ Add the wire mirrors and the API client, test-first.
 Encode the sort spec and the store-aware move in pure, unit-tested functions.
 
 **To-do:**
-- [ ] Move `ingredientOptionLabel` into `frontend/lib/` so `lib/groceries.ts` never imports from
+- [x] Move `ingredientOptionLabel` into `frontend/lib/` so `lib/groceries.ts` never imports from
   `hooks/` (DD-24): cut its definition from `frontend/hooks/useIngredientLink.ts` and add it,
   exported and unchanged, to `frontend/lib/ingredients.ts` (`Ingredient` is already imported
   there). In `useIngredientLink.ts`, add `ingredientOptionLabel` to its existing
@@ -268,7 +268,7 @@ Encode the sort spec and the store-aware move in pure, unit-tested functions.
   `grep -rn ingredientOptionLabel frontend --include=*.ts --include=*.tsx`). Verify:
   `npx vitest run frontend/components/Pantry frontend/lib && npm run typecheck && npm run lint`
   (no behaviour change; existing tests pass).
-- [ ] **Red:** create `frontend/lib/__tests__/groceries.test.ts` with inline fixtures (two stores
+- [x] **Red:** create `frontend/lib/__tests__/groceries.test.ts` with inline fixtures (two stores
   "Aldi" id 1 and "Costco" id 2; product lines with mixed `storeOrder` incl. null; one
   ingredient-only line; one store-less product line). Cover:
   `groceryLineName(line)` (product: `productLabel(product)` from `@/lib/products`; ingredient:
@@ -279,8 +279,8 @@ Encode the sort spec and the store-aware move in pure, unit-tested functions.
   Aldi#1, Costco#1, Aldi#2; two null-`storeOrder` lines of one store sort by product name then id,
   e.g. products "Ant" id 3, "Zed" id 5, "Zed" id 4 (same container) sort Ant#3, Zed#4, Zed#5; a
   product line whose `store_id` is not in `stores` (e.g. 99) sorts into section 1);
-  `filterGroceryLines(sorted, storeId: number | null)` (null = All; a store keeps
-  section 1 + that store's lines);
+  `filterGroceryLines(sorted, storeId: number | null, stores)` (null = All; a store keeps
+  section 1 + that store's lines; `stores` is needed so an unknown-store line stays in section 1);
   `planMove(sorted, lineId, 'up' | 'down', stores, products: Product[])` (`products` = the loaded
   catalog) returning `null` when the line is unordered, has no same-store neighbour line in
   `sorted` in that direction, or its product or that neighbour's product is missing from
@@ -304,10 +304,10 @@ Encode the sort spec and the store-aware move in pure, unit-tested functions.
   `sortGroceryLines` and the sequence sort.
   `canMove(sorted, lineId, dir, stores, products): boolean` mirrors `planMove !== null`.
   Run `npx vitest run frontend/lib/__tests__/groceries.test.ts`; confirm failure.
-- [ ] **Green:** implement those exports in `frontend/lib/groceries.ts` (imports: `GroceryListItem`,
+- [x] **Green:** implement those exports in `frontend/lib/groceries.ts` (imports: `GroceryListItem`,
   `Product`, `Store` types; `productLabel` from `@/lib/products`; `ingredientOptionLabel` from
   `@/lib/ingredients`). Pure: no React, no API calls.
-- [ ] Verify: `npx vitest run frontend/lib/__tests__/groceries.test.ts && npm run typecheck && npm run lint`.
+- [x] Verify: `npx vitest run frontend/lib/__tests__/groceries.test.ts && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): groceries.test.ts 23 tests; full vitest 37 files / 446 tests; typecheck and lint clean. Review fixes: `planMove` also returns null when the catalog puts the moved or target product in another store, or when a stale list order makes the move a no-op (empty update list); non-finite `storeOrder` sorts as -Infinity.
 
 ### 3. Groceries tab: list, store pills, filter chips, states
 Render the real list and wire it into M4I.

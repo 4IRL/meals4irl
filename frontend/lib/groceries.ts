@@ -1,0 +1,133 @@
+import { GroceryListItem, Product, Store } from '@/types/MealPlanTypes';
+import { ingredientOptionLabel } from '@/lib/ingredients';
+import { productLabel } from '@/lib/products';
+
+// Pure ordering helpers for the Groceries tab. Section 1 ("unordered") holds
+// ingredient-only lines and product lines with no known store, sorted by name;
+// section 2 holds store lines interleaved by (storeOrder ?? -Infinity, store
+// name, product name, id). Keys are compared with < / >, never by subtraction:
+// -Infinity - -Infinity is NaN, which breaks a comparator.
+
+export type MoveDirection = 'up' | 'down';
+
+export type StoreOrderUpdate = { productId: number; storeOrder: number };
+
+type SortKey = number | string;
+
+const compareKeys = (left: SortKey[], right: SortKey[]): number => {
+    for (let index = 0; index < left.length; index++) {
+        if (left[index] < right[index]) return -1;
+        if (left[index] > right[index]) return 1;
+    }
+    return 0;
+};
+
+// null (and any non-finite value, which JSON can't carry anyway) sorts first.
+const orderKey = (product: Product): number => {
+    const storeOrder = product.storeOrder ?? -Infinity;
+    return Number.isFinite(storeOrder) ? storeOrder : -Infinity;
+};
+
+export const groceryLineName = (line: GroceryListItem): string => {
+    if (line.product) return productLabel(line.product);
+    if (line.ingredient) return ingredientOptionLabel(line.ingredient);
+    return `Item #${line.id}`;
+};
+
+// The line's store id, or null for ingredient lines, store-less products and
+// store ids missing from `storeIds` (a store deleted since the list loaded).
+export const lineStoreId = (line: GroceryListItem, storeIds: Set<number>): number | null => {
+    const storeId = line.product?.store_id ?? null;
+    return storeId !== null && storeIds.has(storeId) ? storeId : null;
+};
+
+export const sortGroceryLines = (lines: GroceryListItem[], stores: Store[]): GroceryListItem[] => {
+    const storeNames = new Map(stores.map(store => [store.id, store.name]));
+    const storeIds = new Set(storeNames.keys());
+    const unordered: { line: GroceryListItem; key: SortKey[] }[] = [];
+    const storeLines: { line: GroceryListItem; key: SortKey[] }[] = [];
+    for (const line of lines) {
+        const storeId = lineStoreId(line, storeIds);
+        if (storeId === null || !line.product) {
+            unordered.push({ line, key: [groceryLineName(line).toLowerCase(), line.id] });
+        } else {
+            storeLines.push({
+                line,
+                key: [orderKey(line.product), storeNames.get(storeId) ?? '', productLabel(line.product), line.id]
+            });
+        }
+    }
+    const byKey = (left: { key: SortKey[] }, right: { key: SortKey[] }) => compareKeys(left.key, right.key);
+    return [...unordered.sort(byKey), ...storeLines.sort(byKey)].map(entry => entry.line);
+};
+
+// null = All. A store filter keeps the unordered section plus that store's lines.
+export const filterGroceryLines = (
+    sorted: GroceryListItem[],
+    storeId: number | null,
+    stores: Store[]
+): GroceryListItem[] => {
+    if (storeId === null) return sorted;
+    const storeIds = new Set(stores.map(store => store.id));
+    return sorted.filter(line => {
+        const lineStore = lineStoreId(line, storeIds);
+        return lineStore === null || lineStore === storeId;
+    });
+};
+
+// The storeOrder writes for moving a line past its nearest same-store listed
+// neighbour, or null when the move is impossible. The store's full catalog
+// sequence (listed or not) is renumbered 1..n; only changed entries return.
+export const planMove = (
+    sorted: GroceryListItem[],
+    lineId: number,
+    direction: MoveDirection,
+    stores: Store[],
+    products: Product[]
+): StoreOrderUpdate[] | null => {
+    const storeIds = new Set(stores.map(store => store.id));
+    const lineIndex = sorted.findIndex(line => line.id === lineId);
+    if (lineIndex === -1) return null;
+    const storeId = lineStoreId(sorted[lineIndex], storeIds);
+    if (storeId === null) return null;
+
+    const step = direction === 'up' ? -1 : 1;
+    let neighbour: GroceryListItem | undefined;
+    for (let index = lineIndex + step; index >= 0 && index < sorted.length; index += step) {
+        if (lineStoreId(sorted[index], storeIds) === storeId) {
+            neighbour = sorted[index];
+            break;
+        }
+    }
+    if (!neighbour) return null;
+
+    const moved = products.find(product => product.id === sorted[lineIndex].product_id);
+    const target = products.find(product => product.id === neighbour.product_id);
+    if (!moved || !target || moved.id === target.id) return null;
+    // A catalog that disagrees with the list's embedded store (a product moved
+    // store since the list loaded) must never write across stores.
+    if (moved.store_id !== storeId || target.store_id !== storeId) return null;
+
+    const sequence = products
+        .filter(product => product.store_id === storeId && product.id !== moved.id)
+        .sort((left, right) =>
+            compareKeys([orderKey(left), productLabel(left), left.id], [orderKey(right), productLabel(right), right.id])
+        );
+    const targetIndex = sequence.findIndex(product => product.id === target.id);
+    sequence.splice(direction === 'up' ? targetIndex : targetIndex + 1, 0, moved);
+
+    const updates = sequence.flatMap((product, index) =>
+        product.storeOrder === index + 1 ? [] : [{ productId: product.id, storeOrder: index + 1 }]
+    );
+    // Empty only when the list's embedded order is stale against the catalog:
+    // the move would change nothing, so report it as impossible.
+    return updates.length > 0 ? updates : null;
+};
+
+export const canMove = (
+    sorted: GroceryListItem[],
+    lineId: number,
+    direction: MoveDirection,
+    stores: Store[],
+    products: Product[]
+): boolean => planMove(sorted, lineId, direction, stores, products) !== null;
