@@ -5,6 +5,7 @@ import { Ingredient, IngredientCreate, RecipeKind, User } from '@/types/MealPlan
 import NavBar from './NavBar';
 import MealPlanner from './MealPlanner/_MealPlanner';
 import Pantry from './Pantry/_Pantry';
+import Groceries from './Groceries/_Groceries';
 import Utils from './Utils/_Utils';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { findMatchingIngredient } from '@/lib/ingredients';
@@ -34,7 +35,7 @@ const Meals4IRL: React.FC = () => {
             case 'pantry':
                 return <Pantry checkDBForIngredient={getIngredientID} />;
             case 'groceries':
-                return <p className="text-gray-400">Groceries</p>;
+                return <Groceries />;
             case 'utils':
                 return <Utils
                     fetchRecipeKinds={boundFetchRecipeKinds}

@@ -313,7 +313,7 @@ Encode the sort spec and the store-aware move in pure, unit-tested functions.
 Render the real list and wire it into M4I.
 
 **To-do:**
-- [ ] **Red:** create `frontend/components/Groceries/__tests__/Groceries.test.tsx` mocking
+- [x] **Red:** create `frontend/components/Groceries/__tests__/Groceries.test.tsx` mocking
   `@/api/groceryAPI` (`getGroceryItems`, `createGroceryItem`, `updateGroceryItem`,
   `generateGroceryList`), `@/api/storesAPI` (`getStores`), `@/api/productsAPI` (`getProducts`,
   `updateProduct`), `@/api/ingredientsAPI` (`getIngredients`). Render through a local
@@ -342,7 +342,7 @@ Render the real list and wire it into M4I.
   for Costco on the list." and **not** "No grocery items yet." (DD-29, rule U8); an initial-load
   failure shows the error with a Retry button (the failed-refetch case needs a second load, which
   step 4's check-off adds, so its test lives in step 4, DD-38). Run; confirm failure.
-- [ ] **Green:** create `frontend/components/Groceries/_Groceries.tsx` (default export
+- [x] **Green:** create `frontend/components/Groceries/_Groceries.tsx` (default export
   `Groceries`; **no props yet**: step 6 adds `generateResult`/`onDismissGenerateResult`, since
   props unused before then fail `@typescript-eslint/no-unused-vars`, DD-16).
   State: `lines`, `stores`, `loading` (true initially), `error`, `storeFilter: number | null`.
@@ -363,17 +363,17 @@ Render the real list and wire it into M4I.
   `min-h-12 min-w-12` (DD-13). Empty states (DD-29, rule U8): when `lines` is empty, "No grocery
   items yet."; when `lines` is non-empty but the store filter leaves no visible line, "Nothing for
   <store name> on the list.".
-- [ ] In `frontend/components/M4I.tsx`: import `Groceries from './Groceries/_Groceries'`;
+- [x] In `frontend/components/M4I.tsx`: import `Groceries from './Groceries/_Groceries'`;
   `case 'groceries':` returns `<Groceries />` (no props and no new M4I state in this step; step 6
   adds the `generateResult` state, its `GroceryGenerateResult` import and the props, DD-16).
-- [ ] In `frontend/components/__tests__/M4I.test.tsx`, mock `@/components/Groceries/_Groceries`
+- [x] In `frontend/components/__tests__/M4I.test.tsx`, mock `@/components/Groceries/_Groceries`
   with a stub that records it rendered (as the Pantry stub records its props: a module-level
   object the stub writes to, e.g. `groceriesProps`, assigned the whole props object, and cleared
   in the file's existing top-level `beforeEach` next to `pantryProps`, so no test reads the
   previous test's props; the file adds no API mock, so no other reset is needed) and add a
   test: clicking the Groceries tab renders the stub (it receives no `generateResult` prop in this
   step).
-- [ ] Verify: `npx vitest run frontend/components/Groceries frontend/components/__tests__/M4I.test.tsx && npm run typecheck && npm run lint`.
+- [x] Verify: `npx vitest run frontend/components/Groceries frontend/components/__tests__/M4I.test.tsx && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): Groceries.test.tsx 8 tests + M4I.test.tsx 6 tests; full vitest 38 files / 455 tests; typecheck and lint clean. Implementation notes: `_Groceries.tsx` adds a `loaded` flag (true after the first successful load) so only a never-loaded tab shows the error + Retry view; the list is a `<ul aria-label="Grocery items">` of `<li>` rows (tests query rows through it); a store filter whose store vanishes on reload resets to All. Review fixes: reset of a vanished store filter, `console.error` on a failed load, egg-row lookup by name in the test.
 
 ### 4. Check-off with Undo, and up/down reorder
 One-tap check-off hides the line (U2 Undo); move buttons write storeOrder (DD-2, DD-4) from the

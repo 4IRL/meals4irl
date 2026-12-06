@@ -27,6 +27,16 @@ vi.mock('@/components/Pantry/_Pantry', () => ({
     },
 }));
 
+// The Groceries tab has its own suite; the stub records that it rendered and
+// the props it received (none until step 6 adds the generate result).
+let groceriesProps: Record<string, unknown> | undefined;
+vi.mock('@/components/Groceries/_Groceries', () => ({
+    default: (props: Record<string, unknown>) => {
+        groceriesProps = props;
+        return <p>Groceries stub</p>;
+    },
+}));
+
 vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { getIngredients: vi.fn() },
 }));
@@ -34,6 +44,7 @@ vi.mock('@/api/ingredientsAPI', () => ({
 beforeEach(() => {
     vi.clearAllMocks();
     pantryProps.checkDBForIngredient = undefined;
+    groceriesProps = undefined;
 });
 
 describe('Meals4IRL on-load fetching', () => {
@@ -98,5 +109,18 @@ describe('Meals4IRL ingredient lookup (Pantry checkDBForIngredient)', () => {
         vi.mocked(ingredientsAPI.getIngredients).mockRejectedValueOnce(new Error('network down'));
 
         await expect(lookup({ name: 'butter' })).rejects.toThrow('network down');
+    });
+});
+
+describe('Meals4IRL Groceries tab', () => {
+    it('renders the Groceries tab when its nav button is clicked', () => {
+        render(<Meals4IRL />);
+        expect(screen.queryByText('Groceries stub')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Groceries/i }));
+
+        expect(screen.getByText('Groceries stub')).toBeInTheDocument();
+        expect(groceriesProps).toBeDefined();
+        expect(groceriesProps).not.toHaveProperty('generateResult');
     });
 });
