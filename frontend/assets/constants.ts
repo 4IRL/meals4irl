@@ -27,6 +27,10 @@ export const containerUnitOptions = [
     ...volumeUnits,
     ...countUnits
 ] as const;
+// The grocery line unit vocabulary: mirrors backend IngredientLineUnit (mass |
+// volume | 'ea', never packaging). It is the same vocabulary as a product's
+// container unit, so it aliases containerUnitOptions and the two cannot drift.
+export const ingredientLineUnitOptions = containerUnitOptions;
 // The density denominator vocabulary (Ingredient.volumeUnit): a volume unit, or
 // 'ea' for a mass-per-each density.
 export const ingredientVolumeUnitOptions = [...volumeUnits, ...countUnits] as const;

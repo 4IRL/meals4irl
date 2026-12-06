@@ -1,4 +1,4 @@
-import { Ingredient, RecipeIngredient, Recipe, GroceryItem, RecipeInstruction, User, RecipeKind } from '@/types/MealPlanTypes';
+import { Ingredient, RecipeIngredient, Recipe, RecipeInstruction, User, RecipeKind } from '@/types/MealPlanTypes';
 
 export const sampleUsers: User[] = [
     {
@@ -887,18 +887,4 @@ export const sampleMeals: Recipe[] = [
         recipeIngredients: samplePizzaIngredients,
         instructions: samplePizzaInstructions,
     },
-];
-
-// Sample grocery items
-export const sampleGrocery: GroceryItem[] = [
-    { id: 1, name: 'Butter', quantity: '1 lb', category: 'Dairy', urgency: 'high' },
-    { id: 2, name: 'Tomatoes', quantity: '4', category: 'Produce', urgency: 'medium' },
-    { id: 3, name: 'Olive Oil', quantity: '1 bottle', category: 'Oils', urgency: 'low' },
-    { id: 4, name: 'Broccoli', quantity: '1 head', category: 'Produce', urgency: 'high' },
-    { id: 5, name: 'Balsamic Vinegar', quantity: '1 bottle', category: 'Condiments', urgency: 'medium' },
-    { id: 6, name: 'Garlic', quantity: '1 bulb', category: 'Produce', urgency: 'high' },
-    { id: 7, name: 'Ginger', quantity: '2-inch piece', category: 'Produce', urgency: 'medium' },
-    { id: 8, name: 'Soy Sauce', quantity: '1 bottle', category: 'Condiments', urgency: 'low' },
-    { id: 9, name: 'Pizza Dough', quantity: '2', category: 'Bakery', urgency: 'high' },
-    { id: 10, name: 'Mozzarella Cheese', quantity: '8 oz', category: 'Dairy', urgency: 'medium' },
 ];

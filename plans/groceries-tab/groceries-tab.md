@@ -207,12 +207,12 @@ A store id missing from `GET /stores/` (deleted race) is treated as store-less.
 Add the wire mirrors and the API client, test-first.
 
 **To-do:**
-- [ ] In `frontend/assets/constants.ts`, below `containerUnitOptions` (it is already
+- [x] In `frontend/assets/constants.ts`, below `containerUnitOptions` (it is already
   `[...massUnitsWithoutX, ...volumeUnits, ...countUnits] as const`), add
   `export const ingredientLineUnitOptions = containerUnitOptions;` with a comment that it mirrors
   backend `IngredientLineUnit` (mass | volume | `ea`, invariant 6) and is the same vocabulary as a
   product's container unit, so the two cannot drift (DD-23).
-- [ ] In `frontend/types/MealPlanTypes.ts`, **delete** the placeholder `GroceryItem` interface and
+- [x] In `frontend/types/MealPlanTypes.ts`, **delete** the placeholder `GroceryItem` interface and
   its comment and add, as wire mirrors (comment: mirrors
   backend/models/grocery_list_item.py):
   `export type IngredientLineUnit = typeof ingredientLineUnitOptions[number];`
@@ -225,15 +225,15 @@ Add the wire mirrors and the API client, test-first.
   `export interface GroceryGenerateResult { lines: GroceryListItem[]; manualConflicts: GroceryManualConflict[]; unresolved: GroceryUnresolved[]; sufficient: boolean; reset: number[]; }`.
   Add `ingredientLineUnitOptions` to the existing named import from `@/assets/constants` at the
   top of the file. Refresh any top-of-file note that mentions the old placeholder.
-- [ ] In `frontend/assets/database.ts`, delete the `sampleGrocery` export and
+- [x] In `frontend/assets/database.ts`, delete the `sampleGrocery` export and
   drop `GroceryItem` from the file's top import (remove the import entirely if nothing else is left
   in it).
-- [ ] In `frontend/components/M4I.tsx`, so the tree still compiles after the deletions: remove the
+- [x] In `frontend/components/M4I.tsx`, so the tree still compiles after the deletions: remove the
   `sampleGrocery` import, `getUrgencyColor`, `renderGroceriesTab` and the now-unused
   `Plus` import from `lucide-react`; make `case 'groceries':` temporarily return
   `<p className="text-gray-400">Groceries</p>` (step 3 replaces it). Keep `JSX` (still used by
   `renderActiveTab`).
-- [ ] **Red:** create `frontend/api/__tests__/groceryAPI.test.ts` copying storesAPI.test.ts's
+- [x] **Red:** create `frontend/api/__tests__/groceryAPI.test.ts` copying storesAPI.test.ts's
   `fetchResponse` / `vi.stubGlobal('fetch', …)` idiom. Assert URL + method + body for:
   `getGroceryItems()` → `/api/grocery_items/` (no method, no query); `getGroceryItems(true)` →
   `/api/grocery_items/?include_checked=true`; `createGroceryItem({product_id: 3, qty: 1})` →
@@ -243,7 +243,7 @@ Add the wire mirrors and the API client, test-first.
   `/api/grocery_items/generate?start_date=2026-12-06` (local date, clock time ignored); and that a
   409 rejects with an `APIError` whose `status` is 409 and message is the backend `detail`. Run
   `npx vitest run frontend/api/__tests__/groceryAPI.test.ts`; confirm it fails (module missing).
-- [ ] **Green:** create `frontend/api/groceryAPI.ts`: `class GroceryAPI extends BaseAPI` with
+- [x] **Green:** create `frontend/api/groceryAPI.ts`: `class GroceryAPI extends BaseAPI` with
   `getGroceryItems(includeChecked = false): Promise<GroceryListItem[]>`,
   `createGroceryItem(item: GroceryListItemCreate): Promise<GroceryListItem>`,
   `updateGroceryItem(id: number, update: GroceryListItemUpdate): Promise<GroceryListItem>`,
@@ -251,7 +251,7 @@ Add the wire mirrors and the API client, test-first.
   `generateGroceryList(startDate: Date): Promise<GroceryGenerateResult>` (query
   `start_date=${startDate.toLocaleDateString('en-CA')}`, method POST, no body); export
   `export const groceryAPI = new GroceryAPI();`. Comment the upsert semantics on create.
-- [ ] Verify: `npx vitest run frontend/api/__tests__/groceryAPI.test.ts frontend/components/__tests__/M4I.test.tsx && npm run typecheck && npm run lint`.
+- [x] Verify: `npx vitest run frontend/api/__tests__/groceryAPI.test.ts frontend/components/__tests__/M4I.test.tsx && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): 2 files / 12 tests; full vitest 36 files / 423 tests; typecheck and lint clean.
 
 ### 2. Pure ordering helpers (`frontend/lib/groceries.ts`)
 Encode the sort spec and the store-aware move in pure, unit-tested functions.

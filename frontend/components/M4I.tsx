@@ -1,9 +1,7 @@
 import { JSX, useCallback, useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
 
 import { Ingredient, IngredientCreate, RecipeKind, User } from '@/types/MealPlanTypes';
 
-import { sampleGrocery } from '@/assets/database';
 import NavBar from './NavBar';
 import MealPlanner from './MealPlanner/_MealPlanner';
 import Pantry from './Pantry/_Pantry';
@@ -16,53 +14,6 @@ const Meals4IRL: React.FC = () => {
     const [activeTab, setActiveTab] = useState<string>('meals');
     const [users, setUsers] = useState<User[]>([]);
     const [recipeKinds, setRecipeKinds] = useState<RecipeKind[]>([]);
-
-    const getUrgencyColor = (urgency: 'low' | 'medium' | 'high'): string => {
-        switch (urgency) {
-            case 'low': return 'bg-blue-500';
-            case 'medium': return 'bg-yellow-500';
-            case 'high': return 'bg-red-500';
-            default: return 'bg-gray-500';
-        }
-    };
-
-    const renderGroceriesTab = (): JSX.Element => (
-        <div className="h-full flex flex-col overflow-hidden">
-            <div className="flex justify-between items-center mb-6">
-                <h2 className="text-xl font-bold">Grocery List</h2>
-                <button className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center">
-                    <Plus size={18} className="mr-2" />
-                    Add Item
-                </button>
-            </div>
-
-            <div className="flex-grow overflow-y-auto">
-                <div className="bg-gray-800 rounded-lg p-4 mb-4">
-                    <div className="grid grid-cols-4 gap-4 font-medium text-gray-300 pb-2 border-b border-gray-700">
-                        <div>Item</div>
-                        <div>Quantity</div>
-                        <div>Category</div>
-                        <div className="text-right">Urgency</div>
-                    </div>
-                </div>
-
-                {sampleGrocery.map(item => (
-                    <div key={item.id} className="bg-gray-800 rounded-lg p-4 mb-4">
-                        <div className="grid grid-cols-4 gap-4 items-center">
-                            <div className="font-medium">{item.name}</div>
-                            <div>{item.quantity}</div>
-                            <div>{item.category}</div>
-                            <div className="flex justify-end">
-                                <span className={`px-3 py-1 rounded-full text-white text-xs ${getUrgencyColor(item.urgency)}`}>
-                                    {item.urgency.charAt(0).toUpperCase() + item.urgency.slice(1)}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                ))}
-            </div>
-        </div>
-    );
 
     // Stable identities: these are handed to Utils, whose load effect depends on them.
     const boundFetchRecipeKinds = useCallback(() => fetchRecipeKinds({ setRecipeKinds }), []);
@@ -83,7 +34,7 @@ const Meals4IRL: React.FC = () => {
             case 'pantry':
                 return <Pantry checkDBForIngredient={getIngredientID} />;
             case 'groceries':
-                return renderGroceriesTab();
+                return <p className="text-gray-400">Groceries</p>;
             case 'utils':
                 return <Utils
                     fetchRecipeKinds={boundFetchRecipeKinds}
