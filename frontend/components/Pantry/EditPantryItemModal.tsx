@@ -5,7 +5,7 @@ import { PantryItem, Room } from '@/types/MealPlanTypes';
 import { pantryAPI } from '@/api/pantryAPI';
 import { formatQtyUnit } from '@/lib/format';
 import { buildRoomOptions } from '@/lib/rooms';
-import { inputClasses, labelClasses } from './formStyles';
+import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 
 // Edit modal for a pantry row: stock fields only (qty, room, dates) → PUT
 // /pantry_item/{id}. The row's Product governs its name, brand, size and unit,

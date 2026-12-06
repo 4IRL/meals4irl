@@ -1,4 +1,4 @@
-import { GroceryListItem, Product, Store } from '@/types/MealPlanTypes';
+import { GroceryListItem, Ingredient, Product, Store } from '@/types/MealPlanTypes';
 import { ingredientOptionLabel } from '@/lib/ingredients';
 import { productLabel } from '@/lib/products';
 
@@ -131,3 +131,38 @@ export const canMove = (
     stores: Store[],
     products: Product[]
 ): boolean => planMove(sorted, lineId, direction, stores, products) !== null;
+
+export type GroceryAddMatch =
+    | { kind: 'product'; item: Product; label: string }
+    | { kind: 'ingredient'; item: Ingredient; label: string };
+
+// The manual-add search: Products and Ingredients whose label contains the
+// trimmed search (case-insensitive), sorted by label, at most `limit`. A blank
+// search matches nothing. Items with a line in `lines` are excluded, with one
+// id set per kind, since a Product and an Ingredient may share an id (DD-19).
+export const groceryAddMatches = (
+    search: string,
+    products: Product[],
+    ingredients: Ingredient[],
+    lines: GroceryListItem[],
+    limit = 8
+): GroceryAddMatch[] => {
+    const needle = search.trim().toLowerCase();
+    if (!needle) return [];
+    const listedProductIds = new Set(lines.flatMap(line => (line.product_id !== null ? [line.product_id] : [])));
+    const listedIngredientIds = new Set(lines.flatMap(line => (line.ingredient_id !== null ? [line.ingredient_id] : [])));
+    const candidates: GroceryAddMatch[] = [
+        ...products
+            .filter(product => !listedProductIds.has(product.id))
+            .map(product => ({ kind: 'product' as const, item: product, label: productLabel(product) })),
+        ...ingredients
+            .filter(ingredient => !listedIngredientIds.has(ingredient.id))
+            .map(ingredient => ({ kind: 'ingredient' as const, item: ingredient, label: ingredientOptionLabel(ingredient) }))
+    ];
+    return candidates
+        .filter(candidate => candidate.label.toLowerCase().includes(needle))
+        .map(candidate => ({ candidate, key: [candidate.label.toLowerCase(), candidate.kind, candidate.item.id] }))
+        .sort((left, right) => compareKeys(left.key, right.key))
+        .slice(0, limit)
+        .map(entry => entry.candidate);
+};

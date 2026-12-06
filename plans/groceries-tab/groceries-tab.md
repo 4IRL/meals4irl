@@ -488,7 +488,7 @@ that also uses it.
 Search the catalog and add a manual line.
 
 **To-do:**
-- [ ] Move the shared form classes out of the Pantry folder (DD-25):
+- [x] Move the shared form classes out of the Pantry folder (DD-25):
   `git mv frontend/components/Pantry/formStyles.ts frontend/components/shared/formStyles.ts`
   (`frontend/components/shared/` already holds `ColorPicker.tsx` and `SubmitButton.tsx`), update
   its comment to "Shared Tailwind classes for form fields", and change the import in every
@@ -503,7 +503,7 @@ Search the catalog and add a manual line.
   `grep -rn "Pantry/formStyles\|'\./formStyles'" frontend --include=*.ts --include=*.tsx || true`
   prints nothing, then
   `npx vitest run frontend/components/Pantry && npm run typecheck && npm run lint`.
-- [ ] **Red** (Groceries.test.tsx): an "Add an item" search input (label "Add an item") lists
+- [x] **Red** (Groceries.test.tsx): an "Add an item" search input (label "Add an item") lists
   matches from `productsAPI.getProducts()` and `ingredientsAPI.getIngredients()` (case-insensitive
   substring on `productLabel` / `ingredientOptionLabel`), each result labelled "Product" or
   "Ingredient"; a Product or Ingredient that already has a line in the loaded (unchecked) list is
@@ -533,7 +533,7 @@ Search the catalog and add a manual line.
   `getProducts` (or `getIngredients`) rejects, no "Add an item" input is rendered while the
   catalog error shows; after `Retry` resolves, the "Add an item" input appears. Run; confirm
   failure.
-- [ ] **Green:** create `frontend/components/Groceries/GroceryAddForm.tsx` (default export; props
+- [x] **Green:** create `frontend/components/Groceries/GroceryAddForm.tsx` (default export; props
   `{ products: Product[]; ingredients: Ingredient[]; lines: GroceryListItem[]; onAdded: () => void }`) using
   `inputClasses`/`labelClasses` from `@/components/shared/formStyles`, a plain text input + result
   list (as `ProductPicker.tsx`, inside `<ul aria-label="Matches">`), at most 8 results shown;
@@ -553,7 +553,8 @@ Search the catalog and add a manual line.
   or a failed reload after a move, DD-37) step 4's "Couldn't load products and
   ingredients." + `Retry` stays there instead. Put any matching/exclusion helper in `frontend/lib/groceries.ts` (with a test
   there), not in the component file.
-- [ ] Verify: `npx vitest run frontend/components/Groceries frontend/lib && npm run typecheck && npm run lint`.
+- [x] Verify: `npx vitest run frontend/components/Groceries frontend/lib && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): Groceries.test.tsx 52 tests (22 new), groceries.test.ts 27 (4 new); Pantry 139 after the formStyles move; full vitest 38 files / 503 tests; typecheck and lint clean. Implementation notes: the matcher is `groceryAddMatches(search, products, ingredients, lines, limit = 8)` in `lib/groceries.ts` (`GroceryAddMatch` = `{kind, item, label}`), sorted by lowercased label across both kinds; a blank search lists nothing (and "No matches." shows only for a non-blank search), so the result list is hidden until the user types; each match button reads "<label> Product|Ingredient"; picking puts the label in the search box and shows a `<form noValidate>` with the qty input (label "Containers" for a product, "Quantity" for an ingredient, `type="text" inputMode="decimal"`), the "Unit" select for ingredients, and a submit button "Add"; validation and backend errors render under the form as plain text (no "Error:" prefix, no role); `errorMessage` stayed in `_Groceries.tsx` (the form inlines the same ternary). Review fixes: a pick is derived on render and dropped when a reload lists its item or the catalog no longer has it (Add never upserts over a listed line, DD-19; test); qty must also match a plain-decimal pattern (`0x10` rejected; test); the search, qty and unit inputs are disabled while the add is pending (test).
+
 
 ### 6. Planner "Generate grocery list" → Groceries notices
 The visible week's generate action, with the F12 result shown on the tab (DD-3).

@@ -7,7 +7,9 @@ import { groceryAPI } from '@/api/groceryAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { ingredientLineUnitOptions } from '@/assets/constants';
 import { groceryLineName } from '@/lib/groceries';
+import { productLabel } from '@/lib/products';
 import {
     GroceryListItem,
     Ingredient,
@@ -651,5 +653,256 @@ describe('Groceries tab: check-off with Undo, and reorder', () => {
         screen.getAllByRole('button', { name: /^Move / }).forEach(move => expect(move).toBeDisabled());
         expect(await rowFor('Bread')).toBeInTheDocument();
         expect(await rowFor('Candle')).toBeInTheDocument();
+    });
+});
+
+describe('Groceries tab: manual add', () => {
+    // Unlisted ingredients: sugar has no massUnit, rice has one.
+    const sugar: Ingredient = { id: 43, name: 'sugar' };
+    const rice: Ingredient = { id: 44, name: 'rice', massUnit: 'lbm' };
+    const butterName = productLabel(butter);
+
+    beforeEach(() => {
+        mockedProducts.getProducts.mockResolvedValue(catalogFixture);
+        mockedIngredients.getIngredients.mockResolvedValue([flour, egg, sugar, rice]);
+    });
+
+    const addInput = () => screen.findByLabelText('Add an item');
+    const matchButtons = () => within(screen.getByRole('list', { name: 'Matches' })).getAllByRole('button');
+    const matchNames = () => matchButtons().map(match => match.textContent);
+
+    const pick = async (user: ReturnType<typeof userEvent.setup>, search: string, label: string) => {
+        await user.type(await addInput(), search);
+        const match = matchButtons().find(candidate => candidate.textContent?.startsWith(label));
+        if (!match) throw new Error(`No match for ${label}`);
+        await user.click(match);
+    };
+
+    it('lists unlisted products and ingredients matching the search, each labelled with its kind', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+
+        await user.type(await addInput(), 'R');
+
+        // Bread and flour match but are on the list, so they are hidden (DD-19).
+        expect(matchNames()).toEqual([`${butterName} Product`, 'rice Ingredient', 'sugar Ingredient']);
+    });
+
+    it('offers a line\'s item again once that line is checked off and the list reloads', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await rowFor('Milk');
+        await user.type(await addInput(), 'milk');
+        expect(screen.queryByRole('list', { name: 'Matches' })).not.toBeInTheDocument();
+        expect(screen.getByText('No matches.')).toBeInTheDocument();
+        mockedGrocery.getGroceryItems.mockResolvedValue(fixtureList.filter(line => line.id !== milkLine.id));
+
+        await user.click(button(`Check off ${milkName}`));
+
+        await waitFor(() => expect(matchNames()).toEqual([`${milkName} Product`]));
+    });
+
+    it.each([
+        ['only the Product', 'product', 'Ingredient'],
+        ['only the Ingredient', 'ingredient', 'Product']
+    ])('keys the exclusion on the id per kind when %s with a shared id is listed', async (_case, listedKind, shownKind) => {
+        const tofuProduct: Product = { id: 50, name: 'Tofu', containerSize: 14, containerUnit: 'ozm', store_id: null, storeOrder: null };
+        const tofuIngredient: Ingredient = { id: 50, name: 'tofu' };
+        mockedProducts.getProducts.mockResolvedValue([tofuProduct]);
+        mockedIngredients.getIngredients.mockResolvedValue([tofuIngredient]);
+        mockedGrocery.getGroceryItems.mockResolvedValue([
+            listedKind === 'product' ? productLine(60, tofuProduct, 1) : ingredientLine(60, tofuIngredient, 1, 'g')
+        ]);
+        const user = userEvent.setup();
+        renderGroceries();
+
+        await user.type(await addInput(), 'tofu');
+
+        expect(matchButtons()).toHaveLength(1);
+        expect(matchNames()[0]).toMatch(new RegExp(`${shownKind}$`));
+    });
+
+    it('adds a product with a container count and no unit, refetches and clears the search', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await pick(user, 'butter', butterName);
+
+        const qtyInput = screen.getByLabelText('Containers');
+        expect(qtyInput).toHaveValue('1');
+        expect(screen.queryByLabelText('Unit')).not.toBeInTheDocument();
+        await user.click(button('Add'));
+
+        expect(mockedGrocery.createGroceryItem).toHaveBeenCalledTimes(1);
+        expect(mockedGrocery.createGroceryItem.mock.calls[0][0]).toStrictEqual({ product_id: butter.id, qty: 1 });
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        expect(await addInput()).toHaveValue('');
+        expect(screen.queryByLabelText('Containers')).not.toBeInTheDocument();
+    });
+
+    it('offers the line unit vocabulary for an ingredient, showing ea as x, defaulting to g', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await pick(user, 'sugar', 'sugar');
+
+        const unitSelect = screen.getByLabelText('Unit');
+        expect(unitSelect).toHaveValue('g');
+        const options = within(unitSelect).getAllByRole('option') as HTMLOptionElement[];
+        expect(options.map(option => option.value)).toEqual([...ingredientLineUnitOptions]);
+        expect(options.find(option => option.value === 'ea')?.textContent).toBe('x');
+        expect(screen.getByLabelText('Quantity')).toHaveValue('1');
+    });
+
+    it('defaults the unit to the ingredient\'s massUnit and posts qty as a number', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await pick(user, 'rice', 'rice');
+
+        expect(screen.getByLabelText('Unit')).toHaveValue('lbm');
+        const qtyInput = screen.getByLabelText('Quantity');
+        await user.clear(qtyInput);
+        await user.type(qtyInput, '2.5');
+        await user.selectOptions(screen.getByLabelText('Unit'), 'cup');
+        await user.click(button('Add'));
+
+        expect(mockedGrocery.createGroceryItem.mock.calls[0][0]).toStrictEqual({ ingredient_id: rice.id, qty: 2.5, unit: 'cup' });
+    });
+
+    it.each(['0', '-1', '', 'abc', '1e999', '0x10'])('rejects the quantity %j and posts nothing', async (qty) => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await pick(user, 'butter', butterName);
+
+        const qtyInput = screen.getByLabelText('Containers');
+        await user.clear(qtyInput);
+        if (qty) await user.type(qtyInput, qty);
+        await user.click(button('Add'));
+
+        expect(await screen.findByText('Enter a quantity above 0.')).toBeInTheDocument();
+        expect(mockedGrocery.createGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('drops a pick whose item a reload lists, so Add never posts it', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        await pick(user, 'butter', butterName);
+        expect(screen.getByLabelText('Containers')).toBeInTheDocument();
+        mockedGrocery.getGroceryItems.mockResolvedValue([...fixtureList, productLine(8, butter, 1)]);
+
+        await user.click(button(`Check off ${milkName}`));
+
+        await waitFor(() => expect(screen.queryByLabelText('Containers')).not.toBeInTheDocument());
+        expect(screen.getByText('No matches.')).toBeInTheDocument();
+        expect(mockedGrocery.createGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('locks the inputs while the add is pending', async () => {
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.createGroceryItem.mockReturnValueOnce(pending.promise);
+        const user = userEvent.setup();
+        renderGroceries();
+        await pick(user, 'sugar', 'sugar');
+
+        await user.click(button('Add'));
+
+        expect(screen.getByLabelText('Add an item')).toBeDisabled();
+        expect(screen.getByLabelText('Quantity')).toBeDisabled();
+        expect(screen.getByLabelText('Unit')).toBeDisabled();
+        await act(async () => { pending.resolve(ingredientLine(7, sugar, 1, 'g')); });
+        await waitFor(() => expect(screen.getByLabelText('Add an item')).toBeEnabled());
+    });
+
+    it('keeps the store filter after an add', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        const group = await screen.findByRole('group', { name: 'Filter by store' });
+        await user.click(within(group).getByRole('button', { name: 'Aldi' }));
+        await pick(user, 'butter', butterName);
+
+        await user.click(button('Add'));
+
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        expect(within(group).getByRole('button', { name: 'Aldi' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('shows the backend message on a failed add and keeps the form values', async () => {
+        mockedGrocery.createGroceryItem.mockRejectedValueOnce(new Error('add refused'));
+        const user = userEvent.setup();
+        renderGroceries();
+        await pick(user, 'butter', butterName);
+        const qtyInput = screen.getByLabelText('Containers');
+        await user.clear(qtyInput);
+        await user.type(qtyInput, '3');
+
+        await user.click(button('Add'));
+
+        expect(await screen.findByText(/add refused/)).toBeInTheDocument();
+        expect(screen.getByLabelText('Containers')).toHaveValue('3');
+        expect(await addInput()).not.toHaveValue('');
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows at most 8 matches', async () => {
+        const teas = Array.from({ length: 10 }, (_unused, index): Product => ({
+            id: 200 + index, name: `Tea ${index}`, containerSize: 20, containerUnit: 'ea', store_id: null, storeOrder: null
+        }));
+        mockedProducts.getProducts.mockResolvedValue(teas);
+        const user = userEvent.setup();
+        renderGroceries();
+
+        await user.type(await addInput(), 'tea');
+
+        expect(matchButtons()).toHaveLength(8);
+    });
+
+    it('submits on Enter in the qty input with the same body, then moves focus off the form', async () => {
+        const user = userEvent.setup();
+        renderGroceries();
+        const searchInput = await addInput();
+        await pick(user, 'butter', butterName);
+        const qtyInput = screen.getByLabelText('Containers');
+        await user.click(qtyInput);
+        expect(qtyInput).toHaveFocus();
+
+        await user.keyboard('{Enter}');
+
+        await waitFor(() => expect(mockedGrocery.createGroceryItem).toHaveBeenCalledTimes(1));
+        expect(mockedGrocery.createGroceryItem.mock.calls[0][0]).toStrictEqual({ product_id: butter.id, qty: 1 });
+        await waitFor(() => expect(searchInput).toHaveValue(''));
+        expect(searchInput).not.toHaveFocus();
+        expect(qtyInput).not.toHaveFocus();
+    });
+
+    it('disables Add while the add is pending, so a second tap posts nothing', async () => {
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.createGroceryItem.mockReturnValueOnce(pending.promise);
+        const user = userEvent.setup();
+        renderGroceries();
+        await pick(user, 'butter', butterName);
+
+        await user.click(button('Add'));
+        expect(button('Add')).toBeDisabled();
+        fireEvent.click(button('Add'));
+        expect(mockedGrocery.createGroceryItem).toHaveBeenCalledTimes(1);
+
+        await act(async () => { pending.resolve(productLine(7, butter, 1)); });
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+    });
+
+    it.each([
+        ['getProducts', () => mockedProducts.getProducts.mockRejectedValueOnce(new Error('catalog down'))],
+        ['getIngredients', () => mockedIngredients.getIngredients.mockRejectedValueOnce(new Error('catalog down'))]
+    ])('renders no add form while %s has failed, and the form after Retry', async (_name, failOnce) => {
+        failOnce();
+        const user = userEvent.setup();
+        renderGroceries();
+
+        expect(await screen.findByText("Couldn't load products and ingredients.")).toBeInTheDocument();
+        await rowFor('Milk');
+        expect(screen.queryByLabelText('Add an item')).not.toBeInTheDocument();
+
+        await user.click(button('Retry'));
+
+        expect(await addInput()).toBeInTheDocument();
+        expect(screen.queryByText("Couldn't load products and ingredients.")).not.toBeInTheDocument();
     });
 });

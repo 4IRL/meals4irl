@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
     canMove,
     filterGroceryLines,
+    groceryAddMatches,
     groceryLineName,
     lineStoreId,
     planMove,
@@ -266,5 +267,51 @@ describe('planMove', () => {
 
     it('returns null for an unknown line id', () => {
         expect(planMove([], 999, 'up', stores, catalog)).toBeNull();
+    });
+});
+
+describe('groceryAddMatches', () => {
+    const milk = makeProduct(1, 'Milk', 1, 1);
+    const oatMilk = makeProduct(2, 'Oat milk', null, null);
+    const bread = makeProduct(3, 'Bread', 1, 2);
+    const milkPowder: Ingredient = { id: 1, name: 'milk', qualifiers: ['powdered'] };
+    const flour: Ingredient = { id: 4, name: 'flour' };
+    const ingredientLine = (id: number, ingredient: Ingredient): GroceryListItem => ({
+        id,
+        product_id: null,
+        ingredient_id: ingredient.id,
+        qty: 1,
+        unit: 'g',
+        checked: false,
+        source: 'manual',
+        product: null,
+        ingredient
+    });
+
+    it('matches products and ingredients by case-insensitive substring of their labels, sorted by label', () => {
+        const matches = groceryAddMatches('MILK', [milk, oatMilk, bread], [milkPowder, flour], []);
+        expect(matches.map(match => [match.kind, match.item.id])).toEqual([
+            ['product', 1], ['ingredient', 1], ['product', 2]
+        ]);
+        expect(matches[1].label).toBe('milk (powdered)');
+    });
+
+    it('trims the search and returns nothing for a blank one', () => {
+        expect(groceryAddMatches('   ', [milk], [flour], [])).toEqual([]);
+        expect(groceryAddMatches('  bread ', [milk, bread], [flour], []).map(match => match.item.id)).toEqual([3]);
+    });
+
+    it('excludes listed items per kind, so a shared id never hides the other kind', () => {
+        // Product 1 and Ingredient 1 share an id.
+        const productListed = groceryAddMatches('milk', [milk], [milkPowder], [productLine(10, milk)]);
+        expect(productListed.map(match => [match.kind, match.item.id])).toEqual([['ingredient', 1]]);
+        const ingredientListed = groceryAddMatches('milk', [milk], [milkPowder], [ingredientLine(11, milkPowder)]);
+        expect(ingredientListed.map(match => [match.kind, match.item.id])).toEqual([['product', 1]]);
+    });
+
+    it('caps the results at the limit', () => {
+        const many = Array.from({ length: 10 }, (_unused, index) => makeProduct(100 + index, `Tea ${index}`, null, null));
+        expect(groceryAddMatches('tea', many, [], [])).toHaveLength(8);
+        expect(groceryAddMatches('tea', many, [], [], 3)).toHaveLength(3);
     });
 });

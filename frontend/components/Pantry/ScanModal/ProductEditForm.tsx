@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { Ingredient, Product, Store } from '@/types/MealPlanTypes';
-import { labelClasses } from '@/components/Pantry/formStyles';
+import { labelClasses } from '@/components/shared/formStyles';
 import { IngredientLink, NO_INGREDIENT, useIngredientLink } from '@/hooks/useIngredientLink';
 import { productLabel } from '@/lib/products';
 import IngredientLinkFields from './IngredientLinkFields';

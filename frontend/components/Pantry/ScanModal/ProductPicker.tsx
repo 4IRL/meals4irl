@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 
 import { Product } from '@/types/MealPlanTypes';
-import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
+import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { productLabel } from '@/lib/products';
 
 // "Add Item"'s stand-in for the barcode scan: pick an existing product (any

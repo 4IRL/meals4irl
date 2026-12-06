@@ -5,6 +5,7 @@ import { groceryAPI } from '@/api/groceryAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { storesAPI } from '@/api/storesAPI';
+import GroceryAddForm from '@/components/Groceries/GroceryAddForm';
 import { formatQty, formatQtyUnit } from '@/lib/format';
 import {
     canMove,
@@ -304,6 +305,17 @@ const Groceries = () => {
                     </div>
                 )}
             </div>
+
+            {/* The add form needs both the list (to hide listed items) and the
+                catalog; a catalog failure shows its Retry here instead (DD-20, U8). */}
+            {!loading && catalog !== null && catalogError === null && (
+                <GroceryAddForm
+                    products={catalog.products}
+                    ingredients={catalog.ingredients}
+                    lines={lines}
+                    onAdded={loadList}
+                />
+            )}
 
             {catalogError !== null && (
                 <div className="flex items-center gap-2 mb-2">
