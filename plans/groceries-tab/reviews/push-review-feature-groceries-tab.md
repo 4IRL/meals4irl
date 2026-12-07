@@ -53,3 +53,30 @@ Frontend-only; wire types match backend routes and models.
 - [ ] **Make `GroceryListItemCreate` a discriminated union** — `frontend/types/MealPlanTypes.ts` — `{product_id: number; ingredient_id?: never; unit?: never} | {ingredient_id: number; product_id?: never; unit: IngredientLineUnit}`, updating callers in `GroceryAddForm.tsx` and `_Pantry.tsx`
 - [ ] **Document the looser `unit` type on generate-result shapes** — `frontend/types/MealPlanTypes.ts` — comment why `GroceryManualConflict.unit` / `GroceryUnresolved.unit` are `string | null` (or narrow them if the backend guarantees `IngredientLineUnit`)
 - [ ] **Keep `ingredientLineUnitOptions` as an alias** — `frontend/assets/constants.ts` — no change (owner chose the alias at plan review); close this item
+
+## Review 2
+Generated: 2026-12-07 13:10
+Comparison: origin/feature/groceries-tab 03ec3be8f3e2f5924d53139c8214007c7c0006a9..df60e4770116856d2ae15117203dfa9159e5c888
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+#### 2. Correctness — PASS
+Ref skips the mount value and dismiss; `loadList`'s seq guard covers races with the mount load.
+#### 3. Simplicity & Conciseness — PASS
+#### 4. Test Coverage — PASS
+- minor: only null → result is tested; result A → result B (a second generate while mounted) isn't.
+#### 5. Completeness & Cleanup — PASS
+- minor: plan Step 6 Verify line and Step 9 line still describe DD-39 as accepted.
+#### 6. Consistency & Style — PASS
+#### 7. Integration Risk — PASS
+- minor: a late result reloads the list under a user mid-action (seq-guarded; UX edge only).
+#### 8. Error Handling & Silent Failures — PASS
+
+### To-Do: Required Changes
+
+- [ ] **Test a second generate result while mounted** — `frontend/components/Groceries/__tests__/Groceries.test.tsx` — rerender from result A to a different result B and assert one more `getGroceryItems` call
+- [ ] **Fix stale DD-39 wording in the plan** — `plans/groceries-tab/groceries-tab.md` — Step 6 Verify line and Step 9 line should say DD-39 was overturned (list reloads on a new result)
+
+6b: 0 misses (Review 2 covers only the new overturn commit).
