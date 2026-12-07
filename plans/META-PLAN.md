@@ -53,8 +53,8 @@ Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-
 (#42: `Recipe.abbreviation`, `MealPlan.leftover`), F31's convertible units (#46) and F12's
 generation engine (#49), F19's store manager (#52), F20's product form with store assignment
 (#54) and F13's Groceries tab (#56) have landed; F14 remains, with F30 (abbreviation +
-leftover UI) building on F29, F32 (product edit from the pantry row) on F20, and F8 and F10
-alongside. Phase 4's household deployment is
+leftover UI) building on F29, F32 (product edit from the pantry row) on F20, F33 (planner
+week selector) on F13, and F8 and F10 alongside. Phase 4's household deployment is
 F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing
 (F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
 and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
@@ -72,9 +72,9 @@ Completed-feature contracts below.
 ### Shortest path to the focus feature
 
 F14 is runnable from `main` now: the check-off it hooks into (F13, #56) has merged, and it
-is the last feature of Phase 3. F30, F32, F10 and F8 gate nothing in Phase 3's chain and can
-run beside F14 in worktrees (F32 and F10 share the pantry row's actions). F30 and F15 both
-edit the planner grid (see *Couplings to honor (planner)*).
+is the last feature of Phase 3's grocery chain. F30, F33, F32, F10 and F8 gate nothing in Phase 3's chain
+and can run beside F14 in worktrees (F32 and F10 share the pantry row's actions). F30, F33
+and F15 all edit the planner (see *Couplings to honor (planner)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -84,7 +84,7 @@ edit the planner grid (see *Couplings to honor (planner)*).
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F33`
+**Next F-ID:** `F34`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -109,6 +109,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
 - [ ] **F30** (added 2026-10-21): UI child of F9 (split), depends on F29: abbreviation in the recipe create modal and a new edit mode of CreateRecipeModal opened by the unwired Edit button in RecipePanelHeader; planner shows "<abbreviation> LO" for leftover slots (title fallback); adding a Dinner offers to fill Lunch two days later as a leftover for the dinner's users (invariant 8). Users whose target lunch is already filled are skipped and named in the prompt, never duplicated (check via GET /meal_plans/?start_date=<target date>, covering Fri/Sat dinners); declining adds nothing.
 - [ ] **F32** (added 2026-12-05): Edit a product's store and ingredient from the Pantry list: the pantry row's pencil ("Edit item", the qty/room modal) should also offer the product-level store and ingredient edit, which today is only reachable via Add Item / Scan Item → In Pantry → Edit product (F20, #54). Reuse ProductEditForm. Owner's choice: inside the row's pencil modal, not a separate row button.
+- [ ] **F33** (added 2026-12-07): Planner week selector: let the meal planner move between weeks instead of always showing the current one. Add previous / next week arrows and a "This week" button to the planner header; the grid, its day labels and its meal-plan fetch all follow the selected Sunday-start week (GET /meal_plans/?start_date=<that Sunday>, which already takes any date); the backend needs no change. Out of scope: a date picker or month view. (intake decisions 2026-12-07: F13 merged first (#56), so its Generate action follows the selected week through `dateWeekStartsWith`; reset follows chores4irl/chores-reaper's future-day simulation: the selected week survives tab switches but not a reload, "today" comes from a midnight clock so the current week rolls over by itself, and 5 idle minutes return the planner to the current week; the Generate action names the week it generates for.)
 
 ---
 
@@ -120,20 +121,21 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 2 | **F8** — Ingredient substitutes link table | S | — | 3 |
 | 3 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
 | 4 | **F32** — Product store + ingredient edit from the pantry row | S | — | 3 |
-| ★ 5 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
-| 6 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 7 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 8 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 9 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 10 | **F22** — Permanent founding user | M | — | 6 |
-| 11 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 12 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 13 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 14 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 15 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 16 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 5 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
+| ★ 6 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
+| 7 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 8 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 9 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 10 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 11 | **F22** — Permanent founding user | M | — | 6 |
+| 12 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 13 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 14 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 15 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 16 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 17 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 31 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 33 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -169,6 +171,7 @@ not on every reconcile.
 | **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
 | **F32 — Product edit from the pantry row** | pending | `feature/pantry-row-product-edit` | — |
+| **F33 — Planner week selector** | pending | `feature/planner-week-selector` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -303,7 +306,7 @@ origins (5173/8000 × http/https; see invariant 10).
 - `frontend/components/MealPlanner/`: planner grid, recipe panel, create-recipe modal;
   logic split into `_MealPlannerFunctions/`. Its "Generate grocery list" action calls the
   generate endpoint for `dateWeekStartsWith`, fixed when the planner mounts (the planner
-  shows only the current week; no week selector exists).
+  shows only the current week; no week selector exists, F33).
 - `frontend/components/Pantry/`: pantry table (Item = Product name, size/unit from the
   Product; search matches Product name, brand and the linked ingredient's name/qualifiers;
   ingredient-less Product rows stay visible; edit/archive/restore, room filter); the Edit
@@ -668,13 +671,6 @@ deletes lines nor edits their qty.
   reference-data effect and drop its repeated comment; optionally narrower
   `IngredientLinkFieldsProps` than raw React setters. F32 may fold in the clear-store test.
   Promote the rest through `/new-feature`. S.
-- **Planner week selector** *(owner, 2026-12-04; F13 plan DD-36)*: the planner only shows the
-  current week (TODO in `frontend/components/MealPlanner/_MealPlannerStates.tsx`), though
-  ROADMAP says "visible week". F13's Generate uses `dateWeekStartsWith`, fixed when the planner
-  mounts, so a page left open across a Sunday generates the previous week (switching tabs
-  remounts the planner and refreshes it); the generate endpoint already takes any
-  `start_date`. Owner to intake through `/new-feature` (asked for at F13's fold-back; not yet
-  run).
 - **Drag-and-drop reorder** *(F13 plan DD-1, owner 2026-12-05)*: F13 shipped up/down move
   buttons instead of drag-and-drop; reconsider DnD (e.g. `@dnd-kit` with touch sensors) once
   the household has used the buttons for a while.
@@ -1417,6 +1413,69 @@ should say so. (c) Coupling with F10, which adds a "scan barcode" action to the 
 
 ---
 
+## F33 — Planner week selector (arrows, This week, idle reset) · Phase 3 · Effort M · (added 2026-12-07)
+
+**Goal.** The meal planner can show any Sunday-start week, not only the current one, so the
+household can plan ahead and generate next week's grocery list
+([Feature list](#feature-list-intake-record)). ROADMAP capability 3 says to generate for the
+planner's *visible* week, and `POST /grocery_items/generate?start_date=` already takes any
+week, but the UI only ever shows this one. Owner decisions, 2026-12-07: mirror the
+future-day simulation and its reset from chores-reaper (`frontend/src/App.tsx`: `dayOffset`
+over `useMidnightClock`, reset to 0 when the idle lock engages) and chores4irl
+(`frontend/src/hooks/useIdleReset.ts`: a 5-minute, wall-clock idle reset that counts only
+direct input, skips while a modal dialog is open and catches up on `visibilitychange`); read
+both read-only. The selected week survives tab switches but not a reload, and the Generate
+action names the week it generates for.
+
+**Rank rationale.** It completes capability 3's "generate for the visible week" and fixes F13's
+stale-week edge (a page left open across a Sunday generates the previous week). It gates
+nothing in the grocery chain, so it can run beside F14.
+
+**Dependencies.** None. F13 merged (#56: the planner's Generate action already sends
+`dateWeekStartsWith`).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -n "TODO: setDateWeekStartsWith" frontend/components/MealPlanner/_MealPlannerStates.tsx`
+  hits (the week is computed once from today by `findDateWeekStartsWith`).
+- `grep -n "generateGroceryList(dateWeekStartsWith)" frontend/components/MealPlanner/_MealPlanner.tsx`
+  hits.
+- `grep -rln "useIdleReset\|useMidnightClock" frontend` prints nothing.
+
+**Expected end state** (repo-checkable):
+- The planner header has previous-week and next-week arrows and a "This week" button, shown
+  only when the selected week is not the current one; all three are labelled
+  (`aria-label`) and at least 48 × 48 px. No date picker or month view.
+- The selected week is an offset in weeks from the current Sunday-start week. It lives above
+  the planner (in `M4I.tsx` or a hook it owns), so switching tabs, Generate's jump to
+  Groceries included, keeps it; a reload starts at the current week, and nothing persists it.
+- "Today" comes from a midnight clock, so the current week rolls over at Sunday midnight
+  without a remount.
+- After 5 minutes with no direct user input (pointer, key, wheel, touch, input; not timers or
+  data refreshes) the offset resets to the current week, as chores4irl's `useIdleReset` does:
+  wall-clock deadline, re-armed after each fire, skipped while a modal dialog is open,
+  checked again when the page becomes visible.
+- The grid, its day labels and the meal-plan fetch (`GET /meal_plans/?start_date=<Sunday>`)
+  follow the selected week, and a response for a week the user has already left never
+  overwrites the newer one.
+- The planner's "Generate grocery list" action generates for the selected week and names it
+  (e.g. "Dec 13–19") before the tap.
+- No backend change. All suites green.
+
+**Test-suite deltas.** Vitest for the arrows, "This week" visibility, the fetch following the
+week (including a stale response arriving late), the week surviving a tab switch in
+`M4I.test.tsx`, the midnight rollover and the idle reset (fake timers: input postpones it, an
+open dialog skips it), and Generate's week label and `start_date`.
+
+**Open risks / decisions.** (a) How the idle hook detects an open modal in this MUI app
+(chores4irl probes native `<dialog>`s). (b) Whether the idle reset also closes open planner
+panels or the create-recipe modal (chores-reaper closes its Add form; default: week only).
+(c) Whether the arrows have bounds (default: none). (d) F15's notes fetch and F30's
+leftover offer must follow the selected week, whichever lands second.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
@@ -1424,6 +1483,7 @@ Catalog:        F10                                  (independent since F7, #32)
                 F32                                  (F20 merged, #54; shares F10's row actions)
 Grocery:      ★ F14                                  (F11 #39, F12 #49, F13 #56 merged; closes Phase 3)
 Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
+                F33                                  (independent; F13 merged, #56)
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
 Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
@@ -1439,7 +1499,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
 
 - **Hard chains:** F14 → F16 → F17;
   F23 → F24 → {F25, F26, F27, F28}.
-- **Soft preferences:** F10, F8, F15, F21, F22, F30 and F32 are free-floating and can run in a
+- **Soft preferences:** F10, F8, F15, F21, F22, F30, F32 and F33 are free-floating and can run in a
   worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
   order; F26–F28 prefer F25 first, for its Claude client.
 - **Couplings to honor (ingestion):** F23's draft contract is the one shape every source
@@ -1454,7 +1514,11 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
   second onto the first. F15 lowers invariant 4's expected-skip count to zero. F21 edits
   the planner's panel wiring (`_MealPlannerFunctions/`, `MealSelectionPanel/`,
-  `RecipePanel/`); F15's Days-cell editor must count as "inside" if it lands second.
+  `RecipePanel/`); F15's Days-cell editor must count as "inside" if it lands second. F33
+  makes the planner's week selectable (state above the planner, an idle reset): F15's notes
+  fetch and F30's leftover offer read the selected week, F30 and F15 rebase onto its header
+  and grid changes if it lands first, and F21's outside-click must not treat its arrows as
+  outside a panel.
 - **Couplings to honor (users):** F22's user-table rebuild joins the scripts F17's deploy
   script runs after its pre-deploy backup; if F22 lands after F16, it runs first against
   `milarachi-factory`'s `M4I.db`. Invariant 8's broadcast relies on F22's "never zero users".
