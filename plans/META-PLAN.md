@@ -54,7 +54,8 @@ Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-
 generation engine (#49), F19's store manager (#52), F20's product form with store assignment
 (#54) and F13's Groceries tab (#56) have landed; F14 remains, with F30 (abbreviation +
 leftover UI) building on F29, F32 (product edit from the pantry row) on F20, F33 (planner
-week selector) on F13, and F8 and F10 alongside. Phase 4's household deployment is
+week selector) on F13, F34 (grocery line delete + qty edit) after F14, and F8 and F10
+alongside. Phase 4's household deployment is
 F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing
 (F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
 and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
@@ -84,7 +85,7 @@ and F15 all edit the planner (see *Couplings to honor (planner)*).
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F34`
+**Next F-ID:** `F35`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -110,6 +111,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F30** (added 2026-10-21): UI child of F9 (split), depends on F29: abbreviation in the recipe create modal and a new edit mode of CreateRecipeModal opened by the unwired Edit button in RecipePanelHeader; planner shows "<abbreviation> LO" for leftover slots (title fallback); adding a Dinner offers to fill Lunch two days later as a leftover for the dinner's users (invariant 8). Users whose target lunch is already filled are skipped and named in the prompt, never duplicated (check via GET /meal_plans/?start_date=<target date>, covering Fri/Sat dinners); declining adds nothing.
 - [ ] **F32** (added 2026-12-05): Edit a product's store and ingredient from the Pantry list: the pantry row's pencil ("Edit item", the qty/room modal) should also offer the product-level store and ingredient edit, which today is only reachable via Add Item / Scan Item → In Pantry → Edit product (F20, #54). Reuse ProductEditForm. Owner's choice: inside the row's pencil modal, not a separate row button.
 - [ ] **F33** (added 2026-12-07): Planner week selector: let the meal planner move between weeks instead of always showing the current one. Add previous / next week arrows and a "This week" button to the planner header; the grid, its day labels and its meal-plan fetch all follow the selected Sunday-start week (GET /meal_plans/?start_date=<that Sunday>, which already takes any date); the backend needs no change. Out of scope: a date picker or month view. (intake decisions 2026-12-07: F13 merged first (#56), so its Generate action follows the selected week through `dateWeekStartsWith`; reset follows chores4irl/chores-reaper's future-day simulation: the selected week survives tab switches but not a reload, "today" comes from a midnight clock so the current week rolls over by itself, and 5 idle minutes return the planner to the current week; the Generate action names the week it generates for.)
+- [ ] **F34** (added 2026-12-07): Grocery line delete with Undo, plus qty edit, on the Groceries tab. Every line gets a delete action that calls the existing DELETE /grocery_item/{id}; delete runs at once with no confirmation and offers a 15 s Undo, matching F13's check-off pattern, sharing the tab's one status region and lock (a newer action replaces the Undo; Undo is disabled while a request is in flight); Undo restores the line exactly and is never a "buy again" re-add. Inline qty edit through PUT /grocery_item/{id}; a qty the user sets is never overwritten by regenerate (the F12 contract's rule for user-set lines). Deleting never restocks, never reverses a restock and never touches the pantry. Phase 3, effort S; ordered right after F14 and must not gate F16. (intake decisions 2026-12-07: the DELETE is delayed until the Undo window closes, so Undo un-hides the line and no backend change is needed; qty edit only, no unit change.)
 
 ---
 
@@ -123,19 +125,20 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 4 | **F32** — Product store + ingredient edit from the pantry row | S | — | 3 |
 | 5 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
 | ★ 6 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
-| 7 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 8 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 9 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 10 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 11 | **F22** — Permanent founding user | M | — | 6 |
-| 12 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 13 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 14 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 15 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 16 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 17 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 7 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 8 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 9 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 10 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 11 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 12 | **F22** — Permanent founding user | M | — | 6 |
+| 13 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 14 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 15 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 16 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 17 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 18 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 33 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 34 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -172,6 +175,7 @@ not on every reconcile.
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
 | **F32 — Product edit from the pantry row** | pending | `feature/pantry-row-product-edit` | — |
 | **F33 — Planner week selector** | pending | `feature/planner-week-selector` | — |
+| **F34 — Grocery line delete + qty edit** | pending | `feature/grocery-line-edit` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -298,7 +302,7 @@ origins (5173/8000 × http/https; see invariant 10).
   `ingredientLineUnitOptions`). After a generate it shows the `manualConflicts` ("you set N,
   the plan needs M"), `reset` ("Back on the list"), `unresolved` and written-lines notices
   until dismissed, and reloads the list when a new result arrives. There is no line delete or
-  qty edit in the UI. The pure sort, filter and move helpers are in `frontend/lib/groceries.ts`.
+  qty edit in the UI (F34). The pure sort, filter and move helpers are in `frontend/lib/groceries.ts`.
 - `backend/services/grocery_generation.py`: the pure generation engine (no Session, no
   queries): `collate_needs`, `shortfall`, `availability_from`, `rank_products` and
   `plan_generation`; the generate route in `routers/grocery_items.py` loads the rows, applies
@@ -539,7 +543,7 @@ bad color or blank name → 422; deleting a store Products reference → 409
 `frontend/types/MealPlanTypes.ts`.
 
 **F11 — Standing grocery list: model + API** (#39). Targeted by F14 (restocks on
-check-off). The contract:
+check-off) and F34 (deletes lines and edits their qty). The contract:
 one `grocerylistitem` row per Product or Ingredient (exactly one target, each unique,
 `ON DELETE CASCADE`). A product line's `qty` counts containers and its `unit` is null. An
 ingredient line's `qty` is an amount in its required `IngredientLineUnit` (mass | volume |
@@ -600,7 +604,8 @@ meaningful only within its store), and on failure names the failed step and keep
 values. A new inline ingredient is created before the PUT. Store and ingredient belong to
 the Product, so an edit applies to every pantry row of it.
 
-**F13 — Groceries tab** (#56). Targeted by F14 (restocks on the tab's check-off). The
+**F13 — Groceries tab** (#56). Targeted by F14 (restocks on the tab's check-off) and F34
+(adds delete and qty edit to the same rows, status region and lock). The
 contract: the tab's check-off is one `PUT /grocery_item/{id}` `{checked: true}`, sent at
 once with no confirmation; its Undo, offered for 15 s, is `PUT /grocery_item/{id}`
 `{checked: false}`. Both go through `groceryAPI.updateGroceryItem` in
@@ -610,7 +615,7 @@ on the false→true PUT, and its risk (b) decides what the Undo PUT (true→fals
 pantry. The pantry row's "Add to Grocery List" and the tab's manual add both
 `POST /grocery_item` (a re-add of a checked line unchecks it and means buy again, never a restock
 reversal), and the generate action shows the F12 result until dismissed. The tab neither
-deletes lines nor edits their qty.
+deletes lines nor edits their qty (F34 adds both).
 
 ## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)
 
@@ -677,9 +682,6 @@ deletes lines nor edits their qty.
 - **Generate always jumps to Groceries** *(F13 plan DD-40, accepted)*: a generate that succeeds
   after the user left Meals for Pantry or Utils still switches to Groceries. Revisit only if
   the household hits it.
-- **Grocery line delete / qty edit** *(outside F13's contract)*: the tab has neither; a line
-  leaves by check-off and a manual re-add sets its qty. Promote through `/new-feature` if
-  wanted. S.
 - **F13 human gate not recorded** *(plan `plans/groceries-tab/groceries-tab.md` *Status*:
   `human gate: pending` at merge)*: one-handed check-off on a real phone (`dev:lan`), the kiosk
   viewport's Generate legibility, switch and Dismiss, and the F12 click-through deferred from
@@ -1476,12 +1478,68 @@ leftover offer must follow the selected week, whichever lands second.
 
 ---
 
+## F34 — Grocery line delete (delayed, with Undo) + qty edit · Phase 3 · Effort S · (added 2026-12-07)
+
+**Goal.** Every line on the Groceries tab can be deleted, with a 15 s Undo, and its qty edited
+inline ([Feature list](#feature-list-intake-record)). It promotes the deferred "grocery line
+delete / qty edit" follow-up from F13. Owner decisions, 2026-12-07: the DELETE is **delayed**
+until the Undo window closes, so Undo restores the line exactly (same id, qty, unit and
+`source`; delete never touches `product.storeOrder`, so store position is kept) and no backend
+change is needed; the edit changes qty only, never the unit.
+
+**Rank rationale.** Ordered right after F14, which edits the same file; it is not on the
+F14 → F16 path, and Phase 3's deployment gate (F16) never waits on it.
+
+**Dependencies.** None. F13 merged (#56: the tab, its status region, Undo and row lock).
+
+**Sizing.** unscored (intake estimate S); split check pending.
+
+**Assumed starting state** = **Baseline** plus the F11 and F13 contracts (and F14's
+*Expected end state* if it merged first). Verify:
+- `grep -n "deleteGroceryItem" frontend/api/groceryAPI.ts` hits, and
+  `grep -rn "deleteGroceryItem" frontend/components` prints nothing.
+- `grep -n "UNDO_WINDOW_MS" frontend/components/Groceries/_Groceries.tsx` hits.
+
+**Expected end state** (repo-checkable):
+- Each line has a labelled delete control (`aria-label="Delete <name>"`, at least 48 × 48 px).
+  Tapping it hides the line at once, with no confirmation, and shows an Undo in the tab's one
+  status region for 15 s. `DELETE /grocery_item/{id}` is sent only when that window closes, a
+  newer action replaces the Undo, or the page is hidden (`pagehide`/`visibilitychange`, with
+  `keepalive`). Undo before then un-hides the line and sends nothing.
+- A list reload (after another action, Retry or a new generate result) keeps a line whose
+  DELETE is pending hidden. A failed DELETE shows the error and brings the line back.
+- Delete shares the tab-wide row lock: while a request is in flight every check-off, move,
+  delete and Undo is disabled, and a newer action replaces the Undo, as check-off's does.
+- Each line's qty can be edited inline; saving sends `PUT /grocery_item/{id}` `{qty}` only
+  (never `unit`), which makes the line `manual` (F11), so an unchecked line keeps the user's qty
+  through regenerate (F12: reported in `manualConflicts` instead). Invalid input (empty, 0,
+  negative, non-finite) is refused before any request.
+- Delete and qty edit never `PUT` `checked`, so F14's restock never fires from them, and
+  nothing touches the pantry. No backend change. All suites green.
+
+**Test-suite deltas.** Vitest (fake timers) for delete → hidden → DELETE after 15 s, Undo
+sending nothing, a newer action flushing the pending DELETE, a reload keeping it hidden, a
+failed DELETE restoring the line, the shared lock, and qty edit (save, invalid input, PUT
+failure, `unit` never sent).
+
+**Open risks / decisions.** (a) Deleting a `generated` line the week's plan still needs: the
+next generate adds it back. Accept and document it, or add a per-line "suppressed until the
+plan changes" flag, which needs a `grocerylistitem` table-rebuild script (invariant 2) and
+must keep invariant 12. (b) Whether qty edit stays in this F-ID or splits into its own
+(the split check at planning decides). (c) A page killed inside the Undo window (no
+`pagehide`) never sends the DELETE: the line simply stays, which is the safe failure.
+(d) F14 edits the same `_Groceries.tsx`; whichever lands second rebases onto the other, and
+the two never run in parallel worktrees.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
 Catalog:        F10                                  (independent since F7, #32)
                 F32                                  (F20 merged, #54; shares F10's row actions)
-Grocery:      ★ F14                                  (F11 #39, F12 #49, F13 #56 merged; closes Phase 3)
+Grocery:      ★ F14 ··► F34                          (F11 #39, F12 #49, F13 #56 merged; F14 closes the grocery chain;
+                                                      F34 after F14 by order only, same file, never in a parallel worktree)
 Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
                 F33                                  (independent; F13 merged, #56)
 Substitutes:    F8                                   (independent; swap UI later)
@@ -1540,6 +1598,9 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   `product.store_id`/`storeOrder` (columns from F18, stores from F19, assignment from F20, #54),
   with ingredient-only lines on top in every filter. F14 restores archived pantry rows
   rather than duplicating them (invariant 5).
+  F34 deletes and edits lines on the same tab: its DELETE waits for the Undo window, its qty
+  PUT never carries `checked`, so neither touches F14's restock, and it shares
+  `_Groceries.tsx` with F14 (run them one after the other, never in parallel worktrees).
 - **Couplings to honor (API clients):** every new API client (`DailyNoteAPI`; `storesAPI`
   and `groceryAPI` already do) goes through the same-origin `/api` base and matches the backend's
   trailing-slash routes exactly (invariant 10); no feature widens the CORS allowlist.
