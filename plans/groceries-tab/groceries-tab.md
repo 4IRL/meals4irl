@@ -192,10 +192,8 @@ is a deferred follow-up for the fold-back to record (see *Deferred*).
   follow-up `getGroceryItems` rejects; step 3 has no second-load trigger (its Retry exists only
   for an initial-load failure), while step 3's Green still keeps `lines` on a later failure
   (assumed: dd-policy, dd-261206-024).
-- **DD-39 Generate resolving while Groceries is mounted.** **Chosen:** no code change; if the user
-  opens Groceries while a generate request is still pending, the result arrives while Groceries is
-  already mounted and its list is not reloaded until the next visit (conflict names may fall back).
-  Accepted as a rare timing case (assumed: dd-policy, dd-261206-025).
+- **DD-39 Generate resolving while Groceries is mounted.** **Chosen:** Reload the list when a new
+  generate result arrives while mounted (overturned at review; was assumed dd-261206-025).
 - **DD-40 Late generate result after leaving Meals.** **Chosen:** no code change; when a generate
   succeeds after the user has left Meals for Pantry or Utils, M4I still always switches to
   Groceries (DD-3 kept; owner chose "Always jump") (asked, dd-261206-026).
@@ -650,6 +648,7 @@ The visible week's generate action, with the F12 result shown on the tab (DD-3).
   `onGroceryListGenerated(fixture2)` replaces it with `fixture2`; calling the captured
   `onDismissGenerateResult()` inside `act` makes the stub receive `null`.
 - [x] Verify: `npx vitest run frontend/components/MealPlanner frontend/components/Groceries frontend/components/__tests__/M4I.test.tsx && npm run typecheck && npm run lint`. COMPLETE (2026-12-06): pending DDs settled with no code change (DD-39 accepted; DD-40 always jump to Groceries). Implemented and validated (2026-12-06): MealPlanner.test.tsx 9 tests (4 new), Groceries.test.tsx 66 tests (14 new), M4I.test.tsx 7 tests (1 new); full vitest 38 files / 522 tests; typecheck and lint clean. Left unticked pending two review-triage DDs (see below). Implementation notes: the notices region is a `<section aria-label="Grocery list generated">` rendered by `renderGenerateNotices()` right after the header, and also above the initial-load error view and the Loading text (so a failed first list load still shows it, DD-34 "success or failure"); `listSettled`/`catalogSettled` are set in each loader's `finally` only when that attempt is still the latest (`fetchSeq` guard); the Dismiss button's name is "Dismiss" (X icon aria-hidden); the planner's error alert is `role="alert"` in a toolbar `div` above `<MealPlanGrid>`; M4I's callback is `handleGroceryListGenerated`. Extra tests: retry clears the planner alert; ingredient-conflict catalog fallback; notices on a failed first catalog load and on the initial-load error view. Review fixes: `@/lib` import order; ingredient-conflict fallback test. Pending DDs: (1) auto-candidate (triage/error-handling): a generate that resolves while Groceries is already mounted (user switched tabs mid-request) doesn't reload the list; Recommended accept (C3) vs reload on a new `generateResult`; (2) ask (triage/ux): a late result switches to Groceries even if the user moved to Pantry/Utils; Recommended keep (DD-3) vs switch only while on Meals.
+- Note (2026-12-07, DD-39 overturned at the merge gate): `_Groceries.tsx` now reloads the list (not the catalog) when a new non-null `generateResult` arrives while mounted, tracked by a previous-result ref so a result present at mount and a dismiss never fetch again; three new Groceries.test.tsx tests cover it.
 
 ### 7. Pantry "Add to Grocery List" goes live
 Enable the row button and hide it while the Product is already listed (DD-6).
@@ -762,12 +761,9 @@ Run the full test suites to confirm nothing is broken.
   week selector (owner, 2026-12-06). Until then Generate uses `dateWeekStartsWith`, fixed when the
   planner mounts (a page left open across a Sunday generates the previous week; switching tabs
   remounts the planner and refreshes it).
-- **Generate timing gaps, accepted** (step 6): a generate that resolves while Groceries is already
-  mounted (the user opened it mid-request) does not reload the list until the next visit, so
-  newly generated lines are missing until then and a conflict name may fall back to its
-  product or ingredient label (or `Item #<id>`) (DD-39); a generate that succeeds after the
-  user left Meals for Pantry or Utils still switches to Groceries (DD-40, owner chose "Always
-  jump"). Revisit only if the household hits either.
+- **Generate timing gap, accepted** (step 6): a generate that succeeds after the user left Meals
+  for Pantry or Utils still switches to Groceries (DD-40, owner chose "Always jump"). Revisit
+  only if the household hits it.
 - **Stale "next phase" intros:** `CLAUDE.md` (overview paragraph) and `README.md` (line 3) still
   call the grocery-list engine "the next major phase"; the fold-back that closes the grocery
   ROADMAP phase rewords both.

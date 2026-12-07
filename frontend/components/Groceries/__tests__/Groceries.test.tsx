@@ -1091,6 +1091,49 @@ describe('Groceries tab: generate notices', () => {
         expect(screen.getByText("Couldn't load products and ingredients.")).toBeInTheDocument();
     });
 
+    // DD-39 (overturned at review): a new result while mounted reloads the list.
+    describe('reloading the list for a new result', () => {
+        const sugar: Ingredient = { id: 43, name: 'sugar' };
+        const sugarLine = ingredientLine(7, sugar, 1, 'cup');
+        const renderWith = (generateResult: GroceryGenerateResult | null) => (
+            <Groceries generateResult={generateResult} onDismissGenerateResult={vi.fn()} />
+        );
+
+        it('reloads the list when a new result arrives while mounted', async () => {
+            const { rerender } = render(renderWith(null));
+            await listRows();
+            expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+
+            mockedGrocery.getGroceryItems.mockResolvedValue([...fixtureList, sugarLine]);
+            rerender(renderWith({ ...emptyResult, lines: [sugarLine] }));
+
+            const list = screen.getByRole('list', { name: 'Grocery items' });
+            expect(await within(list).findByText('sugar')).toBeInTheDocument();
+            expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+            expect(mockedProducts.getProducts).toHaveBeenCalledTimes(1);
+        });
+
+        it('loads the list once when mounted with a result already set', async () => {
+            render(renderWith(fullResult));
+            await notices();
+            await listRows();
+
+            expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not reload the list when the result is dismissed', async () => {
+            const { rerender } = render(renderWith(fullResult));
+            await notices();
+            await listRows();
+
+            rerender(renderWith(null));
+            await waitFor(() => expect(screen.queryByRole('region', REGION)).not.toBeInTheDocument());
+            await listRows();
+
+            expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+        });
+    });
+
     it('keeps the notices on the initial-load error view', async () => {
         mockedGrocery.getGroceryItems.mockRejectedValueOnce(new Error('list down'));
         renderGroceries({ generateResult: fullResult });

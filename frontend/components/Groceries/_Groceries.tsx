@@ -149,6 +149,17 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         loadCatalog();
     }, [loadCatalog]);
 
+    // A new generate result while mounted reloads the list, so the lines it
+    // wrote show up (DD-39). The mount effect already loads, so a result present
+    // at mount is skipped; a dismiss (null) loads nothing. The catalog is not
+    // reloaded: generate never changes storeOrder.
+    const prevGenerateResultRef = useRef(generateResult);
+    useEffect(() => {
+        if (generateResult === prevGenerateResultRef.current) return;
+        prevGenerateResultRef.current = generateResult;
+        if (generateResult !== null) loadList();
+    }, [generateResult, loadList]);
+
     const clearUndoTimer = () => {
         if (undoTimerRef.current !== null) {
             clearTimeout(undoTimerRef.current);
