@@ -6,7 +6,8 @@ import { pantryAPI } from '@/api/pantryAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { roomsAPI } from '@/api/roomsAPI';
 import { storesAPI } from '@/api/storesAPI';
-import { PantryItem, Product } from '@/types/MealPlanTypes';
+import { groceryAPI } from '@/api/groceryAPI';
+import { GroceryListItem, PantryItem, Product } from '@/types/MealPlanTypes';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
 // detector lib kicks off a ponyfill import at module load) — mock them out.
@@ -35,6 +36,9 @@ vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: { getRooms: vi.fn() }
 }));
 vi.mock('@/api/storesAPI', () => ({ storesAPI: { getStores: vi.fn() } }));
+vi.mock('@/api/groceryAPI', () => ({
+    groceryAPI: { getGroceryItems: vi.fn(), createGroceryItem: vi.fn() }
+}));
 vi.mock('@/api/productsAPI', () => ({
     productsAPI: { getProducts: vi.fn().mockResolvedValue([]), getProductByBarcode: vi.fn() }
 }));
@@ -43,6 +47,7 @@ const mockedPantry = vi.mocked(pantryAPI);
 const mockedIngredients = vi.mocked(ingredientsAPI);
 const mockedRooms = vi.mocked(roomsAPI);
 const mockedStores = vi.mocked(storesAPI);
+const mockedGrocery = vi.mocked(groceryAPI);
 
 const sauceProduct: Product = {
     id: 1,
@@ -120,7 +125,29 @@ const archivedItem: PantryItem = {
     product: beansProduct
 };
 
+// An unchecked manual line for the given Product (one container).
+function productLine(product: Product): GroceryListItem {
+    return {
+        id: 101,
+        product_id: product.id,
+        ingredient_id: null,
+        qty: 1,
+        unit: null,
+        checked: false,
+        source: 'manual',
+        product,
+        ingredient: null
+    };
+}
+
 beforeEach(() => {
+    // afterEach's clearAllMocks keeps implementations (Vitest 4), so reset the
+    // grocery mocks explicitly; resetAllMocks would also wipe the productsAPI
+    // factory default.
+    mockedGrocery.getGroceryItems.mockReset();
+    mockedGrocery.createGroceryItem.mockReset();
+    mockedGrocery.getGroceryItems.mockResolvedValue([]);
+    mockedGrocery.createGroceryItem.mockResolvedValue(productLine(sauceProduct));
     mockedStores.getStores.mockResolvedValue([]);
     mockedRooms.getRooms.mockResolvedValue([
         { id: 1, name: 'Kitchen', parent_id: null },
@@ -362,14 +389,111 @@ describe('Pantry row actions', () => {
         expect(screen.getByText('Ragu Sauce')).toBeInTheDocument();
     });
 
-    it('keeps "Add to Grocery List" as a tooltipped placeholder', async () => {
+    it('enables "Add to Grocery List" with a per-row name and no placeholder attributes', async () => {
         await renderPantry();
 
-        const groceryButtons = screen.getAllByRole('button', { name: /Add to Grocery List/i });
-        expect(groceryButtons[0]).toHaveAttribute(
-            'title',
-            'Grocery list generation is coming in a future plan'
+        const sauceButton = await screen.findByRole('button', {
+            name: 'Add to Grocery List: Ragu Sauce'
+        });
+        expect(sauceButton).toBeEnabled();
+        expect(sauceButton).not.toHaveAttribute('aria-disabled');
+        expect(sauceButton).not.toHaveAttribute('title');
+        expect(sauceButton).toHaveTextContent('Add to Grocery List');
+        expect(
+            screen.getByRole('button', { name: 'Add to Grocery List: Black Beans' })
+        ).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: /Add to Grocery List/i })).toHaveLength(2);
+    });
+
+    it('adds one container of the row\'s Product and then hides that row\'s button', async () => {
+        mockedGrocery.getGroceryItems
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([productLine(sauceProduct)]);
+        await renderPantry();
+
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
         );
+
+        await waitFor(() =>
+            expect(mockedGrocery.createGroceryItem).toHaveBeenCalledWith({ product_id: 1, qty: 1 })
+        );
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        await screen.findByRole('button', { name: 'Add to Grocery List: Black Beans' });
+        await waitFor(() =>
+            expect(
+                screen.queryByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+            ).not.toBeInTheDocument()
+        );
+    });
+
+    it('hides the button on a row whose Product already has an unchecked line', async () => {
+        mockedGrocery.getGroceryItems.mockResolvedValueOnce([productLine(beansProduct)]);
+        await renderPantry();
+
+        expect(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        ).toBeInTheDocument();
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1));
+        expect(
+            screen.queryByRole('button', { name: 'Add to Grocery List: Black Beans' })
+        ).not.toBeInTheDocument();
+    });
+
+    it('shows a failed add in the action error spot and keeps the button', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedGrocery.createGroceryItem.mockRejectedValueOnce(new Error('Add failed'));
+        await renderPantry();
+
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        );
+
+        expect(await screen.findByText('Add failed')).toBeInTheDocument();
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+        expect(
+            screen.getByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        ).toBeEnabled();
+    });
+
+    it('hides every button and offers Retry when the grocery list fails to load', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedGrocery.getGroceryItems.mockRejectedValueOnce(new Error('grocery down'));
+        await renderPantry();
+
+        expect(await screen.findByText("Couldn't check the grocery list.")).toBeInTheDocument();
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1));
+        expect(
+            screen.queryAllByRole('button', { name: /Add to Grocery List/i })
+        ).toHaveLength(0);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        expect(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        ).toBeInTheDocument();
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText("Couldn't check the grocery list.")).not.toBeInTheDocument();
+    });
+
+    it('hides every button and shows the notice when the refetch after an add fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedGrocery.getGroceryItems
+            .mockResolvedValueOnce([])
+            .mockRejectedValueOnce(new Error('refetch down'));
+        await renderPantry();
+
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        );
+
+        expect(await screen.findByText("Couldn't check the grocery list.")).toBeInTheDocument();
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        expect(
+            screen.queryAllByRole('button', { name: /Add to Grocery List/i })
+        ).toHaveLength(0);
+        // The add itself succeeded: no action error.
+        expect(screen.queryByText('refetch down')).not.toBeInTheDocument();
     });
 });
 

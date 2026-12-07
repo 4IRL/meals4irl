@@ -6,6 +6,7 @@ import {
     emptyIngredientValuesForm,
     findMatchingIngredient,
     IngredientFormData,
+    ingredientOptionLabel,
     ingredientValuesUpdate,
     IngredientValuesForm,
     isValidDensity,
@@ -13,6 +14,8 @@ import {
     toIngredientCreate,
     toIngredientValuesForm
 } from '@/lib/ingredients';
+
+export { ingredientOptionLabel };
 
 // State and validation for the ingredient-link section of the product forms
 // (pick an existing Ingredient, optionally editing its density/units, create
@@ -42,11 +45,6 @@ export const DENSITY_UNPARSEABLE_ERROR = 'Ingredient density must be a number.';
 // Shown under the density input itself; DENSITY_UNPARSEABLE_ERROR is the
 // matching submit-time form error.
 export const DENSITY_UNPARSEABLE_HINT = 'Density must be a number.';
-
-export const ingredientOptionLabel = (ingredient: Ingredient): string =>
-    ingredient.qualifiers?.length
-        ? `${ingredient.name} (${ingredient.qualifiers.join(', ')})`
-        : ingredient.name;
 
 export type IngredientLinkFieldsProps = {
     ingredientChoice: string;

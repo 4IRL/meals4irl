@@ -158,7 +158,7 @@ not on every reconcile.
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
 | **F30 — Abbreviation + leftover UI** | pending | `feature/meal-leftovers-ui` | — |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
-| **F13 — Groceries tab** ★FOCUS | pending | `feature/groceries-tab` | — |
+| **F13 — Groceries tab** ★FOCUS | in-review | `feature/groceries-tab` | [#56](https://github.com/4IRL/meals4irl/pull/56) |
 | **F14 — Restock on check-off** | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |

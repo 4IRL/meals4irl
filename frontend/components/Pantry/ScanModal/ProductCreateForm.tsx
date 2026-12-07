@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 
 import { containerUnitOptions } from '@/assets/constants';
 import { Ingredient, Product, ProductCreate, Room, Store } from '@/types/MealPlanTypes';
-import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
+import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { IngredientLink, useIngredientLink } from '@/hooks/useIngredientLink';
 import { unitLabel } from '@/lib/format';
 import { findSameNamedProducts, productLabel } from '@/lib/products';

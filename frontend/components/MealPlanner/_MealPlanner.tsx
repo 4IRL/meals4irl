@@ -1,5 +1,7 @@
-import { useMemo } from 'react';
-import { Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
+import { useMemo, useState } from 'react';
+import { ShoppingCart } from 'lucide-react';
+import { groceryAPI } from '@/api/groceryAPI';
+import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
@@ -15,9 +17,11 @@ import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 type MealPlannerProps = {
     users: User[];
     recipeKinds: RecipeKind[];
+    // Receives the result of a successful "Generate grocery list" (DD-3).
+    onGroceryListGenerated?: (result: GroceryGenerateResult) => void;
 };
 
-const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
+const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlannerProps) => {
     const {
         recipes, setRecipes,
         recipesError, setRecipesError,
@@ -32,6 +36,9 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
         cellClickBool, setCellClickBool,
         dateWeekStartsWith,
     } = MealPlannerStates();
+
+    const [generating, setGenerating] = useState<boolean>(false);
+    const [generateError, setGenerateError] = useState<string | null>(null);
 
     // Memoised so useApplyHooks can list it in its listener effects' deps without
     // re-subscribing every render (the setters inside are already stable).
@@ -80,6 +87,21 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
             user_id
         );
 
+    // Generates the visible week's grocery list (DD-36).
+    const handleGenerateGroceryList = async () => {
+        setGenerateError(null);
+        setGenerating(true);
+        try {
+            const result = await groceryAPI.generateGroceryList(dateWeekStartsWith);
+            onGroceryListGenerated?.(result);
+        } catch (err) {
+            console.error('Generate grocery list error:', err);
+            setGenerateError(err instanceof Error ? err.message : 'Failed to generate the grocery list');
+        } finally {
+            setGenerating(false);
+        }
+    };
+
     return (
         <div id="mealPlanContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
             {/* Rendered above the grid rather than inside it: the meal plans may have
@@ -96,6 +118,22 @@ const MealPlanner = ({ users, recipeKinds }: MealPlannerProps) => {
                     </button>
                 </div>
             )}
+            <div className="flex flex-wrap items-center gap-4 mb-4">
+                <button
+                    type="button"
+                    disabled={generating}
+                    className="min-h-12 flex items-center gap-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600"
+                    onClick={handleGenerateGroceryList}
+                >
+                    <ShoppingCart size={20} aria-hidden="true" />
+                    {generating ? 'Generating…' : 'Generate grocery list'}
+                </button>
+                {generateError && (
+                    <p role="alert" className="text-red-500">
+                        {`Couldn't generate the grocery list: ${generateError}`}
+                    </p>
+                )}
+            </div>
             <MealPlanGrid
                 getRecipeFromId={boundGetRecipeFromId}
                 getMealPlan={boundGetMealPlan}

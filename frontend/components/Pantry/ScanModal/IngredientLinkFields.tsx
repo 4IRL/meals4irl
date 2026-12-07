@@ -2,7 +2,7 @@ import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
 
 import { ingredientVolumeUnitOptions, massUnitsWithoutX } from '@/assets/constants';
-import { inputClasses, labelClasses } from '@/components/Pantry/formStyles';
+import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { unitLabel } from '@/lib/format';
 import { IngredientValuesForm } from '@/lib/ingredients';
 import {

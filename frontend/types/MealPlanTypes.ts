@@ -2,7 +2,8 @@ import {
   massUnitsWithoutX,
   volumeUnits,
   containerUnitOptions,
-  ingredientVolumeUnitOptions
+  ingredientVolumeUnitOptions,
+  ingredientLineUnitOptions
 } from '@/assets/constants';
 
 export type VolumeUnit = typeof volumeUnits[number];
@@ -23,17 +24,17 @@ type ContainerUnit = typeof containerUnitOptions[number];
 // Ingredient
 // |-Product
 // ||-PantryItem
-// |||-GroceryIngredient
+// |-GroceryListItem (a Product or, with no Product, an Ingredient)
 // |-MealIngredient
 
 // Ingredient is the most general component.
 // Products are purchasable packages (size/unit/brand), usually linked to an Ingredient
 // PantryItems are stock of a Product: a number of its packages, read through the Product
 // MealIngredients are specific, small qtys of Ingredients used in Meals
-// GroceryIngredients are autopopulated (and manually amendable) by cross-referencing the MealPlan MealIngredients with PantryItems.
-// // e.g. if a Meal in MealPlan needs MealIngredient "2 tbsp butter", and PantryItems contains >= "28.25 g butter", then "4x 113 g butter" is not added to GroceryIngredients
-// // e.g. if a Meal in MealPlan needs MealIngredient "2 cups flour, all-purpose", and PantryItems contains < "240 g flour, all-purpose", "1x 5 lbm flour, all-purpose" is added to GroceryIngredients
-// // e.g. if "1x 100g chocolate, melting" is not in a Meal in MealPlan, user should be able to manually add it to GroceryIngredients. Should appear as a suggest from substring search
+// GroceryListItems (the standing grocery list) are autopopulated (and manually amendable) by cross-referencing the MealPlan MealIngredients with PantryItems.
+// // e.g. if a Meal in MealPlan needs MealIngredient "2 tbsp butter", and PantryItems contains >= "28.25 g butter", then "4x 113 g butter" is not added to the grocery list
+// // e.g. if a Meal in MealPlan needs MealIngredient "2 cups flour, all-purpose", and PantryItems contains < "240 g flour, all-purpose", "1x 5 lbm flour, all-purpose" is added to the grocery list
+// // e.g. if "1x 100g chocolate, melting" is not in a Meal in MealPlan, user should be able to manually add it to the grocery list. Should appear as a suggest from substring search
 
 // "{name}',' {qualifier[i]},...""
 // {density}{densityUnit}"
@@ -284,18 +285,55 @@ export interface PantryItemUpdate {
   room_id?: number | null;
 }
 
-// Frontend-only placeholder for the not-yet-built grocery list (see the
-// GroceryIngredients note at the top of this file). Backed solely by the mock
-// `sampleGrocery` rows in ../assets/database.ts, which drive the Groceries tab
-// in components/M4I.tsx; there is no backend grocery model yet, so this is not
-// a wire mirror. `urgency` is a closed union because M4I's getUrgencyColor
-// switches on exactly these three values.
-export interface GroceryItem {
+// Grocery list wire mirrors: mirror backend/models/grocery_list_item.py.
+export type IngredientLineUnit = typeof ingredientLineUnitOptions[number];
+export type GrocerySource = 'generated' | 'manual';
+export interface GroceryListItem {
   id: number;
-  name: string;
-  quantity: string;
-  category: string;
-  urgency: 'low' | 'medium' | 'high';
+  product_id: number | null;
+  ingredient_id: number | null;
+  qty: number;
+  unit: IngredientLineUnit | null;
+  checked: boolean;
+  source: GrocerySource;
+  product: Product | null;
+  ingredient: Ingredient | null;
+}
+// Exactly one of product_id / ingredient_id. Product lines send no unit (the qty
+// counts containers); ingredient lines must send one.
+export interface GroceryListItemCreate {
+  product_id?: number;
+  ingredient_id?: number;
+  qty: number;
+  unit?: IngredientLineUnit;
+}
+// Partial update; fields are never null.
+export interface GroceryListItemUpdate {
+  qty?: number;
+  unit?: IngredientLineUnit;
+  checked?: boolean;
+}
+export interface GroceryManualConflict {
+  grocery_item_id: number;
+  product_id: number | null;
+  ingredient_id: number | null;
+  qty: number;
+  neededQty: number;
+  unit: string | null;
+}
+export interface GroceryUnresolved {
+  ingredient_id: number;
+  recipe_id: number | null;
+  qty: number | null;
+  unit: string | null;
+  reason: string;
+}
+export interface GroceryGenerateResult {
+  lines: GroceryListItem[];
+  manualConflicts: GroceryManualConflict[];
+  unresolved: GroceryUnresolved[];
+  sufficient: boolean;
+  reset: number[];
 }
 
 export interface UserBase {
