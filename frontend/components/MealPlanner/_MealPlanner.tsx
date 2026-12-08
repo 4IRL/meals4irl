@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ShoppingCart } from 'lucide-react';
 import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
@@ -33,6 +33,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         selectedCell, setSelectedCell,
         showRecipePanel, setShowRecipePanel,
         selectedRecipe, setSelectedRecipe,
+        recipeToEdit, setRecipeToEdit,
         cellClickBool, setCellClickBool,
         dateWeekStartsWith,
     } = MealPlannerStates();
@@ -40,11 +41,18 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
 
+    // Every close of the recipe modal (X, Cancel, save, Escape, meal select)
+    // goes through this wrapper, so closing also leaves edit mode (DD-1).
+    const setCreateRecipeModalShown = useCallback((show: boolean) => {
+        setShowCreateRecipeModal(show);
+        if (!show) setRecipeToEdit(null);
+    }, [setShowCreateRecipeModal, setRecipeToEdit]);
+
     // Memoised so useApplyHooks can list it in its listener effects' deps without
     // re-subscribing every render (the setters inside are already stable).
     const panelSetters = useMemo(
-        () => ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }),
-        [setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal],
+        () => ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal: setCreateRecipeModalShown }),
+        [setShowMealSelectionPanel, setShowRecipePanel, setCreateRecipeModalShown],
     );
 
     useApplyHooks({
@@ -74,6 +82,12 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     const boundHandleChangeMeal = () => handleChangeMeal(panelSetters);
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
     const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchWithLoading);
+    // Opens the modal over the still-open RecipePanel (DD-3).
+    const openRecipeEditor = () => {
+        if (!selectedRecipe) return;
+        setRecipeToEdit(selectedRecipe);
+        setShowCreateRecipeModal(true);
+    };
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
@@ -149,7 +163,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                 <MealSelectionPanel
                     setShowMealSelectionPanel={setShowMealSelectionPanel}
                     selectMeal={boundSelectMeal}
-                    setShowCreateRecipeModal={setShowCreateRecipeModal}
+                    setShowCreateRecipeModal={setCreateRecipeModalShown}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipes={recipes}
                     dayOfWeek={daysOfWeek[numDayOfWeek]}
@@ -163,14 +177,17 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                     changeMeal={boundHandleChangeMeal}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipe={selectedRecipe}
+                    onEdit={openRecipeEditor}
                 />
             )}
 
             {showCreateRecipeModal && (
                 <CreateRecipeModal
-                    setShowCreateRecipeModal={setShowCreateRecipeModal}
+                    setShowCreateRecipeModal={setCreateRecipeModalShown}
                     fetchRecipes={boundFetchRecipes}
                     recipeKinds={recipeKinds}
+                    recipeToEdit={recipeToEdit}
+                    onRecipeSaved={setSelectedRecipe}
                 />
             )}
         </div>

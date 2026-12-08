@@ -7,9 +7,10 @@ interface RecipePanelHeaderProps {
     showCanonical: boolean;
     recipeTitle?: string;
     recipeKindColor?: string;
+    onEdit: () => void;
 }
 
-const RecipePanelHeader = ({ hidePanel, changeMeal, toggleCanonical, showCanonical, recipeTitle, recipeKindColor }: RecipePanelHeaderProps) => {
+const RecipePanelHeader = ({ hidePanel, changeMeal, toggleCanonical, showCanonical, recipeTitle, recipeKindColor, onEdit }: RecipePanelHeaderProps) => {
 
     return (
         <div className="flex justify-between items-center mb-6">
@@ -17,7 +18,8 @@ const RecipePanelHeader = ({ hidePanel, changeMeal, toggleCanonical, showCanonic
                 <div className={`w-6 h-6 rounded-md ${recipeKindColor} mr-3`}></div>
                 <h2 className="text-xl font-bold">{recipeTitle}</h2>
                 <button
-                    // onClick={TODO: implement edit functionality}
+                    type="button"
+                    onClick={onEdit}
                     className="p-2 ml-2 rounded-full hover:bg-gray-700 flex items-center"
                     title="Edit recipe"
                 >

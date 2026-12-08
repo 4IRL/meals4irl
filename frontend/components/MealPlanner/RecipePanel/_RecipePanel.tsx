@@ -11,9 +11,10 @@ interface RecipePanelProps {
     changeMeal: () => void;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipe: Recipe;
+    onEdit: () => void;
 }
 
-const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe }: RecipePanelProps) => {
+const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit }: RecipePanelProps) => {
     const [showCanonical, setShowCanonical] = useState(false);
 
     return (
@@ -27,10 +28,13 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe }: Reci
                     showCanonical={showCanonical}
                     recipeTitle={recipe?.title}
                     recipeKindColor={recipe ? getRecipeKindColor(recipe) : ''}
+                    onEdit={onEdit}
                 />
 
                 {showCanonical ? (
-                    <CanonicalView recipeId={recipe.id} />
+                    // Keyed on the fields a save can change (DD-9): CanonicalView fetches
+                    // per recipeId only, so a same-id save must remount it to refetch.
+                    <CanonicalView key={`${recipe.id}:${recipe.title}:${recipe.abbreviation ?? ''}`} recipeId={recipe.id} />
                 ) : (
                     <>
                         {/* Recipe notes */}

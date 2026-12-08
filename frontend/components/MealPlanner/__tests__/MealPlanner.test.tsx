@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import MealPlanner from '@/components/MealPlanner/_MealPlanner';
-import { GroceryGenerateResult, MealPlan, User } from '@/types/MealPlanTypes';
+import { GroceryGenerateResult, MealPlan, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { groceryAPI } from '@/api/groceryAPI';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
@@ -12,22 +12,29 @@ vi.mock('@/api/mealPlanAPI', () => ({
     mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn() },
 }));
 vi.mock('@/api/recipesAPI', () => ({
-    recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn() },
+    recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn(), updateRecipe: vi.fn() },
 }));
 vi.mock('@/api/groceryAPI', () => ({ groceryAPI: { generateGroceryList: vi.fn() } }));
 
 // The real panel is a search box over a recipe list; this suite only needs a
-// way to trigger selectMeal, so a one-button stand-in keeps the test on the
-// MealPlanner wiring rather than the panel's own UI.
+// way to trigger selectMeal and open the create modal, so a two-button
+// stand-in keeps the test on the MealPlanner wiring rather than the panel's own UI.
 vi.mock('@/components/MealPlanner/MealSelectionPanel/_MealSelectionPanel', () => ({
-    default: ({ selectMeal }: { selectMeal: (recipe_id: number) => void }) => (
-        <button type="button" onClick={() => selectMeal(1)}>Pick recipe</button>
+    default: ({ selectMeal, setShowCreateRecipeModal }: {
+        selectMeal: (recipe_id: number) => void;
+        setShowCreateRecipeModal: (show: boolean) => void;
+    }) => (
+        <>
+            <button type="button" onClick={() => selectMeal(1)}>Pick recipe</button>
+            <button type="button" onClick={() => setShowCreateRecipeModal(true)}>New recipe</button>
+        </>
     ),
 }));
 
 const getMealPlansDateBounded = vi.mocked(mealPlanAPI.getMealPlansDateBounded);
 const createMealPlan = vi.mocked(mealPlanAPI.createMealPlan);
 const getRecipes = vi.mocked(recipesAPI.getRecipes);
+const updateRecipe = vi.mocked(recipesAPI.updateRecipe);
 const generateGroceryList = vi.mocked(groceryAPI.generateGroceryList);
 
 const EMPTY_GENERATE_RESULT: GroceryGenerateResult = {
@@ -44,9 +51,12 @@ const CREATED_MEAL_PLAN: MealPlan = {
     leftover: false,
 };
 
-function renderPlanner(onGroceryListGenerated?: (result: GroceryGenerateResult) => void) {
+function renderPlanner(
+    onGroceryListGenerated?: (result: GroceryGenerateResult) => void,
+    recipeKinds: RecipeKind[] = [],
+) {
     return render(
-        <MealPlanner users={USERS} recipeKinds={[]} onGroceryListGenerated={onGroceryListGenerated} />
+        <MealPlanner users={USERS} recipeKinds={recipeKinds} onGroceryListGenerated={onGroceryListGenerated} />
     );
 }
 
@@ -265,5 +275,70 @@ describe('MealPlanner "Generate grocery list"', () => {
 
         await waitFor(() => expect(onGenerated).toHaveBeenCalledWith(EMPTY_GENERATE_RESULT));
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+});
+
+describe('MealPlanner recipe edit wiring', () => {
+    const RECIPE = { id: 1, title: 'Baked Cod', abbreviation: 'BC', recipe_kind_id: 1, lastAssigned: '2026-09-01' } as Recipe;
+    const RECIPE_KINDS: RecipeKind[] = [{ id: 1, name: 'Fish', color: '#3366ff' }];
+
+    beforeEach(() => {
+        getRecipes.mockResolvedValue([RECIPE]);
+        vi.mocked(recipesAPI.getRecipe).mockResolvedValue(RECIPE);
+        // getMealPlan matches by weekday and meal only, so any date fills
+        // exactly one Dinner cell of the rendered week.
+        getMealPlansDateBounded.mockResolvedValue([
+            { id: 1, date: new Date(), mealOfDay: 'Dinner', recipe_id: 1, user_id: 1, leftover: false },
+        ]);
+    });
+
+    async function openEditor() {
+        renderPlanner(undefined, RECIPE_KINDS);
+        await userEvent.click(await screen.findByText('Baked Cod'));
+        await userEvent.click(await screen.findByRole('button', { name: 'Edit recipe' }));
+        expect(screen.getByRole('heading', { name: 'Edit Recipe' })).toBeInTheDocument();
+    }
+
+    async function openCreateModalFromEmptyCell() {
+        await userEvent.click(screen.getAllByText('Add Meal')[0]);
+        await userEvent.click(screen.getByRole('button', { name: 'New recipe' }));
+        expect(screen.getByRole('heading', { name: 'Add New Recipe' })).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Recipe Title' })).toHaveValue('');
+    }
+
+    it('opens a prefilled editor, and Escape resets the modal to create mode', async () => {
+        await openEditor();
+        expect(screen.getByRole('textbox', { name: 'Recipe Title' })).toHaveValue('Baked Cod');
+
+        await userEvent.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Recipe' })).not.toBeInTheDocument());
+
+        await openCreateModalFromEmptyCell();
+    });
+
+    // DD-11: Cancel closes through CreateRecipeModal's own prop, and the panel's
+    // X is the raw setter, so this path only resets if the modal gets the wrapper.
+    it('Cancel closes the editor, keeps the panel open, and resets the mode', async () => {
+        await openEditor();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        expect(screen.queryByRole('heading', { name: 'Edit Recipe' })).not.toBeInTheDocument();
+        expect(screen.getByRole('heading', { level: 2, name: 'Baked Cod' })).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Exit recipe panel' }));
+        await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Baked Cod' })).not.toBeInTheDocument());
+
+        await openCreateModalFromEmptyCell();
+    });
+
+    // DD-3: the panel stays open and shows the PUT response after a save.
+    it('Save updates the still-open recipe panel', async () => {
+        updateRecipe.mockResolvedValue({ ...RECIPE, title: 'Cod Bake' });
+        await openEditor();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByRole('heading', { level: 2, name: 'Cod Bake' })).toBeInTheDocument();
     });
 });

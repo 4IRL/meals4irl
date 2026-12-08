@@ -5,7 +5,7 @@ import { recipesAPI } from "@/api/recipesAPI";
 export type PanelSetters = {
     setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
     setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
-    setShowCreateRecipeModal: Dispatch<SetStateAction<boolean>>;
+    setShowCreateRecipeModal: (show: boolean) => void;
 };
 
 export const closeAllPanels = ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }: PanelSetters): void => {

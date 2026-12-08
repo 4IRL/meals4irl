@@ -26,6 +26,8 @@ export const MealPlannerStates = () => {
     // Recipe Panel
      const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
      const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+    // The recipe CreateRecipeModal edits; null means create mode (DD-1).
+     const [recipeToEdit, setRecipeToEdit] = useState<Recipe | null>(null);
 
     // UI Limitations
     // If panels are open, disable cell clicks
@@ -62,6 +64,8 @@ export const MealPlannerStates = () => {
         setShowRecipePanel,
         selectedRecipe,
         setSelectedRecipe,
+        recipeToEdit,
+        setRecipeToEdit,
         cellClickBool,
         setCellClickBool,
         dateWeekStartsWith,
