@@ -262,4 +262,6 @@ Pass 1's fixes hold against the code, and five of six reviewers PASS. There is o
 
 **Chosen:** 1 (assumed: dd-policy, dd-261207-021). The question to the owner was interrupted by a context reset, so it was taken as the recommendation and goes to the Phase B assumed-decision review.
 
+**Overturned at merge gate (2026-12-08):** owner chose option 2 (show an error line); applied as a fix on PR #58 (dd-261207-021, actual rework low).
+
 **Exit:** Pass 3 is the last pass; no critical or major findings remain.
