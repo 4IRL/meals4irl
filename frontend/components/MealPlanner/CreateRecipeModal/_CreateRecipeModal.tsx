@@ -13,9 +13,19 @@ type CreateRecipeModalProps = {
     setShowCreateRecipeModal: (show: boolean) => void;
     fetchRecipes: () => void;
     recipeKinds: RecipeKind[];
+    // Set: the modal edits this recipe through PUT instead of creating one.
+    recipeToEdit?: Recipe | null;
+    // Receives the PUT response after an edit is saved.
+    onRecipeSaved?: (recipe: Recipe) => void;
 };
 
-const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds }: CreateRecipeModalProps) => {
+const CreateRecipeModal = ({
+    setShowCreateRecipeModal,
+    fetchRecipes,
+    recipeKinds,
+    recipeToEdit,
+    onRecipeSaved,
+}: CreateRecipeModalProps) => {
     const recipeFormDataClean: RecipeCreate = {
         title: '',
         lastAssigned: dayjs().format("YYYY-MM-DD"),
@@ -25,8 +35,20 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
 
         recipe_kind_id: 0 // meat, milk, fish, veg, vegan, other
     }
-    const [recipeFormData, setRecipeFormData] = useState<RecipeCreate>(recipeFormDataClean);
-    const [color, setColor] = useState<string | undefined>(undefinedRecipeKindColor);
+    // Edit mode starts from the recipe being edited; create mode from a blank form.
+    const initialFormData = (): RecipeCreate => recipeToEdit
+        ? {
+            ...recipeFormDataClean,
+            title: recipeToEdit.title,
+            recipe_kind_id: recipeToEdit.recipe_kind_id,
+            abbreviation: recipeToEdit.abbreviation ?? '',
+        }
+        : recipeFormDataClean;
+    const initialColor = (): string | undefined => recipeToEdit
+        ? recipeKinds.find(kind => kind.id === recipeToEdit.recipe_kind_id)?.color ?? undefinedRecipeKindColor
+        : undefinedRecipeKindColor;
+    const [recipeFormData, setRecipeFormData] = useState<RecipeCreate>(initialFormData);
+    const [color, setColor] = useState<string | undefined>(initialColor);
     const [loading, setLoading] = useState<boolean>(false);
     const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -90,7 +112,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
     const handleCancel = () => {
         setShowCreateRecipeModal(false);
         setLoading(false);
-        setRecipeFormData(recipeFormDataClean);
+        setRecipeFormData(initialFormData());
     }
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
@@ -111,6 +133,20 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
         setLoading(true);
 
         try {
+            if (recipeToEdit) {
+                // No duplicate pre-check here: it would find the recipe being edited.
+                // The backend's 409 is authoritative and shows through the catch.
+                const saved: Recipe = await recipesAPI.updateRecipe(recipeToEdit.id, {
+                    title,
+                    recipe_kind_id: recipeFormData.recipe_kind_id,
+                    abbreviation: recipeFormData.abbreviation ?? '',
+                });
+                onRecipeSaved?.(saved);
+                setShowCreateRecipeModal(false);
+                await fetchRecipes();
+                return;
+            }
+
             const payload: RecipeCreate = { ...recipeFormData, title };
 
             // Check if submitted recipe exists in DB
@@ -143,7 +179,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
 
                 {/* Header */}
                 <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-xl font-bold">Add New Recipe</h3>
+                    <h3 className="text-xl font-bold">{recipeToEdit ? 'Edit Recipe' : 'Add New Recipe'}</h3>
                     <button
                         type="button"
                         aria-label="Close"
@@ -227,7 +263,7 @@ const CreateRecipeModal = ({ setShowCreateRecipeModal, fetchRecipes, recipeKinds
                 {/* Footer Buttons */}
                 <div className="flex justify-end">
                     <SubmitButton loading={loading} className="mr-2">
-                        Add Recipe
+                        {recipeToEdit ? 'Save' : 'Add Recipe'}
                     </SubmitButton>
                     <button
                         type="button"

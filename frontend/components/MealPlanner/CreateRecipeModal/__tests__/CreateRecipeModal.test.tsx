@@ -10,23 +10,31 @@ import { APIError } from '@/api/baseAPI';
 import { getCloseButton } from '@/test-utils/modalQueries';
 
 vi.mock('@/api/recipesAPI', () => ({
-    recipesAPI: { getRecipes: vi.fn(), createRecipe: vi.fn() },
+    recipesAPI: { getRecipes: vi.fn(), createRecipe: vi.fn(), updateRecipe: vi.fn() },
 }));
 
 const getRecipes = vi.mocked(recipesAPI.getRecipes);
 const createRecipe = vi.mocked(recipesAPI.createRecipe);
+const updateRecipe = vi.mocked(recipesAPI.updateRecipe);
 
 const RECIPE_KINDS: RecipeKind[] = [{ id: 1, name: 'Fish', color: '#3366ff' }];
 
 let setShowCreateRecipeModal: Mock<(show: boolean) => void>;
 let fetchRecipes: Mock<() => void>;
 
-function renderModal() {
+type RenderModalOverrides = {
+    recipeToEdit?: Recipe | null;
+    onRecipeSaved?: (recipe: Recipe) => void;
+};
+
+function renderModal({ recipeToEdit, onRecipeSaved }: RenderModalOverrides = {}) {
     return render(
         <CreateRecipeModal
             setShowCreateRecipeModal={setShowCreateRecipeModal}
             fetchRecipes={fetchRecipes}
             recipeKinds={RECIPE_KINDS}
+            recipeToEdit={recipeToEdit}
+            onRecipeSaved={onRecipeSaved}
         />,
     );
 }
@@ -204,5 +212,79 @@ describe('CreateRecipeModal abbreviation and save errors', () => {
         await waitFor(() => expect(createRecipe).toHaveBeenCalledWith(
             expect.objectContaining({ title: 'Baked Cod' }),
         ));
+    });
+});
+
+describe('CreateRecipeModal edit mode', () => {
+    const RECIPE = {
+        id: 5, title: 'Baked Cod', recipe_kind_id: 1, abbreviation: 'BC', lastAssigned: '2026-09-01',
+    } as Recipe;
+    const getAbbreviationInput = () => screen.getByRole('textbox', { name: /abbreviation/i });
+
+    it('shows the edit heading and Save button with the recipe prefilled', () => {
+        renderModal({ recipeToEdit: RECIPE });
+
+        expect(screen.getByRole('heading', { name: 'Edit Recipe' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+        expect(getTitleInput()).toHaveValue('Baked Cod');
+        expect(getAbbreviationInput()).toHaveValue('BC');
+        expect(getKindSelect()).toHaveValue('1');
+    });
+
+    it('saves through updateRecipe and hands the response to onRecipeSaved', async () => {
+        const saved = { ...RECIPE, title: 'Cod Bake' };
+        updateRecipe.mockResolvedValue(saved);
+        const onRecipeSaved = vi.fn();
+
+        renderModal({ recipeToEdit: RECIPE, onRecipeSaved });
+        await userEvent.clear(getTitleInput());
+        await userEvent.type(getTitleInput(), 'Cod Bake');
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => expect(fetchRecipes).toHaveBeenCalled());
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Cod Bake', recipe_kind_id: 1, abbreviation: 'BC' });
+        expect(getRecipes).not.toHaveBeenCalled();
+        expect(createRecipe).not.toHaveBeenCalled();
+        expect(onRecipeSaved.mock.calls[0][0]).toBe(saved);
+        expect(setShowCreateRecipeModal).toHaveBeenCalledWith(false);
+    });
+
+    it('sends a blank abbreviation when it is cleared', async () => {
+        updateRecipe.mockResolvedValue({ ...RECIPE, abbreviation: null });
+
+        renderModal({ recipeToEdit: RECIPE });
+        await userEvent.clear(getAbbreviationInput());
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => expect(updateRecipe).toHaveBeenCalledWith(
+            5, { title: 'Baked Cod', recipe_kind_id: 1, abbreviation: '' },
+        ));
+    });
+
+    it('keeps the modal open and shows the error when the save fails', async () => {
+        updateRecipe.mockRejectedValue(new APIError('Recipe already exists.', 409));
+
+        renderModal({ recipeToEdit: RECIPE });
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByText('Recipe already exists.')).toBeInTheDocument();
+        expect(setShowCreateRecipeModal).not.toHaveBeenCalledWith(false);
+        expect(fetchRecipes).not.toHaveBeenCalled();
+    });
+
+    it('shows the create heading and button without a recipe to edit', () => {
+        renderModal();
+
+        expect(screen.getByRole('heading', { name: 'Add New Recipe' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Add Recipe' })).toBeInTheDocument();
+    });
+
+    it('rejects a cleared title without sending a request', async () => {
+        renderModal({ recipeToEdit: RECIPE });
+        await userEvent.clear(getTitleInput());
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(screen.getByText('Enter a recipe title.')).toBeInTheDocument();
+        expect(updateRecipe).not.toHaveBeenCalled();
     });
 });
