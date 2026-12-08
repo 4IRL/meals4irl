@@ -159,7 +159,7 @@ not on every reconcile.
 | Feature | Status | Branch | PR |
 |---|---|---|---|
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
-| **F30 — Abbreviation + leftover UI** | in-progress | `feature/meal-leftovers-ui` | — |
+| **F30 — Abbreviation + leftover UI** | in-review | `feature/meal-leftovers-ui` | [#58](https://github.com/4IRL/meals4irl/pull/58) |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
 | **F14 — Restock on check-off** ★FOCUS | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
