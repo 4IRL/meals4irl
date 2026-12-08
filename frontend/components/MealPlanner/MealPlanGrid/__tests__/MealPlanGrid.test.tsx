@@ -4,11 +4,15 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import MealPlanGrid from '@/components/MealPlanner/MealPlanGrid/_MealPlanGrid';
+import { MealPlan, Recipe } from '@/types/MealPlanTypes';
 
 // The cell renders a meal's recipe; this suite only cares whether the grid body
-// is replaced by the fetch status, so a marker stands in for the real cell.
+// is replaced by the fetch status and what the grid passes each cell, so a marker
+// that exposes the `leftover` prop stands in for the real cell.
 vi.mock('@/components/MealPlanner/MealPlanGrid/MealPlanCell', () => ({
-    default: () => <div data-testid="meal-plan-cell" />,
+    default: ({ leftover }: { leftover?: boolean }) => (
+        <div data-testid="meal-plan-cell" data-leftover={String(!!leftover)} />
+    ),
 }));
 
 const WEEK_START = new Date('2026-09-06T00:00:00Z');
@@ -77,5 +81,32 @@ describe('MealPlanGrid meal-plan fetch status', () => {
 
         expect(screen.getByRole('alert')).toBeInTheDocument();
         expect(screen.queryByText('Loading meal plans...')).not.toBeInTheDocument();
+    });
+});
+
+describe('MealPlanGrid leftover threading', () => {
+    const RECIPE = { id: 3, title: 'Baked Cod', recipe_kind_id: 1, abbreviation: 'BC' } as Recipe;
+    const LEFTOVER_LUNCH = {
+        id: 1, date: '2026-09-10', mealOfDay: 'Lunch', recipe_id: 3, user_id: 1, leftover: true,
+    } as unknown as MealPlan;
+    const FRESH_DINNER = {
+        id: 2, date: '2026-09-10', mealOfDay: 'Dinner', recipe_id: 3, user_id: 1, leftover: false,
+    } as unknown as MealPlan;
+
+    // The fresh Dinner makes a `leftover={!!mealPlan}` mistake fail as well.
+    it('passes leftover only to the cell whose meal plan is a leftover', () => {
+        const getMealPlan = (dayOfWeek: string, mealOfDay: string): MealPlan | null => {
+            if (dayOfWeek !== 'Thursday') return null;
+            if (mealOfDay === 'Lunch') return LEFTOVER_LUNCH;
+            if (mealOfDay === 'Dinner') return FRESH_DINNER;
+            return null;
+        };
+
+        renderGrid({ getMealPlan, getRecipeFromId: () => RECIPE });
+
+        const leftoverCells = screen
+            .getAllByTestId('meal-plan-cell')
+            .filter((cell) => cell.dataset.leftover === 'true');
+        expect(leftoverCells).toHaveLength(1);
     });
 });

@@ -7,14 +7,19 @@ interface MealPlanCellProps {
     mealOfDay: string;
     recipe: Recipe | null;
     recipeKindColor?: string;
+    leftover?: boolean;
 }
 
-const MealPlanCell = ({ handleCellClick, dateWeekStartsWith, dayOffset, mealOfDay, recipe, recipeKindColor }: MealPlanCellProps) => {
+const MealPlanCell = ({ handleCellClick, dateWeekStartsWith, dayOffset, mealOfDay, recipe, recipeKindColor, leftover = false }: MealPlanCellProps) => {
 
     const weekStart: Date = new Date(dateWeekStartsWith);
     const cellDate: Date = weekStart
     cellDate.setDate(weekStart.getDate() + dayOffset)
-    const recipeTitle: string | undefined = recipe?.title;
+    // A leftover shows "<abbreviation> LO", or "<title> LO" when the recipe has
+    // no abbreviation (`||` also covers a blank one).
+    const recipeTitle: string | undefined = recipe
+        ? (leftover ? `${recipe.abbreviation || recipe.title} LO` : recipe.title)
+        : undefined;
 
     if (recipe && recipeKindColor) {
         return (
