@@ -44,3 +44,55 @@ All callers of the widened `PanelSetters`, new `onEdit` props and retyped `updat
 - [ ] **Share the close-and-refetch tail in handleSubmit** — `frontend/components/MealPlanner/CreateRecipeModal/_CreateRecipeModal.tsx` — Branch only on the API call (update vs create) and run `setShowCreateRecipeModal(false)` + `await fetchRecipes()` once, keeping `onRecipeSaved` on the edit path and the pre-check on the create path.
 - [ ] **Drop plan-internal IDs from source comments** — `_CreateRecipeModal.tsx`, `_MealPlanner.tsx`, `_MealPlannerStates.tsx`, `_RecipePanel.tsx` — Remove parenthetical `(U16)` / `(DD-n)` tags, keeping the explanatory text.
 - [ ] **(Optional) Make MealPlanCell's `leftover` prop required** — `frontend/components/MealPlanner/MealPlanGrid/MealPlanCell.tsx` — Drop the `?`/default since the grid always passes it; update `MealPlanCell.test.tsx` calls that omit it.
+
+## Review 2
+Generated: 2026-12-08 15:30
+Comparison: origin/feature/meal-leftovers-ui 5d52598..5a56b74
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+Scope: the merge-gate fix that overturns Pass 3 DD-1 (a failed leftover-lunch add shows a one-line notice above the planner grid).
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+The notice is a hard-coded string rendered as JSX text; error details go only to the console. No findings.
+
+#### 2. Correctness — PASS
+The notice is cleared before any POST and set after the refetch, ahead of `closeAllPanels`. The single production caller passes `setLeftoverError`.
+- minor: the notice survives a week change (only the next pick clears it).
+
+#### 3. Simplicity & Conciseness — PASS
+- minor: `offerLeftoverLunch` tracks failure with a mutable `allSaved` flag; `results.every(...)` is simpler.
+- minor: `LEFTOVER_LUNCH_FAILURE_MESSAGE` is declared mid-file, and the tests copy its literal.
+
+#### 4. Test Coverage — PASS
+- minor: there is no component-level test that the notice disappears on the next successful pick.
+- minor: no case covers one leftover POST resolving while another rejects.
+- minor: no success-path assertion that no alert renders.
+
+#### 5. Completeness & Cleanup — PASS
+- minor: plan Step 6 case (h) and the `offerLeftoverLunch` description still describe the old log text, `Promise.all`, and the bare `return`.
+
+#### 6. Consistency & Style — PASS
+- minor: a new comment cites `(U7)`.
+- minor: the notice uses `text-red-400`, while the sibling alerts in `_MealPlanner.tsx` use `text-red-500`.
+- minor: the message constant is placed away from `LEFTOVER_LUNCH_DAYS_AFTER_DINNER`.
+
+#### 7. Integration Risk — PASS
+The new required arg is passed by every caller, and `offerLeftoverLunch` stays module-private. No findings.
+
+#### 8. Error Handling & Silent Failures — PASS
+- minor: on a partial failure the notice doesn't name which user's lunch is missing.
+- minor: the notice stays visible across a week change.
+
+### To-Do: Required Changes
+
+- [ ] **Clear the leftover notice on week change** — `frontend/components/MealPlanner/_MealPlanner.tsx` — Call `setLeftoverError(null)` wherever the displayed week changes, once F33's week selector exists. Today `dateWeekStartsWith` has no setter in use, so this is moot until then.
+- [ ] **Simplify the leftover failure result** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` (`offerLeftoverLunch`) — Log rejected results in one pass and return `results.every((result) => result.status === 'fulfilled')`, replacing the mutable `allSaved` flag. Type the callback params consistently.
+- [ ] **Co-locate and export the notice text** — `APIFunctions.tsx`, `__tests__/APIFunctions.test.tsx`, `__tests__/MealPlanner.test.tsx` — Move `LEFTOVER_LUNCH_FAILURE_MESSAGE` next to `LEFTOVER_LUNCH_DAYS_AFTER_DINNER`, export it, and import it in both tests instead of copying the string.
+- [ ] **Extend the notice tests** — `__tests__/MealPlanner.test.tsx`, `__tests__/APIFunctions.test.tsx` — Assert that the alert disappears after the next successful pick, add a mixed one-resolved/one-rejected leftover POST case (notice set once), and assert that no alert renders on a success path.
+- [ ] **Name the users whose lunch failed (optional)** — `APIFunctions.tsx` — Have `offerLeftoverLunch` return the failed user ids, and name them in the notice via `nameOf`.
+- [ ] **Match sibling alert colour and drop `(U7)`** — `_MealPlanner.tsx`, `APIFunctions.tsx` — Use `text-red-500` like the other alerts in `_MealPlanner.tsx`, and remove the `(U7)` tag from the new comment.
+- [ ] **Refresh plan Step 6 wording** — `plans/meal-leftovers-ui/meal-leftovers-ui.md` — Update case (h) to the per-user log text plus the notice. Change the `offerLeftoverLunch` description to say it uses `allSettled` and resolves `false` when any leftover POST fails.
+
+6b: 0 misses (every Review 2 finding is on code or plan text changed since Review 1, or became stale only because of this change).
