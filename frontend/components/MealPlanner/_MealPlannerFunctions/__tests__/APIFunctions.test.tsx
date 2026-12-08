@@ -24,6 +24,7 @@ let setMealPlans: Mock<Dispatch<SetStateAction<MealPlan[]>>>;
 let setRecipes: Mock<Dispatch<SetStateAction<Recipe[]>>>;
 let setLoading: Mock<Dispatch<SetStateAction<boolean>>>;
 let setError: Mock<Dispatch<SetStateAction<string | null>>>;
+let setLeftoverError: Mock<Dispatch<SetStateAction<string | null>>>;
 
 function callFetchMealPlans() {
     return fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith: WEEK_START });
@@ -39,6 +40,7 @@ beforeEach(() => {
     setRecipes = vi.fn();
     setLoading = vi.fn();
     setError = vi.fn();
+    setLeftoverError = vi.fn();
     // The failure paths log deliberately; keep the suite output readable.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -173,6 +175,7 @@ describe('handleMealSelect', () => {
                 users: [],
                 setMealPlans,
                 setError,
+                setLeftoverError,
                 dateWeekStartsWith: WEEK_START,
                 panelSetters,
             },
@@ -197,6 +200,7 @@ describe('handleMealSelect', () => {
                 users,
                 setMealPlans,
                 setError,
+                setLeftoverError,
                 dateWeekStartsWith: WEEK_START,
                 panelSetters: {
                     setShowMealSelectionPanel: vi.fn(),
@@ -214,6 +218,7 @@ describe('handleMealSelect', () => {
 });
 
 describe('handleMealSelect leftover offer', () => {
+    const LEFTOVER_FAILURE = "Couldn't add the leftover lunch. The dinner was saved; add the lunch by hand.";
     const users = [{ id: 7, name: 'Sam' }, { id: 9, name: 'Alex' }] as User[];
     // Tuesday dinner; the leftover lunch lands on Thursday 2026-09-10.
     const tuesdayDinner = { date: new Date(2026, 8, 8, 12), mealOfDay: 'Dinner' };
@@ -230,10 +235,20 @@ describe('handleMealSelect leftover offer', () => {
 
     function selectMeal(selectedCell: { date: Date; mealOfDay: string } = tuesdayDinner, user_id?: number) {
         return handleMealSelect(
-            { selectedCell, users, setMealPlans, setError, dateWeekStartsWith: new Date(2026, 8, 6), panelSetters },
+            { selectedCell, users, setMealPlans, setError, setLeftoverError, dateWeekStartsWith: new Date(2026, 8, 6), panelSetters },
             4,
             user_id,
         );
+    }
+
+    // The notice is cleared as the pick starts and set only after the refetch,
+    // on its own setter: the load-error setError (which hides the grid) is untouched.
+    function expectNoticeAfterRefetch() {
+        expect(setLeftoverError.mock.calls).toEqual([[null], [LEFTOVER_FAILURE]]);
+        const lookups = getMealPlansDateBounded.mock.invocationCallOrder;
+        const refetchOrder = lookups[lookups.length - 1];
+        expect(setLeftoverError.mock.invocationCallOrder[1]).toBeGreaterThan(refetchOrder);
+        expect(setError).not.toHaveBeenCalledWith(LEFTOVER_FAILURE);
     }
 
     function leftoverCreates() {
@@ -270,6 +285,8 @@ describe('handleMealSelect leftover offer', () => {
         expect(leftovers.map((plan) => dayjs(plan.date).format('YYYY-MM-DD'))).toEqual(['2026-09-10', '2026-09-10']);
         expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
         expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+        expect(setLeftoverError).not.toHaveBeenCalledWith(LEFTOVER_FAILURE);
+        expect(setError).not.toHaveBeenCalledWith(LEFTOVER_FAILURE);
     });
 
     it('creates only the dinners when the offer is declined, then refetches and closes', async () => {
@@ -283,6 +300,8 @@ describe('handleMealSelect leftover offer', () => {
         expect(leftoverCreates()).toHaveLength(0);
         expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
         expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+        expect(setLeftoverError).not.toHaveBeenCalledWith(LEFTOVER_FAILURE);
+        expect(setError).not.toHaveBeenCalledWith(LEFTOVER_FAILURE);
     });
 
     it('skips users whose lunch is already planned and names them in the prompt', async () => {
@@ -325,6 +344,16 @@ describe('handleMealSelect leftover offer', () => {
         expect(getMealPlansDateBounded.mock.calls[0][0].toLocaleDateString('en-CA')).toBe('2026-09-13');
     });
 
+    it('clears the previous leftover notice before the pick saves anything', async () => {
+        getMealPlansDateBounded.mockResolvedValue([]);
+
+        await selectMeal({ date: new Date(2026, 8, 8, 12), mealOfDay: 'Lunch' });
+
+        expect(setLeftoverError).toHaveBeenCalledTimes(1);
+        expect(setLeftoverError).toHaveBeenCalledWith(null);
+        expect(setLeftoverError.mock.invocationCallOrder[0]).toBeLessThan(createMealPlan.mock.invocationCallOrder[0]);
+    });
+
     it('does not offer leftovers for a non-dinner pick', async () => {
         getMealPlansDateBounded.mockResolvedValue([]);
 
@@ -334,7 +363,7 @@ describe('handleMealSelect leftover offer', () => {
         expect(confirmSpy).not.toHaveBeenCalled();
     });
 
-    it('still refetches and closes when a leftover create fails', async () => {
+    it('still refetches and closes, then shows the failure, when a leftover create fails', async () => {
         getMealPlansDateBounded.mockResolvedValueOnce([]).mockResolvedValue([]);
         const failure = new Error('boom');
         createMealPlan
@@ -344,9 +373,25 @@ describe('handleMealSelect leftover offer', () => {
 
         await selectMeal();
 
+        expect(console.error).toHaveBeenCalledWith('Error adding leftover lunch for user 7 on 2026-09-10:', failure);
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
+        expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+        expectNoticeAfterRefetch();
+    });
+
+    it('still refetches and closes, then shows the failure, when the target-day lookup fails', async () => {
+        const failure = new Error('lookup down');
+        getMealPlansDateBounded.mockRejectedValueOnce(failure).mockResolvedValue([]);
+
+        await selectMeal();
+
+        expect(createMealPlan).toHaveBeenCalledTimes(2);
+        expect(leftoverCreates()).toHaveLength(0);
+        expect(confirmSpy).not.toHaveBeenCalled();
         expect(console.error).toHaveBeenCalledWith('Error adding leftover lunch:', failure);
         expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
         expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+        expectNoticeAfterRefetch();
     });
 
     it('ignores a dinner on the target date and a lunch on another date', async () => {
@@ -405,6 +450,7 @@ describe('handleMealSelect failure logging', () => {
                 users: [],
                 setMealPlans,
                 setError,
+                setLeftoverError,
                 dateWeekStartsWith: WEEK_START,
                 panelSetters: {
                     setShowMealSelectionPanel: vi.fn(),

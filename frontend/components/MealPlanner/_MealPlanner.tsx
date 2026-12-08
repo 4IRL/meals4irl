@@ -28,6 +28,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         mealPlans, setMealPlans,
         mealPlansLoading, setMealPlansLoading,
         mealPlansError, setMealPlansError,
+        leftoverError, setLeftoverError,
         showMealSelectionPanel, setShowMealSelectionPanel,
         showCreateRecipeModal, setShowCreateRecipeModal,
         selectedCell, setSelectedCell,
@@ -96,7 +97,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     // surfaces through setError, since the cells really are stale at that point.
     const boundSelectMeal = (recipe_id: number, user_id?: number) =>
         handleMealSelect(
-            { selectedCell, users, ...mealPlanFetchSetters, panelSetters },
+            { selectedCell, users, ...mealPlanFetchSetters, setLeftoverError, panelSetters },
             recipe_id,
             user_id
         );
@@ -148,6 +149,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                     </p>
                 )}
             </div>
+            {leftoverError && <p role="alert" className="mb-4 text-sm text-red-400">{leftoverError}</p>}
             <MealPlanGrid
                 getRecipeFromId={boundGetRecipeFromId}
                 getMealPlan={boundGetMealPlan}

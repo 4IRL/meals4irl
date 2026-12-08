@@ -15,6 +15,9 @@ export const MealPlannerStates = () => {
     // header would present them as that week's meals.
     const [mealPlansLoading, setMealPlansLoading] = useState<boolean>(true);
     const [mealPlansError, setMealPlansError] = useState<string | null>(null);
+    // A failed leftover-lunch offer: shown above the grid, which stays visible
+    // because the dinner (and any lunches that did save) are real.
+    const [leftoverError, setLeftoverError] = useState<string | null>(null);
 
     // Assigning or Creating meals
      const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
@@ -54,6 +57,8 @@ export const MealPlannerStates = () => {
         setMealPlansLoading,
         mealPlansError,
         setMealPlansError,
+        leftoverError,
+        setLeftoverError,
         showMealSelectionPanel,
         setShowMealSelectionPanel,
         showCreateRecipeModal,

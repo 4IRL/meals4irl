@@ -22,6 +22,9 @@ type FetchMealPlansSetters = PlannerStatusSetters & {
 };
 type HandleMealSelectArgs = FetchMealPlansSetters & {
     panelSetters: PanelSetters;
+    // A non-blocking notice shown above the grid, separate from setError (whose
+    // load-failure message replaces the grid): a leftover failure keeps the grid up.
+    setLeftoverError: ErrorSetter;
     selectedCell: MealPlan | MealPlanCellSelection | null;
     users: User[];
 };
@@ -74,13 +77,14 @@ const LEFTOVER_LUNCH_DAYS_AFTER_DINNER = 2;
 
 // Offers to fill Lunch LEFTOVER_LUNCH_DAYS_AFTER_DINNER days after a dinner with
 // leftovers, for each dinner user whose lunch that day is still empty. Users who
-// already have a lunch are skipped and named in the prompt.
+// already have a lunch are skipped and named in the prompt. Resolves false when any
+// leftover POST failed (each failure is logged); a failed lookup rejects instead.
 const offerLeftoverLunch = async (
     dinnerDate: Date,
     recipe_id: number,
     dinnerUserIds: number[],
     users: User[],
-): Promise<void> => {
+): Promise<boolean> => {
     const target = new Date(dinnerDate);
     target.setDate(target.getDate() + LEFTOVER_LUNCH_DAYS_AFTER_DINNER);
     const targetKey = dayjs(target).format('YYYY-MM-DD');
@@ -93,30 +97,39 @@ const offerLeftoverLunch = async (
     );
     const toFill = dinnerUserIds.filter((id: number) => !filled.has(id));
     const skipped = dinnerUserIds.filter((id: number) => filled.has(id));
-    if (toFill.length === 0) return;
+    if (toFill.length === 0) return true;
 
     const nameOf = (id: number): string => users.find((user: User) => user.id === id)?.name ?? `User ${id}`;
     const message =
         `Add leftovers of this dinner for Lunch on ${dayjs(target).format('ddd M/D')} for ${toFill.map(nameOf).join(', ')}?`
         + (skipped.length ? `\nSkipped (lunch already planned): ${skipped.map(nameOf).join(', ')}.` : '');
-    if (!window.confirm(message)) return;
+    if (!window.confirm(message)) return true;
 
     // allSettled, not all: the caller's refetch must wait for every POST, so a
     // lunch saved alongside a failed one still shows in the grid.
     const results = await Promise.allSettled(toFill.map((user_id: number) =>
         mealPlanAPI.createMealPlan({ date: target, mealOfDay: 'Lunch', recipe_id, user_id, leftover: true })
     ));
-    results
-        .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
-        .forEach((result: PromiseRejectedResult) => console.error('Error adding leftover lunch:', result.reason));
+    let allSaved = true;
+    results.forEach((result, i: number) => {
+        if (result.status === 'rejected') {
+            allSaved = false;
+            console.error(`Error adding leftover lunch for user ${toFill[i]} on ${targetKey}:`, result.reason);
+        }
+    });
+    return allSaved;
 };
 
+const LEFTOVER_LUNCH_FAILURE_MESSAGE = "Couldn't add the leftover lunch. The dinner was saved; add the lunch by hand.";
+
 export const handleMealSelect = async (
-    { selectedCell, users, setMealPlans, setLoading, setError, dateWeekStartsWith, panelSetters }: HandleMealSelectArgs,
+    { selectedCell, users, setMealPlans, setLoading, setError, setLeftoverError, dateWeekStartsWith, panelSetters }: HandleMealSelectArgs,
     recipe_id: number,
     user_id?: number
 ): Promise<void> => {
     if (!selectedCell) return;
+    // The user's next pick is the retry, so it clears the previous notice (U7).
+    setLeftoverError(null);
 
     try {
         if (user_id !== undefined) {
@@ -136,17 +149,21 @@ export const handleMealSelect = async (
                 })
             ));
         }
+        let leftoverFailed = false;
         if (selectedCell.mealOfDay === 'Dinner') {
             const dinnerUserIds = user_id !== undefined ? [user_id] : users.map((user: User) => user.id);
             // The no-duplicate rule lives only here: the mealplan table has no unique constraint.
             try {
-                await offerLeftoverLunch(new Date(selectedCell.date), recipe_id, dinnerUserIds, users);
+                leftoverFailed = !(await offerLeftoverLunch(new Date(selectedCell.date), recipe_id, dinnerUserIds, users));
             } catch (error) {
-                // Logged only: the dinner is saved, and the refetch below shows the missing lunch.
+                // The dinner is saved; the refetch below still runs, then the failure is shown.
                 console.error('Error adding leftover lunch:', error);
+                leftoverFailed = true;
             }
         }
         await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
+        // After the refetch, so the grid already shows what did save next to the notice.
+        if (leftoverFailed) setLeftoverError(LEFTOVER_LUNCH_FAILURE_MESSAGE);
         closeAllPanels(panelSetters);
     } catch (error) {
         // Logged in every build: this catch also sees non-API failures that BaseAPI

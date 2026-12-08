@@ -115,6 +115,27 @@ describe('MealPlanner meal-plan fetch wiring', () => {
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Pick recipe' })).not.toBeInTheDocument());
         expect(screen.getAllByText('Add Meal')).toHaveLength(21);
     });
+
+    it('shows a leftover-lunch failure as a notice above a still-visible grid', async () => {
+        getMealPlansDateBounded
+            .mockResolvedValueOnce([])
+            .mockRejectedValueOnce(new Error('lookup down'))
+            .mockResolvedValueOnce([]);
+        createMealPlan.mockResolvedValue(CREATED_MEAL_PLAN);
+
+        renderPlanner();
+        const cells = await screen.findAllByText('Add Meal');
+        // Row order is Breakfast, Lunch, Dinner, so index 2 is Sunday's Dinner.
+        await userEvent.click(cells[2]);
+        await userEvent.click(screen.getByRole('button', { name: 'Pick recipe' }));
+
+        const notice = await screen.findByRole('alert');
+        expect(notice).toHaveTextContent("Couldn't add the leftover lunch. The dinner was saved; add the lunch by hand.");
+        expect(notice).not.toHaveTextContent("Couldn't load this week's meal plans");
+        const gridCells = screen.getAllByText('Add Meal');
+        expect(gridCells).toHaveLength(21);
+        expect(notice.compareDocumentPosition(gridCells[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
 });
 
 describe('MealPlanner recipe fetch wiring', () => {
