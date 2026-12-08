@@ -113,16 +113,16 @@ After a Dinner is added, offer leftovers two days later for the dinner's users w
 - [x] In `handleMealSelect`, between the dinner POSTs (end of the if/else, ~L96) and `await fetchMealPlans(...)` (L97): `if (selectedCell.mealOfDay === 'Dinner') { const dinnerUserIds = user_id !== undefined ? [user_id] : users.map((user: User) => user.id); try { await offerLeftoverLunch(new Date(selectedCell.date), recipe_id, dinnerUserIds, users); } catch (error) { console.error('Error adding leftover lunch:', error); } }`. The inner catch keeps a leftover failure from skipping the refetch and close. A leftover failure is logged only, never shown in the UI (Pass 3 DD-1, assumed: dd-policy, dd-261207-021): the dinner is already saved, and the missing LO lunch is visible in the grid after the refetch. Follows invariant 8 (broadcast → every user). Add a one-line comment citing the client-only no-duplicate guard (mealplan has no unique constraint).
 - [x] Verify: `npx vitest run frontend/components/MealPlanner && npm run typecheck && npm run lint`.
 
-### 7. Verify All Tests Pass
+### 7. Verify All Tests Pass - COMPLETE (2026-12-07)
 Run the full suites to confirm nothing is broken.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm it passes (5 expected skips in `tests/test_deferred_features.py`).
-- [ ] Run `npm run test` and confirm all vitest suites pass.
-- [ ] Run `npm run typecheck && npm run lint` at zero errors.
-- [ ] Re-check the Expected end state greps: `grep -n "abbreviation" frontend/components/MealPlanner/CreateRecipeModal/_CreateRecipeModal.tsx`, `grep -n "noValidate" frontend/components/MealPlanner/CreateRecipeModal/_CreateRecipeModal.tsx`, `grep -n "CanonicalView key=" frontend/components/MealPlanner/RecipePanel/_RecipePanel.tsx`, `grep -n "onEdit" frontend/components/MealPlanner/RecipePanel/RecipePanelHeader.tsx`, `grep -n "leftover" frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx frontend/components/MealPlanner/MealPlanGrid/MealPlanCell.tsx`, and `grep -n "LEFTOVER_LUNCH_DAYS_AFTER_DINNER\|window.confirm" frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` all hit.
-- [ ] Investigate and fix any failures before marking the plan finished.
-- [ ] Copy the "Manual checks" section below, verbatim, into the final report (the orchestrator relays it per the section's first line).
+- [x] Run `cd backend && .venv/bin/pytest` and confirm it passes (5 expected skips in `tests/test_deferred_features.py`).
+- [x] Run `npm run test` and confirm all vitest suites pass.
+- [x] Run `npm run typecheck && npm run lint` at zero errors.
+- [x] Re-check the Expected end state greps: `grep -n "abbreviation" frontend/components/MealPlanner/CreateRecipeModal/_CreateRecipeModal.tsx`, `grep -n "noValidate" frontend/components/MealPlanner/CreateRecipeModal/_CreateRecipeModal.tsx`, `grep -n "CanonicalView key=" frontend/components/MealPlanner/RecipePanel/_RecipePanel.tsx`, `grep -n "onEdit" frontend/components/MealPlanner/RecipePanel/RecipePanelHeader.tsx`, `grep -n "leftover" frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx frontend/components/MealPlanner/MealPlanGrid/MealPlanCell.tsx`, and `grep -n "LEFTOVER_LUNCH_DAYS_AFTER_DINNER\|window.confirm" frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` all hit.
+- [x] Investigate and fix any failures before marking the plan finished.
+- [x] Copy the "Manual checks" section below, verbatim, into the final report (the orchestrator relays it per the section's first line).
 
 ## Manual checks (owner, at the merge gate)
 Orchestrator (`/run-feature`, Phase B): paste this section verbatim into the verification brief's *Still needs you* block, in place of a generated click path for the edit and leftover checks.
@@ -133,4 +133,4 @@ These checks run in the live app (`npm run dev:all`, or `dev:all:lan` on a phone
 - **Fold-back follow-up (DD-10).** At F30's fold-back, run `/new-feature` for a per-user meal split: per-user planner cells, so a slot mixing one user's leftover with another's fresh lunch shows both.
 
 ## Status
-finished: false
+finished: true
