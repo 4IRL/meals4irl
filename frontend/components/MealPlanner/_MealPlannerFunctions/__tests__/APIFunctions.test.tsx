@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import type { Mock } from 'vitest';
+import type { Mock, MockInstance } from 'vitest';
 import type { Dispatch, SetStateAction } from 'react';
+import dayjs from 'dayjs';
 
 import type { MealPlan, Recipe, User } from '@/types/MealPlanTypes';
 import { fetchMealPlans, fetchRecipes, handleMealSelect } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
@@ -17,6 +18,7 @@ vi.mock('@/api/recipesAPI', () => ({
 const WEEK_START = new Date('2026-09-06T00:00:00Z');
 const getMealPlansDateBounded = vi.mocked(mealPlanAPI.getMealPlansDateBounded);
 const getRecipes = vi.mocked(recipesAPI.getRecipes);
+const createMealPlan = vi.mocked(mealPlanAPI.createMealPlan);
 
 let setMealPlans: Mock<Dispatch<SetStateAction<MealPlan[]>>>;
 let setRecipes: Mock<Dispatch<SetStateAction<Recipe[]>>>;
@@ -208,6 +210,157 @@ describe('handleMealSelect', () => {
         expect(vi.mocked(mealPlanAPI.createMealPlan).mock.calls.map(([plan]) => plan.user_id)).toEqual([7, 9]);
         expect(getMealPlansDateBounded).toHaveBeenCalledTimes(1);
         expect(console.error).not.toHaveBeenCalled();
+    });
+});
+
+describe('handleMealSelect leftover offer', () => {
+    const users = [{ id: 7, name: 'Sam' }, { id: 9, name: 'Alex' }] as User[];
+    // Tuesday dinner; the leftover lunch lands on Thursday 2026-09-10.
+    const tuesdayDinner = { date: new Date(2026, 8, 8, 12), mealOfDay: 'Dinner' };
+    let confirmSpy: MockInstance<(message?: string) => boolean>;
+    let panelSetters: {
+        setShowMealSelectionPanel: Mock;
+        setShowRecipePanel: Mock;
+        setShowCreateRecipeModal: Mock;
+    };
+
+    function wireRow(id: number, user_id: number, overrides: Partial<{ date: string; mealOfDay: string }> = {}): MealPlan {
+        return { id, date: '2026-09-10', mealOfDay: 'Lunch', user_id, recipe_id: 3, leftover: false, ...overrides } as unknown as MealPlan;
+    }
+
+    function selectMeal(selectedCell: { date: Date; mealOfDay: string } = tuesdayDinner, user_id?: number) {
+        return handleMealSelect(
+            { selectedCell, users, setMealPlans, setError, dateWeekStartsWith: new Date(2026, 8, 6), panelSetters },
+            4,
+            user_id,
+        );
+    }
+
+    function leftoverCreates() {
+        return createMealPlan.mock.calls.map(([plan]) => plan).filter((plan) => plan.leftover === true);
+    }
+
+    beforeEach(() => {
+        confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+        createMealPlan.mockResolvedValue({} as MealPlan);
+        panelSetters = {
+            setShowMealSelectionPanel: vi.fn(),
+            setShowRecipePanel: vi.fn(),
+            setShowCreateRecipeModal: vi.fn(),
+        };
+    });
+
+    it('offers and fills the lunch two days later for every user on a broadcast dinner', async () => {
+        getMealPlansDateBounded.mockResolvedValueOnce([]).mockResolvedValue([]);
+
+        await selectMeal();
+
+        expect(getMealPlansDateBounded.mock.calls[0][0].toLocaleDateString('en-CA')).toBe('2026-09-10');
+        expect(confirmSpy).toHaveBeenCalledTimes(1);
+        const message = confirmSpy.mock.calls[0][0] as string;
+        expect(message).toContain('Lunch on Thu 9/10');
+        expect(message).toContain('Sam, Alex');
+        const leftovers = leftoverCreates();
+        expect(leftovers).toHaveLength(2);
+        expect(leftovers.map((plan) => ({ mealOfDay: plan.mealOfDay, recipe_id: plan.recipe_id, leftover: plan.leftover, user_id: plan.user_id })))
+            .toEqual([
+                { mealOfDay: 'Lunch', recipe_id: 4, leftover: true, user_id: 7 },
+                { mealOfDay: 'Lunch', recipe_id: 4, leftover: true, user_id: 9 },
+            ]);
+        expect(leftovers.map((plan) => dayjs(plan.date).format('YYYY-MM-DD'))).toEqual(['2026-09-10', '2026-09-10']);
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
+        expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+    });
+
+    it('creates only the dinners when the offer is declined, then refetches and closes', async () => {
+        getMealPlansDateBounded.mockResolvedValueOnce([]).mockResolvedValue([]);
+        confirmSpy.mockReturnValue(false);
+
+        await selectMeal();
+
+        expect(confirmSpy).toHaveBeenCalledTimes(1);
+        expect(createMealPlan).toHaveBeenCalledTimes(2);
+        expect(leftoverCreates()).toHaveLength(0);
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
+        expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+    });
+
+    it('skips users whose lunch is already planned and names them in the prompt', async () => {
+        getMealPlansDateBounded.mockResolvedValueOnce([wireRow(1, 9)]).mockResolvedValue([]);
+
+        await selectMeal();
+
+        const message = confirmSpy.mock.calls[0][0] as string;
+        expect(message).toContain('for Sam?');
+        expect(message).toContain('Skipped (lunch already planned): Alex.');
+        expect(leftoverCreates().map((plan) => plan.user_id)).toEqual([7]);
+    });
+
+    it('does not offer when every user already has that lunch', async () => {
+        getMealPlansDateBounded.mockResolvedValueOnce([wireRow(1, 7), wireRow(2, 9)]).mockResolvedValue([]);
+
+        await selectMeal();
+
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
+        expect(confirmSpy).not.toHaveBeenCalled();
+        expect(leftoverCreates()).toHaveLength(0);
+    });
+
+    it('checks and fills only the dinner user on a single-user pick', async () => {
+        getMealPlansDateBounded.mockResolvedValueOnce([]).mockResolvedValue([]);
+
+        await selectMeal(tuesdayDinner, 9);
+
+        const message = confirmSpy.mock.calls[0][0] as string;
+        expect(message).toContain('for Alex?');
+        expect(message).not.toContain('Sam');
+        expect(leftoverCreates().map((plan) => plan.user_id)).toEqual([9]);
+    });
+
+    it('looks up the target lunch in the following week for a Friday dinner', async () => {
+        getMealPlansDateBounded.mockResolvedValueOnce([]).mockResolvedValue([]);
+
+        await selectMeal({ date: new Date(2026, 8, 11, 12), mealOfDay: 'Dinner' });
+
+        expect(getMealPlansDateBounded.mock.calls[0][0].toLocaleDateString('en-CA')).toBe('2026-09-13');
+    });
+
+    it('does not offer leftovers for a non-dinner pick', async () => {
+        getMealPlansDateBounded.mockResolvedValue([]);
+
+        await selectMeal({ date: new Date(2026, 8, 8, 12), mealOfDay: 'Lunch' });
+
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(1);
+        expect(confirmSpy).not.toHaveBeenCalled();
+    });
+
+    it('still refetches and closes when a leftover create fails', async () => {
+        getMealPlansDateBounded.mockResolvedValueOnce([]).mockResolvedValue([]);
+        const failure = new Error('boom');
+        createMealPlan
+            .mockResolvedValueOnce({} as MealPlan)
+            .mockResolvedValueOnce({} as MealPlan)
+            .mockRejectedValueOnce(failure);
+
+        await selectMeal();
+
+        expect(console.error).toHaveBeenCalledWith('Error adding leftover lunch:', failure);
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(2);
+        expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
+    });
+
+    it('ignores a dinner on the target date and a lunch on another date', async () => {
+        getMealPlansDateBounded
+            .mockResolvedValueOnce([
+                wireRow(1, 7, { mealOfDay: 'Dinner' }),
+                wireRow(2, 9, { date: '2026-09-11' }),
+            ])
+            .mockResolvedValue([]);
+
+        await selectMeal();
+
+        expect(confirmSpy.mock.calls[0][0]).not.toContain('Skipped');
+        expect(leftoverCreates().map((plan) => plan.user_id)).toEqual([7, 9]);
     });
 });
 

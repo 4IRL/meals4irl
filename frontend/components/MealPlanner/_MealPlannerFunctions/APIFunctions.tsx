@@ -1,4 +1,5 @@
 import { Dispatch, SetStateAction } from "react";
+import dayjs from "dayjs";
 import { recipesAPI } from "@/api/recipesAPI";
 import { mealPlanAPI } from "@/api/mealPlanAPI";
 import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
@@ -69,6 +70,47 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
     }
 };
 
+const LEFTOVER_LUNCH_DAYS_AFTER_DINNER = 2;
+
+// Offers to fill Lunch LEFTOVER_LUNCH_DAYS_AFTER_DINNER days after a dinner with
+// leftovers, for each dinner user whose lunch that day is still empty. Users who
+// already have a lunch are skipped and named in the prompt.
+const offerLeftoverLunch = async (
+    dinnerDate: Date,
+    recipe_id: number,
+    dinnerUserIds: number[],
+    users: User[],
+): Promise<void> => {
+    const target = new Date(dinnerDate);
+    target.setDate(target.getDate() + LEFTOVER_LUNCH_DAYS_AFTER_DINNER);
+    const targetKey = dayjs(target).format('YYYY-MM-DD');
+
+    const plans = await mealPlanAPI.getMealPlansDateBounded(target);
+    const filled = new Set(
+        plans
+            .filter((plan: MealPlan) => plan.mealOfDay === 'Lunch' && dayjs(plan.date).format('YYYY-MM-DD') === targetKey)
+            .map((plan: MealPlan) => plan.user_id)
+    );
+    const toFill = dinnerUserIds.filter((id: number) => !filled.has(id));
+    const skipped = dinnerUserIds.filter((id: number) => filled.has(id));
+    if (toFill.length === 0) return;
+
+    const nameOf = (id: number): string => users.find((user: User) => user.id === id)?.name ?? `User ${id}`;
+    const message =
+        `Add leftovers of this dinner for Lunch on ${dayjs(target).format('ddd M/D')} for ${toFill.map(nameOf).join(', ')}?`
+        + (skipped.length ? `\nSkipped (lunch already planned): ${skipped.map(nameOf).join(', ')}.` : '');
+    if (!window.confirm(message)) return;
+
+    // allSettled, not all: the caller's refetch must wait for every POST, so a
+    // lunch saved alongside a failed one still shows in the grid.
+    const results = await Promise.allSettled(toFill.map((user_id: number) =>
+        mealPlanAPI.createMealPlan({ date: target, mealOfDay: 'Lunch', recipe_id, user_id, leftover: true })
+    ));
+    results
+        .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+        .forEach((result: PromiseRejectedResult) => console.error('Error adding leftover lunch:', result.reason));
+};
+
 export const handleMealSelect = async (
     { selectedCell, users, setMealPlans, setLoading, setError, dateWeekStartsWith, panelSetters }: HandleMealSelectArgs,
     recipe_id: number,
@@ -93,6 +135,16 @@ export const handleMealSelect = async (
                     user_id: user.id,
                 })
             ));
+        }
+        if (selectedCell.mealOfDay === 'Dinner') {
+            const dinnerUserIds = user_id !== undefined ? [user_id] : users.map((user: User) => user.id);
+            // The no-duplicate rule lives only here: the mealplan table has no unique constraint.
+            try {
+                await offerLeftoverLunch(new Date(selectedCell.date), recipe_id, dinnerUserIds, users);
+            } catch (error) {
+                // Logged only: the dinner is saved, and the refetch below shows the missing lunch.
+                console.error('Error adding leftover lunch:', error);
+            }
         }
         await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
         closeAllPanels(panelSetters);
