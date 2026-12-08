@@ -125,6 +125,8 @@ interface RecipeBase {
   instructions?: RecipeInstruction[];
 
   recipe_kind_id: number; // meat, milk, fish, veg, vegan, other
+  // Short planner label (backend F29): stripped, blank becomes null, not unique.
+  abbreviation?: string | null;
 }
 
 export interface Recipe extends RecipeBase {
@@ -132,6 +134,18 @@ export interface Recipe extends RecipeBase {
 }
 
 export type RecipeCreate = RecipeBase;
+
+// Wire mirror of backend `RecipeUpdate` (backend/models/recipe.py). PUT is an
+// exclude_unset partial update: omitted fields keep their stored value, while
+// an explicit `abbreviation: null` clears it. `title` and `recipe_kind_id` may
+// be omitted but never null (422).
+export interface RecipeUpdate {
+  title?: string;
+  recipe_kind_id?: number;
+  abbreviation?: string | null;
+  notes?: string | null;
+  lastAssigned?: string | null;
+}
 
 interface MealPlanBase {
   date: Date;
@@ -142,11 +156,14 @@ interface MealPlanBase {
   // handleMealSelect fans the recipe out to all users (one POST per user, each
   // with a concrete user_id). Persisted MealPlan rows always have a concrete FK.
   user_id?: number;
+  // Optional on create (backend default false); always present on reads.
+  leftover?: boolean;
 }
 
 export interface MealPlan extends MealPlanBase {
   id: number;
   user_id: number;
+  leftover: boolean;
 }
 
 export type MealPlanCreate = MealPlanBase;
