@@ -96,3 +96,85 @@ The new required arg is passed by every caller, and `offerLeftoverLunch` stays m
 - [x] **Refresh plan Step 6 wording** — `plans/meal-leftovers-ui/meal-leftovers-ui.md` — Update case (h) to the per-user log text plus the notice. Change the `offerLeftoverLunch` description to say it uses `allSettled` and resolves `false` when any leftover POST fails. (Done 2026-12-09, together with the dialog revision.)
 
 6b: 0 misses (every Review 2 finding is on code or plan text changed since Review 1, or became stale only because of this change).
+
+## Review 3
+Generated: 2026-12-09 09:20
+Comparison: origin/feature/meal-leftovers-ui 6ee3aaf..173e29a
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+Scope: the owner's merge-gate change, which replaces browser `window.confirm` with in-app dialogs:
+- a shared `ConfirmDialog`
+- `LeftoverOfferDialog`, a leftover offer with a checkbox per user
+- Pantry's row archive and the ScanModal archive-at-zero moved onto `ConfirmDialog`
+
+### Results by Reviewer
+
+#### 1. Safety & Security: PASS
+Dialog text renders as React text. Archive runs only after an explicit confirm, and a double submit is guarded. No findings.
+
+#### 2. Correctness: PASS
+- The offer is cleared on the next pick, and set only after the refetch.
+- The dialog is keyed per offer.
+- Escape and backdrop are ignored while loading.
+- ScanModal keeps its behaviour for non-zero quantities.
+No findings.
+
+#### 3. Simplicity & Conciseness: PASS
+- minor: `LeftoverOfferDialog` has redundant callback type annotations and builds the ids list twice.
+- minor: the dialog's `key` is a long inline template string.
+- minor: the leftover notice's class changed to `text-red-500`. This is intended: it matches the sibling alerts (Review 2 To-Do).
+- minor: ScanModal's `saveQty` takes an `archive` parameter that could be derived from qty.
+
+#### 4. Test Coverage: PASS
+Coverage of the old `window.confirm` paths is preserved. Minor gaps:
+- a ScanModal archive PUT that fails after confirm
+- the Pantry dialog not asserted closed after a failure
+- the in-flight loading and double-submit guard not tested at the integration level (Pantry, ScanModal, leftover dialog)
+- the leftover subset with the second user unchecked
+- the checkbox reset on a new offer
+- every leftover POST failing
+
+#### 5. Completeness & Cleanup: PASS
+- minor: META-PLAN's F30 Expected end state still says `window.confirm`. Fix this at fold-back.
+- minor: the notice class change (intended, see above).
+
+#### 6. Consistency & Style: PASS
+- minor: `LeftoverOfferDialog.tsx` sits flat in `MealPlanner/`. Flat single-file modals exist elsewhere, so this is acceptable.
+- minor: the `ConfirmDialog` confirm button repeats `SubmitButton`'s classes.
+
+#### 7. Integration Risk: PASS
+- Every caller of the new `setLeftoverOffer` argument is updated.
+- `ConfirmDialog` at z-50 stacks above ScanModal at z-30.
+- No config or dependency changes.
+
+#### 8. Error Handling & Silent Failures: PASS
+- `addLeftoverLunches` uses allSettled and logs each failure with its context.
+- Loading resets in `finally`.
+- Archive errors show after the dialog closes.
+
+#### 9. Type Design: PASS
+- minor: `LeftoverOffer.toFill` must be non-empty, but nothing in the type enforces it.
+- minor: `addLeftoverLunches` has no check that `userIds` ⊆ `toFill`.
+- minor: `leftoverOffer` and `leftoverSaving` are independent state.
+- minor: `setLeftoverOffer` is typed as a full `Dispatch`.
+
+### To-Do: Required Changes
+
+- [ ] **Update F30's Expected end state at fold-back**: `plans/META-PLAN.md`. Replace "through window.confirm" with the in-app `LeftoverOfferDialog` (per-user checkboxes) and note the shared `ConfirmDialog`.
+- [ ] **Add loading and double-submit integration tests**: `__tests__/MealPlanner.test.tsx`, `Pantry/__tests__/Pantry.test.tsx`, `ScanModal/__tests__/ScanModal.test.tsx`. With a pending PUT or POST, assert that confirm, cancel and the checkboxes are disabled and that a second click doesn't send a second write.
+- [ ] **Cover archive failure after confirm**: `Pantry.test.tsx`, `ScanModal.test.tsx`. When `updatePantry` rejects after Archive, assert the dialog closes and the error is visible.
+- [ ] **Cover the remaining leftover dialog cases**: `__tests__/MealPlanner.test.tsx`, `APIFunctions.test.tsx`.
+  - Unchecking the second user posts only for the first.
+  - A new offer resets every box to checked.
+  - When every leftover POST fails, the notice is set and the offer closes.
+- [ ] **Tighten the leftover types (optional)**: `APIFunctions.tsx`, `_MealPlannerStates.tsx`.
+  - Type `toFill` as non-empty, or document that it must be.
+  - Filter `userIds` against `offer.toFill`.
+  - Narrow `setLeftoverOffer` to `(offer: LeftoverOffer | null) => void`.
+- [ ] **Trim LeftoverOfferDialog**: `LeftoverOfferDialog.tsx`, `_MealPlanner.tsx`.
+  - Drop the redundant annotations.
+  - Derive the ids once.
+  - Extract the dialog key to a const.
+- [ ] **Share the primary-button style (optional)**: `shared/ConfirmDialog.tsx`, `shared/SubmitButton.tsx`, `shared/formStyles.ts`. Give `SubmitButton` a `type` prop, or put the class string in a shared constant.
+
+6b: 0 misses. Every Review 3 finding is on code added in this push.
