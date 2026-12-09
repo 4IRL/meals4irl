@@ -161,7 +161,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F8 — Ingredient substitutes** | in-progress | `feature/ingredient-substitutes` | — |
+| **F8 — Ingredient substitutes** | in-review | `feature/ingredient-substitutes` | [#60](https://github.com/4IRL/meals4irl/pull/60) |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
 | **F14 — Restock on check-off** ★FOCUS | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
