@@ -113,7 +113,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F33** (added 2026-12-07): Planner week selector: let the meal planner move between weeks instead of always showing the current one. Add previous / next week arrows and a "This week" button to the planner header; the grid, its day labels and its meal-plan fetch all follow the selected Sunday-start week (GET /meal_plans/?start_date=<that Sunday>, which already takes any date); the backend needs no change. Out of scope: a date picker or month view. (intake decisions 2026-12-07: F13 merged first (#56), so its Generate action follows the selected week through `dateWeekStartsWith`; reset follows chores4irl/chores-reaper's future-day simulation: the selected week survives tab switches but not a reload, "today" comes from a midnight clock so the current week rolls over by itself, and 5 idle minutes return the planner to the current week; the Generate action names the week it generates for.)
 - [ ] **F34** (added 2026-12-07): Grocery line delete with Undo, plus qty edit, on the Groceries tab. Every line gets a delete action that calls the existing DELETE /grocery_item/{id}; delete runs at once with no confirmation and offers a 15 s Undo, matching F13's check-off pattern, sharing the tab's one status region and lock (a newer action replaces the Undo; Undo is disabled while a request is in flight); Undo restores the line exactly and is never a "buy again" re-add. Inline qty edit through PUT /grocery_item/{id}; a qty the user sets is never overwritten by regenerate (the F12 contract's rule for user-set lines). Deleting never restocks, never reverses a restock and never touches the pantry. Phase 3, effort S; ordered right after F14 and must not gate F16. (intake decisions 2026-12-07: the DELETE is delayed until the Undo window closes, so Undo un-hides the line and no backend change is needed; qty edit only, no unit change.)
 - [ ] **F35** (added 2026-12-09): Per-user meals in the planner: wire the stub "Separate Meals" button (MealSelectionPanel/SplitMealButton.tsx, which today only opens the create-recipe modal) so a day-meal slot can hold a different recipe per user. A split cell renders one sub-cell per user (name or initial plus recipe, kind color); an unsplit cell keeps today's single shared view. Toggling back to shared asks which recipe to keep and collapses to one recipe for every user. No schema change expected (MealPlan rows are already per user; invariant 8's broadcast stays the default for shared meals); per-person serving scaling stays out of scope; F30's leftover offer must handle a split dinner (leftovers only for that recipe's users). Phase 6, effort M. (intake decisions 2026-12-09: grocery generation counts each distinct recipe in a slot once, as it already does, never once per user eating it.)
-- [ ] **F36** (added 2026-12-09): Clear a planned meal from its day-meal cell: a "Clear Assigned Meal" button in the meal selection panel, shown only when the selected slot already holds a meal, deletes every row of the slot (date + mealOfDay, all users) through the existing DELETE /meal_plan/{id} (mealPlanAPI.deleteMealPlan, unused today), then refetches the week and closes the panel. Also fix the swap it rides on: Change meal (RecipePanelHeader ⇄) → picking a recipe for an already-filled slot replaces that slot's rows instead of adding to them (today handleMealSelect only POSTs and the mealplan table has no unique constraint, so a swapped slot holds both recipes and grocery generation counts both). Clearing a Dinner never touches the leftover Lunch it created; clearing never edits the grocery list. Per-user clearing waits for F35. Phase 3, effort S; no backend change expected; must not gate F16.
+- [ ] **F36** (added 2026-12-09): Clear a planned meal from its day-meal cell: a "Clear Assigned Meal" button in the meal selection panel, shown only when the selected slot already holds a meal, deletes every row of the slot (date + mealOfDay, all users) through the existing DELETE /meal_plan/{id} (mealPlanAPI.deleteMealPlan, unused today), then refetches the week and closes the panel. Also fix the swap it rides on: Change meal (RecipePanelHeader ⇄) → picking a recipe for an already-filled slot replaces that slot's rows instead of adding to them (today handleMealSelect only POSTs and the mealplan table has no unique constraint, so a swapped slot holds both recipes and grocery generation counts both). Clearing a Dinner never touches the leftover Lunch it created; clearing never edits the grocery list. Per-user clearing waits for F35. Phase 3, effort S; no backend change expected; must not gate F16. (amended 2026-12-09: include a one-time cleanup of slots already stacked in the household database; effort S → M.)
 
 ---
 
@@ -127,7 +127,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 4 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
 | ★ 5 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
 | 6 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
-| 7 | **F36** — Clear a planned meal + replace-on-swap | S | — | 3 |
+| 7 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
 | 8 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
 | 9 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
 | 10 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
@@ -141,7 +141,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 18 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
 | 19 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 35 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 36 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -1589,7 +1589,7 @@ outside-click must treat any new per-user picker as inside the panel.
 
 ---
 
-## F36 — Clear a planned meal + replace-on-swap · Phase 3 · Effort S · (added 2026-12-09)
+## F36 — Clear a planned meal + replace-on-swap + stacked-slot cleanup · Phase 3 · Effort M · (added 2026-12-09)
 
 **Goal.** A planned meal can be removed from its cell, and changing a meal replaces it
 instead of stacking a second one ([Feature list](#feature-list-intake-record)). Opening a
@@ -1600,6 +1600,11 @@ all users) through the existing `DELETE /meal_plan/{id}` (`mealPlanAPI.deleteMea
 unused today), then refetches the week and closes the panel. Picking a recipe for a filled
 slot replaces that slot's rows: today `handleMealSelect` only POSTs and `mealplan` has no
 unique constraint, so a swapped slot holds both recipes and grocery generation counts both.
+Owner amendment, 2026-12-09: the fix stops new stacking but leaves existing stacks, so F36
+also ships a one-time cleanup of slots already stacked in `M4I.db`. A read-only count that
+day found 7 stacked slots (14 date + mealOfDay + user groups): six repeat the same recipe,
+and one (2026-08-31 Dinner, recipes 2, 4, 4) is a real swap whose old recipe still feeds
+the grocery list.
 
 **Rank rationale.** Phase 3, because a stacked or stale plan feeds wrong lines into
 grocery generation. It is not on the F14 → F16 path, and F16 never waits on it. ★FOCUS stays
@@ -1608,7 +1613,7 @@ on F14.
 **Dependencies.** None. F30 merged (#58: `handleMealSelect`'s leftover offer, which a
 replaced Dinner still makes).
 
-**Sizing.** unscored (intake estimate S); split check pending.
+**Sizing.** unscored (intake estimate M); split check pending.
 
 **Assumed starting state** = **Baseline**. Verify:
 - `grep -n "deleteMealPlan" frontend/api/mealPlanAPI.ts` hits, and
@@ -1624,12 +1629,21 @@ replaced Dinner still makes).
   rows are deleted, never left beside the new ones); an empty slot behaves as today.
 - Clearing or replacing a Dinner never touches the leftover Lunch it created, and neither
   action edits the grocery list (the next generate reflects the plan).
-- Any confirmation uses the shared `ConfirmDialog` (invariant 14). No backend change. All
-  suites green.
+- Any confirmation uses the shared `ConfirmDialog` (invariant 14). No API or schema change.
+- A one-time, idempotent value-normalizing script in `backend/scripts/` (template:
+  `migrate_unit_strings.py`, with its backup gate: it refuses to run without a fresh
+  `M4I.db.bak`) keeps one row per date + mealOfDay + user_id, the newest (highest `id`,
+  the last pick), deletes the rest, and prints every row it deleted (conform-and-report).
+  A second run changes nothing. It runs from `backend/` as `.venv/bin/python -m
+  scripts.<script>` before the backend starts, and the README and CLAUDE.md migration
+  order list it. Afterwards no date + mealOfDay + user_id group has more than one row.
+- All suites green.
 
 **Test-suite deltas.** Vitest for the button's visibility, clearing a broadcast slot (one
 DELETE per row), replace-on-pick (DELETEs plus POSTs, no stacked rows), a DELETE failure,
-and a replaced Dinner still getting the leftover offer.
+and a replaced Dinner still getting the leftover offer; pytest for the cleanup script
+(same-recipe duplicates collapse, a swap keeps the newest row, single rows untouched,
+idempotent rerun, refuses without a fresh backup).
 
 **Open risks / decisions.** (a) Confirm versus Undo (if Undo, match F13/F34's 15 s
 pattern; a confirmation uses `ConfirmDialog`). (b) Whether "Clear" also appears directly in
@@ -1637,6 +1651,11 @@ the recipe panel header. (c) How a slot with mixed users' rows (pre-split data) 
 and replaced; per-user clearing waits for F35. (d) The order of DELETEs and POSTs on
 replace, and what a partial failure leaves behind. (e) F33 and F35 edit the same planner
 panels and `_MealPlanner.tsx`; run them one at a time, never in parallel worktrees.
+(f) Whether "newest row wins" is right for every stacked group, or whether the script
+lists the groups first (dry-run) for the owner to confirm before deleting; a stacked
+group mixing a leftover row with a fresh one needs its own rule. (g) If F36 lands after
+F16, the cleanup runs against `milarachi-factory`'s `M4I.db` too (it joins the scripts
+F17's deploy script runs after its pre-deploy backup, so it must stay idempotent).
 
 ---
 
@@ -1648,7 +1667,7 @@ Catalog:        F10                                  (independent since F7, #32)
 Grocery:      ★ F14 ··► F34                          (F11 #39, F12 #49, F13 #56 merged; F14 closes the grocery chain;
                                                       F34 after F14 by order only, same file, never in a parallel worktree)
 Planner:        F33                                  (independent; F13 merged, #56)
-                F36 ··► F35                          (F36 Phase 3: clear + replace-on-swap; F35 Phase 6:
+                F36 ··► F35                          (F36 Phase 3: clear + replace-on-swap + cleanup; F35 Phase 6:
                                                       per-user split, soft after F36; F30 merged, #58)
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
