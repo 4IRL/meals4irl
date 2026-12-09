@@ -219,6 +219,13 @@ export interface ProductUpdate {
   storeOrder?: number | null;
 }
 
+// Wire mirror of backend `ProductBarcodeMove` (backend/models/product.py):
+// body of POST /product/{id}/barcode. A blank barcode is rejected (422).
+export interface ProductBarcodeMove {
+  barcode: string;
+  format?: string | null;
+}
+
 // Room — wire mirror of backend `RoomPublic` (backend/models/room.py).
 // Kitchen storage location; hierarchy is a flat list with self-referential
 // parent_id — clients resolve the tree (buildRoomOptions-style).

@@ -492,7 +492,7 @@ Add `POST /product/{product_id}/barcode`, which moves a barcode onto a Product, 
 other owner in the same transaction.
 
 **To-do:**
-- [ ] **Red.** In `backend/tests/test_products_router.py`, reusing the file's helpers
+- [x] (2026-12-09) **Red.** In `backend/tests/test_products_router.py`, reusing the file's helpers
   (`_seed_ingredient`, `_full_product_payload`) and the `client` fixture, add:
   - `test_move_barcode_takes_it_from_the_owner`: create the barcode-less target B first
     (`{**_full_product_payload(), "barcode": None, "format": None}`), then owner A with
@@ -513,7 +513,7 @@ other owner in the same transaction.
   and confirm every new test fails and the existing ones pass. With no route, every POST gets
   Starlette's 404 `{"detail": "Not Found"}`: the three move tests fail on `404 == 200`, the 404 test
   on its `detail` (`'Not Found' == 'Product not found.'`), the blank test on `404 == 422`.
-- [ ] **Green.** In `backend/models/product.py`, add `class ProductBarcodeMove(SQLModel)` with
+- [x] (2026-12-09) **Green.** In `backend/models/product.py`, add `class ProductBarcodeMove(SQLModel)` with
   `barcode: str` and `format: str | None = None`, applying the module's `_normalize_barcode` as a
   `field_validator("barcode", mode="before")`. No after-validator: `_normalize_barcode` turns a blank
   value into None and the `str` type then rejects it (`string_type`), so a blank barcode is a 422,
@@ -528,7 +528,7 @@ other owner in the same transaction.
   existing `except IntegrityError as exc:` → `session.rollback()` → `HTTPException(409,
   detail=_integrity_detail(exc, data.barcode))` pattern. Re-run the file's tests: all pass. (Removing
   the `flush()` makes `test_move_barcode_takes_it_from_the_owner` fail with `409 == 200`.)
-- [ ] **Frontend API.** Red first (pass1r-DD-1): in `frontend/api/__tests__/productsAPI.test.ts`'s
+- [x] (2026-12-09) **Frontend API.** Red first (pass1r-DD-1): in `frontend/api/__tests__/productsAPI.test.ts`'s
   `describe('productsAPI CRUD requests', …)`, after `updateProduct PUTs a partial update to /product/{id}`
   and following its shape, add
   `it('moveBarcode POSTs the barcode to /product/{id}/barcode', …)`: `await productsAPI.moveBarcode(5, { barcode: '036200002506', format: 'upc_a' });`
@@ -544,6 +544,8 @@ other owner in the same transaction.
   Re-run `npx vitest run frontend/api/__tests__/productsAPI.test.ts`: all pass. Then run
   `cd /home/rmila/Code/meals4irl-wt-attach-barcode && npm run typecheck && npm run lint`: both
   clean.
+
+**Step 7 notes (2026-12-09):** Red: the five new tests failed exactly as predicted (three on `404 == 200`, the 404 test on `'Not Found' == 'Product not found.'`, the blank test on `404 == 422`); the existing 88 passed. Green: `tests/test_products_router.py` 93 passed; removing the `flush()` makes `test_move_barcode_takes_it_from_the_owner` fail with `409 == 200`, as stated. The tests add a small `_create_product` helper and a `MOVE_BARCODE` constant next to the existing helpers. Frontend API: the new test failed alone with `TypeError: productsAPI.moveBarcode is not a function`, then 13/13 passed; typecheck and lint clean. Full pytest 724 passed, 5 skipped.
 
 ### 8. Frontend: scan-time conflict and Move (TDD, DD-18)
 Look up the scanned code as soon as it is detected, show the owner, and offer the Move override.

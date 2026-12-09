@@ -1,4 +1,4 @@
-import { Product, ProductCreate, ProductUpdate } from "@/types/MealPlanTypes";
+import { Product, ProductBarcodeMove, ProductCreate, ProductUpdate } from "@/types/MealPlanTypes";
 import { APIError, BaseAPI } from "./baseAPI";
 
 class ProductsAPI extends BaseAPI {
@@ -40,6 +40,14 @@ class ProductsAPI extends BaseAPI {
         return this.request<Product>(`/product/${productId}`, {
             method: 'PUT',
             body: JSON.stringify(product),
+        });
+    }
+
+    // Moves the barcode onto this product, clearing it from any other owner.
+    async moveBarcode(productId: number, body: ProductBarcodeMove): Promise<Product> {
+        return this.request<Product>(`/product/${productId}/barcode`, {
+            method: 'POST',
+            body: JSON.stringify(body),
         });
     }
 

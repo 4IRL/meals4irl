@@ -80,6 +80,16 @@ class ProductPublic(ProductBase):
     id: int
 
 
+class ProductBarcodeMove(SQLModel):
+    """Body of `POST /product/{id}/barcode`: moves a barcode onto a Product,
+    clearing it from any other owner. A blank barcode normalizes to None and the
+    `str` type rejects it (422), so a move never stores a null barcode."""
+    barcode: str
+    format: str | None = None
+
+    normalize_barcode = field_validator("barcode", mode="before")(_normalize_barcode)
+
+
 class ProductUpdate(SQLModel):
     barcode: str | None = None
     format: str | None = None
