@@ -57,6 +57,26 @@ def test_link_round_trips(session: Session) -> None:
     assert stored_link is not None
     assert stored_link.recipe_ingredient_id == line_id
     assert stored_link.substitute_id == butter_id
+    assert stored_link.qty is None
+    assert stored_link.unit is None
+
+
+def test_link_round_trips_amount(session: Session) -> None:
+    butter_id = _seed_ingredient(session, "butter")
+    oil_id = _seed_ingredient(session, "oil")
+    line_id = _seed_recipe_line(session, butter_id)
+    session.add(
+        RecipeIngredientSubstitute(
+            recipe_ingredient_id=line_id, substitute_id=oil_id, qty=0.75, unit="cup"
+        )
+    )
+    session.commit()
+    session.expire_all()
+
+    stored_link = session.get(RecipeIngredientSubstitute, (line_id, oil_id))
+    assert stored_link is not None
+    assert stored_link.qty == 0.75
+    assert stored_link.unit == "cup"
 
 
 def test_duplicate_pair_violates_primary_key(session: Session) -> None:

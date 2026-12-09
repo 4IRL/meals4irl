@@ -125,7 +125,22 @@ three `/ingredient/{id}/substitute*` routes are removed (assumed: dd-policy, dd-
 
 ### DD-9 — Quantity/unit on a substitute, and recipe responses
 **Chosen:** no `qty`/`unit` on the substitute row and no change to `GET /recipe` responses; a
-later swap-UI feature adds those (assumed: dd-policy, dd-261209-049).
+later swap-UI feature adds those (assumed: dd-policy, dd-261209-049). **Superseded in part by
+DD-10 (owner, 2026-12-09):** only the second half stands, no substitutes in `GET /recipe`
+responses yet; the substitute now carries its own `qty`/`unit`.
+
+### DD-10 — Substitute amount
+Owner overturn of DD-9's first half (dd-261209-049, owner 2026-12-09): substitutes are rare and
+carry their own qty + unit ("¾ cup oil" for "1 cup butter"), so a cook can decide live from
+what's in the kitchen.
+**Chosen:** `qty: float | None` and `unit: str | None` on `RecipeIngredientSubstituteBase`,
+mirroring `RecipeIngredientLink`'s own `qty`/`unit` exactly (same types, both nullable, no
+validation beyond the types, since lines have none); `POST .../substitute/{substitute_id}`
+takes an optional JSON body `RecipeIngredientSubstituteCreate` `{qty, unit}` (no body = both
+null); `GET .../substitutes/` returns `list[RecipeIngredientSubstituteDetail]`
+`{ingredient: IngredientPublic, qty, unit}` ordered by ingredient id; `POST`/`DELETE` keep
+returning `RecipeIngredientSubstitutePublic`, now with `qty`/`unit`; changing an amount is
+DELETE then POST again, no PUT (assumed: dd-policy, dd-261209-058, dd-261209-059).
 
 ## Steps
 
@@ -441,6 +456,30 @@ deleted outright (no migration; the table never reached the live DB).
   - ✅ vitest: 43 files, 593 tests passed; typecheck and lint exit 0
   - ✅ old names gone; `services/grocery_generation.py` and `frontend/` untouched
 
+### 6. Substitute amount (owner decision 2026-12-09) - COMPLETE (2026-12-09)
+Add the substitute's own amount (DD-10). The table never reached the live DB, so the columns are
+added in place with no migration.
+
+**To-do:**
+- [x] **Red.** In `backend/tests/test_recipe_ingredient_substitutes_model.py`: the round trip
+  also asserts null `qty`/`unit`; new round trip with `qty=0.75`, `unit="cup"`. In
+  `backend/tests/test_recipe_ingredient_substitutes_router.py`: POST with a body returns
+  `qty`/`unit`; POST with no body and with `{}` returns nulls; POST with a non-numeric `qty` →
+  422 and nothing stored; the GET list returns `{ingredient, qty, unit}` entries in ingredient
+  id order with `IngredientPublic` keys under `ingredient`; DELETE returns the removed row's
+  `qty`/`unit`; changing an amount by DELETE then POST; every link-shape assertion gains
+  `qty`/`unit` and `_listed_ids` reads `ingredient.id`. Confirmed 15 failures before the change.
+- [x] **Green, model.** `backend/models/recipe_ingredient_substitute.py`: `qty`/`unit` on the
+  Base (so table and Public carry them), new `RecipeIngredientSubstituteCreate` and
+  `RecipeIngredientSubstituteDetail` (embeds `IngredientPublic`); both re-exported from
+  `backend/models/__init__.py`.
+- [x] **Green, routes.** `backend/routers/recipes.py`: GET selects the substitute row with its
+  `Ingredient` and builds `RecipeIngredientSubstituteDetail` entries; POST takes
+  `amount: RecipeIngredientSubstituteCreate | None = None` and stores its fields, with the
+  existing error contract and check order unchanged.
+- [x] **Verify.** `cd backend && .venv/bin/pytest`; `npm run test`, `npm run typecheck`,
+  `npm run lint`.
+
 ## Fold-back notes (for META-PLAN)
 For the fold-back session after F8 merges:
 - **Deferred follow-up / intake:** "Grocery generation uses substitutes" (DD-3, owner
@@ -459,8 +498,9 @@ For the fold-back session after F8 merges:
   recipe line's substitutes inside the Recipe create/edit page, per ingredient line (not a
   separate screen; owner, 2026-12-09). The substitute picker is a dropdown that excludes the
   line's own ingredient, so the UI guards "not itself" at assignment time; the router 422 stays
-  as the backstop. Optionally a `qty`/`unit` on the substitute (DD-9) and the substitutes in
-  `GET /recipe` responses.
+  as the backstop. `GET /recipe/{id}` must include each line's substitutes WITH their
+  `qty`/`unit` (DD-10), so a cook who has the recipe open while cooking can swap live based on
+  what is actually in the kitchen (owner 2026-12-09).
 - Deferred follow-up (review of Step 2, triage dd-261209-041): an integer path id above SQLite's
   int64 range (e.g. `2**63`) makes the driver raise `OverflowError` → 500 on every ingredient
   route, the new substitute routes included; fix across routers (e.g. a shared bounded path-id

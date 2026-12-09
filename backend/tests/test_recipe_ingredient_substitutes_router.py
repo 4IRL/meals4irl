@@ -49,7 +49,7 @@ def _substitute_url(recipe_id: int, line_id: int, substitute_id: int) -> str:
 def _listed_ids(client: TestClient, recipe_id: int, line_id: int) -> list[int]:
     response = client.get(_substitutes_url(recipe_id, line_id))
     assert response.status_code == 200
-    return [row["id"] for row in response.json()]
+    return [row["ingredient"]["id"] for row in response.json()]
 
 
 def test_list_substitutes_empty(client: TestClient, recipe_kind_id: int) -> None:
@@ -91,7 +91,58 @@ def test_add_substitute_returns_link(client: TestClient, recipe_kind_id: int) ->
     recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [oil_id])
     response = client.post(_substitute_url(recipe_id, line_id, butter_id))
     assert response.status_code == 200
-    assert response.json() == {"recipe_ingredient_id": line_id, "substitute_id": butter_id}
+    assert response.json() == {
+        "recipe_ingredient_id": line_id,
+        "substitute_id": butter_id,
+        "qty": None,
+        "unit": None,
+    }
+
+
+def test_add_substitute_with_amount_returns_amount(
+    client: TestClient, recipe_kind_id: int
+) -> None:
+    """"3/4 cup oil" for "1 cup butter": the substitute carries its own amount."""
+    butter_id = _create_ingredient(client, "butter")
+    oil_id = _create_ingredient(client, "oil")
+    recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [butter_id])
+    response = client.post(
+        _substitute_url(recipe_id, line_id, oil_id), json={"qty": 0.75, "unit": "cup"}
+    )
+    assert response.status_code == 200
+    assert response.json() == {
+        "recipe_ingredient_id": line_id,
+        "substitute_id": oil_id,
+        "qty": 0.75,
+        "unit": "cup",
+    }
+
+
+def test_add_substitute_with_empty_body_stores_null_amount(
+    client: TestClient, recipe_kind_id: int
+) -> None:
+    butter_id = _create_ingredient(client, "butter")
+    oil_id = _create_ingredient(client, "oil")
+    recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [butter_id])
+    response = client.post(_substitute_url(recipe_id, line_id, oil_id), json={})
+    assert response.status_code == 200
+    assert response.json()["qty"] is None
+    assert response.json()["unit"] is None
+
+
+def test_add_substitute_with_non_numeric_qty_422(
+    client: TestClient, recipe_kind_id: int
+) -> None:
+    """The body mirrors a recipe line's qty/unit types (float | None, str | None) and nothing
+    more; a non-numeric qty fails FastAPI's body validation."""
+    butter_id = _create_ingredient(client, "butter")
+    oil_id = _create_ingredient(client, "oil")
+    recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [butter_id])
+    response = client.post(
+        _substitute_url(recipe_id, line_id, oil_id), json={"qty": "lots", "unit": "cup"}
+    )
+    assert response.status_code == 422
+    assert _listed_ids(client, recipe_id, line_id) == []
 
 
 def test_list_returns_substitute_ingredients_in_id_order(
@@ -101,15 +152,23 @@ def test_list_returns_substitute_ingredients_in_id_order(
     butter_id = _create_ingredient(client, "butter")
     margarine_id = _create_ingredient(client, "margarine")
     recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [oil_id])
-    assert client.post(_substitute_url(recipe_id, line_id, margarine_id)).status_code == 200
+    margarine_response = client.post(
+        _substitute_url(recipe_id, line_id, margarine_id), json={"qty": 2, "unit": "tbsp"}
+    )
+    assert margarine_response.status_code == 200
     assert client.post(_substitute_url(recipe_id, line_id, butter_id)).status_code == 200
 
     response = client.get(_substitutes_url(recipe_id, line_id))
     assert response.status_code == 200
     body = response.json()
-    assert [row["id"] for row in body] == [butter_id, margarine_id]
-    assert body[0]["name"] == "butter"
-    assert set(body[0].keys()) == {"id", "name", "qualifiers", "density", "massUnit", "volumeUnit"}
+    assert [row["ingredient"]["id"] for row in body] == [butter_id, margarine_id]
+    assert set(body[0].keys()) == {"ingredient", "qty", "unit"}
+    assert body[0]["ingredient"]["name"] == "butter"
+    assert set(body[0]["ingredient"].keys()) == {
+        "id", "name", "qualifiers", "density", "massUnit", "volumeUnit"
+    }
+    assert (body[0]["qty"], body[0]["unit"]) == (None, None)
+    assert (body[1]["qty"], body[1]["unit"]) == (2, "tbsp")
 
 
 def test_same_ingredient_in_two_recipes_keeps_separate_lists(
@@ -164,7 +223,12 @@ def test_add_another_lines_ingredient_as_substitute_allowed(
     )
     response = client.post(_substitute_url(recipe_id, oil_line_id, flour_id))
     assert response.status_code == 200
-    assert response.json() == {"recipe_ingredient_id": oil_line_id, "substitute_id": flour_id}
+    assert response.json() == {
+        "recipe_ingredient_id": oil_line_id,
+        "substitute_id": flour_id,
+        "qty": None,
+        "unit": None,
+    }
     assert _listed_ids(client, recipe_id, oil_line_id) == [flour_id]
 
 
@@ -220,7 +284,12 @@ def test_add_substitute_integrity_race_maps_unique_to_409(
     recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [oil_id])
     first_response = client.post(_substitute_url(recipe_id, line_id, butter_id))
     assert first_response.status_code == 200
-    assert first_response.json() == {"recipe_ingredient_id": line_id, "substitute_id": butter_id}
+    assert first_response.json() == {
+        "recipe_ingredient_id": line_id,
+        "substitute_id": butter_id,
+        "qty": None,
+        "unit": None,
+    }
     # No persistent instance stays in the identity map, so the second INSERT reaches SQLite.
     session.expunge_all()
     second_response = client.post(_substitute_url(recipe_id, line_id, butter_id))
@@ -238,11 +307,35 @@ def test_remove_substitute_returns_link(client: TestClient, recipe_kind_id: int)
     oil_id = _create_ingredient(client, "oil")
     butter_id = _create_ingredient(client, "butter")
     recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [oil_id])
-    assert client.post(_substitute_url(recipe_id, line_id, butter_id)).status_code == 200
+    add_response = client.post(
+        _substitute_url(recipe_id, line_id, butter_id), json={"qty": 0.5, "unit": "cup"}
+    )
+    assert add_response.status_code == 200
     response = client.delete(_substitute_url(recipe_id, line_id, butter_id))
     assert response.status_code == 200
-    assert response.json() == {"recipe_ingredient_id": line_id, "substitute_id": butter_id}
+    assert response.json() == {
+        "recipe_ingredient_id": line_id,
+        "substitute_id": butter_id,
+        "qty": 0.5,
+        "unit": "cup",
+    }
     assert _listed_ids(client, recipe_id, line_id) == []
+
+
+def test_change_amount_by_delete_then_re_add(client: TestClient, recipe_kind_id: int) -> None:
+    """There is no PUT: changing a substitute's amount is DELETE, then POST with the new one."""
+    butter_id = _create_ingredient(client, "butter")
+    oil_id = _create_ingredient(client, "oil")
+    recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [butter_id])
+    url = _substitute_url(recipe_id, line_id, oil_id)
+    assert client.post(url, json={"qty": 1, "unit": "cup"}).status_code == 200
+    assert client.delete(url).status_code == 200
+    assert client.post(url, json={"qty": 0.75, "unit": "cup"}).status_code == 200
+
+    body = client.get(_substitutes_url(recipe_id, line_id)).json()
+    assert [(row["ingredient"]["id"], row["qty"], row["unit"]) for row in body] == [
+        (oil_id, 0.75, "cup")
+    ]
 
 
 def test_remove_missing_substitute_404(client: TestClient, recipe_kind_id: int) -> None:

@@ -28,6 +28,8 @@ from .recipe import (
 from .recipe_ingredient import RecipeIngredientLink, RecipeIngredientLinkCreate
 from .recipe_ingredient_substitute import (
     RecipeIngredientSubstitute,
+    RecipeIngredientSubstituteCreate,
+    RecipeIngredientSubstituteDetail,
     RecipeIngredientSubstitutePublic,
 )
 from .recipe_instruction import (

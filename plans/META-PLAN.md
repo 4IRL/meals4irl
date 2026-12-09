@@ -774,12 +774,14 @@ coupling 1 — reads Standing invariant 12) → **S**; split check pass.
   composite PK `(recipe_ingredient_id, substitute_id)`; `recipe_ingredient_id` FK
   `recipeingredientlink.id` and `substitute_id` FK `ingredient.id`, both `ON DELETE
   CASCADE`; meaning "`substitute_id` can stand in for that line's ingredient, in that recipe
-  only" (one direction). No CHECK constraint; self-substitution is rejected by the router
-  (422).
+  only" (one direction), with the substitute's own optional amount, nullable `qty`/`unit`
+  mirroring the line's (owner, 2026-12-09). No CHECK constraint; self-substitution is
+  rejected by the router (422).
 - Routes in `routers/recipes.py`: `GET /recipe/{recipe_id}/ingredient-line/{line_id}/substitutes/`
-  (substitute ingredients as `IngredientPublic`, by id) and
+  (entries `{ingredient: IngredientPublic, qty, unit}`, by ingredient id) and
   `POST|DELETE /recipe/{recipe_id}/ingredient-line/{line_id}/substitute/{substitute_id}`
-  (the link row). Unknown recipe, or a line missing or of another recipe → 404; unknown
+  (the link row with `qty`/`unit`; POST takes an optional `{qty, unit}` body, no body =
+  nulls; an amount changes by DELETE then POST). Unknown recipe, or a line missing or of another recipe → 404; unknown
   substitute → 409; duplicate → 409; missing link on DELETE → 404.
 - No `/ingredient/{id}/substitute*` routes and no global `IngredientSubstitute` table.
   `GET /recipe` responses, grocery generation and the frontend are unchanged. All suites

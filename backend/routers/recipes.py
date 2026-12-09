@@ -19,6 +19,8 @@ from models.recipe import (
 from models.recipe_ingredient import RecipeIngredientLink
 from models.recipe_ingredient_substitute import (
     RecipeIngredientSubstitute,
+    RecipeIngredientSubstituteCreate,
+    RecipeIngredientSubstituteDetail,
     RecipeIngredientSubstitutePublic,
 )
 from models.recipe_instruction import RecipeInstruction, RecipeInstructionPublic
@@ -252,19 +254,22 @@ def delete_recipe(*, session: Session = Depends(get_session), recipe_id: int):
 
 @router.get(
     "/recipe/{recipe_id}/ingredient-line/{line_id}/substitutes/",
-    response_model=list[IngredientPublic],
+    response_model=list[RecipeIngredientSubstituteDetail],
 )
 def read_line_substitutes(
     *, session: Session = Depends(get_session), recipe_id: int, line_id: int
 ):
     _get_recipe_line(session, recipe_id, line_id)
     statement = (
-        select(Ingredient)
-        .join(RecipeIngredientSubstitute, RecipeIngredientSubstitute.substitute_id == Ingredient.id)
+        select(RecipeIngredientSubstitute, Ingredient)
+        .join(Ingredient, RecipeIngredientSubstitute.substitute_id == Ingredient.id)
         .where(RecipeIngredientSubstitute.recipe_ingredient_id == line_id)
         .order_by(Ingredient.id)
     )
-    return session.exec(statement).all()
+    return [
+        RecipeIngredientSubstituteDetail(ingredient=ingredient, qty=link.qty, unit=link.unit)
+        for link, ingredient in session.exec(statement).all()
+    ]
 
 
 @router.post(
@@ -272,7 +277,12 @@ def read_line_substitutes(
     response_model=RecipeIngredientSubstitutePublic,
 )
 def create_line_substitute(
-    *, session: Session = Depends(get_session), recipe_id: int, line_id: int, substitute_id: int
+    *,
+    session: Session = Depends(get_session),
+    recipe_id: int,
+    line_id: int,
+    substitute_id: int,
+    amount: RecipeIngredientSubstituteCreate | None = None,
 ):
     line = _get_recipe_line(session, recipe_id, line_id)
     # No DB CHECK can see the line's ingredient, so "not itself" is enforced here only.
@@ -280,7 +290,13 @@ def create_line_substitute(
         raise HTTPException(status_code=422, detail="An ingredient cannot substitute for itself.")
     if _line_substitute_exists(session, line_id, substitute_id):
         raise HTTPException(status_code=409, detail="Ingredient substitute already exists.")
-    link = RecipeIngredientSubstitute(recipe_ingredient_id=line_id, substitute_id=substitute_id)
+    amount = amount or RecipeIngredientSubstituteCreate()
+    link = RecipeIngredientSubstitute(
+        recipe_ingredient_id=line_id,
+        substitute_id=substitute_id,
+        qty=amount.qty,
+        unit=amount.unit,
+    )
     try:
         session.add(link)
         session.commit()
