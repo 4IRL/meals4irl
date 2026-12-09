@@ -60,7 +60,8 @@ F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase
 (F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
 and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
 up. F15, F21, F22 and F35 (Phase 6: per-day notes, planner outside-click, permanent
-founding user, per-user meals) already have one and are free-floating, runnable whenever the owner picks them up.
+founding user, per-user meals) already have one and are free-floating, runnable whenever
+the owner picks them up.
 Phase 5's recipe ingestion is F23 (the format) → F24 (shared draft review → save flow) →
 F25–F28 (one source each: pasted text, website URLs, cooking videos, photos); F23 has no
 prerequisites but sits after Phase 4 by phase order.
