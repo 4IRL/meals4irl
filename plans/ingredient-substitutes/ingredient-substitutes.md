@@ -253,12 +253,12 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
 - [x] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py -v`;
   all pass with no SAWarning in the output.
 
-### 3. Route: remove a substitute, and ingredient-delete cascade over HTTP (TDD)
+### 3. Route: remove a substitute, and ingredient-delete cascade over HTTP (TDD) - COMPLETE (2026-12-09)
 `DELETE /ingredient/{ingredient_id}/substitute/{substitute_id}`, plus the cascade seen through the
 existing `DELETE /ingredient/{id}`.
 
 **To-do:**
-- [ ] **Red.** Add to `backend/tests/test_ingredient_substitutes_router.py`. Add imports to the
+- [x] **Red.** Add to `backend/tests/test_ingredient_substitutes_router.py`. Add imports to the
   file: `from sqlmodel import select` and `from models.ingredient_substitute import IngredientSubstitute`
   (for the cascade test). Tests:
   - `test_remove_substitute_returns_link`: create A, B; POST (a, b); `DELETE /ingredient/{a}/substitute/{b}` →
@@ -272,7 +272,7 @@ existing `DELETE /ingredient/{id}`.
     `client.delete(f"/ingredient/{a}")` → 200; GET for c → `[]`; GET for b → `[]`; and
     `session.exec(select(IngredientSubstitute)).all() == []` (take `client, session`).
   Confirm the DELETE-route tests fail (405) and the cascade test passes already (DB cascade from step 1).
-- [ ] **Green.** Append to `backend/routers/ingredients.py`:
+- [x] **Green.** Append to `backend/routers/ingredients.py`:
   ```python
   @router.delete(
       "/ingredient/{ingredient_id}/substitute/{substitute_id}",
@@ -291,7 +291,7 @@ existing `DELETE /ingredient/{id}`.
   ```
   An unknown path `ingredient_id` also answers 404 `"Ingredient substitute not found."`: the link
   row is the resource (owner decision, review pass1-DD-3); no Ingredient pre-check.
-- [ ] Replace the comment above `create_ingredient` in `backend/routers/ingredients.py` with
+- [x] Replace the comment above `create_ingredient` in `backend/routers/ingredients.py` with
   exactly this block, so its FK list is true. Say nothing new about `RecipeIngredientLink` delete
   behavior beyond listing it (its silent ORM delete is a separate, deferred intake).
   ```python
@@ -303,7 +303,7 @@ existing `DELETE /ingredient/{id}`.
   # see database.enable_sqlite_foreign_keys). The substitute POST below does catch IntegrityError (FK, PK and
   # CHECK) because its ids are user-supplied.
   ```
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py tests/test_grocery_items_router.py -v`; all pass.
+- [x] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py tests/test_grocery_items_router.py -v`; all pass.
 
 ### 4. Verify All Tests Pass
 Run the full suites and check every Expected-end-state fact.

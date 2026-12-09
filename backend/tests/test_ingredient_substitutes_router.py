@@ -1,6 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
+
+from models.ingredient_substitute import IngredientSubstitute
 
 
 def _create_ingredient(client: TestClient, name: str) -> int:
@@ -100,3 +102,47 @@ def test_add_substitute_integrity_race_maps_unique_to_409(
     response = client.post(f"/ingredient/{a}/substitute/{b}")
     assert response.status_code == 409
     assert response.json() == {"detail": "Ingredient substitute already exists."}
+
+
+def test_remove_substitute_returns_link(client: TestClient) -> None:
+    a = _create_ingredient(client, "A-name")
+    b = _create_ingredient(client, "B-name")
+    assert client.post(f"/ingredient/{a}/substitute/{b}").status_code == 200
+    response = client.delete(f"/ingredient/{a}/substitute/{b}")
+    assert response.status_code == 200
+    assert response.json() == {"ingredient_id": a, "substitute_id": b}
+    assert client.get(f"/ingredient/{a}/substitutes/").json() == []
+
+
+def test_remove_missing_substitute_404(client: TestClient) -> None:
+    a = _create_ingredient(client, "A-name")
+    b = _create_ingredient(client, "B-name")
+    response = client.delete(f"/ingredient/{a}/substitute/{b}")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Ingredient substitute not found."}
+
+
+def test_remove_only_one_direction(client: TestClient) -> None:
+    a = _create_ingredient(client, "A-name")
+    b = _create_ingredient(client, "B-name")
+    assert client.post(f"/ingredient/{a}/substitute/{b}").status_code == 200
+    assert client.post(f"/ingredient/{b}/substitute/{a}").status_code == 200
+    response = client.delete(f"/ingredient/{a}/substitute/{b}")
+    assert response.status_code == 200
+    assert response.json() == {"ingredient_id": a, "substitute_id": b}
+    assert client.get(f"/ingredient/{a}/substitutes/").json() == []
+    assert [row["id"] for row in client.get(f"/ingredient/{b}/substitutes/").json()] == [a]
+
+
+def test_deleting_ingredient_removes_its_substitute_links(
+    client: TestClient, session: Session
+) -> None:
+    a = _create_ingredient(client, "A-name")
+    b = _create_ingredient(client, "B-name")
+    c = _create_ingredient(client, "C-name")
+    assert client.post(f"/ingredient/{a}/substitute/{b}").status_code == 200
+    assert client.post(f"/ingredient/{c}/substitute/{a}").status_code == 200
+    assert client.delete(f"/ingredient/{a}").status_code == 200
+    assert client.get(f"/ingredient/{c}/substitutes/").json() == []
+    assert client.get(f"/ingredient/{b}/substitutes/").json() == []
+    assert session.exec(select(IngredientSubstitute)).all() == []

@@ -31,8 +31,11 @@ def _substitute_integrity_detail(exc: IntegrityError) -> str:
 
 # Ingredient has no UNIQUE column and no outbound FKs, so create/update cannot raise IntegrityError from
 # user-supplied data and need no try/except 409 branch (see IngredientBase docstring). Delete is different:
-# RecipeIngredientLink and Product FK INTO Ingredient, so commit() on delete can raise IntegrityError
-# (FK enforcement is on project-wide; see database.enable_sqlite_foreign_keys).
+# RecipeIngredientLink, Product, GroceryListItem and IngredientSubstitute FK INTO Ingredient. Product blocks
+# the delete, so commit() on delete can raise IntegrityError (409 below); GroceryListItem and
+# IngredientSubstitute rows are removed by the DB's ON DELETE CASCADE (FK enforcement is on project-wide;
+# see database.enable_sqlite_foreign_keys). The substitute POST below does catch IntegrityError (FK, PK and
+# CHECK) because its ids are user-supplied.
 @router.post("/ingredient", response_model=IngredientPublic)
 def create_ingredient(*, session: Session = Depends(get_session), ingredient: IngredientCreate):
     db_ingredient = Ingredient.model_validate(ingredient)
@@ -160,3 +163,19 @@ def create_ingredient_substitute(
         session.rollback()
         raise HTTPException(status_code=409, detail=_substitute_integrity_detail(exc)) from exc
     return IngredientSubstitutePublic(ingredient_id=ingredient_id, substitute_id=substitute_id)
+
+
+@router.delete(
+    "/ingredient/{ingredient_id}/substitute/{substitute_id}",
+    response_model=IngredientSubstitutePublic,
+)
+def delete_ingredient_substitute(
+    *, session: Session = Depends(get_session), ingredient_id: int, substitute_id: int
+):
+    link = session.get(IngredientSubstitute, (ingredient_id, substitute_id))
+    if not link:
+        raise HTTPException(status_code=404, detail="Ingredient substitute not found.")
+    public = IngredientSubstitutePublic.model_validate(link)
+    session.delete(link)
+    session.commit()
+    return public
