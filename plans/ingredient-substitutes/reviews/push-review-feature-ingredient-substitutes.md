@@ -180,7 +180,7 @@ Explicit existence check, count folded into the post-rebuild verification, rollb
 
 ## Review 5
 Generated: 2026-12-09 15:03
-Comparison: origin/feature/ingredient-substitutes 8ab858531f2e17c3a5d1e4c35cd5b6f3cd8c0be6..d6a20053bb00e43b01600a5822313bfc0b1642ee
+Comparison: origin/feature/ingredient-substitutes 8ab85857011d3a9d88ca5358a20c0ff8b7366182..d6a20053bb00e43b01600a5822313bfc0b1642ee
 Verdict: **PUSHED WITH MINOR FINDINGS**
 
 Scope: optional substitute amount (qty, unit), owner decision 2026-12-09 (DD-10).
