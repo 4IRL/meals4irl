@@ -176,7 +176,7 @@ as the Verify box says, and never change the router.
 Build the modal test-first, one behaviour at a time (Red → Green → Refactor).
 
 **To-do:**
-- [ ] **Red.** Create `frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx`. Mock the
+- [x] (2026-12-09) **Red.** Create `frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx`. Mock the
   hooks with `ScanModal.test.tsx`'s pattern. Module level:
   `const scanState: { detected: { value: string; format: string } | null } = { detected: null };`,
   `const clearDetected = vi.fn(); const startCamera = vi.fn(); const stopCamera = vi.fn();`.
@@ -242,7 +242,7 @@ Build the modal test-first, one behaviour at a time (Red → Green → Refactor)
   (`vi.spyOn(console, 'error').mockImplementation(() => {})`), and assert the 409 path logs through
   `console.warn` (test 5). Run `npx vitest run frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx`
   and confirm it fails because the module does not exist.
-- [ ] **Green.** Create `frontend/components/Pantry/AttachBarcodeModal.tsx`:
+- [x] (2026-12-09) **Green.** Create `frontend/components/Pantry/AttachBarcodeModal.tsx`:
   - Props: `type AttachBarcodeModalProps = { product: Product; onClose: () => void; refreshPantry: () => void; }`.
     Write it as a `const AttachBarcodeModal = ({ product, onClose, refreshPantry }: AttachBarcodeModalProps) => {…}`
     arrow component, with `export default AttachBarcodeModal`.
@@ -301,9 +301,11 @@ Build the modal test-first, one behaviour at a time (Red → Green → Refactor)
       `bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50`;
       secondary `bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-50`.
   Run the test file until every test in it passes.
-- [ ] **Refactor.** Remove any duplication, keep the comments short and explanatory (the conflict
+- [x] (2026-12-09) **Refactor.** Remove any duplication, keep the comments short and explanatory (the conflict
   branch says why it never overwrites), then re-run the file plus `npm run typecheck` and
   `npm run lint` for zero errors.
+
+**Step 3 notes (2026-12-09):** Red confirmed (the test file failed to import the missing module). Green: `AttachBarcodeModal.test.tsx` 14 passed (tests 1-11, with 6a/6b, 9a/9b and the two dismiss paths of 10 as separate cases). Refactor: nothing to remove. Gates: vitest **44 files, 607 tests passed**; typecheck clean; lint 0 errors, 0 warnings. Three-agent review: all PASS, no fixes.
 
 ### 4. Pantry row action that opens the modal (TDD)
 Wire the row button and the conditional mount in `_Pantry.tsx`.
