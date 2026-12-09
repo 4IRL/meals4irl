@@ -470,6 +470,7 @@ describe('Pantry row actions', () => {
         );
 
         expect(await screen.findByText('Add failed')).toBeInTheDocument();
+        expect(console.error).toHaveBeenCalledWith('Add to grocery list error:', expect.any(Error));
         expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
         expect(
             screen.getByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
@@ -493,6 +494,30 @@ describe('Pantry row actions', () => {
             await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
         ).toBeInTheDocument();
         expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText("Couldn't check the grocery list.")).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Add to Grocery List: Black Beans' })
+        ).toBeInTheDocument();
+    });
+
+    it('disables Retry while the grocery list reloads', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedGrocery.getGroceryItems.mockRejectedValueOnce(new Error('grocery down'));
+        await renderPantry();
+        expect(await screen.findByText("Couldn't check the grocery list.")).toBeInTheDocument();
+
+        let resolveLoad: (lines: GroceryListItem[]) => void = () => {};
+        mockedGrocery.getGroceryItems.mockImplementationOnce(
+            () => new Promise<GroceryListItem[]>(resolve => { resolveLoad = resolve; })
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+        const retrying = await screen.findByRole('button', { name: 'Retrying…' });
+        expect(retrying).toBeDisabled();
+        fireEvent.click(retrying);
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+
+        await act(async () => { resolveLoad([]); });
         expect(screen.queryByText("Couldn't check the grocery list.")).not.toBeInTheDocument();
     });
 

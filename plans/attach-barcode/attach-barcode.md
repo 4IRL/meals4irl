@@ -381,7 +381,7 @@ Wire the row button and the conditional mount in `_Pantry.tsx`.
 Close the three open `PUSH-REVIEW-FINDINGS.md` items for `_Pantry.tsx`, plus the unmount guard.
 
 **To-do:**
-- [ ] **Red.** In `Pantry.test.tsx` (pass1-DD-1: extend the existing tests rather than duplicate them):
+- [x] (2026-12-09) **Red.** In `Pantry.test.tsx` (pass1-DD-1: extend the existing tests rather than duplicate them):
   1. Retry success path (finding **Test the Pantry grocery-list Retry success path**): extend the
      existing test `hides every button and offers Retry when the grocery list fails to load`. After
      its final assertion, add
@@ -402,7 +402,7 @@ Close the three open `PUSH-REVIEW-FINDINGS.md` items for `_Pantry.tsx`, plus the
      `Add failed` shows, add
      `expect(console.error).toHaveBeenCalledWith('Add to grocery list error:', expect.any(Error));`.
   Run the Pantry file and confirm that 2 and 3 fail and that 1 passes (it is not a Red test).
-- [ ] **Green.** In `_Pantry.tsx`:
+- [x] (2026-12-09) **Green.** In `_Pantry.tsx`:
   - Add `const [groceryLoading, setGroceryLoading] = useState<boolean>(false);`. In
     `loadGroceryList`, call `setGroceryLoading(true)` before the request, and in a `finally` call
     `if (grocerySeq === grocerySeqRef.current) setGroceryLoading(false)`.
@@ -416,8 +416,8 @@ Close the three open `PUSH-REVIEW-FINDINGS.md` items for `_Pantry.tsx`, plus the
     (the `_Groceries.tsx` L94/L171-174 pattern). In `addToGroceryList`, return after each `await`
     when `!mountedRef.current`, before any `setActionError` or `setActionBusy`.
   Run the Pantry file until it is green.
-- [ ] Run `npm run test && npm run typecheck && npm run lint`, all green.
-- [ ] Only after that gate passes, tick the three `_Pantry.tsx` findings in
+- [x] (2026-12-09) Run `npm run test && npm run typecheck && npm run lint`, all green.
+- [x] (2026-12-09) Only after that gate passes, tick the three `_Pantry.tsx` findings in
   `plans/PUSH-REVIEW-FINDINGS.md`, found by their bold titles: **Disable the Pantry grocery-list
   Retry while a load is in flight**, **Add `console.error` to `addToGroceryList`'s catch** and
   **Test the Pantry grocery-list Retry success path**. Change each `- [ ]` to `- [x]` and append
@@ -427,6 +427,8 @@ Close the three open `PUSH-REVIEW-FINDINGS.md` items for `_Pantry.tsx`, plus the
   `disables Retry while the grocery list reloads` (new); `shows a failed add in the action error spot and keeps the button` (extended) for the
   logging; `hides every button and offers Retry when the grocery list fails to load` (extended)
   for the Retry success path.
+
+**Step 5 notes (2026-12-09):** Red confirmed: the extended failed-add test (console.error assertion) and the new `disables Retry while the grocery list reloads` failed; the extended Retry success-path test passed on the unchanged code, as expected. Green: `Pantry.test.tsx` 44 passed. Gates: vitest **44 files, 614 tests passed**; typecheck clean; lint 0 errors, 0 warnings. The three `_Pantry.tsx` findings are ticked in `plans/PUSH-REVIEW-FINDINGS.md`. Three-agent review: all PASS, no fixes.
 
 ### 6. Verify all tests pass
 Run the full suites and META-PLAN's Verification fact.
