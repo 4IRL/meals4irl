@@ -109,7 +109,7 @@ Correctness minor's unmount guard. (asked, dd-261209-020)
 Install dependencies in this worktree (DD-7) and prove all four gates pass before any change.
 
 **To-do:**
-- [ ] From the worktree root `/home/rmila/Code/meals4irl-wt-attach-barcode`, run `npm ci --cache "$TMPDIR/npm-cache"` (this needs
+- [x] (2026-12-09) From the worktree root `/home/rmila/Code/meals4irl-wt-attach-barcode`, run `npm ci --cache "$TMPDIR/npm-cache"` (this needs
   `registry.npmjs.org`; the default cache `~/.npm/_cacache` is read-only in the sandbox, and a bare
   `npm ci` fails there with `npm error code EROFS` even when the registry is reachable). npm's
   `npm warn install-scripts` lines (esbuild's postinstall is skipped) are expected; an exit status of 0
@@ -119,7 +119,7 @@ Install dependencies in this worktree (DD-7) and prove all four gates pass befor
   naming a network denial only when the output shows one (a `<sandbox_violations>` entry for the
   registry, `ENOTFOUND`, `ECONNREFUSED` or `ETIMEDOUT`), end your final report with that same line, and stop. On a later run where the install succeeds,
   delete that marker line before ticking the box.
-- [ ] Create the backend venv: `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && python3 -m venv .venv && .venv/bin/pip install -r ../requirements/requirements.txt)`
+- [x] (2026-12-09) Create the backend venv: `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && python3 -m venv .venv && .venv/bin/pip install -r ../requirements/requirements.txt)`
   (the subshell keeps your working directory at the worktree root, so later root-relative commands
   such as `npm run …` still work; this applies to every `(cd backend && …)` command in this plan)
   (this needs `pypi.org` and `files.pythonhosted.org`). pip's warning that `~/.cache/pip` is not
@@ -129,13 +129,19 @@ Install dependencies in this worktree (DD-7) and prove all four gates pass befor
   `UNRESOLVED — requires user decision/action: venv install failed in the sandbox (<network denial | other>): <first pip error lines>`,
   applying the same network-denial rule as the box above.
   Never symlink the main checkout's `.venv`.
-- [ ] `git status --porcelain` lists neither `node_modules` nor `backend/.venv` (both are gitignored).
-- [ ] Baseline: run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest) && npm run test && npm run typecheck && npm run lint`.
+- [x] (2026-12-09) `git status --porcelain` lists neither `node_modules` nor `backend/.venv` (both are gitignored).
+- [x] (2026-12-09) Baseline: run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest) && npm run test && npm run typecheck && npm run lint`.
   Expect all green, with pytest's five expected skips (`tests/test_deferred_features.py`). Record the
   pytest and vitest pass counts in this step's notes. If anything fails on the untouched baseline,
   stop the same way as the first box (box unticked, marker directly under this box, the same line
   ending your final report, the marker deleted before ticking on a later run that passes) with
   `UNRESOLVED — requires user decision/action: baseline gate fails before any F10 change: <failing test/output>`.
+
+**Step 1 notes (2026-12-09):** `npm ci --cache "$TMPDIR/npm-cache"` exit 0 (only the expected esbuild
+`install-scripts` warning). venv created and requirements installed, exit 0. `git status --porcelain`
+lists neither `node_modules` nor `backend/.venv`. Baseline green: pytest **717 passed, 5 skipped**
+(all five in `tests/test_deferred_features.py`); vitest **43 files, 593 tests passed**; typecheck clean;
+lint 0 errors, 0 warnings.
 
 ### 2. Backend contract tests for attaching a barcode (DD-6)
 Pin down the PUT behaviour F10 relies on. These are characterization tests: the router already
