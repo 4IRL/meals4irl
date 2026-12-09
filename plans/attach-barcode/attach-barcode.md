@@ -141,7 +141,8 @@ the owner lookup as today and, when it finds the owner, shows the same conflict 
 button; when it cannot, it shows the existing fallback text (DD-1). Move calls
 `productsAPI.moveBarcode(product.id, { barcode: code, format })`, then `refreshPantry(); onClose();`
 on success; on failure it shows `Could not move barcode: <message>` in the modal and keeps it open.
-While Move is in flight the existing DD-10 lock applies (`saving`). Scan again clears the conflict
+While Move is in flight the existing DD-10 lock applies (`saving`), and the Move button reads
+`Moving…` (as Attach reads `Attaching…`). (assumed: dd-policy, dd-261209-055) Scan again clears the conflict
 and any error. Rule-backed parts: U6 (lock while pending), U7 (errors in the modal), U13 (the Move
 button names its target).
 
@@ -561,7 +562,9 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
     `getProductByBarcode.mockResolvedValueOnce(null).mockResolvedValueOnce(<owner>)` (a plain
     `mockResolvedValue(owner)` would show the conflict at detection and hide Attach). It now expects
     the conflict view (owner message without "This product was not changed.", plus a
-    `Move barcode to Strawberries` button) and `getProductByBarcode` called twice;
+    `Move barcode to Strawberries` button), `screen.queryByText(/This product was not changed/)`
+    null (pass2r-DD-3: kills keeping the old `setError` next to the new `setOwner`), and
+    `getProductByBarcode` called twice;
   - both fallback tests (owner lookup throwing, owner lookup null) keep expecting
     `${err.message} This product was not changed.` but expect `getProductByBarcode` called twice
     (scan time plus after the 409), not once;
@@ -569,15 +572,21 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
     (the scan-time lookup only), not `not.toHaveBeenCalled()`.
   The whitespace-only test needs no change (a blank code is never looked up). Add, each with its own
   render:
-  - the conflict shows on detection, before any Attach: owner message visible, no `Attach barcode`
-    button, `updateProduct` never called;
+  - the conflict shows on detection, before any Attach: with
+    `getProductByBarcode.mockResolvedValue({ ...strawberries, id: 9, name: 'Frozen Strawberries', brand: 'Dole', barcode: scannedCode })`,
+    `expect(await screen.findByRole('alert')).toHaveTextContent('Barcode 033383000016 already belongs to Frozen Strawberries (Dole).')`
+    (pass2r-DD-3: kills a dropped `role="alert"`), no `Attach barcode` button, `updateProduct`
+    never called;
   - while the lookup is pending, Attach is disabled and reads `Checking…`;
   - a lookup that throws logs `console.error('Barcode owner lookup error:', …)` and leaves Attach
     enabled;
   - Move calls `moveBarcode(5, { barcode: '033383000016', format: 'upc_a' })`, then `refreshPantry`
     then `onClose`;
-  - a Move failure shows `Could not move barcode: …` and keeps the modal open; Move and Scan again are
-    disabled while it is in flight;
+  - a Move failure shows `Could not move barcode: …` and keeps the modal open; while it is in
+    flight, the Move button reads `Moving…` (`findByRole('button', { name: 'Moving…' })`) and it
+    and Scan again are disabled (pass2r-DD-1); once the rejection settles and the failure shows,
+    `Move barcode to Strawberries`, `Scan again` and `Close scanner` are enabled again (pass2r-DD-2:
+    kills a `move()` whose `finally` does not reset `saving`);
   - Scan again from the conflict view clears it and restarts the camera;
   - the lookup returns the modal's own product (pass1r-DD-2): `scanState.detected` set to
     `{ value: scannedCode, format: 'upc_a' }`, `getProductByBarcode.mockResolvedValue({ ...strawberries, barcode: scannedCode })`,
@@ -588,7 +597,8 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
   - a stale lookup is ignored (pass1r-DD-2): `let resolveFirst!: (p: Product | null) => void;`,
     `getProductByBarcode.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; })).mockResolvedValueOnce(null)`;
     set `scanState.detected` to `{ value: scannedCode, format: 'upc_a' }` and render directly
-    (`const { rerender } = render(<AttachBarcodeModal product={strawberries} {...props} />)`), then
+    (`const props = { onClose: vi.fn(), refreshPantry: vi.fn() };`, the same props `renderModal()`
+    builds, then `const { rerender } = render(<AttachBarcodeModal product={strawberries} {...props} />)`), then
     set `scanState.detected = { value: '036200002506', format: 'ean_13' }` and `rerender(...)` the
     same element. Once `await screen.findByRole('button', { name: 'Attach barcode' })` is enabled,
     resolve the first lookup inside `await act(async () => { resolveFirst({ ...strawberries, id: 9, name: 'Frozen Strawberries', brand: 'Dole', barcode: scannedCode }); })`.
@@ -612,7 +622,8 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
   conflict view when `owner` is set (the owner message with `role="alert"`, and the Move button in
   place of Attach); Attach is disabled while `checking` and reads `Checking…`. The Move button carries
   the same `min-h-12` (and `disabled:opacity-50`) classes as its Attach and Scan again siblings (U14)
-  and is disabled while `saving`. Make the 409 branch of `attach()` set `owner` when the lookup finds
+  and is disabled while `saving`, when it reads `Moving…`
+  (`` saving ? 'Moving…' : `Move barcode to ${product.name}` ``, DD-18). Make the 409 branch of `attach()` set `owner` when the lookup finds
   an owner other than `product` (rename its local `owner` variable, e.g. to `found`, so it does not
   shadow the state), keeping the fallback text otherwise, and replace that branch's comment
   "report it, never overwrite or merge" with one matching DD-18 (show the conflict; only Move
@@ -659,7 +670,9 @@ the groceries-tab plan's DD-21).
   **Move barcode to Kerrygold butter** and **Scan again**, with no **Attach barcode** button (DD-18).
 - Move: tap **Move barcode to Kerrygold butter**. The modal closes; the Kerrygold butter row loses
   its **Attach barcode** action and the Strawberries row gains it, because Strawberries is now
-  barcode-less (DD-17).
+  barcode-less (DD-17). The Move writes the worktree's throwaway `backend/M4I.db` (never the main
+  checkout's). To re-run the check, Move the barcode back first: tap **Attach barcode** on
+  Strawberries, scan the package and tap **Move barcode to Strawberries**; nothing is deleted.
 - Optional, if a Ragu jar is at hand: tap **Attach barcode** on Strawberries and scan
   `036200002506`. The modal names the owner: "Barcode 036200002506 already belongs to Old World
   Style Traditional Spaghetti Sauce (Ragu)." Tap **Scan again**, then **Close scanner**: nothing

@@ -830,7 +830,8 @@ Owner amendment, 2026-12-09: after the real-phone test the owner revised the end
 conflicting barcode is shown at scan time, naming the Product that owns it, and the owner
 can acknowledge it and Move the barcode to the selected Product through a new atomic backend
 endpoint (`POST /product/{id}/barcode`; the previous owner becomes barcode-less). F10 is no
-longer frontend-only.
+longer frontend-only. Test-suite deltas now also include pytest for the move endpoint
+(`backend/tests/test_products_router.py`).
 
 **Test-suite deltas.** Vitest for the attach flow, including the conflict path.
 

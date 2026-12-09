@@ -410,3 +410,44 @@ The backend design and API layer are sound: the flush-then-set move, route place
 | Step 9 chain | 1 | full chain in scratch | pytest 724 passed / 5 skipped; vitest 623; typecheck and lint clean |
 | META-PLAN amendment | 6 | /run-feature Phase B brief and Phase C fold-back | Both readers see the amendment right after the Expected end state. Older F10 lines (Rank rationale, Open risks (a)) predate it, and it supersedes them; fold-back deletes the section. |
 | Human verification | 1 | the current throwaway database, read-only | The expected strings match the spec. Nothing is deleted. |
+
+## Review — 2026-12-09 (merge-gate revision, Pass 2)
+Plan snapshot: /home/rmila/Code/meals4irl-wt-attach-barcode plans/attach-barcode/attach-barcode.md sha 28788ff468e9990e40bca7cbde8ce8ac7c40f1da
+
+### Summary
+Pass 2 is clean: all six reviewers PASS, with 0 critical and 0 major findings. Every Pass 1 `[x]` was re-verified against the source and in full scratch builds of Steps 7 and 8. The remaining minor findings are applied below. The plan is ready for implementation.
+
+| # | Subagent | Verdict | Findings |
+|---|---|---|---|
+| 1 | Correctness & Accuracy | PASS | 0/0/1 (descriptive) |
+| 2 | Full-Stack Trace | PASS | 0/0/2 |
+| 3 | Ordering & Cleanup | PASS | 0/0/1 |
+| 4 | Integration & Conventions | PASS | 0/0/2 |
+| 5 | Verification & Coverage | PASS | 0/0/2 |
+| 6 | Completeness & Risk | PASS | 0/0/3 |
+
+### To-Do: Mechanical Fixes (auto-applied)
+- [x] [Step 8] The Attach-time 409 test asserts the old "This product was not changed." suffix is gone. _(applied by fixing subagent)_
+- [x] [Step 8] The stale-lookup test defines its own `props` instead of spreading an undefined one. _(applied by fixing subagent)_
+
+### Design Decisions
+- **pass2r-DD-1** [Step 8] Move button's label while in flight: **Chosen:** `Moving…`, matching `Attaching…` (assumed: dd-policy, dd-261209-055)
+- **pass2r-DD-2** [Step 8] The Move-failure test asserts the controls re-enable: **Chosen:** add the assertions (assumed: dd-policy, dd-261209-056)
+- **pass2r-DD-3** [Step 8] Tighten the conflict tests (suffix absent; `role="alert"`): **Chosen:** tighten both (assumed: dd-policy, dd-261209-057)
+
+#### Self-check evidence
+| Edit | Check | Input | Result |
+|---|---|---|---|
+| Moving… label | 1, 2 | Green; static-label mutant | 22/22; mutant killed |
+| Move-failure re-enable | 1, 2 | Green; mutant whose `finally` doesn't reset `saving` | killed |
+| Conflict tests | 2 | duplicated old `setError`; dropped `role="alert"` | both killed |
+| Stale-lookup props | 1 | tsc and vitest | clean; test passes |
+| META-PLAN amendment and Human verification | 7 | prose | anchor-lint: 0 problems |
+
+### Descriptive cleanup: 2 fixed, 0 dropped
+META-PLAN's F10 amendment now names the pytest deltas. Human verification now says how to re-run the Move check without deleting anything.
+
+### Missed-Finding Root Causes
+Pass 2 found only minor findings on text that Pass 1 examined. These are the Move pending label, the stale-lookup `props`, and weak assertions in the conflict tests. They were not logged, because the review_due ledger logs critical misses only.
+
+Step 7: skipped (nested; the caller reviews assumed decisions).
