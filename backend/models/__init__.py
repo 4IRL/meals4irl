@@ -1,8 +1,8 @@
 from . import recipe_ingredient  # noqa: F401
+from . import recipe_ingredient_substitute  # noqa: F401
 from . import recipe_instruction  # noqa: F401
 from . import recipe_kind  # noqa: F401
 from . import ingredient  # noqa: F401
-from . import ingredient_substitute  # noqa: F401
 from . import recipe  # noqa: F401
 from . import room  # noqa: F401
 from . import store  # noqa: F401
@@ -14,7 +14,6 @@ from . import daily_note  # noqa: F401
 from . import grocery_list_item  # noqa: F401
 
 from .ingredient import Ingredient
-from .ingredient_substitute import IngredientSubstitute, IngredientSubstitutePublic
 from .pantry import PantryItem
 from .product import Product
 from .room import Room
@@ -27,6 +26,10 @@ from .recipe import (
     RecipePublicFull,
 )
 from .recipe_ingredient import RecipeIngredientLink, RecipeIngredientLinkCreate
+from .recipe_ingredient_substitute import (
+    RecipeIngredientSubstitute,
+    RecipeIngredientSubstitutePublic,
+)
 from .recipe_instruction import (
     RecipeInstruction,
     RecipeInstructionNestedCreate,

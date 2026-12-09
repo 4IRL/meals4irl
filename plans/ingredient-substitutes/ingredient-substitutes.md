@@ -1,10 +1,15 @@
-# Ingredient Substitutes Link Table (F8)
+# Per-Recipe Ingredient Substitutes Link Table (F8)
 
 ## Summary
-Add a backend-only `IngredientSubstitute` link table that records "`substitute_id` can stand in
-for `ingredient_id`" (one direction), plus three routes to list, add and remove substitutes of an
-ingredient. It backs a later swap UI; no UI, no grocery-generation use and no live-DB migration
-(the table is additive, so `create_all` creates it on the next start).
+Add a backend-only `RecipeIngredientSubstitute` link table that records "`substitute_id` can
+stand in for this recipe ingredient line's ingredient, in that recipe only" (one direction),
+plus three routes under `/recipe/{recipe_id}/ingredient-line/{line_id}/` to list, add and remove
+a line's substitutes. Substitutes are per recipe line, not global (owner, 2026-12-09: butter may
+stand in for oil in one recipe and not in another). Steps 1–3 first built a global
+`IngredientSubstitute` table; Step 5 replaced it before merge. It backs a later swap UI; no UI,
+no grocery-generation use, no change to `GET /recipe` responses and no live-DB migration (the
+table is additive, so `create_all` creates it on the next start; the global table never reached
+the live DB).
 
 ## Research Findings
 - **Model pattern.** SQLModel 0.0.14's `Field` has no `ondelete` and raises `RuntimeError` when
@@ -43,6 +48,16 @@ ingredient. It backs a later swap UI; no UI, no grocery-generation use and no li
   so any later DDL change needs a table-rebuild script. A reverted F8 leaves an inert, empty
   table, by decision (as F11 recorded for `grocerylistitem`). Per Standing invariant 3, take the
   online backup before pulling the merge and restarting the backend.
+- **Link-id stability (Step 5).** `RecipeIngredientLink` has a surrogate `id` (unique on
+  `(recipe_id, ingredient_id, order)`, so one recipe may list the same ingredient on two lines).
+  `PUT /recipe/{id}` only applies scalar recipe fields (`RecipeUpdate`) and never recreates
+  lines, so a line id is stable for the line's life and safe to key substitutes on. Deleting a
+  recipe (`DELETE /recipe/{id}`) or an ingredient (`DELETE /ingredient/{id}`) removes its
+  `RecipeIngredientLink` rows through the ORM M2M secondary (`Recipe.ingredients` /
+  `Ingredient.used_in_recipes`, a SQL DELETE), so the `recipe_ingredient_id` FK's `ON DELETE
+  CASCADE` removes their substitute rows; both are tested over HTTP. The table-rebuild script
+  `rebuild_recipe_mealplan_tables.py` rebuilds `recipeingredientlink` with `foreign_keys` OFF,
+  so it does not cascade (invariant 12 must keep it that way).
 - **Out of scope, noted.** Deleting an Ingredient used by a recipe silently deletes its
   `RecipeIngredientLink` rows (ORM M2M), contrary to the comment above `create_ingredient` in `routers/ingredients.py`;
   blocking such deletes is an owner-deferred intake recorded in project memory
@@ -55,28 +70,62 @@ ingredient. It backs a later swap UI; no UI, no grocery-generation use and no li
 ### DD-1 — Ingredient delete: cascade or block?
 **Chosen:** cascade: both FKs are `ON DELETE CASCADE` (asked, dd-261209-006).
 
-### DD-2 — How to reject self-substitution
-**Chosen:** both a DB `CheckConstraint("ingredient_id <> substitute_id", name="ck_ingredientsubstitute_not_self")`
+### DD-2 — How to reject self-substitution (revised in Step 5)
+Originally: both a DB `CheckConstraint("ingredient_id <> substitute_id", name="ck_ingredientsubstitute_not_self")`
 and a router 422 checked before any DB access (asked, dd-261209-007).
+**Chosen:** router 422 `"An ingredient cannot substitute for itself."` only, checked after
+loading the line (substitute_id equal to the line's `ingredient_id`) and before the insert; no
+CHECK constraint, since a CHECK cannot see the line's ingredient (assumed: dd-policy, dd-261209-048).
 
 ### DD-3 — Grocery generation uses substitutes?
 **Chosen:** no. `services/grocery_generation.py` is untouched; at F8's fold-back, queue a
 `/new-feature` intake for "grocery generation uses substitutes" (asked, dd-261209-008).
 
-### DD-4 — Status for unknown ids on POST
-**Chosen:** a missing path `{ingredient_id}` → 404 `"Ingredient not found."` (pre-checked, as on
-every ingredient route); a missing `substitute_id` → the FK violation → 409
-`"Substitute ingredient does not exist."` (asked, dd-261209-011; detail text reworded by push review 1 to name the substitute side).
+### DD-4 — Status for unknown ids (revised in Step 5)
+Originally: a missing path `{ingredient_id}` → 404 `"Ingredient not found."`; a missing
+`substitute_id` → the FK violation → 409 `"Substitute ingredient does not exist."` (asked,
+dd-261209-011; detail text reworded by push review 1 to name the substitute side).
+**Chosen:** the same rule (unknown path parent → 404, unknown substitute → 409) on the new
+routes: missing recipe → 404 `"Recipe not found."`; missing line, or a line of another recipe →
+404 `"Recipe ingredient not found."`; unknown `substitute_id` → FK violation → 409
+`"Substitute ingredient does not exist."`; duplicate → 409 `"Ingredient substitute already exists."`
+(pre-check plus the PK violation on a race); other IntegrityError → 409
+`"Database integrity constraint violated."`; DELETE of a missing link → 404
+`"Ingredient substitute not found."` (asked, dd-261209-011, carried to the new routes per DD-8).
 
 ### DD-5 — Response shapes
 **Chosen:** `GET /ingredient/{id}/substitutes/` returns `list[IngredientPublic]` (the substitute
 ingredients, ordered by id); `POST` and `DELETE` return the link row as
 `IngredientSubstitutePublic` `{ingredient_id: int, substitute_id: int}`, which inherits both
 fields from `IngredientSubstituteBase` (asked, dd-261209-012; Base per review pass1-DD-2).
+Step 5 keeps the same shapes on the new routes: `list[IngredientPublic]` and
+`RecipeIngredientSubstitutePublic` `{recipe_ingredient_id: int, substitute_id: int}`.
+
+### DD-6 — Global or per-recipe substitutes?
+**Chosen:** per recipe ingredient line, not global: a substitute holds only for one line of one
+recipe (asked, dd-261209-045).
+
+### DD-7 — Table shape for per-line substitutes
+**Chosen:** new `RecipeIngredientSubstitute` in `backend/models/recipe_ingredient_substitute.py`
+(`XBase` → `X(table=True)` → `XPublic`), composite PK `(recipe_ingredient_id, substitute_id)`,
+`recipe_ingredient_id` FK → `recipeingredientlink.id` and `substitute_id` FK → `ingredient.id`,
+both `ON DELETE CASCADE`; the global `IngredientSubstitute` model is deleted, with no migration
+(assumed: dd-policy, dd-261209-046).
+
+### DD-8 — Where the routes live
+**Chosen:** `routers/recipes.py`: `GET /recipe/{recipe_id}/ingredient-line/{line_id}/substitutes/`
+and `POST|DELETE /recipe/{recipe_id}/ingredient-line/{line_id}/substitute/{substitute_id}`; the
+three `/ingredient/{id}/substitute*` routes are removed (assumed: dd-policy, dd-261209-047).
+
+### DD-9 — Quantity/unit on a substitute, and recipe responses
+**Chosen:** no `qty`/`unit` on the substitute row and no change to `GET /recipe` responses; a
+later swap-UI feature adds those (assumed: dd-policy, dd-261209-049).
 
 ## Steps
 
 ### 1. Model: `IngredientSubstitute` table (TDD) - COMPLETE (2026-12-09)
+> Superseded: Step 5 replaced this step's global design with per-recipe-line substitutes; kept as history.
+
 Add the table with its composite PK, cascading FKs and self-check, proven by model-level tests.
 
 **To-do:**
@@ -158,6 +207,8 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
   test in the file passes with no SAWarning in the output.
 
 ### 2. Routes: list and add substitutes (TDD) - COMPLETE (2026-12-09)
+> Superseded: Step 5 replaced this step's global design with per-recipe-line substitutes; kept as history.
+
 `GET /ingredient/{ingredient_id}/substitutes/` and `POST /ingredient/{ingredient_id}/substitute/{substitute_id}`.
 
 **To-do:**
@@ -256,6 +307,8 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
   all pass with no SAWarning in the output.
 
 ### 3. Route: remove a substitute, and ingredient-delete cascade over HTTP (TDD) - COMPLETE (2026-12-09)
+> Superseded: Step 5 replaced this step's global design with per-recipe-line substitutes; kept as history.
+
 `DELETE /ingredient/{ingredient_id}/substitute/{substitute_id}`, plus the cascade seen through the
 existing `DELETE /ingredient/{id}`.
 
@@ -334,17 +387,73 @@ Run the full suites and check every Expected-end-state fact.
     `git diff --name-only main...HEAD` and `git status --porcelain` under `frontend/` and
     `backend/services/` print nothing (no frontend fix was needed)
 
+### 5. Rework: per-recipe substitutes (owner decision 2026-12-09) - COMPLETE (2026-12-09)
+Replace the global `IngredientSubstitute` design of Steps 1–3 with per-recipe-line substitutes
+(DD-6..DD-9, revised DD-2 and DD-4). Nothing had merged, so the old table, routes and tests are
+deleted outright (no migration; the table never reached the live DB).
+
+**To-do:**
+- [x] **Red.** Delete `backend/tests/test_ingredient_substitutes_model.py` and
+  `backend/tests/test_ingredient_substitutes_router.py`; add
+  `backend/tests/test_recipe_ingredient_substitutes_model.py` (round trip; duplicate PK →
+  `UNIQUE`; unknown `recipe_ingredient_id` and unknown `substitute_id` → `FOREIGN KEY`; a raw
+  `DELETE FROM recipeingredientlink` cascades; deleting the substitute `Ingredient` cascades;
+  `PRAGMA foreign_key_list(recipeingredientsubstitute)` shows `recipe_ingredient_id` →
+  `recipeingredientlink.id` and `substitute_id` → `ingredient.id`, both `CASCADE`) and
+  `backend/tests/test_recipe_ingredient_substitutes_router.py` (list empty; unknown recipe,
+  unknown line and another recipe's line → 404; add returns the link; list in id order with
+  `IngredientPublic` keys; the same ingredient in two recipes, and on two lines of one recipe,
+  keeps separate lists; self → 422; duplicate → 409; unknown substitute → 409 with the exact
+  text; race via monkeypatched `_line_substitute_exists` → 200 then 409; non-integer path ids →
+  422; delete returns the link and empties the list; delete missing → 404; delete through
+  another recipe's line → 404; `DELETE /recipe/{id}`, `DELETE /ingredient/{substitute}` and
+  `DELETE /ingredient/{line ingredient}` remove the matching rows). Confirmed they failed at
+  collection (`ModuleNotFoundError: models.recipe_ingredient_substitute`).
+- [x] **Green, model.** Add `backend/models/recipe_ingredient_substitute.py`
+  (`RecipeIngredientSubstituteBase`, `RecipeIngredientSubstitute(table=True)` with both
+  `sa_column=Column(Integer, ForeignKey(..., ondelete="CASCADE"), primary_key=True)` columns
+  and no CHECK, `RecipeIngredientSubstitutePublic`); delete `backend/models/ingredient_substitute.py`;
+  in `backend/models/__init__.py` swap the module import and the re-export (table and Public
+  classes, no Base).
+- [x] **Green, routes.** In `backend/routers/recipes.py` add helpers `_get_recipe_line` (404
+  `"Recipe not found."` / `"Recipe ingredient not found."`), `_line_substitute_exists` and
+  `_substitute_integrity_detail` (built on `is_fk_violation`), and the GET, POST and DELETE
+  routes (POST: 422 self check after loading the line, duplicate pre-check, insert with
+  rollback and `raise ... from exc` on IntegrityError, `model_validate(link)`; DELETE:
+  serialize before delete). No fixed path conflicts with a parameterized sibling. Remove the
+  three substitute routes, their helpers and imports from `backend/routers/ingredients.py` and
+  rewrite the FK comment above `create_ingredient` to list the real inbound FKs
+  (`RecipeIngredientLink`, `Product`, `GroceryListItem`, `RecipeIngredientSubstitute` via
+  `substitute_id`, and the cascade into `recipeingredientsubstitute` via `recipeingredientlink`).
+  No delete path needed a fix: the ORM M2M deletes of link rows reach the new FK's cascade.
+- [x] **Verify.** `cd backend && .venv/bin/pytest`; `npm run test`, `npm run typecheck`,
+  `npm run lint`; a word-boundary grep for `IngredientSubstitute`, `IngredientSubstitutePublic`,
+  `ingredient_substitute`, `ingredientsubstitute` and `_substitute_exists` under `backend/`
+  (outside `.venv`) prints nothing.
+  - ✅ pytest: 745 passed, 5 skipped (deferred DailyNote), 0 failed (28 new substitute tests)
+  - ✅ vitest: 43 files, 593 tests passed; typecheck and lint exit 0
+  - ✅ old names gone; `services/grocery_generation.py` and `frontend/` untouched
+
 ## Fold-back notes (for META-PLAN)
 For the fold-back session after F8 merges:
 - **Deferred follow-up / intake:** "Grocery generation uses substitutes" (DD-3, owner
   2026-12-09): run `/new-feature` at fold-back if still applicable.
 - **Owner-deferred intake** recorded in project memory `pending-intake-ingredient-delete-guard`
   (not yet in META-PLAN): block `DELETE /ingredient/{id}` while recipes use it (today the ORM
-  silently deletes `RecipeIngredientLink` rows). Phase 3, right after F8, soft: F8; it must leave
-  F8's substitute cascade alone. The owner deferred it to the F8/F10 fold-back: run it in the
+  silently deletes `RecipeIngredientLink` rows, and with them, by cascade, those lines'
+  `recipeingredientsubstitute` rows). Phase 3, right after F8, soft: F8; it must leave F8's
+  substitute cascade alone (both `ON DELETE CASCADE` FKs of `recipeingredientsubstitute` stay). The owner deferred it to the F8/F10 fold-back: run it in the
   fold-back session once both F8 and F10 have merged (if F10 is still open, leave it for F10's).
-- **Standing invariant 12:** extend its rationale: with FKs on, an `ingredient` rebuild's
-  `DROP TABLE` would also cascade-delete `ingredientsubstitute` rows.
+- **Standing invariant 12:** extend it to rebuilds of `recipeingredientlink` too
+  (`rebuild_recipe_mealplan_tables.py` already turns FKs off) and its rationale: with FKs on,
+  the `DROP TABLE` of an `ingredient` rebuild or of a `recipeingredientlink` rebuild would also
+  cascade-delete `recipeingredientsubstitute` rows.
+- **Intake: substitute swap UI** (run `/new-feature` at fold-back): show, add and remove a
+  recipe line's substitutes inside the Recipe create/edit page, per ingredient line (not a
+  separate screen; owner, 2026-12-09). The substitute picker is a dropdown that excludes the
+  line's own ingredient, so the UI guards "not itself" at assignment time; the router 422 stays
+  as the backstop. Optionally a `qty`/`unit` on the substitute (DD-9) and the substitutes in
+  `GET /recipe` responses.
 - Deferred follow-up (review of Step 2, triage dd-261209-041): an integer path id above SQLite's
   int64 range (e.g. `2**63`) makes the driver raise `OverflowError` → 500 on every ingredient
   route, the new substitute routes included; fix across routers (e.g. a shared bounded path-id

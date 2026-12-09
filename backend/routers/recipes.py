@@ -17,6 +17,10 @@ from models.recipe import (
     RecipeUpdate,
 )
 from models.recipe_ingredient import RecipeIngredientLink
+from models.recipe_ingredient_substitute import (
+    RecipeIngredientSubstitute,
+    RecipeIngredientSubstitutePublic,
+)
 from models.recipe_instruction import RecipeInstruction, RecipeInstructionPublic
 from models.recipe_instruction_segments import RefSegmentCreate
 from routers._utils import apply_update, is_fk_violation
@@ -37,6 +41,31 @@ def _integrity_detail(exc: IntegrityError, fk_detail: str) -> str:
     if "UNIQUE constraint failed: recipe.title" in str(exc.orig):
         return "Recipe already exists."
     return "Recipe violates a database constraint."
+
+
+def _get_recipe_line(session: Session, recipe_id: int, line_id: int) -> RecipeIngredientLink:
+    """Load ingredient line `line_id` of recipe `recipe_id`, or raise 404 for an unknown recipe,
+    an unknown line, or a line that belongs to a different recipe."""
+    if not session.get(Recipe, recipe_id):
+        raise HTTPException(status_code=404, detail="Recipe not found.")
+    line = session.get(RecipeIngredientLink, line_id)
+    if not line or line.recipe_id != recipe_id:
+        raise HTTPException(status_code=404, detail="Recipe ingredient not found.")
+    return line
+
+
+def _line_substitute_exists(session: Session, line_id: int, substitute_id: int) -> bool:
+    return session.get(RecipeIngredientSubstitute, (line_id, substitute_id)) is not None
+
+
+def _substitute_integrity_detail(exc: IntegrityError) -> str:
+    # The line was loaded just before the insert, so an FK violation here is the unknown
+    # substitute ingredient; a UNIQUE (composite PK) violation is a duplicate the pre-check missed.
+    if is_fk_violation(exc):
+        return "Substitute ingredient does not exist."
+    if "UNIQUE" in str(exc.orig).upper():
+        return "Ingredient substitute already exists."
+    return "Database integrity constraint violated."
 
 
 def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePublicFull:
@@ -219,3 +248,60 @@ def delete_recipe(*, session: Session = Depends(get_session), recipe_id: int):
         session.rollback()
         raise HTTPException(status_code=409, detail="Recipe is referenced by another resource.")
     return recipe
+
+
+@router.get(
+    "/recipe/{recipe_id}/ingredient-line/{line_id}/substitutes/",
+    response_model=list[IngredientPublic],
+)
+def read_line_substitutes(
+    *, session: Session = Depends(get_session), recipe_id: int, line_id: int
+):
+    _get_recipe_line(session, recipe_id, line_id)
+    statement = (
+        select(Ingredient)
+        .join(RecipeIngredientSubstitute, RecipeIngredientSubstitute.substitute_id == Ingredient.id)
+        .where(RecipeIngredientSubstitute.recipe_ingredient_id == line_id)
+        .order_by(Ingredient.id)
+    )
+    return session.exec(statement).all()
+
+
+@router.post(
+    "/recipe/{recipe_id}/ingredient-line/{line_id}/substitute/{substitute_id}",
+    response_model=RecipeIngredientSubstitutePublic,
+)
+def create_line_substitute(
+    *, session: Session = Depends(get_session), recipe_id: int, line_id: int, substitute_id: int
+):
+    line = _get_recipe_line(session, recipe_id, line_id)
+    # No DB CHECK can see the line's ingredient, so "not itself" is enforced here only.
+    if substitute_id == line.ingredient_id:
+        raise HTTPException(status_code=422, detail="An ingredient cannot substitute for itself.")
+    if _line_substitute_exists(session, line_id, substitute_id):
+        raise HTTPException(status_code=409, detail="Ingredient substitute already exists.")
+    link = RecipeIngredientSubstitute(recipe_ingredient_id=line_id, substitute_id=substitute_id)
+    try:
+        session.add(link)
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=_substitute_integrity_detail(exc)) from exc
+    return RecipeIngredientSubstitutePublic.model_validate(link)
+
+
+@router.delete(
+    "/recipe/{recipe_id}/ingredient-line/{line_id}/substitute/{substitute_id}",
+    response_model=RecipeIngredientSubstitutePublic,
+)
+def delete_line_substitute(
+    *, session: Session = Depends(get_session), recipe_id: int, line_id: int, substitute_id: int
+):
+    _get_recipe_line(session, recipe_id, line_id)
+    link = session.get(RecipeIngredientSubstitute, (line_id, substitute_id))
+    if not link:
+        raise HTTPException(status_code=404, detail="Ingredient substitute not found.")
+    removed_link = RecipeIngredientSubstitutePublic.model_validate(link)
+    session.delete(link)
+    session.commit()
+    return removed_link
