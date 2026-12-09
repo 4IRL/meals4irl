@@ -157,11 +157,11 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
 - [x] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_model.py -v`; every
   test in the file passes with no SAWarning in the output.
 
-### 2. Routes: list and add substitutes (TDD)
+### 2. Routes: list and add substitutes (TDD) - COMPLETE (2026-12-09)
 `GET /ingredient/{ingredient_id}/substitutes/` and `POST /ingredient/{ingredient_id}/substitute/{substitute_id}`.
 
 **To-do:**
-- [ ] **Red.** Create `backend/tests/test_ingredient_substitutes_router.py` with an HTTP helper
+- [x] **Red.** Create `backend/tests/test_ingredient_substitutes_router.py` with an HTTP helper
   `_create_ingredient(client, name) -> int` (`client.post("/ingredient", json={"name": name})`,
   assert 200, return `response.json()["id"]`). Throughout Steps 2 and 3, "create A, B, C" means
   `a = _create_ingredient(client, "A-name")`, `b = …"B-name"`, `c = …"C-name"`. Tests:
@@ -195,7 +195,7 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
   Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py -v` and confirm
   the new tests fail: the HTTP tests with 404 (no route matches yet) and the race test with
   AttributeError (`routers.ingredients._substitute_exists` does not exist yet).
-- [ ] **Green.** In `backend/routers/ingredients.py`:
+- [x] **Green.** In `backend/routers/ingredients.py`:
   - Imports: add `from models.ingredient_substitute import IngredientSubstitute, IngredientSubstitutePublic`
     and change `from routers._utils import apply_update` to `from routers._utils import apply_update, is_fk_violation`.
   - Add module-level helpers below `router = APIRouter(...)`:
@@ -250,7 +250,7 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
     ```
     (The missing `substitute_id` is deliberately not pre-checked: it surfaces as the FK
     violation → 409, per DD-4. The self check comes first so the DB CHECK is a backstop, per DD-2.)
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py -v`;
+- [x] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py -v`;
   all pass with no SAWarning in the output.
 
 ### 3. Route: remove a substitute, and ingredient-delete cascade over HTTP (TDD)
@@ -337,6 +337,10 @@ For the fold-back session after F8 merges:
   fold-back session once both F8 and F10 have merged (if F10 is still open, leave it for F10's).
 - **Standing invariant 12:** extend its rationale: with FKs on, an `ingredient` rebuild's
   `DROP TABLE` would also cascade-delete `ingredientsubstitute` rows.
+- Deferred follow-up (review of Step 2, triage dd-261209-041): an integer path id above SQLite's
+  int64 range (e.g. `2**63`) makes the driver raise `OverflowError` → 500 on every ingredient
+  route, the new substitute routes included; fix across routers (e.g. a shared bounded path-id
+  type) in a later feature.
 
 ## Status
 finished: false
