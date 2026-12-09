@@ -1,3 +1,6 @@
+> **STATUS: Merged** `fd94c30` (#56). Frozen — historical record, do not edit.
+> **Outcome:** F13: the Groceries tab (store-ordered list, check-off with 15 s Undo, up/down reorder instead of drag-and-drop per DD-1, manual add, generate notices) and Pantry's "Add to Grocery List". F14 hooks its restock into this check-off; F34 adds delete + qty edit.
+
 # Groceries Tab (F13)
 
 ## Summary

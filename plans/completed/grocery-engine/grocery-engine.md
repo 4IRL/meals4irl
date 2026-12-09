@@ -1,3 +1,6 @@
+> **STATUS: Merged** `6456279` (#49). Frozen — historical record, do not edit.
+> **Outcome:** F12: `POST /grocery_items/generate?start_date=` diffs the week's recipe needs against pantry + unchecked lines, writes only `generated` lines, reports `manualConflicts`/unresolved needs. Its shortfall contract (kept in META-PLAN) is what F14, F34 and F35 build on.
+
 # F12 — Grocery generation engine (visible week)
 
 ## Summary

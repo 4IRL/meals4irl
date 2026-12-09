@@ -1,3 +1,6 @@
+> **STATUS: Merged** `75e6a6b` (#52). Frozen — historical record, do not edit.
+> **Outcome:** F19: Store CRUD router (`/store`, `/stores/`) and the Utils StoreManager card; UNIQUE(name), 409 on a referenced delete. F20 assigns products to these stores.
+
 # Store Manager (F19)
 
 ## Summary
