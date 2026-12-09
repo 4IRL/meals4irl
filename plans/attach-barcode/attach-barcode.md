@@ -647,9 +647,11 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
 
 ### 9. Verify all tests pass (revision)
 **To-do:**
-- [ ] Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest) && npm run test && npm run typecheck && npm run lint`
+- [x] (2026-12-09) Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest) && npm run test && npm run typecheck && npm run lint`
   (META-PLAN's Verification fact, cwd-safe) and record each gate's counts here. Fix any failure
   before marking the plan finished.
+
+**Step 9 notes (2026-12-09):** pytest 724 passed, 5 skipped (the deferred DailyNote contracts), 1 third-party DeprecationWarning (starlette/anyio); vitest 44 files, 623 tests passed; typecheck (`tsc -b`) and lint (`eslint .`) clean; `npm run build` succeeded with only the expected >500 kB chunk-size warning. No failures, nothing to fix.
 
 ## Human verification (owner, at the /run-feature merge gate)
 Not executor steps: no executor box relays these checks, and the `## Status` line
@@ -685,5 +687,5 @@ the groceries-tab plan's DD-21).
   `real-phone scan check: passed on <date>, <device>`, as F10's Expected end state requires.
 
 ## Status
-finished: false
+finished: true
 real-phone scan check: pending (owner, at the /run-feature merge gate)
