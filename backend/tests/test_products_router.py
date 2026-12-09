@@ -225,6 +225,29 @@ def test_put_product_duplicate_barcode_returns_409(client):
     assert "036200002506" in response.json()["detail"]
 
 
+def test_put_product_attaches_barcode_to_barcode_less_product(client):
+    _seed_ingredient(client)
+    product_id = client.post("/product", json={"name": "Strawberries", "ingredient_id": 1}).json()["id"]
+    response = client.put(f"/product/{product_id}", json={"barcode": "033383000016", "format": "upc_a"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["barcode"] == "033383000016"
+    assert body["format"] == "upc_a"
+    assert body["name"] == "Strawberries"
+
+
+def test_put_duplicate_barcode_onto_barcode_less_product_leaves_it_null(client):
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    product_id = client.post("/product", json={"name": "Strawberries", "ingredient_id": 1}).json()["id"]
+    response = client.put(f"/product/{product_id}", json={"barcode": "036200002506", "format": "ean_13"})
+    assert response.status_code == 409
+    assert "036200002506" in response.json()["detail"]
+    stored = client.get(f"/product/{product_id}").json()
+    assert stored["barcode"] is None
+    assert stored["format"] is None
+
+
 def test_put_product_orphan_ingredient_id_returns_409(client):
     _seed_ingredient(client)
     client.post("/product", json=_full_product_payload())

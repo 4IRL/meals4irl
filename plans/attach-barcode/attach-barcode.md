@@ -149,25 +149,28 @@ behaves this way, so they should pass at once. A failure means the assumed contr
 as the Verify box says, and never change the router.
 
 **To-do:**
-- [ ] In `backend/tests/test_products_router.py`, after `test_put_product_duplicate_barcode_returns_409`,
+- [x] (2026-12-09) In `backend/tests/test_products_router.py`, after `test_put_product_duplicate_barcode_returns_409`,
   add `test_put_product_attaches_barcode_to_barcode_less_product`. Call `_seed_ingredient(client)`;
   `product_id = client.post("/product", json={"name": "Strawberries", "ingredient_id": 1}).json()["id"]`;
   `response = client.put(f"/product/{product_id}", json={"barcode": "033383000016", "format": "upc_a"})`.
   Assert `status_code == 200`, `response.json()["barcode"] == "033383000016"`,
   `response.json()["format"] == "upc_a"` and `response.json()["name"] == "Strawberries"` (the other
   fields are kept).
-- [ ] Add `test_put_duplicate_barcode_onto_barcode_less_product_leaves_it_null`. Call
+- [x] (2026-12-09) Add `test_put_duplicate_barcode_onto_barcode_less_product_leaves_it_null`. Call
   `_seed_ingredient(client)`; `client.post("/product", json=_full_product_payload())` (owns
   `036200002506`); `product_id = client.post("/product", json={"name": "Strawberries", "ingredient_id": 1}).json()["id"]`;
   PUT `{"barcode": "036200002506", "format": "ean_13"}` to it. Assert 409, assert `"036200002506"` is
   in `detail`, then `client.get(f"/product/{product_id}").json()` has `barcode is None` and
   `format is None`.
-- [ ] Verify: `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest tests/test_products_router.py -v)`.
+- [x] (2026-12-09) Verify: `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest tests/test_products_router.py -v)`.
   Both new tests pass, and so does the rest of the file. If either new test fails, the assumed
   contract is wrong: never change the router. Leave this box unticked, write directly under it
   `UNRESOLVED — requires user decision/action: F10 PUT contract test fails against the unchanged router: <test name + assertion output>`,
   end your final report with that same line, and stop. On a later run where both tests pass, delete
   that marker line before ticking the box.
+
+**Step 2 notes (2026-12-09):** both characterization tests pass against the unchanged router;
+`tests/test_products_router.py` 88 passed.
 
 ### 3. AttachBarcodeModal: scan, review, attach, conflict (TDD)
 Build the modal test-first, one behaviour at a time (Red → Green → Refactor).
