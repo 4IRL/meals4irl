@@ -4,10 +4,14 @@
 A pantry row whose Product has no barcode gets an "Attach barcode" action. It opens a full-screen
 scanner (reusing `useCamera`, `useScanLoop`, `ScannerView` and `BarcodeResult`), shows the scanned
 code for review, and on **Attach** saves it through the existing `PUT /product/{id}`
-(`productsAPI.updateProduct`). A barcode that already belongs to another Product (409) is reported,
-naming that Product, and never overwritten. The work is frontend-only, plus two backend tests that
-pin down the PUT contract it relies on, and it folds in three open #56 Pantry minors from the same
-file. META-PLAN feature F10; branch `feature/attach-barcode`.
+(`productsAPI.updateProduct`). Steps 1 to 6 built that, plus two backend tests that pin down the
+PUT contract, and folded in three open #56 Pantry minors from the same file. At the merge gate the
+owner revised the conflict path after a real-phone test (DD-16 to DD-18, Steps 7 to 9): a barcode
+that already belongs to another Product is shown at scan time, naming that Product, and is never
+overwritten silently. Tapping **Move barcode to <this product>** acknowledges it and moves the
+barcode through a new atomic backend endpoint, `POST /product/{product_id}/barcode`, which leaves
+the previous owner barcode-less. F10 is therefore no longer frontend-only. META-PLAN feature F10;
+branch `feature/attach-barcode`.
 
 ## Research Findings
 - **Hooks are reusable as-is.** `useCamera()` (no args) returns `{ cameraActive, supported,
@@ -116,7 +120,12 @@ the merge gate. (asked, dd-261209-042)
 Product in one transaction. If another Product owns the barcode, its `barcode` and `format` are
 cleared (it becomes barcode-less, so it can get a new barcode later), the clear is flushed, and then
 the target gets `barcode` and `format`; one `commit()`. No half-done state if anything fails.
-(asked, dd-261209-043)
+(asked, dd-261209-043) A Move changes only those two columns on the previous owner (`barcode` and
+`format` become null). Its name, brand and other fields, its pantry items and its grocery-list
+items stay as they were: `PantryItem.product_id` and `GroceryListItem.product_id` reference
+`product.id`, and nothing else is keyed on `Product.barcode`. Applies C12: a target that gained a
+barcode on another device meanwhile is overwritten by Move; rare cross-device race accepted, no
+guard. (assumed: dd-policy, dd-261209-052)
 
 ### DD-18 — Scan-time conflict view (frontend)
 **Chosen:** as soon as a non-blank code is detected, the modal looks it up with
@@ -484,32 +493,56 @@ other owner in the same transaction.
 **To-do:**
 - [ ] **Red.** In `backend/tests/test_products_router.py`, reusing the file's helpers
   (`_seed_ingredient`, `_full_product_payload`) and the `client` fixture, add:
-  - `test_move_barcode_takes_it_from_the_owner`: product A owns `036200002506`, product B has none;
+  - `test_move_barcode_takes_it_from_the_owner`: create the barcode-less target B first
+    (`{**_full_product_payload(), "barcode": None, "format": None}`), then owner A with
+    `036200002506`, and assert `A.id > B.id`, with a one-line comment on why: SQLAlchemy orders
+    UPDATEs by primary key, so only the router's explicit `flush()` clears A before B takes the
+    barcode (with B created second the test passes even without the flush).
     `POST /product/{B}/barcode` with `{"barcode": "036200002506", "format": "upc_a"}` returns 200
     with B's `barcode`/`format` set; a GET of A shows `barcode` and `format` are None.
   - `test_move_barcode_to_product_when_unowned`: no owner; the POST returns 200 and sets it on B.
   - `test_move_barcode_onto_its_current_owner_is_a_no_op`: POST to A with A's own barcode returns 200
     and A keeps it.
-  - `test_move_barcode_unknown_product_returns_404`.
-  - `test_move_barcode_blank_returns_422`: `{"barcode": "   "}` returns 422 and changes nothing.
+  - `test_move_barcode_unknown_product_returns_404`: `POST /product/999/barcode` returns 404 with
+    `detail == "Product not found."` (the detail matters: before the route exists, Starlette already
+    answers 404 with `{"detail": "Not Found"}`).
+  - `test_move_barcode_blank_returns_422`: `{"barcode": "   "}` returns 422 and the owner keeps its
+    barcode.
   Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest tests/test_products_router.py -v)`
-  and confirm the new tests fail (404/405 from the missing route) and the existing ones pass.
+  and confirm every new test fails and the existing ones pass. With no route, every POST gets
+  Starlette's 404 `{"detail": "Not Found"}`: the three move tests fail on `404 == 200`, the 404 test
+  on its `detail` (`'Not Found' == 'Product not found.'`), the blank test on `404 == 422`.
 - [ ] **Green.** In `backend/models/product.py`, add `class ProductBarcodeMove(SQLModel)` with
   `barcode: str` and `format: str | None = None`, applying the module's `_normalize_barcode` as a
-  `field_validator("barcode", mode="before")`, plus an after-validator that raises `ValueError` when
-  the normalized barcode is None (so a blank value is a 422, never a stored null). In
-  `backend/routers/products.py`, add `move_barcode` on `@router.post("/product/{product_id}/barcode",
-  response_model=ProductPublic)`: 404 `"Product not found."` when the target is missing; look up the
-  owner with `select(Product).where(Product.barcode == data.barcode)`; when an owner exists and is not
-  the target, set its `barcode = None` and `format = None`, `session.add(owner)`, `session.flush()`;
-  then set the target's `barcode`/`format`, `session.add`, `commit()`, `refresh()` and return it. Wrap
-  the writes in the router's existing `IntegrityError` → `rollback()` → 409 pattern
-  (`_integrity_detail`). Re-run the file's tests: all pass.
-- [ ] **Frontend API.** Add `ProductBarcodeMove` (`{ barcode: string; format?: string | null }`) to
-  `frontend/types/MealPlanTypes.ts` beside `ProductUpdate`, as its wire mirror, and
-  `moveBarcode(productId, body): Promise<Product>` to `frontend/api/productsAPI.ts`
-  (`POST`, `` `/product/${productId}/barcode` ``, `JSON.stringify(body)`), with a one-line comment
-  that it clears the barcode from any other owner.
+  `field_validator("barcode", mode="before")`. No after-validator: `_normalize_barcode` turns a blank
+  value into None and the `str` type then rejects it (`string_type`), so a blank barcode is a 422,
+  never a stored null. In `backend/routers/products.py`, add `ProductBarcodeMove` to the
+  `from models.product import ...` line, and add `move_barcode` on
+  `@router.post("/product/{product_id}/barcode", response_model=ProductPublic)`, registered before the
+  `delete_product` route: 404 `"Product not found."` when the target is missing; look up the
+  owner with `select(Product).where(Product.barcode == data.barcode)`; then, inside one `try`: when an
+  owner exists and is not the target, set its `barcode = None` and `format = None`,
+  `session.add(owner)`, `session.flush()`; then set the target's `barcode`/`format`, `session.add`,
+  `commit()`, `refresh()` and return it. The `try` covers the flush and the commit, using the router's
+  existing `except IntegrityError as exc:` → `session.rollback()` → `HTTPException(409,
+  detail=_integrity_detail(exc, data.barcode))` pattern. Re-run the file's tests: all pass. (Removing
+  the `flush()` makes `test_move_barcode_takes_it_from_the_owner` fail with `409 == 200`.)
+- [ ] **Frontend API.** Red first (pass1r-DD-1): in `frontend/api/__tests__/productsAPI.test.ts`'s
+  `describe('productsAPI CRUD requests', …)`, after `updateProduct PUTs a partial update to /product/{id}`
+  and following its shape, add
+  `it('moveBarcode POSTs the barcode to /product/{id}/barcode', …)`: `await productsAPI.moveBarcode(5, { barcode: '036200002506', format: 'upc_a' });`
+  then `expect(fetchMock).toHaveBeenCalledWith('/api/product/5/barcode', expect.objectContaining({ method: 'POST', body: JSON.stringify({ barcode: '036200002506', format: 'upc_a' }) }))`.
+  Run `npx vitest run frontend/api/__tests__/productsAPI.test.ts` and confirm only this test fails,
+  with `TypeError: productsAPI.moveBarcode is not a function`. Then add `ProductBarcodeMove` (`{ barcode: string; format?: string | null }`) to
+  `frontend/types/MealPlanTypes.ts` after `ProductUpdate`, as the wire mirror of the backend
+  `ProductBarcodeMove`, and `moveBarcode(productId: number, body: ProductBarcodeMove): Promise<Product>`
+  to `frontend/api/productsAPI.ts` (`POST`, `` `/product/${productId}/barcode` ``,
+  `JSON.stringify(body)`), with a one-line comment that it clears the barcode from any other owner.
+  Update the file's import line to
+  `import { Product, ProductBarcodeMove, ProductCreate, ProductUpdate } from "@/types/MealPlanTypes";`.
+  Re-run `npx vitest run frontend/api/__tests__/productsAPI.test.ts`: all pass. Then run
+  `cd /home/rmila/Code/meals4irl-wt-attach-barcode && npm run typecheck && npm run lint`: both
+  clean.
 
 ### 8. Frontend: scan-time conflict and Move (TDD, DD-18)
 Look up the scanned code as soon as it is detected, show the owner, and offer the Move override.
@@ -517,11 +550,25 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
 **To-do:**
 - [ ] **Red.** In `frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx`, add
   `moveBarcode: vi.fn()` to the `productsAPI` mock and make `getProductByBarcode` resolve `null` by
-  default in `beforeEach` (the modal now calls it on every detection). Update the existing 409 test(s)
-  that expect "This product was not changed." when an owner is found: they now expect the conflict
-  view (owner message plus a `Move barcode to Strawberries` button). Keep the fallback test (owner
-  lookup null or throwing) expecting `${err.message} This product was not changed.`. Add, each with
-  its own render:
+  default in `beforeEach`, after its `mockReset()` (the modal now calls it on every non-blank
+  detection), and reset `moveBarcode` there too. The scan-time lookup holds Attach at `Checking…`
+  right after render, so update every existing test that reaches the Attach button:
+  - make `clickAttach()` async: `fireEvent.click(await screen.findByRole('button', { name: 'Attach barcode' }))`,
+    and `await clickAttach()` at every call site;
+  - "shows the scanned code with Attach and Scan again" becomes `async` and finds `Attach barcode`
+    with `await screen.findByRole(...)` instead of `getByRole`;
+  - the owner-found 409 test ("names the owning product on a 409") becomes the Attach-time race:
+    `getProductByBarcode.mockResolvedValueOnce(null).mockResolvedValueOnce(<owner>)` (a plain
+    `mockResolvedValue(owner)` would show the conflict at detection and hide Attach). It now expects
+    the conflict view (owner message without "This product was not changed.", plus a
+    `Move barcode to Strawberries` button) and `getProductByBarcode` called twice;
+  - both fallback tests (owner lookup throwing, owner lookup null) keep expecting
+    `${err.message} This product was not changed.` but expect `getProductByBarcode` called twice
+    (scan time plus after the 409), not once;
+  - "reports a non-409 failure without an owner lookup" expects `getProductByBarcode` called once
+    (the scan-time lookup only), not `not.toHaveBeenCalled()`.
+  The whitespace-only test needs no change (a blank code is never looked up). Add, each with its own
+  render:
   - the conflict shows on detection, before any Attach: owner message visible, no `Attach barcode`
     button, `updateProduct` never called;
   - while the lookup is pending, Attach is disabled and reads `Checking…`;
@@ -532,23 +579,56 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
   - a Move failure shows `Could not move barcode: …` and keeps the modal open; Move and Scan again are
     disabled while it is in flight;
   - Scan again from the conflict view clears it and restarts the camera;
-  - a 409 at Attach time (lookup returned null, then the PUT 409s and the second lookup finds the
-    owner) shows the conflict view with the Move button.
+  - the lookup returns the modal's own product (pass1r-DD-2): `scanState.detected` set to
+    `{ value: scannedCode, format: 'upc_a' }`, `getProductByBarcode.mockResolvedValue({ ...strawberries, barcode: scannedCode })`,
+    `renderModal()`; `await waitFor(() => expect(getProductByBarcode).toHaveBeenCalledWith(scannedCode))`,
+    then `await screen.findByRole('button', { name: 'Attach barcode' })` is enabled and neither
+    `queryByText(/already belongs to/)` nor `queryByRole('button', { name: /Move barcode/ })`
+    finds anything (kills the mutant `if (result) setOwner(result)`);
+  - a stale lookup is ignored (pass1r-DD-2): `let resolveFirst!: (p: Product | null) => void;`,
+    `getProductByBarcode.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; })).mockResolvedValueOnce(null)`;
+    set `scanState.detected` to `{ value: scannedCode, format: 'upc_a' }` and render directly
+    (`const { rerender } = render(<AttachBarcodeModal product={strawberries} {...props} />)`), then
+    set `scanState.detected = { value: '036200002506', format: 'ean_13' }` and `rerender(...)` the
+    same element. Once `await screen.findByRole('button', { name: 'Attach barcode' })` is enabled,
+    resolve the first lookup inside `await act(async () => { resolveFirst({ ...strawberries, id: 9, name: 'Frozen Strawberries', brand: 'Dole', barcode: scannedCode }); })`.
+    Assert `queryByText(/already belongs to/)` is null, Attach is still enabled, and
+    `getProductByBarcode` was called the second time with `'036200002506'` (kills removing the
+    `cancelled` check);
+  (The Attach-time 409 case is the updated owner-found test above.)
   Run `npx vitest run frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx` and confirm
-  the new and updated tests fail and the rest pass.
+  the new tests, the updated 409 test, both fallback tests and the non-409 test fail, and the rest
+  pass. The async `clickAttach()` and `findByRole` edits already pass against the current component
+  (they only wait longer), so those tests stay green in Red.
 - [ ] **Green.** In `frontend/components/Pantry/AttachBarcodeModal.tsx`: add `owner` (`Product | null`)
-  and `checking` state; an effect keyed on `code` that, for a non-blank code, sets `checking`, awaits
-  `getProductByBarcode(code)`, and sets `owner` when the result exists and `result.id !== product.id`,
-  ignoring a result that arrives after unmount or after the code changed (a `cancelled` flag in the
-  effect cleanup); render the DD-18 conflict view when `owner` is set; make the 409 branch of
-  `attach()` set `owner` when the lookup finds one (keeping the fallback text otherwise); add
-  `move()` mirroring `attach()`'s try/catch/finally shape with `productsAPI.moveBarcode`; make
+  and `checking` state; an effect with deps exactly `[code, product.id]` (it reads nothing else;
+  `[code]` alone draws a `react-hooks/exhaustive-deps` warning for `product.id`) that, for a non-blank
+  code, sets `checking`, calls `getProductByBarcode(code)`, and sets `owner` when the result exists
+  and `result.id !== product.id`, ignoring a result that arrives after unmount or after the code
+  changed (a `cancelled` flag set in the effect cleanup). `checking` is cleared in three places: it
+  is never set for a blank code (the effect returns early), the cleanup sets it `false` (cancel), and
+  the lookup's `finally` sets it `false` when not cancelled (settle). A thrown lookup is logged with
+  `console.error('Barcode owner lookup error:', err)` and leaves `owner` null. Render the DD-18
+  conflict view when `owner` is set (the owner message with `role="alert"`, and the Move button in
+  place of Attach); Attach is disabled while `checking` and reads `Checking…`. The Move button carries
+  the same `min-h-12` (and `disabled:opacity-50`) classes as its Attach and Scan again siblings (U14)
+  and is disabled while `saving`. Make the 409 branch of `attach()` set `owner` when the lookup finds
+  an owner other than `product` (rename its local `owner` variable, e.g. to `found`, so it does not
+  shadow the state), keeping the fallback text otherwise, and replace that branch's comment
+  "report it, never overwrite or merge" with one matching DD-18 (show the conflict; only Move
+  overrides it). Add `move()` mirroring `attach()`'s try/catch/finally shape with
+  `productsAPI.moveBarcode(product.id, { barcode: code, format: detected.format })`; make
   `scanAgain()` also clear `owner`. Keep DD-10's lock (`saving`) for Move. Re-run the test file: all
   pass.
 - [ ] **Pantry check.** In `frontend/components/Pantry/__tests__/Pantry.test.tsx`, make the mocked
-  `getProductByBarcode` resolve `null` in the top-level `beforeEach` (alongside the existing resets) so
-  the attach success-path test stays deterministic, and run
-  `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx`: all pass.
+  `getProductByBarcode` reset and resolve `null` in the top-level `beforeEach` (alongside the existing
+  resets) so the attach success-path test stays deterministic. In that test ("attaches the scanned
+  barcode, closes the dialog and drops the row's action"), click Attach through
+  `await within(dialog).findByRole('button', { name: 'Attach barcode' })` instead of `getByRole`: the
+  null default alone does not fix it, since Attach reads `Checking…` until the lookup settles. Run
+  `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx`: all pass. Then run
+  `cd /home/rmila/Code/meals4irl-wt-attach-barcode && npm run test && npm run typecheck && npm run lint`:
+  all green.
 
 ### 9. Verify all tests pass (revision)
 **To-do:**
@@ -561,26 +641,29 @@ Not executor steps: no executor box relays these checks, and the `## Status` lin
 `real-phone scan check: pending` records the gate until the owner runs them (pass1-DD-2, following
 the groceries-tab plan's DD-21).
 - Run the check from this worktree, `/home/rmila/Code/meals4irl-wt-attach-barcode` (branch
-  `feature/attach-barcode`), never from the main checkout: the worktree has no `backend/M4I.db`, so
-  the backend's lifespan creates `backend/M4I.db` here and seeds it (a throwaway, gitignored by
-  `*.db*`). The main checkout's `M4I.db` holds household data and is never touched. Stop any other
-  dev server on ports 8000 and 5173 first.
+  `feature/attach-barcode`), never from the main checkout. The worktree's `backend/M4I.db` is the
+  throwaway seeded database from the owner's first phone test (gitignored by `*.db*`); keep it, and
+  nothing is deleted. Read-only on 2026-12-09 its products were: "Old World Style Traditional
+  Spaghetti Sauce" (Ragu) with `036200002506`, "Strawberries" with `650174042506` (attached in that
+  first test) and "Kerrygold butter" with no barcode, each with one pantry row. The main checkout's
+  `M4I.db` holds household data and is never touched. Stop any other dev server on ports 8000 and
+  5173 first.
 - Start `npm run dev:all:lan` at the worktree root (README "Mobile dev (LAN + HTTPS)"), and open
   `https://<LAN-IP>:5173` on the phone. Per that README section, `dev:lan` exposes the dev server
   and the whole unauthenticated API to every device on the network, so run it only on the household
   Wi-Fi; if you opened firewall rules or changed the network profile to reach the phone, undo them
   afterwards with the section's **Revert** commands.
-- Open Pantry and tap **Attach barcode** on a seeded barcode-less row: "Strawberries" or
-  "Kerrygold butter". Scan a real barcode (any packaged item at hand), check the code shown, and tap
-  **Attach barcode**. The modal closes, and the row (and every other row of that Product) loses
-  the action.
-- Conflict: tap **Attach barcode** on the other barcode-less row and scan `036200002506`, the code
-  the seeded "Old World Style Traditional Spaghetti Sauce" (Ragu) owns (or the barcode just
-  attached in the previous check). Right after the scan, before tapping anything, the modal says
-  "Barcode … already belongs to <name> (<brand>)." and offers **Move barcode to <this product>** and
-  **Scan again** (DD-18).
-- Move: tap **Move barcode to <this product>**. The modal closes; this row loses its action and the
-  previous owner (if it is in the pantry) gains it, because it is now barcode-less (DD-17).
+- Conflict at scan time: open Pantry, where only "Kerrygold butter" shows **Attach barcode**. Tap
+  it and scan the Strawberries package (`650174042506`). Right after the scan, before tapping
+  anything, the modal says "Barcode 650174042506 already belongs to Strawberries." and offers
+  **Move barcode to Kerrygold butter** and **Scan again**, with no **Attach barcode** button (DD-18).
+- Move: tap **Move barcode to Kerrygold butter**. The modal closes; the Kerrygold butter row loses
+  its **Attach barcode** action and the Strawberries row gains it, because Strawberries is now
+  barcode-less (DD-17).
+- Optional, if a Ragu jar is at hand: tap **Attach barcode** on Strawberries and scan
+  `036200002506`. The modal names the owner: "Barcode 036200002506 already belongs to Old World
+  Style Traditional Spaghetti Sauce (Ragu)." Tap **Scan again**, then **Close scanner**: nothing
+  changes (Strawberries keeps its action, Ragu keeps its barcode).
 - The owner records the result at the merge gate by replacing the pending line in `## Status` with
   `real-phone scan check: passed on <date>, <device>`, as F10's Expected end state requires.
 

@@ -319,3 +319,94 @@ even on an untouched test. The fresh venv that Step 1 builds passes, which confi
 | The Retry success-path test was taken as missing from an open harvested finding; it already exists | major | research-4:test-infra | not logged (review_due: critical only) |
 
 Step 7: skipped (nested; the caller reviews assumed decisions).
+
+## Review — 2026-12-09 (merge-gate revision, Pass 1)
+Plan snapshot: /home/rmila/Code/meals4irl-wt-attach-barcode plans/attach-barcode/attach-barcode.md sha 56f703ca699d06314ad764fca3a51e12bd5c459b
+
+Scope: the revision the owner asked for at the merge gate, after a real-phone test: the DD-1 note, DD-16 to DD-18, Steps 7 to 9, Human verification and Status. Steps 1 to 6 are implemented and merged into PR #61.
+
+### Summary
+The backend design and API layer are sound: the flush-then-set move, route placement, and the proxy and trailing-slash rules all check out. Step 8 underspecified the test fallout from the scan-time lookup. Step 7's Red gate could not be met, and its move test did not pin the flush. Steps 7 and 8 had no typecheck or lint gate. All of these were fixed mechanically. Five design decisions were settled: three assumed, two asked.
+
+### Subagent Results
+
+| # | Subagent | Verdict | Findings |
+|---|---|---|---|
+| 1 | Correctness & Accuracy | FAIL | 0 critical, 2 major, 3 minor |
+| 2 | Full-Stack Trace | FAIL | 0 critical, 1 major, 3 minor |
+| 3 | Ordering & Cleanup | FAIL | 0 critical, 2 major, 4 minor |
+| 4 | Integration & Conventions | FAIL | 0 critical, 1 major, 5 minor |
+| 5 | Verification & Coverage | FAIL | 0 critical, 3 major, 3 minor |
+| 6 | Completeness & Risk | FAIL | 0 critical, 3 major, 5 minor |
+
+### Findings
+
+#### Major (should fix)
+- **[Step 8] The scan-time lookup breaks about 10 existing tests** _(Subagents #1, #2, #3, #5, #6)_: the button reads `Checking…` right after render, so the synchronous `clickAttach` and `getByRole('Attach barcode')` fail. The lookup call counts change, and the Pantry attach test fails too. The Red and Pantry-check boxes listed only the 409 test and a null default.
+- **[Step 7] The 404 test passes in Red** _(Subagents #4, #1, #2, #3, #5)_: a missing route already returns 404 `Not Found`.
+- **[Step 7] The move test passes without the flush** _(Subagents #5, #1, #2)_: SQLAlchemy orders UPDATEs by primary key, so the target must be created before the owner.
+- **[Steps 7, 8] No typecheck or lint gate before Step 9** _(Subagent #3)_.
+- **[Step 7] No productsAPI request test for `moveBarcode`** _(Subagents #5, #6)_: DD-1 below.
+- **[Human verification] The script assumes a fresh database** _(Subagent #6)_: DD-4 below.
+- **[META-PLAN] F10's Expected end state is stale** _(Subagent #6)_: DD-5 below.
+
+#### Minor (nice to fix)
+- [Step 7] The after-validator is unreachable, because `barcode: str` already returns 422.
+- [Step 7] The try scope, 409 detail and import lines were unstated.
+- [Step 7] The `moveBarcode` parameter types and import were unstated.
+- [Step 8] The exhaustive-deps array was unspecified.
+- [Step 8] When `checking` clears was unspecified.
+- [Step 8] The Move button's `min-h-12` and the stale 409 comment were unspecified.
+- [Step 8] The `moveBarcode` mock was not reset.
+- [Step 8] The self-owner and stale-lookup guards were untested: DD-2.
+- [Step 7] A target that gained a barcode elsewhere: DD-3, rule C12.
+
+#### Descriptive (deferred to final cleanup)
+- [DD-17] Does not say what a Move leaves on the previous owner.
+- [Summary] Still says report-only and frontend-only.
+
+### To-Do: Mechanical Fixes (auto-applied)
+- [x] [Step 8] Red and Pantry-check boxes list every touch point:
+  - async `clickAttach` with `findByRole`, and test 2 via `findByRole`;
+  - the Attach-time 409 test uses `mockResolvedValueOnce(null)` then the owner;
+  - lookup counts in the fallback and non-409 tests;
+  - Pantry's `findByRole`, and the `moveBarcode` reset.
+
+  Red expectation from the dry-run: 10 fail, 54 pass. Green: 64/64, and 44/44 for Pantry. _(applied by fixing subagent)_
+- [x] [Step 7] The 404 test asserts `detail == "Product not found."`. The move test creates the target first and the owner second, and fails when the flush is removed (`409 == 200`). The after-validator is dropped. Try scope, 409 detail, import line and registration order are spelled out. Red: 5 failed. Green: 93 passed. _(applied by fixing subagent)_
+- [x] [Steps 7, 8] Added a typecheck and lint gate to Step 7's Frontend API box, and `npm run test && npm run typecheck && npm run lint` to Step 8's Pantry-check box. Also covers typed `moveBarcode` and its import, deps `[code, product.id]` (verified by eslint), when `checking` clears, Move's `min-h-12`, and the 409 comment and local rename. _(applied by fixing subagent)_
+
+### Design Decisions
+
+#### pass1r-DD-1: [Step 7] productsAPI request test for `moveBarcode`
+**Labels:** kind=dd category=testing reversible=yes rework=low · Recommended: 1 (add the test)
+**Chosen:** Add the test (assumed: dd-policy, dd-261209-050)
+
+#### pass1r-DD-2: [Step 8] Tests for the self-owner check and the stale-lookup guard
+**Labels:** kind=dd category=testing reversible=yes rework=low · Recommended: 1 (add both)
+**Chosen:** Add both tests (assumed: dd-policy, dd-261209-051)
+
+#### pass1r-DD-3: [Step 7] Move onto a target that gained a barcode on another device
+**Labels:** kind=dd category=approach reversible=yes rework=low · Rule C12
+**Chosen:** Accept the race, with no guard: applies C12 (assumed: dd-policy, dd-261209-052)
+
+#### pass1r-DD-4: [Human verification] The throwaway database is already partly barcoded
+**Labels:** kind=dd category=docs-wording reversible=yes rework=low · Recommended: 1
+**Chosen:** Rewrite the script for the current database; nothing is deleted (asked, dd-261209-053)
+
+#### pass1r-DD-5: [META-PLAN] Record the owner's revision of F10's end state
+**Labels:** kind=dd category=docs-wording reversible=yes rework=low · Recommended: 1
+**Chosen:** A dated owner-amendment note in F10's META-PLAN section, plus the plan's Summary (asked, dd-261209-054)
+- [x] [Step 7] Replaced the stored count in the Red gate ("all five") with "every new test fails". _(applied by whole-document re-run)_
+- [x] [Step 8] Both DD-2 tests set `scanState.detected` to `{ value: scannedCode, format: 'upc_a' }`, not a bare string. _(applied by whole-document re-run)_
+
+#### Self-check evidence
+| Edit | Check | Input | Result |
+|---|---|---|---|
+| Step 7 backend tests | 1, 2, 7 | Red/Green in scratch; flush mutant | Red: 5 failed as described. Green: 93 passed. The no-flush mutant fails the owner-move test (`409 == 200`). |
+| DD-1 productsAPI test | 1 | Red/Green | Red: `moveBarcode is not a function`. Green: 13 passed. |
+| Step 8 test sweep + DD-2 | 1, 2, 7 | Red/Green; self-owner and cancelled mutants | Red: 12 fail (the new and updated tests), 10 pass. Green: 22/22, and Pantry 44/44. Each mutant is killed. |
+| Gates, typing, deps | 1, 7 | tsc and eslint in scratch | exit 0; no exhaustive-deps warning with `[code, product.id]` |
+| Step 9 chain | 1 | full chain in scratch | pytest 724 passed / 5 skipped; vitest 623; typecheck and lint clean |
+| META-PLAN amendment | 6 | /run-feature Phase B brief and Phase C fold-back | Both readers see the amendment right after the Expected end state. Older F10 lines (Rank rationale, Open risks (a)) predate it, and it supersedes them; fold-back deletes the section. |
+| Human verification | 1 | the current throwaway database, read-only | The expected strings match the spec. Nothing is deleted. |
