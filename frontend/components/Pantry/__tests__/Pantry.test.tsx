@@ -233,25 +233,38 @@ describe('Pantry room column and filter', () => {
     });
 });
 
+// Clicks the first row's X, then confirms the archive dialog.
+function archiveFirstRow() {
+    fireEvent.click(screen.getAllByLabelText('Archive item')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+}
+
 describe('Pantry row actions', () => {
-    it('archives a row via the X button after confirm', async () => {
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
+    it('asks in an in-app dialog, then archives the row on Archive', async () => {
         mockedPantry.updatePantry.mockResolvedValue({ ...sauceItem, listed: false });
         await renderPantry();
 
         fireEvent.click(screen.getAllByLabelText('Archive item')[0]);
 
+        const dialog = screen.getByRole('alertdialog', { name: 'Archive item?' });
+        expect(dialog).toHaveTextContent('Archive this item? It can be restored via "Show archived".');
+        expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+
         await waitFor(() =>
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { listed: false })
         );
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     });
 
-    it('does not archive when the confirm is declined', async () => {
-        vi.spyOn(window, 'confirm').mockReturnValue(false);
+    it('does not archive when the dialog is cancelled', async () => {
         await renderPantry();
 
         fireEvent.click(screen.getAllByLabelText('Archive item')[0]);
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
     });
 
@@ -313,11 +326,10 @@ describe('Pantry row actions', () => {
     });
 
     it('surfaces the action error in the panel when archiving fails', async () => {
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
         mockedPantry.updatePantry.mockRejectedValue(new Error('Archive failed'));
         await renderPantry();
 
-        fireEvent.click(screen.getAllByLabelText('Archive item')[0]);
+        archiveFirstRow();
 
         expect(await screen.findByText('Archive failed')).toBeInTheDocument();
     });
@@ -335,7 +347,6 @@ describe('Pantry row actions', () => {
     });
 
     it('shows the stale-list notice when the post-archive refresh fails, then clears it on a successful refresh', async () => {
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
         vi.spyOn(console, 'error').mockImplementation(() => {});
         mockedPantry.updatePantry.mockResolvedValue({ ...sauceItem, listed: false });
         await renderPantry();
@@ -344,7 +355,7 @@ describe('Pantry row actions', () => {
         // the post-archive background refetch, then fall back to the default
         // implementation for the manual refresh.
         mockedPantry.getPantryItems.mockRejectedValueOnce(new Error('refresh down'));
-        fireEvent.click(screen.getAllByLabelText('Archive item')[0]);
+        archiveFirstRow();
 
         expect(await screen.findByText(/may be out of date/i)).toBeInTheDocument();
         // The mutation itself succeeded: no action error, no error page.
@@ -358,13 +369,12 @@ describe('Pantry row actions', () => {
     });
 
     it('keeps the stale-list notice up when the manual refresh fails again', async () => {
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
         vi.spyOn(console, 'error').mockImplementation(() => {});
         mockedPantry.updatePantry.mockResolvedValue({ ...sauceItem, listed: false });
         await renderPantry();
 
         mockedPantry.getPantryItems.mockRejectedValue(new Error('still down'));
-        fireEvent.click(screen.getAllByLabelText('Archive item')[0]);
+        archiveFirstRow();
         expect(await screen.findByText(/may be out of date/i)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: /Refresh/i }));

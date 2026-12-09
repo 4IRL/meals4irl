@@ -197,8 +197,7 @@ describe('ScanModal archive-at-zero', () => {
         mockedPantry.getPantryItems.mockResolvedValue([raguInstance]);
     });
 
-    it('confirms before archiving when the quantity is committed at 0', async () => {
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    it('asks in an in-app dialog above the modal before archiving at 0, then archives on Archive', async () => {
         mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 0, listed: false });
 
         renderModal();
@@ -207,17 +206,22 @@ describe('ScanModal archive-at-zero', () => {
         fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '0' } });
         fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
 
+        // One message for both modes, pointing at the archived section's label.
+        const dialog = screen.getByRole('alertdialog', { name: 'Archive item?' });
+        expect(dialog).toHaveTextContent(/archive this item\?.*"Previously removed"/);
+        // Stacks above the full-screen scan modal (z-30).
+        expect(screen.getByTestId('confirm-dialog-backdrop')).toHaveClass('z-50');
+        expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+
         await waitFor(() =>
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0, listed: false })
         );
-        // One message for both modes, pointing at the archived section's label.
-        expect(confirmSpy).toHaveBeenCalledWith(
-            expect.stringMatching(/archive this item\?.*"Previously removed"/)
-        );
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     });
 
     it('clamps a directly-typed negative quantity to 0 before committing', async () => {
-        const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
         mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 0, listed: false });
 
         renderModal();
@@ -225,27 +229,27 @@ describe('ScanModal archive-at-zero', () => {
 
         fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '-5' } });
         fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
 
         await waitFor(() =>
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0, listed: false })
         );
-        expect(confirmSpy).toHaveBeenCalledWith(expect.stringMatching(/archive/i));
     });
 
-    it('does not archive when the confirm is declined', async () => {
-        vi.spyOn(window, 'confirm').mockReturnValue(false);
-
+    it('does not archive when the dialog is cancelled, and keeps the scan modal open', async () => {
         renderModal();
         await screen.findByText(ragu.name);
 
         fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '0' } });
         fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
+        expect(screen.getByText(ragu.name)).toBeInTheDocument();
     });
 
-    it('commits a fractional non-zero quantity without a confirm', async () => {
-        const confirmSpy = vi.spyOn(window, 'confirm');
+    it('commits a fractional non-zero quantity without a dialog', async () => {
         mockedPantry.updatePantry.mockResolvedValue({ ...raguInstance, qty: 0.25 });
 
         renderModal();
@@ -254,10 +258,10 @@ describe('ScanModal archive-at-zero', () => {
         fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '0.25' } });
         fireEvent.click(screen.getByRole('button', { name: /Save quantity/i }));
 
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         await waitFor(() =>
             expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, { qty: 0.25 })
         );
-        expect(confirmSpy).not.toHaveBeenCalled();
     });
 });
 
@@ -1510,7 +1514,7 @@ describe('ScanModal sad paths', () => {
 
         expect(await screen.findByText('update failed')).toBeInTheDocument();
 
-        // Opening the edit form clears the earlier error (DD-27).
+        // Opening the edit form clears the earlier error.
         fireEvent.click(await screen.findByRole('button', { name: 'Edit product' }));
         await screen.findByRole('heading', { name: 'Edit Product' });
         expect(screen.queryByText('update failed')).not.toBeInTheDocument();
@@ -2262,7 +2266,7 @@ describe('ScanModal edit product', () => {
         expect(screen.getByRole('button', { name: 'Edit product' })).toBeInTheDocument();
         expect(mockedProducts.updateProduct).not.toHaveBeenCalled();
 
-        // Cancel also clears a failed save's error (DD-20).
+        // Cancel also clears a failed save's error.
         mockedProducts.updateProduct.mockRejectedValueOnce(
             new APIError('Referenced ingredient or store does not exist.', 409)
         );

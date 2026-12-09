@@ -4,6 +4,7 @@ import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
 import PantrySearchBar from "./PantrySearchBar";
 import EditPantryItemModal from "./EditPantryItemModal";
 import ScanModal, { PantryItemModalMode } from "./ScanModal/_ScanModal";
+import ConfirmDialog from "@/components/shared/ConfirmDialog";
 import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlanTypes";
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from "@/api/ingredientsAPI";
@@ -42,6 +43,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     // "Scan Item" and "Add Item" open the same modal; null = closed.
     const [itemModalMode, setItemModalMode] = useState<PantryItemModalMode | null>(null);
     const [editItem, setEditItem] = useState<PantryItem | null>(null);
+    // The row whose X was clicked, awaiting the archive dialog's answer.
+    const [archiveCandidate, setArchiveCandidate] = useState<PantryItem | null>(null);
     // Products with an unchecked grocery line (their row hides "Add to Grocery
     // List"); null = unknown (not loaded yet, or the last load failed), which
     // hides every row's button.
@@ -177,19 +180,25 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         setActionBusy(false);
     };
 
-    // X button: soft-delete (listed:false) with confirm — rows are never DELETEd.
-    const archiveItem = async (item: PantryItem) => {
+    // X button: asks first, then soft-deletes (listed:false) — rows are never DELETEd.
+    const archiveItem = (item: PantryItem) => {
         if (actionBusy) return;
-        if (!window.confirm('Archive this item? It can be restored via "Show archived".')) return;
+        setArchiveCandidate(item);
+    };
+
+    // The archive dialog's confirm; it stays open (loading) until the PUT settles.
+    const confirmArchive = async () => {
+        if (!archiveCandidate || actionBusy) return;
         setActionError(null);
         setActionBusy(true);
         try {
-            await pantryAPI.updatePantry(item.id, { listed: false });
+            await pantryAPI.updatePantry(archiveCandidate.id, { listed: false });
             await fetchPantry();
         } catch (err) {
             setActionError(err instanceof Error ? err.message : 'Failed to archive item');
         } finally {
             setActionBusy(false);
+            setArchiveCandidate(null);
         }
     };
 
@@ -393,6 +402,17 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     refreshPantry={fetchPantry}
                 />
             )}
+
+            <ConfirmDialog
+                open={archiveCandidate !== null}
+                title="Archive item?"
+                confirmLabel="Archive"
+                onConfirm={confirmArchive}
+                onCancel={() => setArchiveCandidate(null)}
+                loading={actionBusy}
+            >
+                <p>Archive this item? It can be restored via "Show archived".</p>
+            </ConfirmDialog>
 
             {/* Scan Item / Add Item modal — unmounting releases the camera */}
             {itemModalMode && (

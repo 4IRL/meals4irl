@@ -17,6 +17,7 @@ import { roomsAPI } from '@/api/roomsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { restorePantryItem } from '@/lib/pantry';
+import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import {
     Ingredient,
     IngredientCreate,
@@ -107,6 +108,8 @@ const ScanModal = ({
     const [stores, setStores] = useState<Store[]>([]);
     const [products, setProducts] = useState<Product[]>([]);
     const [saving, setSaving] = useState<boolean>(false);
+    // The instance committed at qty 0, awaiting the archive dialog's answer.
+    const [archiveCandidate, setArchiveCandidate] = useState<PantryItem | null>(null);
     const [apiError, setApiError] = useState<string | null>(null);
     const [justSaved, setJustSaved] = useState<boolean>(false);
     // The known product's "Edit product" form is open (replaces the list view).
@@ -335,10 +338,24 @@ const ScanModal = ({
     };
 
     // Quantity commit: qty ≤ 0 (or unparseable input coerced to 0) means
-    // archive — confirmed with the user, then soft-deleted via listed:false.
-    const commitQty = async (item: PantryItem, qty: number) => {
+    // archive — confirmed in the archive dialog, then soft-deleted via listed:false.
+    const commitQty = (item: PantryItem, qty: number) => {
         const archive = !Number.isFinite(qty) || qty <= 0;
-        if (archive && !window.confirm(ARCHIVE_CONFIRM_MESSAGE)) return;
+        if (archive) {
+            setArchiveCandidate(item);
+            return;
+        }
+        void saveQty(item, qty, false);
+    };
+
+    // The archive dialog's confirm; it stays open (loading) until the PUT settles.
+    const confirmArchive = async () => {
+        if (!archiveCandidate) return;
+        await saveQty(archiveCandidate, 0, true);
+        setArchiveCandidate(null);
+    };
+
+    const saveQty = async (item: PantryItem, qty: number, archive: boolean) => {
         setSaving(true);
         setApiError(null);
         try {
@@ -730,6 +747,17 @@ const ScanModal = ({
                     </>
                 )}
             </div>
+            {/* ConfirmDialog is z-50, above this z-30 modal. */}
+            <ConfirmDialog
+                open={archiveCandidate !== null}
+                title="Archive item?"
+                confirmLabel="Archive"
+                onConfirm={() => void confirmArchive()}
+                onCancel={() => setArchiveCandidate(null)}
+                loading={saving}
+            >
+                <p>{ARCHIVE_CONFIRM_MESSAGE}</p>
+            </ConfirmDialog>
         </div>
     );
 };
