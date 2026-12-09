@@ -76,11 +76,11 @@ fields from `IngredientSubstituteBase` (asked, dd-261209-012; Base per review pa
 
 ## Steps
 
-### 1. Model: `IngredientSubstitute` table (TDD)
+### 1. Model: `IngredientSubstitute` table (TDD) - COMPLETE (2026-12-09)
 Add the table with its composite PK, cascading FKs and self-check, proven by model-level tests.
 
 **To-do:**
-- [ ] **Red.** Create `backend/tests/test_ingredient_substitutes_model.py` (imports: `pytest`,
+- [x] **Red.** Create `backend/tests/test_ingredient_substitutes_model.py` (imports: `pytest`,
   `from sqlalchemy.exc import IntegrityError`, `from sqlmodel import Session, select`,
   `from models.ingredient import Ingredient`,
   `from models.ingredient_substitute import IngredientSubstitute`). Local helpers:
@@ -108,7 +108,7 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
     `{r[3] for r in fk_rows} == {"ingredient_id", "substitute_id"}`, `all(r[6] == "CASCADE" for r in fk_rows)`.
   Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_model.py -v` and confirm
   it fails at collection with `ModuleNotFoundError: No module named 'models.ingredient_substitute'`.
-- [ ] **Green.** Create `backend/models/ingredient_substitute.py`:
+- [x] **Green.** Create `backend/models/ingredient_substitute.py`:
   ```python
   from sqlalchemy import CheckConstraint, ForeignKey, Integer
   from sqlmodel import Column, Field, SQLModel
@@ -149,12 +149,12 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
   table class redeclares both Base fields with their `sa_column`, as `GroceryListItem` does over
   `GroceryListItemBase`. This module must not be imported by `models/ingredient.py` (avoids an
   import cycle).
-- [ ] Register it in `backend/models/__init__.py`: add `from . import ingredient_substitute  # noqa: F401`
+- [x] Register it in `backend/models/__init__.py`: add `from . import ingredient_substitute  # noqa: F401`
   right after `from . import ingredient  # noqa: F401`, and a re-export
   `from .ingredient_substitute import IngredientSubstitute, IngredientSubstitutePublic` after
   `from .ingredient import Ingredient` (no Base: the package re-exports no `XBase` class, so
   `IngredientSubstituteBase` stays module-local like `GroceryListItemBase`).
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_model.py -v`; every
+- [x] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_model.py -v`; every
   test in the file passes with no SAWarning in the output.
 
 ### 2. Routes: list and add substitutes (TDD)
