@@ -2,7 +2,7 @@
 
 The canonical list of deferred push-review findings, harvested by /compact-plans on 2026-10-18 from frozen plans in `completed/`.
 
-**Legend.** Each item carries a theme tag (`tests`, `types`, `cleanup`, `correctness`, `error-handling`, `security`, `docs`, `planning-docs`, `deps`, `ux`, `consistency`) and a severity tag (`major`, `minor`, `nit`; the review's own wording where it gives one, "(Optional)" → `nit`). Every item was verified against `main` on 2026-10-18. A ticked `- [x]` item is *resolved* (main already does it) or *obsolete* (the code or text it targets was removed or superseded), with the evidence inline; it is kept as a record, not as work. An unticked item is still open: *partly done* says what remains, *now decidable* means it waited on a feature that has since merged, and *repeat of above* marks a finding repeated across review rounds. Open at verification: 78 open + 8 partly done; 37 ticked (27 resolved, 10 obsolete). The sections for #35–#46 were harvested on 2026-11-17 from their frozen review records as they stood, without re-verifying them against `main`.
+**Legend.** Each item carries a theme tag (`tests`, `types`, `cleanup`, `correctness`, `error-handling`, `security`, `docs`, `planning-docs`, `deps`, `ux`, `consistency`) and a severity tag (`major`, `minor`, `nit`; the review's own wording where it gives one, "(Optional)" → `nit`). Every item was verified against `main` on 2026-10-18. A ticked `- [x]` item is *resolved* (main already does it) or *obsolete* (the code or text it targets was removed or superseded), with the evidence inline; it is kept as a record, not as work. An unticked item is still open: *partly done* says what remains, *now decidable* means it waited on a feature that has since merged, and *repeat of above* marks a finding repeated across review rounds. Open at verification: 78 open + 8 partly done; 37 ticked (27 resolved, 10 obsolete). The sections for #35–#46 were harvested on 2026-11-17, and those for #48–#58 on 2026-12-09, from their frozen review records as they stood, without re-verifying them against `main` (items the 2026-12-09 sweep could settle from the plans alone are ticked with evidence).
 
 ## Canonical recipe format + seeding — [#6](https://github.com/4IRL/meals4irl/pull/6) `95650f3`
 
@@ -212,7 +212,7 @@ Source: [push-review-fix-vitest4-mock-types.md](completed/vitest4-mock-types/rev
 Source: [push-review-chore-compact-plans-261018.md](completed/compact-plans-261018/reviews/push-review-chore-compact-plans-261018.md)
 
 - [ ] `cleanup` `nit` **Decide on the redundant tmp rule** — `.gitignore` — Drop `plans/**/tmp/` and its comment (the bare `tmp/` rule already covers it), or keep it deliberately as documentation; note that /compact-plans' Step 7 check greps for the literal line.
-- [ ] `planning-docs` `minor` **Repoint META-PLAN's moved-path citations** — `plans/META-PLAN.md` lines 378, 386, 405, 418 — Change `plans/catalog/…`, `plans/backend/…` and `plans/mobile/…` to their `plans/completed/…` paths and fix line 405's "not under `completed/`" statement; do it in the next fold-back session. — *now decidable: the fold-backs it waited on have merged*
+- [x] `planning-docs` `minor` **Repoint META-PLAN's moved-path citations** — `plans/META-PLAN.md` lines 378, 386, 405, 418 — Change `plans/catalog/…`, `plans/backend/…` and `plans/mobile/…` to their `plans/completed/…` paths and fix line 405's "not under `completed/`" statement; do it in the next fold-back session. — *now decidable: the fold-backs it waited on have merged* — *resolved 2026-12-09: `grep -n 'plans/catalog/\|plans/backend/\|plans/mobile/' plans/META-PLAN.md` prints nothing*
 - [ ] `docs` `minor` **Repoint stale plan paths in backend comments** — `backend/enums.py:9`, `backend/scripts/migrate_unit_strings.py:11`, `backend/services/recipe_draft.py:7`, `backend/tests/test_deferred_features.py:21` — Update to `plans/completed/units/unit-conversion-service.md`, `plans/completed/backend/recipe-canonical-format-and-seeding.md` and `plans/completed/consolidation/reviews/push-review-backend-consolidation.md` in the next code-touching change. — *now decidable: wait for the next code-touching change*
 - [ ] `planning-docs` `nit` **Order PUSH-REVIEW-FINDINGS sections** — `plans/PUSH-REVIEW-FINDINGS.md` — Sort sections by PR number and use a consistent title style.
 
@@ -220,7 +220,7 @@ Source: [push-review-chore-compact-plans-261018.md](completed/compact-plans-2610
 
 Source: [push-review-fix-push-review-findings.md](completed/push-review-findings/reviews/push-review-fix-push-review-findings.md)
 
-- [ ] `planning-docs` `minor` **Drop the stale Dockerfile sentence from the Baseline** — `plans/META-PLAN.md` Baseline "Deployment" paragraph — Remove "`docker/Dockerfile` is a non-working copy from a Flask sibling." (this branch deleted it); do it at the branch's fold-back, when the Baseline moves to the merge commit. — *now decidable: #36 merged*
+- [x] `planning-docs` `minor` **Drop the stale Dockerfile sentence from the Baseline** — `plans/META-PLAN.md` Baseline "Deployment" paragraph — Remove "`docker/Dockerfile` is a non-working copy from a Flask sibling." (this branch deleted it); do it at the branch's fold-back, when the Baseline moves to the merge commit. — *now decidable: #36 merged* — *resolved 2026-12-09: the Baseline now says "No `docker/` directory or Dockerfile exists."*
 - [ ] `planning-docs` `minor` **Prune resolved items from the Deferred follow-ups** — `plans/META-PLAN.md` "Deferred follow-ups" — Remove the entries this branch resolved (F18/F7/F1 push-review minors, dual-failure planner test, and from "Unchecked push-review minors…" the `/healthz` 503, stale Dockerfile and Node `engines` floor), keeping only what is still open; do it at the fold-back. — *now decidable: #36 merged*
 - [ ] `docs` `minor` **Warn on `vite preview --mode lan` too, or document that it doesn't** — `vite.config.ts` (`lanExposureWarning`), `frontend/__tests__/viteConfig.test.ts` — Add a `configurePreviewServer` hook logging `LAN_EXPOSURE_WARNING` with a test, or state in the plugin comment and README "Mobile dev (LAN + HTTPS)" that preview gets no warning.
 - [ ] `error-handling` `minor` **Log or surface a 404 from the recipe-detail fetch** — `frontend/components/MealPlanner/_MealPlannerFunctions/UIFunctions.tsx` `handleCellClick` — Keep the DEV gate only for non-404 errors (BaseAPI already logs those), and log or show an in-panel message when `getRecipe` 404s; add a test.
@@ -313,3 +313,88 @@ Source: [push-review-feature-convertible-units.md](completed/convertible-units/r
 - [x] `tests` `minor` **Read back the seeded egg** — `backend/tests/test_sample_recipes_seed.py` (or `test_deferred_features.py`) — after seeding, assert that the egg row has `volumeUnit == 'ea'`, `density == 50` and `massUnit == 'g'`. — *resolved in F12 (64bc69b, Step 2): backend/tests/test_sample_recipes_seed.py asserts the egg's `volumeUnit == "ea"`, `density == 50` and `massUnit` value `"g"`*
 - [x] `docs` `nit` **Guard non-live DB copies (optional)** — `README.md` "Backups" section or `backend/scripts/` — tell operators to check `SELECT DISTINCT containerUnit FROM product` for packaging units before running F31 code against an older DB copy. — *resolved in F12 (64bc69b, Step 2): root README.md "Backups" section, paragraph "Older database copies and packaging units" with a read-only `SELECT DISTINCT containerUnit FROM product`*
 - [x] `types` `nit` **Single helper for multi-enum unit read-back (optional)** — `backend/enums.py` or `backend/models/_column_types.py` — add a `unit_str(u) -> str` helper for the str-or-member case, so callers don't rely on comments. — *resolved in F12 (64bc69b, Step 2): backend/enums.py `unit_value(unit)` returns the plain value string for a str or a member, tested in backend/tests/test_enums.py; CLAUDE.md "Unit columns" points to it*
+
+## m4i-beelink naming + compact plans — [#48](https://github.com/4IRL/meals4irl/pull/48) `a49e735`
+
+Source: [push-review-docs-m4i-beelink.md](completed/m4i-beelink/reviews/push-review-docs-m4i-beelink.md)
+
+- [x] `planning-docs` `minor` **Tick the two already-resolved harvested items** — `plans/PUSH-REVIEW-FINDINGS.md` (~lines 244 and 252) — Mark "Repoint META-PLAN's moved-path citations" and "Drop the stale Dockerfile sentence from the Baseline" as done, each with a one-line note giving the evidence (META-PLAN no longer has the cited paths or sentence). — *resolved 2026-12-09 by this sweep: both items above are ticked with their evidence*
+
+## F12 Grocery generation engine — [#49](https://github.com/4IRL/meals4irl/pull/49) `6456279`
+
+Source: [push-review-feature-grocery-engine.md](completed/grocery-engine/reviews/push-review-feature-grocery-engine.md)
+
+- [ ] `cleanup` `minor` **Remove the unreachable delta guard** — `backend/services/grocery_generation.py` (`plan_generation`) — Drop `if delta <= 0: continue` after `_round_delta`, which always returns a positive delta for a positive shortfall, or turn it into an assert.
+- [ ] `cleanup` `minor` **Collapse the conversion-trial helpers** — `backend/services/grocery_generation.py` (`_failures`, `_family_error`, `_convertible`, `_conversion_error`, `_convert_total`) — Share one try/except helper around `convert_quantity`, and inline `_failures` as a zip over (need, reason).
+- [ ] `cleanup` `minor` **Build the count-path error prefix lazily** — `backend/services/unit_conversion.py` (`convert_quantity`, `_display_unit`) — Format the "Cannot convert X to Y:" prefix only inside the raise branches.
+- [ ] `tests` `minor` **Add a generate-endpoint UNIQUE-race test** — `backend/tests/test_grocery_generate_router.py` — Monkeypatch the flush to raise a UNIQUE IntegrityError and assert 409 with the retry-hint detail and no lines written.
+- [ ] `cleanup` `minor` **Drop bare plan labels from service comments** — `backend/services/grocery_generation.py` — Keep each explanatory sentence but remove "Algorithm N" / "DD-N" labels. Keep dd-ledger ids only on accepted-limit comments.
+- [ ] `docs` `nit` **Re-wrap the plan_generation docstring** — `backend/services/grocery_generation.py` — Re-wrap the paragraph after the Precondition sentence.
+- [ ] `correctness` `minor` **Make the `_target_for` zip strict** — `backend/services/grocery_generation.py` (`_target_for`) — Add `strict=True` to `zip(needs, reasons)`.
+- [ ] `types` `nit` **(Optional) Validate LineWrite invariants** — `backend/services/grocery_generation.py` (`LineWrite`) — Add a `model_validator(mode="after")` enforcing exactly one target, unit null iff product, and line_id null iff create.
+- [ ] `types` `nit` **(Optional) Type `reason` and non-negative amounts** — `backend/models/grocery_list_item.py`, `backend/services/grocery_generation.py` — If F13 branches on `reason`, make it a shared Literal or str Enum; add `ge=0` to `ShortfallResult.amount`.
+- [ ] `types` `nit` **(Optional) Freeze `_GenerationInputs`** — `backend/routers/grocery_items.py` — `@dataclass(frozen=True, slots=True)`.
+
+## F19 Store manager — [#52](https://github.com/4IRL/meals4irl/pull/52) `75e6a6b`
+
+Source: [push-review-feature-store-manager.md](completed/store-manager/reviews/push-review-feature-store-manager.md)
+
+- [ ] `ux` `minor` **Clear stale errors on mode changes** — `frontend/components/Utils/StoreManager.tsx` — call `setError(null)` in `handleEditStart` and `handleDeleteRequest`, so an earlier 409 message doesn't linger on another row
+- [ ] `ux` `minor` **Hide the empty state after a failed load** — `frontend/components/Utils/StoreManager.tsx` — track a load-failed flag and render "No stores yet…" and the count only when the load succeeded
+- [ ] `tests` `minor` **Assert Utils mounts StoreManager** — `frontend/components/Utils/__tests__/Utils.test.tsx` — mock StoreManager to a marker element and assert Utils renders it
+- [ ] `tests` `minor` **Test the delete race backstop** — `backend/tests/test_stores_router.py` — make `session.commit` raise IntegrityError once during DELETE; assert 409 "Store is referenced by another resource." and that the store still exists
+- [ ] `tests` `minor` **Test a PUT with the unchanged name** — `backend/tests/test_stores_router.py` — `PUT /store/1` with `{"name": "Costco", "color": "#123456"}` → 200
+- [ ] `tests` `minor` **Add the small UI path tests** — `frontend/components/Utils/__tests__/StoreManager.test.tsx` — Enter creates a store; Save is disabled when the edit name is blank
+- [ ] `error-handling` `nit` **Narrow the IntegrityError mapping (optional)** — `backend/routers/stores.py` — use `is_fk_violation()` on the create/update/delete catches, as `routers/products.py` does, and keep the specific details only for the matching constraint
+- [ ] `cleanup` `minor` **Trim the StoreManager header comment** — `frontend/components/Utils/StoreManager.tsx` — keep only the why: styled like RoomManager, and the backend 409 detail is shown as-is
+- [ ] `cleanup` `nit` **Decide on `storesAPI.getStore` (optional)** — `frontend/api/storesAPI.ts` — keep it as a mirror of the backend route (no change), or drop it and its test until a consumer exists
+
+## F20 Product form store picker — [#54](https://github.com/4IRL/meals4irl/pull/54) `ec7809c`
+
+Source: [push-review-feature-product-form-store.md](completed/product-form-store/reviews/push-review-feature-product-form-store.md)
+
+- [ ] `tests` `minor` **Add an edit test that clears an existing store** — `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx` — open a product whose `store_id` is set, pick "No store", Save, assert the PUT body has `store_id: null` and `storeOrder: null`.
+- [ ] `cleanup` `minor` **Use `errorReason()` in the reference-data effect** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — replace the four inline Error-or-String extractions in the `console.error` calls with `errorReason(result.reason)`.
+- [ ] `cleanup` `minor` **Drop the duplicated comment sentence** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` (~L199) — keep only the note about the product list and the duplicate check.
+- [ ] `cleanup` `minor` **Unexport module-private constants** — `frontend/hooks/useIngredientLink.ts` — drop `export` on `DENSITY_ERROR`, `DENSITY_UNPARSEABLE_ERROR`, `NEW_INGREDIENT_LABEL`, `NO_INGREDIENT_LABEL` where no other module (tests included) imports them.
+- [ ] `tests` `nit` **(Optional) Add renderHook tests for `useIngredientLink`** — `frontend/hooks/__tests__/` — the missing-id fallback and `buildLink` error paths.
+- [ ] `types` `nit` **(Optional) Narrow `IngredientLinkFieldsProps` setters** — `frontend/hooks/useIngredientLink.ts` — expose intent callbacks instead of raw `Dispatch` setters.
+
+## F20 fold-back — [#55](https://github.com/4IRL/meals4irl/pull/55) `6072dcd`
+
+Source: [push-review-chore-meta-plan-update-f20.md](completed/meta-plan-update-f20/reviews/push-review-chore-meta-plan-update-f20.md)
+
+- [x] `planning-docs` `nit` **Name every contract F13 builds on** — `plans/META-PLAN.md` (F13 section, *Assumed starting state*) — optionally replace "plus the F12 contract" with "plus the Completed-feature contracts that name F13 (F11, F12, F18, F19, F20, F31)" when F13 is next touched. — *obsolete: F13 merged (#56) and its section was folded back (#57)*
+
+## F13 Groceries tab — [#56](https://github.com/4IRL/meals4irl/pull/56) `fd94c30`
+
+Source: [push-review-feature-groceries-tab.md](completed/groceries-tab/reviews/push-review-feature-groceries-tab.md)
+
+- [ ] `ux` `minor` **Disable the Pantry grocery-list Retry while a load is in flight** — `frontend/components/Pantry/_Pantry.tsx` — gate the notice's Retry button on a loading flag so repeated taps don't stack requests
+- [ ] `error-handling` `minor` **Add `console.error` to `addToGroceryList`'s catch** — `frontend/components/Pantry/_Pantry.tsx` — log `'Add to grocery list error:'` with the error, as the Groceries and MealPlanner handlers do
+- [ ] `tests` `minor` **Test the Pantry grocery-list Retry success path** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — reject the first `getGroceryItems`, resolve the retry, assert the notice clears and the per-row "Add to Grocery List" buttons return
+- [ ] `cleanup` `minor` **Drop the `ingredientOptionLabel` re-export** — `frontend/hooks/useIngredientLink.ts`, `frontend/components/Pantry/ScanModal/_ScanModal.tsx`, `frontend/components/Pantry/ScanModal/IngredientLinkFields.tsx` — import it from `@/lib/ingredients` directly and remove the re-export
+- [ ] `cleanup` `minor` **Merge `loading` and `listSettled`** — `frontend/components/Groceries/_Groceries.tsx` — derive one from the other (or a single status value) so the two flags can't disagree
+- [ ] `cleanup` `minor` **Compute move availability once per row** — `frontend/lib/groceries.ts`, `frontend/components/Groceries/_Groceries.tsx` — inline `planMove(...) !== null` (drop `canMove`) or memoize per render; if `canMove` stays, add a direct unit test asserting it mirrors `planMove`
+- [ ] `types` `minor` **Make `GroceryListItemCreate` a discriminated union** — `frontend/types/MealPlanTypes.ts` — `{product_id: number; ingredient_id?: never; unit?: never} | {ingredient_id: number; product_id?: never; unit: IngredientLineUnit}`, updating callers in `GroceryAddForm.tsx` and `_Pantry.tsx`
+- [ ] `types` `minor` **Document the looser `unit` type on generate-result shapes** — `frontend/types/MealPlanTypes.ts` — comment why `GroceryManualConflict.unit` / `GroceryUnresolved.unit` are `string | null` (or narrow them if the backend guarantees `IngredientLineUnit`)
+- [x] `cleanup` `nit` **Keep `ingredientLineUnitOptions` as an alias** — `frontend/assets/constants.ts` — no change (owner chose the alias at plan review); close this item — *obsolete: the review itself says no change (owner chose the alias at plan review)*
+- [ ] `tests` `minor` **Test a second generate result while mounted** — `frontend/components/Groceries/__tests__/Groceries.test.tsx` — rerender from result A to a different result B and assert one more `getGroceryItems` call
+- [x] `planning-docs` `nit` **Fix stale DD-39 wording in the plan** — `plans/groceries-tab/groceries-tab.md` — Step 6 Verify line and Step 9 line should say DD-39 was overturned (list reloads on a new result) — *obsolete: the plan is frozen in completed/groceries-tab/ (historical record)*
+
+## F30 Abbreviation + leftover UI — [#58](https://github.com/4IRL/meals4irl/pull/58) `7f31036`
+
+Source: [push-review-feature-meal-leftovers-ui.md](completed/meal-leftovers-ui/reviews/push-review-feature-meal-leftovers-ui.md)
+
+- [ ] `cleanup` `minor` **Compute the leftover target date once** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` (`offerLeftoverLunch`) — Build `const target = dayjs(dinnerDate).add(LEFTOVER_LUNCH_DAYS_AFTER_DINNER, 'day')` once and reuse it for the key, the lookup and the prompt text.
+- [ ] `cleanup` `minor` **Share the close-and-refetch tail in handleSubmit** — `frontend/components/MealPlanner/CreateRecipeModal/_CreateRecipeModal.tsx` — Branch only on the API call (update vs create) and run `setShowCreateRecipeModal(false)` + `await fetchRecipes()` once, keeping `onRecipeSaved` on the edit path and the pre-check on the create path.
+- [ ] `types` `nit` **(Optional) Make MealPlanCell's `leftover` prop required** — `frontend/components/MealPlanner/MealPlanGrid/MealPlanCell.tsx` — Drop the `?`/default since the grid always passes it; update `MealPlanCell.test.tsx` calls that omit it.
+- [ ] `ux` `minor` **Clear the leftover notice on week change** — `frontend/components/MealPlanner/_MealPlanner.tsx` — Call `setLeftoverError(null)` wherever the displayed week changes, once F33's week selector exists. Today `dateWeekStartsWith` has no setter in use, so this is moot until then. — *future: waits on F33 (week selector)*
+- [ ] `ux` `nit` **Name the users whose lunch failed (optional)** — `APIFunctions.tsx` — Have `offerLeftoverLunch` return the failed user ids, and name them in the notice via `nameOf`.
+- [x] `planning-docs` `minor` **Update F30's Expected end state at fold-back**: `plans/META-PLAN.md`. Replace "through window.confirm" with the in-app `LeftoverOfferDialog` (per-user checkboxes) and note the shared `ConfirmDialog`. — *resolved in the F30 fold-back (c719687): the Baseline describes LeftoverOfferDialog and ConfirmDialog, invariant 14*
+- [ ] `tests` `minor` **Add loading and double-submit integration tests**: `__tests__/MealPlanner.test.tsx`, `Pantry/__tests__/Pantry.test.tsx`, `ScanModal/__tests__/ScanModal.test.tsx`. With a pending PUT or POST, assert that confirm, cancel and the checkboxes are disabled and that a second click doesn't send a second write.
+- [ ] `tests` `minor` **Cover archive failure after confirm**: `Pantry.test.tsx`, `ScanModal.test.tsx`. When `updatePantry` rejects after Archive, assert the dialog closes and the error is visible.
+- [ ] `tests` `minor` **Cover the remaining leftover dialog cases**: `__tests__/MealPlanner.test.tsx`, `APIFunctions.test.tsx`.
+- [ ] `types` `nit` **Tighten the leftover types (optional)**: `APIFunctions.tsx`, `_MealPlannerStates.tsx`.
+- [ ] `cleanup` `minor` **Trim LeftoverOfferDialog**: `LeftoverOfferDialog.tsx`, `_MealPlanner.tsx`.
+- [ ] `consistency` `nit` **Share the primary-button style (optional)**: `shared/ConfirmDialog.tsx`, `shared/SubmitButton.tsx`, `shared/formStyles.ts`. Give `SubmitButton` a `type` prop, or put the class string in a shared constant.

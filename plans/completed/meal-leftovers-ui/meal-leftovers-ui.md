@@ -1,3 +1,6 @@
+> **STATUS: Merged** `7f31036` (#58). Frozen — historical record, do not edit.
+> **Outcome:** F30: recipe edit mode + abbreviation, "<abbr> LO" labels, and an in-app LeftoverOfferDialog (per-user picks) replacing the planned `window.confirm` after the owner overturned it at the merge gate; shared ConfirmDialog (invariant 14) also replaced Pantry's confirms. Mixed-user slots show their first row only: F35 fixes it.
+
 # Abbreviation + leftover UI (F30)
 
 ## Summary

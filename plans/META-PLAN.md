@@ -52,15 +52,16 @@ catalog reshape that has landed: F18's schema and rebuild template (#30) and F7'
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
 (#42: `Recipe.abbreviation`, `MealPlan.leftover`), F31's convertible units (#46) and F12's
 generation engine (#49), F19's store manager (#52), F20's product form with store assignment
-(#54) and F13's Groceries tab (#56) have landed; F14 remains, with F30 (abbreviation +
-leftover UI) building on F29, F32 (product edit from the pantry row) on F20, F33 (planner
-week selector) on F13, F34 (grocery line delete + qty edit) after F14, and F8 and F10
-alongside. Phase 4's household deployment is
+(#54), F13's Groceries tab (#56) and F30's abbreviation + leftover UI (#58) have landed; F14
+remains, with F32 (product edit from the pantry row) building on F20, F33 (planner week
+selector) on F13, F34 (grocery line delete + qty edit) after F14, F36 (clear a planned meal,
+replace on swap), and F8 and F10 alongside. Phase 4's household deployment is
 F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing
 (F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
 and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
-up. F15, F21 and F22 (Phase 6: per-day notes, planner outside-click, permanent founding
-user) already have one and are free-floating, runnable whenever the owner picks them up.
+up. F15, F21, F22 and F35 (Phase 6: per-day notes, planner outside-click, permanent
+founding user, per-user meals) already have one and are free-floating, runnable whenever
+the owner picks them up.
 Phase 5's recipe ingestion is F23 (the format) → F24 (shared draft review → save flow) →
 F25–F28 (one source each: pasted text, website URLs, cooking videos, photos); F23 has no
 prerequisites but sits after Phase 4 by phase order.
@@ -73,9 +74,9 @@ Completed-feature contracts below.
 ### Shortest path to the focus feature
 
 F14 is runnable from `main` now: the check-off it hooks into (F13, #56) has merged, and it
-is the last feature of Phase 3's grocery chain. F30, F33, F32, F10 and F8 gate nothing in Phase 3's chain
-and can run beside F14 in worktrees (F32 and F10 share the pantry row's actions). F30, F33
-and F15 all edit the planner (see *Couplings to honor (planner)*).
+is the last feature of Phase 3's grocery chain. F33, F32, F10 and F8 gate nothing in Phase 3's chain
+and can run beside F14 in worktrees (F32 and F10 share the pantry row's actions). F33 and
+F15 both edit the planner (see *Couplings to honor (planner)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -85,7 +86,7 @@ and F15 all edit the planner (see *Couplings to honor (planner)*).
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F35`
+**Next F-ID:** `F37`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -108,10 +109,11 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F26** (added 2026-10-19): Recipe ingestion source: recipe website URLs (split from F23's intake).
 - [ ] **F27** (added 2026-10-19): Recipe ingestion source: cooking videos such as YouTube, Instagram Reels and TikTok (split from F23's intake).
 - [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
-- [ ] **F30** (added 2026-10-21): UI child of F9 (split), depends on F29: abbreviation in the recipe create modal and a new edit mode of CreateRecipeModal opened by the unwired Edit button in RecipePanelHeader; planner shows "<abbreviation> LO" for leftover slots (title fallback); adding a Dinner offers to fill Lunch two days later as a leftover for the dinner's users (invariant 8). Users whose target lunch is already filled are skipped and named in the prompt, never duplicated (check via GET /meal_plans/?start_date=<target date>, covering Fri/Sat dinners); declining adds nothing.
 - [ ] **F32** (added 2026-12-05): Edit a product's store and ingredient from the Pantry list: the pantry row's pencil ("Edit item", the qty/room modal) should also offer the product-level store and ingredient edit, which today is only reachable via Add Item / Scan Item → In Pantry → Edit product (F20, #54). Reuse ProductEditForm. Owner's choice: inside the row's pencil modal, not a separate row button.
 - [ ] **F33** (added 2026-12-07): Planner week selector: let the meal planner move between weeks instead of always showing the current one. Add previous / next week arrows and a "This week" button to the planner header; the grid, its day labels and its meal-plan fetch all follow the selected Sunday-start week (GET /meal_plans/?start_date=<that Sunday>, which already takes any date); the backend needs no change. Out of scope: a date picker or month view. (intake decisions 2026-12-07: F13 merged first (#56), so its Generate action follows the selected week through `dateWeekStartsWith`; reset follows chores4irl/chores-reaper's future-day simulation: the selected week survives tab switches but not a reload, "today" comes from a midnight clock so the current week rolls over by itself, and 5 idle minutes return the planner to the current week; the Generate action names the week it generates for.)
 - [ ] **F34** (added 2026-12-07): Grocery line delete with Undo, plus qty edit, on the Groceries tab. Every line gets a delete action that calls the existing DELETE /grocery_item/{id}; delete runs at once with no confirmation and offers a 15 s Undo, matching F13's check-off pattern, sharing the tab's one status region and lock (a newer action replaces the Undo; Undo is disabled while a request is in flight); Undo restores the line exactly and is never a "buy again" re-add. Inline qty edit through PUT /grocery_item/{id}; a qty the user sets is never overwritten by regenerate (the F12 contract's rule for user-set lines). Deleting never restocks, never reverses a restock and never touches the pantry. Phase 3, effort S; ordered right after F14 and must not gate F16. (intake decisions 2026-12-07: the DELETE is delayed until the Undo window closes, so Undo un-hides the line and no backend change is needed; qty edit only, no unit change.)
+- [ ] **F35** (added 2026-12-09): Per-user meals in the planner: wire the stub "Separate Meals" button (MealSelectionPanel/SplitMealButton.tsx, which today only opens the create-recipe modal) so a day-meal slot can hold a different recipe per user. A split cell renders one sub-cell per user (name or initial plus recipe, kind color); an unsplit cell keeps today's single shared view. Toggling back to shared asks which recipe to keep and collapses to one recipe for every user. No schema change expected (MealPlan rows are already per user; invariant 8's broadcast stays the default for shared meals); per-person serving scaling stays out of scope; F30's leftover offer must handle a split dinner (leftovers only for that recipe's users). Phase 6, effort M. (intake decisions 2026-12-09: grocery generation counts each distinct recipe in a slot once, as it already does, never once per user eating it.)
+- [ ] **F36** (added 2026-12-09): Clear a planned meal from its day-meal cell: a "Clear Assigned Meal" button in the meal selection panel, shown only when the selected slot already holds a meal, deletes every row of the slot (date + mealOfDay, all users) through the existing DELETE /meal_plan/{id} (mealPlanAPI.deleteMealPlan, unused today), then refetches the week and closes the panel. Also fix the swap it rides on: Change meal (RecipePanelHeader ⇄) → picking a recipe for an already-filled slot replaces that slot's rows instead of adding to them (today handleMealSelect only POSTs and the mealplan table has no unique constraint, so a swapped slot holds both recipes and grocery generation counts both). Clearing a Dinner never touches the leftover Lunch it created; clearing never edits the grocery list. Per-user clearing waits for F35. Phase 3, effort S; no backend change expected; must not gate F16. (amended 2026-12-09: include a one-time cleanup of slots already stacked in the household database; effort S → M.)
 
 ---
 
@@ -119,26 +121,27 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| 1 | **F30** — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) | M | — | 3 |
-| 2 | **F8** — Ingredient substitutes link table | S | — | 3 |
-| 3 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| 4 | **F32** — Product store + ingredient edit from the pantry row | S | — | 3 |
-| 5 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
-| ★ 6 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
-| 7 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 1 | **F8** — Ingredient substitutes link table | S | — | 3 |
+| 2 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
+| 3 | **F32** — Product store + ingredient edit from the pantry row | S | — | 3 |
+| 4 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
+| ★ 5 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
+| 6 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 7 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
 | 8 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 9 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 10 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 11 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 12 | **F22** — Permanent founding user | M | — | 6 |
-| 13 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 14 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 15 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 16 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 17 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 18 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 9 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
+| 10 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 11 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 12 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 13 | **F22** — Permanent founding user | M | — | 6 |
+| 14 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 15 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 16 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 17 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 18 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 19 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 34 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 36 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -159,7 +162,6 @@ not on every reconcile.
 | Feature | Status | Branch | PR |
 |---|---|---|---|
 | **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
-| **F30 — Abbreviation + leftover UI** | in-review | `feature/meal-leftovers-ui` | [#58](https://github.com/4IRL/meals4irl/pull/58) |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
 | **F14 — Restock on check-off** ★FOCUS | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
@@ -176,6 +178,8 @@ not on every reconcile.
 | **F32 — Product edit from the pantry row** | pending | `feature/pantry-row-product-edit` | — |
 | **F33 — Planner week selector** | pending | `feature/planner-week-selector` | — |
 | **F34 — Grocery line delete + qty edit** | pending | `feature/grocery-line-edit` | — |
+| **F35 — Per-user meals (split slot)** | pending | `feature/planner-meal-split` | — |
+| **F36 — Clear a planned meal** | pending | `feature/planner-clear-meal` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -190,7 +194,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #56 / `fd94c30`)
+## Baseline: the codebase as it exists today (`main` at #58 / `7f31036`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -310,10 +314,40 @@ origins (5173/8000 × http/https; see invariant 10).
 - `frontend/components/MealPlanner/`: planner grid, recipe panel, create-recipe modal;
   logic split into `_MealPlannerFunctions/`. Its "Generate grocery list" action calls the
   generate endpoint for `dateWeekStartsWith`, fixed when the planner mounts (the planner
-  shows only the current week; no week selector exists, F33).
+  shows only the current week; no week selector exists, F33). `MealPlanCell` labels a
+  leftover row "<abbreviation> LO" (the title when the abbreviation is empty) and a fresh row
+  by its title; `_MealPlanGrid.tsx` passes the slot's `leftover`. A slot holding rows from
+  several users shows only `getMealPlan`'s first row, so a slot mixing one user's leftover
+  with another's fresh meal shows whichever comes first (no per-user cells).
+  `CreateRecipeModal` has an optional abbreviation input and two modes: create (POST) and
+  edit (`recipeToEdit` prefills title, kind and abbreviation; Save is one
+  `recipesAPI.updateRecipe` → `PUT /recipe/{id}`, then `onRecipeSaved` refreshes the
+  selected recipe and the recipe list reloads). The form is `noValidate` and checks a trimmed
+  title itself; a save error shows in the modal as `role="alert"`, and X/Cancel are disabled
+  while saving. RecipePanelHeader's Edit button opens edit mode; the planner's
+  `setCreateRecipeModalShown` wrapper clears edit mode on every close path, Escape included.
+  The recipe panel's `CanonicalView` is keyed on `id:title:abbreviation`, so an edit
+  re-fetches it. **Leftover offer:** after a Dinner saves, `handleMealSelect` calls
+  `findLeftoverOffer`: the target is Lunch on the dinner date +
+  `LEFTOVER_LUNCH_DAYS_AFTER_DINNER` (2), looked up with `GET /meal_plans/?start_date=<target>`
+  (so Fri/Sat dinners reach next week); the dinner's users (`[user_id]`, or every user for a
+  broadcast, invariant 8) whose target lunch is already filled are skipped and named. If any
+  user is left, `LeftoverOfferDialog` (on `ConfirmDialog`) offers "Add leftovers?" with one
+  checkbox per user, all checked; confirm makes `addLeftoverLunches` POST a `leftover: true`
+  Lunch per checked user (`Promise.allSettled`), close the dialog and refetch; Skip adds
+  nothing. A failed lookup or POST shows one `leftoverError` line ("Couldn't add the leftover
+  lunch…") above the grid after the refetch, cleared on the next pick. The no-duplicate rule
+  is client-side only: `mealplan` has no unique constraint.
+- `frontend/components/shared/ConfirmDialog.tsx`: the app's one confirmation dialog
+  (`role="alertdialog"`, `aria-modal`, z-50 above every modal including ScanModal's z-30,
+  focus on confirm, Escape/backdrop cancel, `confirmDisabled`, a `loading` state that disables
+  both buttons and ignores Escape and backdrop while the confirmed write is in flight). It
+  backs the leftover offer, the Pantry row's archive confirm and ScanModal's
+  archive-at-zero confirm; the app calls no `window.confirm` or `alert` (invariant 14).
 - `frontend/components/Pantry/`: pantry table (Item = Product name, size/unit from the
   Product; search matches Product name, brand and the linked ingredient's name/qualifiers;
-  ingredient-less Product rows stay visible; edit/archive/restore, room filter); the Edit
+  ingredient-less Product rows stay visible; edit/archive/restore, room filter; a row's archive
+  asks first through `ConfirmDialog`, which stays open while the archive PUT settles); the Edit
   modal edits qty, room, stocked-on and expiry and shows brand/size/unit read-only;
   `ScanModal/` (camera scan via `frontend/hooks/useCamera.ts` + `useScanLoop.ts`) stocks any
   Product, ingredient-less ones included, with `{product_id, qty, room_id, lastStocked}`.
@@ -373,11 +407,11 @@ origins (5173/8000 × http/https; see invariant 10).
   `unit`, `name`, `qualifiers`), `recipe_instructions` (`order`, segment `content`) and
   `warnings`. `services/canonical_recipe.py` renders a Recipe as the canonical
   Notes/Ingredients/Instructions text the stub parses back. No frontend calls
-  `/recipe/draft`; recipes are authored in the planner's create-recipe modal, which has no
-  abbreviation input, and the planner never reads `leftover` (both are F30).
-  `RecipePanel/RecipePanelHeader.tsx`'s Edit button is unwired, and no recipe edit UI exists.
-  The frontend types (`frontend/types/MealPlanTypes.ts`) do not declare `abbreviation` or
-  `leftover` yet.
+  `/recipe/draft`; recipes are authored and edited (title, kind, abbreviation only; no
+  ingredient or instruction editing) in the planner's create-recipe modal.
+  `frontend/types/MealPlanTypes.ts` declares `Recipe.abbreviation`, `MealPlan.leftover` and
+  `RecipeUpdate` (the wire mirror of the backend's), and `recipesAPI.updateRecipe(id,
+  RecipeUpdate)` is the recipe PUT client.
 - `backend/scripts/migrate_unit_strings.py`: the template for idempotent value-normalizing
   migrations that refuse to run without a fresh `M4I.db.bak`; it also supplies the shared
   `assert_recent_backup` gate. It skips a statement whose `table.column` (parsed from its
@@ -401,7 +435,7 @@ origins (5173/8000 × http/https; see invariant 10).
   DB it is now a no-op ("already rebuilt"); tests in `backend/tests/test_rebuild_recipe_mealplan_tables.py`.
 
 **Tests & CI.** Backend 717 passed / 5 skipped (the skips are the deferred DailyNote
-contracts in `backend/tests/test_deferred_features.py`); frontend 39 files / 541 tests;
+contracts in `backend/tests/test_deferred_features.py`); frontend 43 files / 593 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
 
@@ -463,6 +497,9 @@ poller come from the `homelab` repo.
     an unbridgeable pair raises `ValueError`; the frontend never displays the text `ea` (it
     goes through `unitLabel`/`formatQtyUnit`), and `x` is never stored in an enum-typed
     unit column (legacy `RecipeIngredientLink.unit` `x` rows stay as they are) (F31, #46).
+14. **Confirmations are in-app.** Every confirmation goes through the shared
+    `frontend/components/shared/ConfirmDialog.tsx`, never the browser's `window.confirm` or
+    `alert` (owner decision at the F30 merge gate, 2026-12-09; F30, #58).
 
 ### Assumptions to revisit at planning time
 
@@ -557,9 +594,8 @@ checked line keeps its Product/Ingredient's unique slot. List responses embed th
 (`store_id`, `storeOrder`) and the Ingredient. Routes and 409/422 behavior are as in Baseline
 *Interfaces*; a rebuild of `product` or `ingredient` must keep invariant 12.
 
-**F29 — Recipe/meal-plan schema: abbreviation + leftover** (#42). Targeted by F30 (sets and
-shows `abbreviation`, labels and creates `leftover` lunches, edits recipes through
-`PUT /recipe/{id}`) and F17 (its deploy script runs the rebuild). The contract:
+**F29 — Recipe/meal-plan schema: abbreviation + leftover** (#42). Targeted by F17 (its
+deploy script runs the rebuild). The contract:
 `recipe.abbreviation VARCHAR NULL` (stripped, blank → null, not unique, uncapped; on
 `RecipeBase`, so in every recipe response and the nested create body, and on `RecipeUpdate`,
 where null clears it); `recipe` `UNIQUE(title)`; `mealplan.leftover BOOLEAN NOT NULL` with
@@ -639,13 +675,13 @@ deletes lines nor edits their qty (F34 adds both).
   child rows dropped with merged duplicates; drop or report stray views on recipe/mealplan;
   simplify the duplicate-group query; test a `leftover` True → False PUT, a recipe-side
   missing-column abort and a row-count-mismatch abort. None may change the recipe/mealplan DDL or model columns. Promote
-  through `/new-feature`, or fold the `MealPlanUpdate` one into F30, which edits meal plans. S.
+  through `/new-feature`. S.
 - **Store/storeOrder invariants** *(from #30 type review; F19 #52 closed the blank-name one,
   and F20 #54's edit form resets `storeOrder` on a store change in the UI)*: `color` case is
   not normalized; the API still lets `storeOrder` be set while `store_id` is null; per-FK 409
   messages would need `session.get` pre-checks.
 - **Open push-review minor from #52**
-  *(`plans/store-manager/reviews/push-review-feature-store-manager.md`;
+  *(`plans/completed/store-manager/reviews/push-review-feature-store-manager.md`;
   F20 #54 folded in the rest)*: optionally use the `is_fk_violation()` discrimination on the
   create/update IntegrityError catches in `routers/stores.py`, as `routers/products.py` does
   (only UNIQUE(name) is reachable there today). Promote through `/new-feature`. S.
@@ -663,13 +699,13 @@ deletes lines nor edits their qty (F34 adds both).
   cover it?) and a minimizable recipe explorer on the pantry tab (recipes makeable from the
   pantry alone). Both reuse the F12 contract's `shortfall` function with a different
   availability source.
-- **Open push-review minors from #49** *(`plans/grocery-engine/reviews/push-review-feature-grocery-engine.md`)*:
+- **Open push-review minors from #49** *(`plans/completed/grocery-engine/reviews/push-review-feature-grocery-engine.md`)*:
   drop the unreachable delta guard, consolidate the conversion-trial helpers, build the
   count-path error prefix lazily, add a generate-endpoint UNIQUE-race test, drop bare plan
   labels from service comments, re-wrap the `plan_generation` docstring and make the
   `_target_for` zip `strict=True`; optionally a `LineWrite` validator, a typed `reason` and a
   frozen `_GenerationInputs`. Promote through `/new-feature`. S.
-- **Open push-review minors from #54** *(`plans/product-form-store/reviews/push-review-feature-product-form-store.md`)*:
+- **Open push-review minors from #54** *(`plans/completed/product-form-store/reviews/push-review-feature-product-form-store.md`)*:
   an edit test that clears an existing store (`store_id: null`, `storeOrder: null`); direct
   tests for `useIngredientLink` / `IngredientLinkFields`; keep `useIngredientLink`'s
   module-only constants unexported; reuse `errorReason()` in `_ScanModal.tsx`'s
@@ -682,7 +718,7 @@ deletes lines nor edits their qty (F34 adds both).
 - **Generate always jumps to Groceries** *(F13 plan DD-40, accepted)*: a generate that succeeds
   after the user left Meals for Pantry or Utils still switches to Groceries. Revisit only if
   the household hits it.
-- **F13 human gate not recorded** *(plan `plans/groceries-tab/groceries-tab.md` *Status*:
+- **F13 human gate not recorded** *(plan `plans/completed/groceries-tab/groceries-tab.md` *Status*:
   `human gate: pending` at merge)*: one-handed check-off on a real phone (`dev:lan`), the kiosk
   viewport's Generate legibility, switch and Dismiss, and the F12 click-through deferred from
   #49 (second generate adds nothing; the manual-conflict notice; a bought line "Back on the
@@ -690,7 +726,7 @@ deletes lines nor edits their qty (F34 adds both).
 - **Stale "next major phase" intros**: `CLAUDE.md` (overview) and `README.md` (line 3) still
   call the grocery-list engine the next major phase; reword both at F14's fold-back, when
   Phase 3 closes.
-- **Open push-review minors from #56** *(`plans/groceries-tab/reviews/push-review-feature-groceries-tab.md`)*:
+- **Open push-review minors from #56** *(`plans/completed/groceries-tab/reviews/push-review-feature-groceries-tab.md`)*:
   disable the Pantry grocery-list Retry while loading and test its success path;
   `console.error` and an unmount guard in `_Pantry.tsx`'s `addToGroceryList`; import `ingredientOptionLabel`
   from `@/lib/ingredients` and drop the hook's re-export; merge `_Groceries.tsx`'s `loading`
@@ -699,6 +735,14 @@ deletes lines nor edits their qty (F34 adds both).
   result arriving while the tab is mounted; optionally hold a late generate result's reload
   while a row action is in flight (seq-guarded today, a UX edge only). Promote through `/new-feature`, or fold the Pantry
   ones into F32 or F10, which edit the same row. S.
+- **Open push-review minors from #58** *(`plans/completed/meal-leftovers-ui/reviews/push-review-feature-meal-leftovers-ui.md`, Reviews 1–3)*:
+  compute the leftover target date once; share `CreateRecipeModal.handleSubmit`'s
+  close-and-refetch tail; optionally make `MealPlanCell`'s `leftover` prop required; clear the
+  `leftoverError` notice on a week change (once F33 exists); loading and double-submit
+  integration tests for the confirm dialogs (planner, Pantry, ScanModal); archive-failure-after-confirm
+  tests (Pantry, ScanModal); the remaining leftover-dialog test cases; optionally tighter
+  leftover types and a name for the users whose lunch failed; share the primary-button style
+  between `ConfirmDialog` and `SubmitButton`. Promote through `/new-feature`. S.
 
 ---
 
@@ -870,9 +914,9 @@ Vitest for the API client, the Days cell display and the editor (save, clear, er
 **Open risks / decisions.** (a) Enforcing one note per date: router-level only (the table
 is empty and `create_all` won't add a unique index to an existing table), or a unique index
 through an idempotent rebuild script (invariant 2, relaxed by F18). (b) The Days column can be
-collapsed to `w-16`; whether a collapsed cell shows a "has note" marker. (c) F30 also edits
-the planner grid (leftover labels in `MealPlanCell`); whichever lands second rebases onto the
-other's grid changes.
+collapsed to `w-16`; whether a collapsed cell shows a "has note" marker. (c) The grid's
+leftover labels (`MealPlanCell`, F30 #58) are in the Baseline; F15 keeps them working when it
+edits the grid.
 
 ---
 
@@ -1328,56 +1372,6 @@ recipe's picture (needs storage and a column, invariant 2).
 
 ---
 
-## F30 — Abbreviation + leftover UI (recipe edit mode, LO label, lunch offer) · Phase 3 · Effort M · (added 2026-10-21)
-
-**Goal.** The UI half of the split F9: recipes can be given an abbreviation when created or
-edited, the planner labels leftover slots "<abbreviation> LO", and planning a dinner offers to
-fill lunch two days later as leftovers ([Feature list](#feature-list-intake-record)). Split
-from F9 on 2026-10-21 (dd-261021-005).
-
-**Rank rationale.** User-visible payoff of F29; nothing in Phase 3's grocery chain waits on
-it, so it can run beside F14.
-
-**Dependencies.** None open. F29 merged (#42: the `abbreviation` and `leftover` fields and the `PUT /recipe/{id}` route).
-
-**Sizing.** unscored (intake estimate M); split check pending.
-
-**Assumed starting state** = **Baseline**, plus F29's shipped contract (Completed-feature contracts). Verify:
-- `RecipePanel/RecipePanelHeader.tsx`'s Edit button has no handler.
-- `grep -n "recipe?.title" frontend/components/MealPlanner/MealPlanGrid/MealPlanCell.tsx` hits.
-
-**Expected end state** (repo-checkable):
-- `CreateRecipeModal` has an abbreviation input (added to `recipeFormDataClean`, since
-  `updateFormData` drops unknown keys) and an **edit mode** opened by RecipePanelHeader's Edit
-  button: prefilled title, kind and abbreviation, saved with `PUT /recipe/{id}`, then
-  `recipes` and `selectedRecipe` refresh. The mode resets on every close path, Escape
-  (`closeAllPanels`) included. Ingredient and instruction editing stay out of scope.
-- The planner cell shows "<abbreviation> LO" for a leftover slot, falling back to the title
-  when there is no abbreviation; `leftover` is threaded from `_MealPlanGrid.tsx` into
-  `MealPlanCell`.
-- Adding a Dinner (in `handleMealSelect`, after the dinner POSTs and before the refetch)
-  offers, through `window.confirm`, to fill Lunch two days later as a leftover of the same
-  recipe for the dinner's users (`[user_id]`, or every user for a broadcast, invariant 8). It
-  first fetches `GET /meal_plans/?start_date=<dinner date + 2>` (covering Fri/Sat dinners
-  whose lunch falls in the next week), offers only if at least one of those users has an empty
-  Lunch, creates rows only for them, and names the skipped users in the prompt. It never
-  creates duplicates; declining adds nothing; a leftover failure does not skip the refetch or
-  the close.
-- All suites green.
-
-**Test-suite deltas.** A new `MealPlanCell.test.tsx` for the label (`MealPlanGrid.test.tsx`
-mocks the cell); `CreateRecipeModal.test.tsx` for the abbreviation and edit mode
-(`fillRequiredFields`' singular `getByRole('textbox')` needs updating for a second input);
-`APIFunctions` tests for the offer (accept, decline, some users skipped, all filled → no offer,
-broadcast, next-week target); `MealPlanner.test.tsx`'s typed fixture gains `leftover`.
-
-**Open risks / decisions.** Resolved by the owner, 2026-10-21: (a) a filled target lunch skips
-that user and names them, never replacing or duplicating (dd-261021-003); (b) the edit UI is an
-edit mode of `CreateRecipeModal`, not a new component (dd-261021-004); (c) the fan-out follows
-the dinner's users (invariant 8).
-
----
-
 ## F32 — Product store + ingredient edit from the pantry row · Phase 3 · Effort S · (added 2026-12-05)
 
 **Goal.** Let the pantry list's row pencil ("Edit item", `EditPantryItemModal`) also set or clear
@@ -1473,8 +1467,10 @@ open dialog skips it), and Generate's week label and `start_date`.
 **Open risks / decisions.** (a) How the idle hook detects an open modal in this MUI app
 (chores4irl probes native `<dialog>`s). (b) Whether the idle reset also closes open planner
 panels or the create-recipe modal (chores-reaper closes its Add form; default: week only).
-(c) Whether the arrows have bounds (default: none). (d) F15's notes fetch and F30's
-leftover offer must follow the selected week, whichever lands second.
+(c) Whether the arrows have bounds (default: none). (d) F15's notes fetch must follow the selected week, whichever lands second;
+the leftover offer (Baseline) already targets the dinner's date + 2 in any week, but its
+refetch must reload the selected week and its `leftoverError` notice should clear on a week
+change (a deferred #58 To-Do).
 
 ---
 
@@ -1533,6 +1529,136 @@ the two never run in parallel worktrees.
 
 ---
 
+## F35 — Per-user meals in the planner (split slot) · Phase 6 · Effort M · (added 2026-12-09)
+
+**Goal.** A day-meal slot can hold a different recipe per user
+([Feature list](#feature-list-intake-record)). The stub "Separate Meals" button
+(`MealSelectionPanel/SplitMealButton.tsx`, which today only opens the create-recipe modal)
+splits the selected slot; a split cell renders one sub-cell per user (name or initial plus
+recipe, in its kind colour), and an unsplit cell keeps today's single shared view. Toggling
+back to shared asks which recipe to keep (in-app, invariant 14) and collapses the slot to that
+recipe for every user. It also retires the Baseline's mixed-slot limitation (a slot with one
+user's leftover and another's fresh meal shows only its first row). Owner decision,
+2026-12-09: grocery generation counts each distinct recipe in a slot once, as the F12
+engine already does (`grocery_generation.py` keys on `(date, mealOfDay, recipe_id)`), never
+once per user eating it; per-person serving scaling stays out of scope (ROADMAP).
+
+**Rank rationale.** Planner UX (Phase 6), free-floating: it gates nothing and nothing in
+Phase 3's chain waits on it. It prefers F36 first, whose replace-on-pick rule it extends
+from the whole slot to one user's rows. ★FOCUS is unchanged.
+
+**Dependencies.** Soft: F36 (replace-on-pick and clearing for a whole slot; F35 adds the
+per-user forms). F30 merged (#58: the leftover offer and per-cell `leftover` label it must
+keep working).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline** (plus F36's *Expected end state* if it merged
+first). Verify:
+- `grep -n "setShowCreateRecipeModal(true)" frontend/components/MealPlanner/MealSelectionPanel/SplitMealButton.tsx`
+  hits (the button is a stub).
+- `grep -n "getMealPlan" frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx`
+  hits (one plan per weekday + mealOfDay; the first matching row wins).
+
+**Expected end state** (repo-checkable):
+- "Separate Meals" splits the selected slot: each user can be given their own recipe, and
+  picking one for a user replaces only that user's row in the slot (never adds a second).
+- A split cell shows one sub-cell per user with the user's name or initial, the recipe (or
+  "<abbreviation> LO" for a leftover row) and its kind colour; an unsplit cell renders as
+  today. A slot whose rows differ by user (including pre-split data such as a leftover beside
+  a fresh meal) renders split, so no row is hidden.
+- Returning a split slot to shared asks, through the shared `ConfirmDialog`, which recipe
+  to keep, then makes every user's row that recipe (one row per user, invariant 8's
+  broadcast shape).
+- The leftover offer (Baseline) for a split dinner offers each recipe's leftovers only to
+  that recipe's users.
+- Grocery generation is unchanged: each distinct recipe in a slot counts once; a backend
+  test pins a split slot (two recipes) and a partially split slot (two users sharing one).
+- No schema change. All suites green.
+
+**Test-suite deltas.** Vitest for split, per-user pick replacing one row, split-cell
+rendering (names, LO labels, kind colours), collapse-to-shared with its dialog, and the
+leftover offer on a split dinner; pytest for generation over split and partially split
+slots.
+
+**Open risks / decisions.** (a) How a partially split slot displays (2 of 3 users share a
+recipe). (b) Sub-cell layout on the kiosk versus a phone. (c) Whether a cell click opens
+the panel for one user or the whole slot. (d) F15 and F33 also edit the grid; whichever
+lands second rebases, and the three never run in parallel worktrees. (e) F21's
+outside-click must treat any new per-user picker as inside the panel.
+
+---
+
+## F36 — Clear a planned meal + replace-on-swap + stacked-slot cleanup · Phase 3 · Effort M · (added 2026-12-09)
+
+**Goal.** A planned meal can be removed from its cell, and changing a meal replaces it
+instead of stacking a second one ([Feature list](#feature-list-intake-record)). Opening a
+filled cell shows the recipe panel, whose "Change meal" button (⇄, `RecipePanelHeader`)
+opens the meal selection panel for that slot. A "Clear Assigned Meal" button there, shown
+only when the slot already holds a meal, deletes every row of the slot (date + mealOfDay,
+all users) through the existing `DELETE /meal_plan/{id}` (`mealPlanAPI.deleteMealPlan`,
+unused today), then refetches the week and closes the panel. Picking a recipe for a filled
+slot replaces that slot's rows: today `handleMealSelect` only POSTs and `mealplan` has no
+unique constraint, so a swapped slot holds both recipes and grocery generation counts both.
+Owner amendment, 2026-12-09: the fix stops new stacking but leaves existing stacks, so F36
+also ships a one-time cleanup of slots already stacked in `M4I.db`. A read-only count that
+day found 7 stacked slots (14 date + mealOfDay + user groups): six repeat the same recipe,
+and one (2026-08-31 Dinner, recipes 2, 4, 4) is a real swap whose old recipe still feeds
+the grocery list.
+
+**Rank rationale.** Phase 3, because a stacked or stale plan feeds wrong lines into
+grocery generation. It is not on the F14 → F16 path, and F16 never waits on it. ★FOCUS stays
+on F14.
+
+**Dependencies.** None. F30 merged (#58: `handleMealSelect`'s leftover offer, which a
+replaced Dinner still makes).
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -n "deleteMealPlan" frontend/api/mealPlanAPI.ts` hits, and
+  `grep -rn "deleteMealPlan" frontend/components` prints nothing.
+- `grep -n "router.delete" backend/routers/meal_plans.py` hits (`/meal_plan/{meal_plan_id}`).
+
+**Expected end state** (repo-checkable):
+- The meal selection panel shows "Clear Assigned Meal" only when the selected slot has at
+  least one row; using it sends `DELETE /meal_plan/{id}` for every row of that date +
+  mealOfDay (all users), refetches the week and closes the panel. A failure shows an error
+  next to what failed (U7), and the rows that were deleted stay deleted after the refetch.
+- Picking a recipe for a filled slot leaves exactly the new recipe's rows in it (the old
+  rows are deleted, never left beside the new ones); an empty slot behaves as today.
+- Clearing or replacing a Dinner never touches the leftover Lunch it created, and neither
+  action edits the grocery list (the next generate reflects the plan).
+- Any confirmation uses the shared `ConfirmDialog` (invariant 14). No API or schema change.
+- A one-time, idempotent value-normalizing script in `backend/scripts/` (template:
+  `migrate_unit_strings.py`, with its backup gate: it refuses to run without a fresh
+  `M4I.db.bak`) keeps one row per date + mealOfDay + user_id, the newest (highest `id`,
+  the last pick), deletes the rest, and prints every row it deleted (conform-and-report).
+  A second run changes nothing. It runs from `backend/` as `.venv/bin/python -m
+  scripts.<script>` before the backend starts, and the README and CLAUDE.md migration
+  order list it. Afterwards no date + mealOfDay + user_id group has more than one row.
+- All suites green.
+
+**Test-suite deltas.** Vitest for the button's visibility, clearing a broadcast slot (one
+DELETE per row), replace-on-pick (DELETEs plus POSTs, no stacked rows), a DELETE failure,
+and a replaced Dinner still getting the leftover offer; pytest for the cleanup script
+(same-recipe duplicates collapse, a swap keeps the newest row, single rows untouched,
+idempotent rerun, refuses without a fresh backup).
+
+**Open risks / decisions.** (a) Confirm versus Undo (if Undo, match F13/F34's 15 s
+pattern; a confirmation uses `ConfirmDialog`). (b) Whether "Clear" also appears directly in
+the recipe panel header. (c) How a slot with mixed users' rows (pre-split data) is cleared
+and replaced; per-user clearing waits for F35. (d) The order of DELETEs and POSTs on
+replace, and what a partial failure leaves behind. (e) F33 and F35 edit the same planner
+panels and `_MealPlanner.tsx`; run them one at a time, never in parallel worktrees.
+(f) Whether "newest row wins" is right for every stacked group, or whether the script
+lists the groups first (dry-run) for the owner to confirm before deleting; a stacked
+group mixing a leftover row with a fresh one needs its own rule. (g) If F36 lands after
+F16, the cleanup runs against `milarachi-factory`'s `M4I.db` too (it joins the scripts
+F17's deploy script runs after its pre-deploy backup, so it must stay idempotent).
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
@@ -1540,8 +1666,9 @@ Catalog:        F10                                  (independent since F7, #32)
                 F32                                  (F20 merged, #54; shares F10's row actions)
 Grocery:      ★ F14 ··► F34                          (F11 #39, F12 #49, F13 #56 merged; F14 closes the grocery chain;
                                                       F34 after F14 by order only, same file, never in a parallel worktree)
-Planner:        F30                                  (F29 merged, #42; nothing in Phase 3 waits on it)
-                F33                                  (independent; F13 merged, #56)
+Planner:        F33                                  (independent; F13 merged, #56)
+                F36 ··► F35                          (F36 Phase 3: clear + replace-on-swap + cleanup; F35 Phase 6:
+                                                      per-user split, soft after F36; F30 merged, #58)
 Substitutes:    F8                                   (independent; swap UI later)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
 Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
@@ -1557,9 +1684,10 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
 
 - **Hard chains:** F14 → F16 → F17;
   F23 → F24 → {F25, F26, F27, F28}.
-- **Soft preferences:** F10, F8, F15, F21, F22, F30, F32 and F33 are free-floating and can run in a
+- **Soft preferences:** F10, F8, F15, F21, F22, F32, F33 and F36 are free-floating and can run in a
   worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
-  order; F26–F28 prefer F25 first, for its Claude client.
+  order; F26–F28 prefer F25 first, for its Claude client. F35 prefers F36 first (its
+  replace-on-pick rule).
 - **Couplings to honor (ingestion):** F23's draft contract is the one shape every source
   adapter returns and F24 saves; a source needing a new field amends F23's spec in its own
   PR. Saving goes through the existing recipe POST (`recipeIngredients`, invariant 7), and
@@ -1568,13 +1696,16 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
   possibly F26) joins F16's compose file and `milarachi-factory`'s memory budget. Every API key comes
   from the host environment, never the repo, and missing keys degrade to the deterministic
   parser or manual entry (ROADMAP *External dependencies*).
-- **Couplings to honor (planner):** F30 and F15 both edit the planner grid
+- **Couplings to honor (planner):** F36 and F35 change how a pick writes rows
+  (`handleMealSelect`: replace, never stack), and F35 splits the grid's cells; both keep the
+  leftover offer and labels working, and neither runs in a parallel worktree with F33, F15
+  or each other. F33 and F15 both edit the planner grid
   (`frontend/components/MealPlanner/MealPlanGrid/`); run them one at a time or rebase the
-  second onto the first. F15 lowers invariant 4's expected-skip count to zero. F21 edits
+  second onto the first, keeping the leftover labels and offer (Baseline). F15 lowers invariant 4's expected-skip count to zero. F21 edits
   the planner's panel wiring (`_MealPlannerFunctions/`, `MealSelectionPanel/`,
   `RecipePanel/`); F15's Days-cell editor must count as "inside" if it lands second. F33
   makes the planner's week selectable (state above the planner, an idle reset): F15's notes
-  fetch and F30's leftover offer read the selected week, F30 and F15 rebase onto its header
+  fetch and the leftover offer's refetch read the selected week, F15 rebases onto its header
   and grid changes if it lands first, and F21's outside-click must not treat its arrows as
   outside a panel.
 - **Couplings to honor (users):** F22's user-table rebuild joins the scripts F17's deploy

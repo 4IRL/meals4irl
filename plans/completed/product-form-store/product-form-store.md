@@ -1,3 +1,6 @@
+> **STATUS: Merged** `ec7809c` (#54). Frozen — historical record, do not edit.
+> **Outcome:** F20: the product form gets an optional ingredient link (`useIngredientLink`), a store picker that resets `storeOrder` on a store change, and an Edit product path. F32 builds its pantry-row edit on it.
+
 # Product form: no ingredient + store picker (F20)
 
 ## Summary
