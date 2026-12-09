@@ -45,3 +45,54 @@ Every failure is logged and shown to the user. There are no empty or broad-swall
 - [ ] **Consider simplifying `attach()` control flow** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — e.g. put the success path inside `try` after the await, so the catch needs no early `return`. Keep the `finally` that releases `saving`.
 - [ ] **Consider dropping the `mountedRef` guards** — `frontend/components/Pantry/AttachBarcodeModal.tsx`, `frontend/components/Pantry/_Pantry.tsx` — React 18+ makes a setState after unmount a no-op. Keep them if consistency with `_Groceries.tsx` matters more (the plan chose that pattern on purpose).
 - [ ] **Leave `groceryLoading` as is, or reconsider it** — `frontend/components/Pantry/_Pantry.tsx` — it was folded in from #56's findings on purpose. No action unless the Retry UX changes.
+
+## Review 2
+Generated: 2026-12-09 14:40
+Comparison: origin/feature/attach-barcode 30dadec..a98577b
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+This review covers the merge-gate revision: the move endpoint `POST /product/{id}/barcode`, the scan-time conflict, and Move in `AttachBarcodeModal`.
+
+#### 1. Safety & Security — PASS
+ORM parameterized queries with validated bodies; the barcode is URL-encoded on the frontend; React escapes the owner text. No findings.
+
+#### 2. Correctness — PASS
+Flush ordering, the no-op onto the current owner, the blank-barcode 422, rollback on IntegrityError, and the modal's lookup and Move flow are all sound. No findings.
+
+#### 3. Simplicity & Conciseness — PASS
+- minor: the 409 branch of `attach()` repeats the scan-time owner lookup. This is acceptable, as a deliberate fallback for the race.
+- minor: `move_barcode` repeats `update_product`'s 404, commit and 409 scaffolding. This is acceptable: a shared helper would add more indirection than it saves.
+
+#### 4. Test Coverage — PASS
+- minor: `move_barcode`'s IntegrityError branch (rollback plus 409) has no test.
+- minor: no test moves onto a target that already has a different barcode, or moves with `format` omitted.
+- minor: the Move failure test covers only a 404; a 409 from the Move is not tested.
+
+#### 5. Completeness & Cleanup — PASS
+- minor: code comments cite plan-internal IDs (U14, DD-18).
+
+#### 6. Consistency & Style — PASS
+Follows the project's conventions. No findings.
+
+#### 7. Integration Risk — PASS
+The endpoint, model and client are all additive: no schema, migration or config change. No findings.
+
+#### 8. Error Handling & Silent Failures — PASS
+- minor: a failed scan-time lookup is only logged, so the user sees no sign that the check was skipped. This is a deliberate fallback: the 409 at Attach re-runs the lookup and shows the conflict.
+
+#### 9. Type Design — PASS
+`ProductBarcodeMove` cannot hold a blank barcode, and the TypeScript type mirrors it. No findings.
+
+### To-Do: Required Changes
+
+- [ ] **Add a rollback test for `move_barcode`** — `backend/tests/test_products_router.py` — Make the target's commit raise `IntegrityError` (monkeypatch `session.commit`). Assert a 409, and assert that the previous owner still has its barcode.
+- [ ] **Add move edge-case tests** — `backend/tests/test_products_router.py` — Move barcode B onto a target that holds barcode A, and assert the final barcode and format. Move with `format` omitted, and assert the format is null.
+- [ ] **Add a Move 409 test** — `frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx` — Reject `moveBarcode` with `APIError` 409. Assert that the "Could not move barcode" text shows and the modal stays open.
+- [ ] **Drop plan IDs from code comments** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — Remove the `U14`/`DD-18` references, keeping only the "why".
+- [ ] **Consider a shared owner-lookup helper** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — Optional: have the scan-time effect and the 409 branch share `lookupOwner(code)`.
+- [ ] **Consider a soft warning when the scan-time lookup fails** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — Optional. Attach's 409 path already covers it.
+- [ ] **Leave `move_barcode`'s scaffolding duplication as is** — `backend/routers/products.py` — No action unless a third endpoint needs it.
+
+6b: 0 misses. Every finding is on lines that changed since Review 1's head (f57de5a).
