@@ -551,7 +551,7 @@ other owner in the same transaction.
 Look up the scanned code as soon as it is detected, show the owner, and offer the Move override.
 
 **To-do:**
-- [ ] **Red.** In `frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx`, add
+- [x] (2026-12-09) **Red.** In `frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx`, add
   `moveBarcode: vi.fn()` to the `productsAPI` mock and make `getProductByBarcode` resolve `null` by
   default in `beforeEach`, after its `mockReset()` (the modal now calls it on every non-blank
   detection), and reset `moveBarcode` there too. The scan-time lookup holds Attach at `Checking…`
@@ -612,7 +612,7 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
   the new tests, the updated 409 test, both fallback tests and the non-409 test fail, and the rest
   pass. The async `clickAttach()` and `findByRole` edits already pass against the current component
   (they only wait longer), so those tests stay green in Red.
-- [ ] **Green.** In `frontend/components/Pantry/AttachBarcodeModal.tsx`: add `owner` (`Product | null`)
+- [x] (2026-12-09) **Green.** In `frontend/components/Pantry/AttachBarcodeModal.tsx`: add `owner` (`Product | null`)
   and `checking` state; an effect with deps exactly `[code, product.id]` (it reads nothing else;
   `[code]` alone draws a `react-hooks/exhaustive-deps` warning for `product.id`) that, for a non-blank
   code, sets `checking`, calls `getProductByBarcode(code)`, and sets `owner` when the result exists
@@ -633,7 +633,7 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
   `productsAPI.moveBarcode(product.id, { barcode: code, format: detected.format })`; make
   `scanAgain()` also clear `owner`. Keep DD-10's lock (`saving`) for Move. Re-run the test file: all
   pass.
-- [ ] **Pantry check.** In `frontend/components/Pantry/__tests__/Pantry.test.tsx`, make the mocked
+- [x] (2026-12-09) **Pantry check.** In `frontend/components/Pantry/__tests__/Pantry.test.tsx`, make the mocked
   `getProductByBarcode` reset and resolve `null` in the top-level `beforeEach` (alongside the existing
   resets) so the attach success-path test stays deterministic. In that test ("attaches the scanned
   barcode, closes the dialog and drops the row's action"), click Attach through
@@ -642,6 +642,8 @@ Look up the scanned code as soon as it is detected, show the owner, and offer th
   `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx`: all pass. Then run
   `cd /home/rmila/Code/meals4irl-wt-attach-barcode && npm run test && npm run typecheck && npm run lint`:
   all green.
+
+**Step 8 notes (2026-12-09):** Red: 12 of 22 failed as predicted (the 8 new tests, the updated Attach-time 409 race test, both fallback tests and the non-409 test); the 10 others, including the async `clickAttach()`/`findByRole` edits, passed. Green: 22/22. Pantry check: `Pantry.test.tsx` 44/44. Full frontend gate: vitest 44 files, 623 tests passed; typecheck and lint clean. Review minors fixed: the effect cleanup also clears `owner` (an owner never carries over to a new code), the 409 comment names both causes (race or failed scan-time lookup), and Attach/Move share one `primaryButtonClass`; the gate was re-run green after the fixes.
 
 ### 9. Verify all tests pass (revision)
 **To-do:**

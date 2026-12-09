@@ -9,6 +9,10 @@ import { productsAPI } from '@/api/productsAPI';
 import { APIError } from '@/api/baseAPI';
 import { Product } from '@/types/MealPlanTypes';
 
+// Attach and Move share the primary slot, so they share its look (U14: min-h-12).
+const primaryButtonClass =
+    'bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50 min-h-12';
+
 type AttachBarcodeModalProps = {
     product: Product;
     onClose: () => void;
@@ -24,6 +28,9 @@ const AttachBarcodeModal = ({ product, onClose, refreshPantry }: AttachBarcodeMo
 
     const [saving, setSaving] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
+    // Another Product that already owns the scanned code (DD-18); only Move overrides it.
+    const [owner, setOwner] = useState<Product | null>(null);
+    const [checking, setChecking] = useState<boolean>(false);
     // A blank code must never be sent: the backend stores a blank barcode as null.
     const code = detected?.value.trim() ?? '';
 
@@ -61,6 +68,29 @@ const AttachBarcodeModal = ({ product, onClose, refreshPantry }: AttachBarcodeMo
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [saving, onClose]);
 
+    // Look the code up as soon as it is detected, so a conflict shows before any Attach.
+    useEffect(() => {
+        if (!code) return;
+        let cancelled = false;
+        setChecking(true);
+        void (async () => {
+            try {
+                const result = await productsAPI.getProductByBarcode(code);
+                if (!cancelled && result && result.id !== product.id) setOwner(result);
+            } catch (err) {
+                if (!cancelled) console.error('Barcode owner lookup error:', err);
+            } finally {
+                if (!cancelled) setChecking(false);
+            }
+        })();
+        return () => {
+            cancelled = true;
+            setChecking(false);
+            // An owner found for the previous code never carries over to a new one.
+            setOwner(null);
+        };
+    }, [code, product.id]);
+
     const attach = async () => {
         if (saving || !detected || !code) return;
         setError(null);
@@ -69,20 +99,20 @@ const AttachBarcodeModal = ({ product, onClose, refreshPantry }: AttachBarcodeMo
             await productsAPI.updateProduct(product.id, { barcode: code, format: detected.format });
         } catch (err) {
             if (err instanceof APIError && err.status === 409) {
-                // Another Product owns this barcode: report it, never overwrite or merge.
+                // A 409 at Attach time (a race, or a failed scan-time lookup): show the conflict; only Move overrides it.
                 console.warn('Attach barcode conflict:', err);
-                let owner: Product | null = null;
+                let found: Product | null = null;
                 try {
-                    owner = await productsAPI.getProductByBarcode(code);
+                    found = await productsAPI.getProductByBarcode(code);
                 } catch (lookupErr) {
                     console.error('Barcode owner lookup error:', lookupErr);
                 }
                 if (!mountedRef.current) return;
-                setError(
-                    owner
-                        ? `Barcode ${code} already belongs to ${owner.name}${owner.brand ? ` (${owner.brand})` : ''}. This product was not changed.`
-                        : `${err.message} This product was not changed.`
-                );
+                if (found && found.id !== product.id) {
+                    setOwner(found);
+                } else {
+                    setError(`${err.message} This product was not changed.`);
+                }
             } else {
                 console.error('Attach barcode error:', err);
                 if (mountedRef.current) {
@@ -97,8 +127,29 @@ const AttachBarcodeModal = ({ product, onClose, refreshPantry }: AttachBarcodeMo
         onClose();
     };
 
+    // The explicit override: take the barcode from its owner and put it on this product.
+    const move = async () => {
+        if (saving || !detected || !code) return;
+        setError(null);
+        setSaving(true);
+        try {
+            await productsAPI.moveBarcode(product.id, { barcode: code, format: detected.format });
+        } catch (err) {
+            console.error('Move barcode error:', err);
+            if (mountedRef.current) {
+                setError(`Could not move barcode: ${err instanceof Error ? err.message : String(err)}`);
+            }
+            return;
+        } finally {
+            if (mountedRef.current) setSaving(false);
+        }
+        refreshPantry();
+        onClose();
+    };
+
     const scanAgain = () => {
         setError(null);
+        setOwner(null);
         clearDetected();
         void startCamera();
     };
@@ -141,19 +192,35 @@ const AttachBarcodeModal = ({ product, onClose, refreshPantry }: AttachBarcodeMo
                     <>
                         <BarcodeResult detected={detected} />
                         {!code && <p className="text-yellow-500 mb-4">Couldn't read that barcode. Scan again.</p>}
+                        {owner && (
+                            <p className="text-yellow-500 mb-4 [overflow-wrap:anywhere]" role="alert">
+                                Barcode {code} already belongs to {owner.name}
+                                {owner.brand ? ` (${owner.brand})` : ''}.
+                            </p>
+                        )}
                         {error && (
                             <p className="text-red-500 mb-4" role="alert">
                                 {error}
                             </p>
                         )}
                         <div className="flex space-x-2">
-                            <button
-                                className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50 min-h-12"
-                                disabled={saving || !code}
-                                onClick={() => void attach()}
-                            >
-                                {saving ? 'Attaching…' : 'Attach barcode'}
-                            </button>
+                            {owner ? (
+                                <button
+                                    className={primaryButtonClass}
+                                    disabled={saving}
+                                    onClick={() => void move()}
+                                >
+                                    {saving ? 'Moving…' : `Move barcode to ${product.name}`}
+                                </button>
+                            ) : (
+                                <button
+                                    className={primaryButtonClass}
+                                    disabled={saving || checking || !code}
+                                    onClick={() => void attach()}
+                                >
+                                    {saving ? 'Attaching…' : checking ? 'Checking…' : 'Attach barcode'}
+                                </button>
+                            )}
                             <button
                                 className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-50 min-h-12"
                                 disabled={saving}

@@ -156,6 +156,9 @@ beforeEach(() => {
     mockedGrocery.getGroceryItems.mockReset();
     mockedGrocery.createGroceryItem.mockReset();
     mockedProducts.updateProduct.mockReset();
+    // AttachBarcodeModal looks up every detected code; default to "no owner".
+    mockedProducts.getProductByBarcode.mockReset();
+    mockedProducts.getProductByBarcode.mockResolvedValue(null);
     mockedGrocery.getGroceryItems.mockResolvedValue([]);
     mockedGrocery.createGroceryItem.mockResolvedValue(productLine(sauceProduct));
     mockedStores.getStores.mockResolvedValue([]);
@@ -858,7 +861,7 @@ describe('Pantry attach barcode', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Attach barcode: Ragu Sauce' }));
         const dialog = screen.getByRole('dialog', { name: 'Attach barcode to Ragu Sauce' });
-        fireEvent.click(within(dialog).getByRole('button', { name: 'Attach barcode' }));
+        fireEvent.click(await within(dialog).findByRole('button', { name: 'Attach barcode' }));
 
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
         expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {

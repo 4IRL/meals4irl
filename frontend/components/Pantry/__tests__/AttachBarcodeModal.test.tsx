@@ -30,7 +30,7 @@ vi.mock('@/hooks/useScanLoop', () => ({
 }));
 
 vi.mock('@/api/productsAPI', () => ({
-    productsAPI: { updateProduct: vi.fn(), getProductByBarcode: vi.fn() }
+    productsAPI: { updateProduct: vi.fn(), getProductByBarcode: vi.fn(), moveBarcode: vi.fn() }
 }));
 
 const mockedProducts = vi.mocked(productsAPI);
@@ -57,9 +57,18 @@ function renderModal() {
     return props;
 }
 
-function clickAttach() {
-    fireEvent.click(screen.getByRole('button', { name: 'Attach barcode' }));
+// Attach reads `Checking…` until the scan-time owner lookup settles.
+async function clickAttach() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Attach barcode' }));
 }
+
+const frozenStrawberries: Product = {
+    ...strawberries,
+    id: 9,
+    name: 'Frozen Strawberries',
+    brand: 'Dole',
+    barcode: scannedCode
+};
 
 describe('AttachBarcodeModal', () => {
     beforeEach(() => {
@@ -69,6 +78,9 @@ describe('AttachBarcodeModal', () => {
         stopCamera.mockReset();
         mockedProducts.updateProduct.mockReset();
         mockedProducts.getProductByBarcode.mockReset();
+        // The modal looks up every non-blank detection; default to "no owner".
+        mockedProducts.getProductByBarcode.mockResolvedValue(null);
+        mockedProducts.moveBarcode.mockReset();
     });
 
     afterEach(() => {
@@ -84,12 +96,12 @@ describe('AttachBarcodeModal', () => {
         expect(screen.getByRole('button', { name: /Start Camera/i })).toBeInTheDocument();
     });
 
-    it('shows the scanned code with Attach and Scan again, without saving yet', () => {
+    it('shows the scanned code with Attach and Scan again, without saving yet', async () => {
         scanState.detected = { value: scannedCode, format: 'upc_a' };
         renderModal();
 
         expect(screen.getByText(scannedCode)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Attach barcode' })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Attach barcode' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Scan again' })).toBeInTheDocument();
         expect(mockedProducts.updateProduct).not.toHaveBeenCalled();
     });
@@ -99,7 +111,7 @@ describe('AttachBarcodeModal', () => {
         mockedProducts.updateProduct.mockResolvedValue({ ...strawberries, barcode: scannedCode, format: 'upc_a' });
         const { onClose, refreshPantry } = renderModal();
 
-        clickAttach();
+        await clickAttach();
 
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(mockedProducts.updateProduct).toHaveBeenCalledWith(5, { barcode: scannedCode, format: 'upc_a' });
@@ -117,7 +129,7 @@ describe('AttachBarcodeModal', () => {
         );
         const { onClose } = renderModal();
 
-        clickAttach();
+        await clickAttach();
 
         const attachingButton = await screen.findByRole('button', { name: 'Attaching…' });
         expect(attachingButton).toBeDisabled();
@@ -130,27 +142,23 @@ describe('AttachBarcodeModal', () => {
         });
     });
 
-    it('names the owning product on a 409 and changes nothing', async () => {
+    it('shows the conflict view when a 409 at Attach time finds the owner (race), changing nothing', async () => {
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         vi.spyOn(console, 'error').mockImplementation(() => {});
         scanState.detected = { value: scannedCode, format: 'upc_a' };
         mockedProducts.updateProduct.mockRejectedValue(new APIError(conflictDetail, 409));
-        mockedProducts.getProductByBarcode.mockResolvedValue({
-            ...strawberries,
-            id: 9,
-            name: 'Frozen Strawberries',
-            brand: 'Dole',
-            barcode: scannedCode
-        });
+        // No owner at scan time; another device took the barcode before Attach.
+        mockedProducts.getProductByBarcode.mockResolvedValueOnce(null).mockResolvedValueOnce(frozenStrawberries);
         const { onClose, refreshPantry } = renderModal();
 
-        clickAttach();
+        await clickAttach();
 
         expect(
-            await screen.findByText(
-                `Barcode ${scannedCode} already belongs to Frozen Strawberries (Dole). This product was not changed.`
-            )
+            await screen.findByText(`Barcode ${scannedCode} already belongs to Frozen Strawberries (Dole).`)
         ).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Move barcode to Strawberries' })).toBeInTheDocument();
+        expect(screen.queryByText(/This product was not changed/)).not.toBeInTheDocument();
+        expect(mockedProducts.getProductByBarcode).toHaveBeenCalledTimes(2);
         expect(mockedProducts.getProductByBarcode).toHaveBeenCalledWith(scannedCode);
         expect(warnSpy).toHaveBeenCalledWith('Attach barcode conflict:', expect.any(APIError));
         expect(refreshPantry).not.toHaveBeenCalled();
@@ -165,10 +173,10 @@ describe('AttachBarcodeModal', () => {
         mockedProducts.getProductByBarcode.mockRejectedValue(new Error('boom'));
         renderModal();
 
-        clickAttach();
+        await clickAttach();
 
         expect(await screen.findByText(`${conflictDetail} This product was not changed.`)).toBeInTheDocument();
-        expect(mockedProducts.getProductByBarcode).toHaveBeenCalledTimes(1);
+        expect(mockedProducts.getProductByBarcode).toHaveBeenCalledTimes(2);
         expect(mockedProducts.getProductByBarcode).toHaveBeenCalledWith(scannedCode);
     });
 
@@ -180,23 +188,166 @@ describe('AttachBarcodeModal', () => {
         mockedProducts.getProductByBarcode.mockResolvedValue(null);
         renderModal();
 
-        clickAttach();
+        await clickAttach();
 
         expect(await screen.findByText(`${conflictDetail} This product was not changed.`)).toBeInTheDocument();
-        expect(mockedProducts.getProductByBarcode).toHaveBeenCalledTimes(1);
+        expect(mockedProducts.getProductByBarcode).toHaveBeenCalledTimes(2);
         expect(mockedProducts.getProductByBarcode).toHaveBeenCalledWith(scannedCode);
     });
 
-    it('reports a non-409 failure without an owner lookup', async () => {
+    it('reports a non-409 failure without an Attach-time owner lookup', async () => {
         vi.spyOn(console, 'error').mockImplementation(() => {});
         scanState.detected = { value: scannedCode, format: 'upc_a' };
         mockedProducts.updateProduct.mockRejectedValue(new APIError('Product not found.', 404));
         renderModal();
 
-        clickAttach();
+        await clickAttach();
 
         expect(await screen.findByText('Could not attach barcode: Product not found.')).toBeInTheDocument();
-        expect(mockedProducts.getProductByBarcode).not.toHaveBeenCalled();
+        // Only the scan-time lookup.
+        expect(mockedProducts.getProductByBarcode).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the conflict on detection, before any Attach', async () => {
+        scanState.detected = { value: scannedCode, format: 'upc_a' };
+        mockedProducts.getProductByBarcode.mockResolvedValue(frozenStrawberries);
+        renderModal();
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            `Barcode ${scannedCode} already belongs to Frozen Strawberries (Dole).`
+        );
+        expect(screen.getByRole('button', { name: 'Move barcode to Strawberries' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Attach barcode' })).not.toBeInTheDocument();
+        expect(mockedProducts.updateProduct).not.toHaveBeenCalled();
+    });
+
+    it('disables Attach and reads Checking… while the owner lookup is pending', async () => {
+        scanState.detected = { value: scannedCode, format: 'upc_a' };
+        let resolveLookup: (owner: Product | null) => void = () => {};
+        mockedProducts.getProductByBarcode.mockReturnValueOnce(
+            new Promise(resolve => {
+                resolveLookup = resolve;
+            })
+        );
+        renderModal();
+
+        expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Attach barcode' })).not.toBeInTheDocument();
+        await act(async () => {
+            resolveLookup(null);
+        });
+        expect(screen.getByRole('button', { name: 'Attach barcode' })).toBeEnabled();
+    });
+
+    it('logs a failed owner lookup and leaves Attach enabled', async () => {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        scanState.detected = { value: scannedCode, format: 'upc_a' };
+        const lookupError = new Error('network down');
+        mockedProducts.getProductByBarcode.mockRejectedValue(lookupError);
+        renderModal();
+
+        await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Barcode owner lookup error:', lookupError));
+        expect(await screen.findByRole('button', { name: 'Attach barcode' })).toBeEnabled();
+        expect(screen.queryByText(/already belongs to/)).not.toBeInTheDocument();
+    });
+
+    it('Move moves the barcode, then refreshes the pantry and closes', async () => {
+        scanState.detected = { value: scannedCode, format: 'upc_a' };
+        mockedProducts.getProductByBarcode.mockResolvedValue(frozenStrawberries);
+        mockedProducts.moveBarcode.mockResolvedValue({ ...strawberries, barcode: scannedCode, format: 'upc_a' });
+        const { onClose, refreshPantry } = renderModal();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Move barcode to Strawberries' }));
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        expect(mockedProducts.moveBarcode).toHaveBeenCalledWith(5, { barcode: scannedCode, format: 'upc_a' });
+        expect(mockedProducts.updateProduct).not.toHaveBeenCalled();
+        expect(refreshPantry).toHaveBeenCalledTimes(1);
+        expect(refreshPantry.mock.invocationCallOrder[0]).toBeLessThan(onClose.mock.invocationCallOrder[0]);
+    });
+
+    it('locks the modal while Move is in flight and shows a Move failure, keeping it open', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        scanState.detected = { value: scannedCode, format: 'upc_a' };
+        mockedProducts.getProductByBarcode.mockResolvedValue(frozenStrawberries);
+        let rejectMove: (err: Error) => void = () => {};
+        mockedProducts.moveBarcode.mockReturnValueOnce(
+            new Promise((_resolve, reject) => {
+                rejectMove = reject;
+            })
+        );
+        const { onClose, refreshPantry } = renderModal();
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Move barcode to Strawberries' }));
+
+        expect(await screen.findByRole('button', { name: 'Moving…' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Scan again' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Close scanner' })).toBeDisabled();
+        await act(async () => {
+            rejectMove(new APIError('Product not found.', 404));
+        });
+
+        expect(await screen.findByText('Could not move barcode: Product not found.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Move barcode to Strawberries' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Scan again' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Close scanner' })).toBeEnabled();
+        expect(refreshPantry).not.toHaveBeenCalled();
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('Scan again from the conflict view clears it and restarts the camera', async () => {
+        scanState.detected = { value: scannedCode, format: 'upc_a' };
+        mockedProducts.getProductByBarcode.mockResolvedValue(frozenStrawberries);
+        renderModal();
+
+        expect(await screen.findByText(/already belongs to/)).toBeInTheDocument();
+        startCamera.mockClear();
+        clearDetected.mockClear();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Scan again' }));
+
+        expect(screen.queryByText(/already belongs to/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Move barcode/ })).not.toBeInTheDocument();
+        expect(clearDetected).toHaveBeenCalledTimes(1);
+        expect(startCamera).toHaveBeenCalledTimes(1);
+        expect(mockedProducts.moveBarcode).not.toHaveBeenCalled();
+    });
+
+    it('treats a lookup that returns its own product as no conflict', async () => {
+        scanState.detected = { value: scannedCode, format: 'upc_a' };
+        mockedProducts.getProductByBarcode.mockResolvedValue({ ...strawberries, barcode: scannedCode });
+        renderModal();
+
+        await waitFor(() => expect(mockedProducts.getProductByBarcode).toHaveBeenCalledWith(scannedCode));
+        expect(await screen.findByRole('button', { name: 'Attach barcode' })).toBeEnabled();
+        expect(screen.queryByText(/already belongs to/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Move barcode/ })).not.toBeInTheDocument();
+    });
+
+    it('ignores a lookup that settles after the code changed', async () => {
+        let resolveFirst!: (owner: Product | null) => void;
+        mockedProducts.getProductByBarcode
+            .mockImplementationOnce(
+                () =>
+                    new Promise(resolve => {
+                        resolveFirst = resolve;
+                    })
+            )
+            .mockResolvedValueOnce(null);
+        scanState.detected = { value: scannedCode, format: 'upc_a' };
+        const props = { onClose: vi.fn(), refreshPantry: vi.fn() };
+        const { rerender } = render(<AttachBarcodeModal product={strawberries} {...props} />);
+        scanState.detected = { value: '036200002506', format: 'ean_13' };
+        rerender(<AttachBarcodeModal product={strawberries} {...props} />);
+
+        expect(await screen.findByRole('button', { name: 'Attach barcode' })).toBeEnabled();
+        await act(async () => {
+            resolveFirst(frozenStrawberries);
+        });
+
+        expect(screen.queryByText(/already belongs to/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Attach barcode' })).toBeEnabled();
+        expect(mockedProducts.getProductByBarcode).toHaveBeenNthCalledWith(2, '036200002506');
     });
 
     it('Scan again clears the error and restarts the scan without saving', async () => {
@@ -205,7 +356,7 @@ describe('AttachBarcodeModal', () => {
         mockedProducts.updateProduct.mockRejectedValue(new APIError('Product not found.', 404));
         renderModal();
 
-        clickAttach();
+        await clickAttach();
         const errorText = 'Could not attach barcode: Product not found.';
         expect(await screen.findByText(errorText)).toBeInTheDocument();
         startCamera.mockClear();
@@ -237,7 +388,7 @@ describe('AttachBarcodeModal', () => {
         mockedProducts.updateProduct.mockResolvedValue({ ...strawberries, barcode: scannedCode, format: 'upc_a' });
         const { onClose } = renderModal();
 
-        clickAttach();
+        await clickAttach();
 
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(mockedProducts.updateProduct).toHaveBeenCalledWith(5, { barcode: scannedCode, format: 'upc_a' });
