@@ -177,3 +177,40 @@ Explicit existence check, count folded into the post-rebuild verification, rollb
 - [ ] **Extract `table_exists` only when a second script needs it** — `backend/scripts/rebuild_recipe_mealplan_tables.py` — No change now; tick when confirmed.
 
 6b: 0 misses (both findings sit in code 672c868 added)
+
+## Review 5
+Generated: 2026-12-09 15:03
+Comparison: origin/feature/ingredient-substitutes 8ab858531f2e17c3a5d1e4c35cd5b6f3cd8c0be6..d6a20053bb00e43b01600a5822313bfc0b1642ee
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+Scope: optional substitute amount (qty, unit), owner decision 2026-12-09 (DD-10).
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+- (minor) `qty` accepts `inf`/`NaN` and `unit` is unbounded, as on `RecipeIngredientLink`; a stored `inf` would make later responses 500.
+#### 2. Correctness — PASS
+Body handling (no body, `{}`, null → NULLs; bad qty → 422), GET join/order, response models and check order match the plan.
+- (minor) META-PLAN F8 end-state paragraph has one over-long line.
+#### 3. Simplicity & Conciseness — PASS
+- (minor) `amount = amount or RecipeIngredientSubstituteCreate()` is slightly indirect.
+#### 4. Test Coverage — PASS
+- (minor) No test for a literal `null` body, partial amounts (`{"qty": 2}`, `{"unit": "cup"}`), a non-string `unit`, or explicit nulls.
+#### 5. Completeness & Cleanup — PASS
+- (minor) Plan DD-5 and Step 5 still describe the old GET/POST shapes without a pointer to DD-10 / Step 6.
+#### 6. Consistency & Style — PASS
+- (minor) `read_line_substitutes` passes the ORM `Ingredient` into the Detail model; the sibling recipe code converts with `IngredientPublic.model_validate` first.
+#### 7. Integration Risk — PASS
+Table not yet in the live DB; no consumers of the old GET shape; the rebuild script is column-agnostic.
+- (minor) A non-live DB that already created `recipeingredientsubstitute` from an earlier commit of this branch (e.g. the worktree's scratch `M4I.db`) lacks `qty`/`unit`; drop that scratch table before running the backend there.
+#### 8. Error Handling & Silent Failures — PASS
+#### 9. Type Design — PASS
+
+### To-Do: Required Changes
+
+- [ ] **Reject non-finite qty and bound unit** — `backend/models/recipe_ingredient_substitute.py`, `backend/models/recipe_ingredient.py` — Add `allow_inf_nan=False` on `qty` and a `max_length` on `unit` for both the substitute and the recipe line together, in a follow-up so the two stay consistent.
+- [ ] **Cover partial and null bodies** — `backend/tests/test_recipe_ingredient_substitutes_router.py` — Parametrized POST test for body `null`, `{"qty": 2}`, `{"unit": "cup"}`, `{"qty": null, "unit": null}` → 200 with the stored values; add a non-string `unit` to the 422 test.
+- [ ] **Point DD-5 and Step 5 at DD-10** — `plans/ingredient-substitutes/ingredient-substitutes.md` — Append the superseded note to DD-5 and a "Shapes changed by Step 6 / DD-10" line under Step 5; rewrap the long META-PLAN F8 line.
+- [ ] **Convert to IngredientPublic in the GET** — `backend/routers/recipes.py` (`read_line_substitutes`) — Build `ingredient=IngredientPublic.model_validate(ingredient)` and simplify the `amount` fallback.
+
+6b: 0 misses (all findings sit in code or text d6a2005 added, or in pre-existing patterns outside Review 4's diff)
