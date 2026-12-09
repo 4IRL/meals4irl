@@ -681,7 +681,7 @@ deletes lines nor edits their qty (F34 adds both).
   not normalized; the API still lets `storeOrder` be set while `store_id` is null; per-FK 409
   messages would need `session.get` pre-checks.
 - **Open push-review minor from #52**
-  *(`plans/store-manager/reviews/push-review-feature-store-manager.md`;
+  *(`plans/completed/store-manager/reviews/push-review-feature-store-manager.md`;
   F20 #54 folded in the rest)*: optionally use the `is_fk_violation()` discrimination on the
   create/update IntegrityError catches in `routers/stores.py`, as `routers/products.py` does
   (only UNIQUE(name) is reachable there today). Promote through `/new-feature`. S.
@@ -699,13 +699,13 @@ deletes lines nor edits their qty (F34 adds both).
   cover it?) and a minimizable recipe explorer on the pantry tab (recipes makeable from the
   pantry alone). Both reuse the F12 contract's `shortfall` function with a different
   availability source.
-- **Open push-review minors from #49** *(`plans/grocery-engine/reviews/push-review-feature-grocery-engine.md`)*:
+- **Open push-review minors from #49** *(`plans/completed/grocery-engine/reviews/push-review-feature-grocery-engine.md`)*:
   drop the unreachable delta guard, consolidate the conversion-trial helpers, build the
   count-path error prefix lazily, add a generate-endpoint UNIQUE-race test, drop bare plan
   labels from service comments, re-wrap the `plan_generation` docstring and make the
   `_target_for` zip `strict=True`; optionally a `LineWrite` validator, a typed `reason` and a
   frozen `_GenerationInputs`. Promote through `/new-feature`. S.
-- **Open push-review minors from #54** *(`plans/product-form-store/reviews/push-review-feature-product-form-store.md`)*:
+- **Open push-review minors from #54** *(`plans/completed/product-form-store/reviews/push-review-feature-product-form-store.md`)*:
   an edit test that clears an existing store (`store_id: null`, `storeOrder: null`); direct
   tests for `useIngredientLink` / `IngredientLinkFields`; keep `useIngredientLink`'s
   module-only constants unexported; reuse `errorReason()` in `_ScanModal.tsx`'s
@@ -718,7 +718,7 @@ deletes lines nor edits their qty (F34 adds both).
 - **Generate always jumps to Groceries** *(F13 plan DD-40, accepted)*: a generate that succeeds
   after the user left Meals for Pantry or Utils still switches to Groceries. Revisit only if
   the household hits it.
-- **F13 human gate not recorded** *(plan `plans/groceries-tab/groceries-tab.md` *Status*:
+- **F13 human gate not recorded** *(plan `plans/completed/groceries-tab/groceries-tab.md` *Status*:
   `human gate: pending` at merge)*: one-handed check-off on a real phone (`dev:lan`), the kiosk
   viewport's Generate legibility, switch and Dismiss, and the F12 click-through deferred from
   #49 (second generate adds nothing; the manual-conflict notice; a bought line "Back on the
@@ -726,7 +726,7 @@ deletes lines nor edits their qty (F34 adds both).
 - **Stale "next major phase" intros**: `CLAUDE.md` (overview) and `README.md` (line 3) still
   call the grocery-list engine the next major phase; reword both at F14's fold-back, when
   Phase 3 closes.
-- **Open push-review minors from #56** *(`plans/groceries-tab/reviews/push-review-feature-groceries-tab.md`)*:
+- **Open push-review minors from #56** *(`plans/completed/groceries-tab/reviews/push-review-feature-groceries-tab.md`)*:
   disable the Pantry grocery-list Retry while loading and test its success path;
   `console.error` and an unmount guard in `_Pantry.tsx`'s `addToGroceryList`; import `ingredientOptionLabel`
   from `@/lib/ingredients` and drop the hook's re-export; merge `_Groceries.tsx`'s `loading`
@@ -735,7 +735,7 @@ deletes lines nor edits their qty (F34 adds both).
   result arriving while the tab is mounted; optionally hold a late generate result's reload
   while a row action is in flight (seq-guarded today, a UX edge only). Promote through `/new-feature`, or fold the Pantry
   ones into F32 or F10, which edit the same row. S.
-- **Open push-review minors from #58** *(`plans/meal-leftovers-ui/reviews/push-review-feature-meal-leftovers-ui.md`, Reviews 1–3)*:
+- **Open push-review minors from #58** *(`plans/completed/meal-leftovers-ui/reviews/push-review-feature-meal-leftovers-ui.md`, Reviews 1–3)*:
   compute the leftover target date once; share `CreateRecipeModal.handleSubmit`'s
   close-and-refetch tail; optionally make `MealPlanCell`'s `leftover` prop required; clear the
   `leftoverError` notice on a week change (once F33 exists); loading and double-submit
