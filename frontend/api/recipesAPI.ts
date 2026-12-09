@@ -1,4 +1,4 @@
-import { Recipe, RecipeCreate } from "@/types/MealPlanTypes";
+import { Recipe, RecipeCreate, RecipeUpdate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
 class RecipesAPI extends BaseAPI {
@@ -21,7 +21,7 @@ class RecipesAPI extends BaseAPI {
         return this.requestText(`/recipe/${recipeId}/canonical`);
     }
 
-    async updateRecipe(recipeId: number, recipe: Partial<Recipe>): Promise<Recipe> {
+    async updateRecipe(recipeId: number, recipe: RecipeUpdate): Promise<Recipe> {
         return this.request<Recipe>(`/recipe/${recipeId}`, {
             method: 'PUT',
             body: JSON.stringify(recipe),

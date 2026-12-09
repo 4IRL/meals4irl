@@ -89,6 +89,9 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                                     {!hiddenColumns[mealOfDay] && (() => {
                                         const mealPlan: MealPlan | null = getMealPlan(dayOfWeek, mealOfDay);
                                         const recipe: Recipe | null = mealPlan ? getRecipeFromId(mealPlan.recipe_id) : null;
+                                        // A slot with several rows shows getMealPlan's first row, so a
+                                        // slot mixing one user's leftover with another's fresh meal shows
+                                        // whichever comes first (per-user cells are out of scope).
                                         return (
                                             <MealPlanCell
                                                 handleCellClick={handleCellClick}
@@ -97,6 +100,7 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                                                 mealOfDay={mealOfDay}
                                                 recipe={recipe}
                                                 recipeKindColor={recipe ? getRecipeKindColor(recipe) : ''}
+                                                leftover={mealPlan?.leftover ?? false}
                                             />
                                         );
 

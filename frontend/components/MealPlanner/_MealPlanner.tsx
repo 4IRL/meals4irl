@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ShoppingCart } from 'lucide-react';
 import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
@@ -9,7 +9,8 @@ import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
 import RecipePanel from "./RecipePanel/_RecipePanel";
 import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal";
 import { MealPlannerStates } from "./_MealPlannerStates";
-import { fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
+import LeftoverOfferDialog from "./LeftoverOfferDialog";
+import { addLeftoverLunches, fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
 import { handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
 import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
 import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
@@ -17,7 +18,7 @@ import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 type MealPlannerProps = {
     users: User[];
     recipeKinds: RecipeKind[];
-    // Receives the result of a successful "Generate grocery list" (DD-3).
+    // Receives the result of a successful "Generate grocery list".
     onGroceryListGenerated?: (result: GroceryGenerateResult) => void;
 };
 
@@ -28,11 +29,15 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         mealPlans, setMealPlans,
         mealPlansLoading, setMealPlansLoading,
         mealPlansError, setMealPlansError,
+        leftoverError, setLeftoverError,
+        leftoverOffer, setLeftoverOffer,
+        leftoverSaving, setLeftoverSaving,
         showMealSelectionPanel, setShowMealSelectionPanel,
         showCreateRecipeModal, setShowCreateRecipeModal,
         selectedCell, setSelectedCell,
         showRecipePanel, setShowRecipePanel,
         selectedRecipe, setSelectedRecipe,
+        recipeToEdit, setRecipeToEdit,
         cellClickBool, setCellClickBool,
         dateWeekStartsWith,
     } = MealPlannerStates();
@@ -40,11 +45,18 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
 
+    // Every close of the recipe modal (X, Cancel, save, Escape, meal select)
+    // goes through this wrapper, so closing also leaves edit mode.
+    const setCreateRecipeModalShown = useCallback((show: boolean) => {
+        setShowCreateRecipeModal(show);
+        if (!show) setRecipeToEdit(null);
+    }, [setShowCreateRecipeModal, setRecipeToEdit]);
+
     // Memoised so useApplyHooks can list it in its listener effects' deps without
     // re-subscribing every render (the setters inside are already stable).
     const panelSetters = useMemo(
-        () => ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }),
-        [setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal],
+        () => ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal: setCreateRecipeModalShown }),
+        [setShowMealSelectionPanel, setShowRecipePanel, setCreateRecipeModalShown],
     );
 
     useApplyHooks({
@@ -74,6 +86,12 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     const boundHandleChangeMeal = () => handleChangeMeal(panelSetters);
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
     const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchWithLoading);
+    // Opens the modal over the still-open RecipePanel.
+    const openRecipeEditor = () => {
+        if (!selectedRecipe) return;
+        setRecipeToEdit(selectedRecipe);
+        setShowCreateRecipeModal(true);
+    };
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
@@ -82,12 +100,24 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     // surfaces through setError, since the cells really are stale at that point.
     const boundSelectMeal = (recipe_id: number, user_id?: number) =>
         handleMealSelect(
-            { selectedCell, users, ...mealPlanFetchSetters, panelSetters },
+            { selectedCell, users, ...mealPlanFetchSetters, setLeftoverError, setLeftoverOffer, panelSetters },
             recipe_id,
             user_id
         );
 
-    // Generates the visible week's grocery list (DD-36).
+    // No setLoading here either: the grid stays up behind the dialog while the
+    // lunches save, and the refetch only adds them.
+    const confirmLeftovers = async (userIds: number[]) => {
+        if (!leftoverOffer) return;
+        setLeftoverSaving(true);
+        try {
+            await addLeftoverLunches({ offer: leftoverOffer, userIds, setLeftoverOffer, setLeftoverError, ...mealPlanFetchSetters });
+        } finally {
+            setLeftoverSaving(false);
+        }
+    };
+
+    // Generates the visible week's grocery list.
     const handleGenerateGroceryList = async () => {
         setGenerateError(null);
         setGenerating(true);
@@ -134,6 +164,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                     </p>
                 )}
             </div>
+            {leftoverError && <p role="alert" className="mb-4 text-red-500">{leftoverError}</p>}
             <MealPlanGrid
                 getRecipeFromId={boundGetRecipeFromId}
                 getMealPlan={boundGetMealPlan}
@@ -149,7 +180,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                 <MealSelectionPanel
                     setShowMealSelectionPanel={setShowMealSelectionPanel}
                     selectMeal={boundSelectMeal}
-                    setShowCreateRecipeModal={setShowCreateRecipeModal}
+                    setShowCreateRecipeModal={setCreateRecipeModalShown}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipes={recipes}
                     dayOfWeek={daysOfWeek[numDayOfWeek]}
@@ -163,14 +194,28 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                     changeMeal={boundHandleChangeMeal}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipe={selectedRecipe}
+                    onEdit={openRecipeEditor}
+                />
+            )}
+
+            {leftoverOffer && (
+                <LeftoverOfferDialog
+                    // A new offer starts with every box checked again.
+                    key={`${leftoverOffer.date.getTime()}-${leftoverOffer.recipe_id}-${leftoverOffer.toFill.map(user => user.id).join(',')}`}
+                    offer={leftoverOffer}
+                    saving={leftoverSaving}
+                    onConfirm={confirmLeftovers}
+                    onSkip={() => setLeftoverOffer(null)}
                 />
             )}
 
             {showCreateRecipeModal && (
                 <CreateRecipeModal
-                    setShowCreateRecipeModal={setShowCreateRecipeModal}
+                    setShowCreateRecipeModal={setCreateRecipeModalShown}
                     fetchRecipes={boundFetchRecipes}
                     recipeKinds={recipeKinds}
+                    recipeToEdit={recipeToEdit}
+                    onRecipeSaved={setSelectedRecipe}
                 />
             )}
         </div>

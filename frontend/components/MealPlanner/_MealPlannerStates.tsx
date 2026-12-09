@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { MealPlan, MealPlanCellSelection, Recipe } from '@/types/MealPlanTypes';
+import type { LeftoverOffer } from './_MealPlannerFunctions/APIFunctions';
 
 export const MealPlannerStates = () => {
      const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -15,6 +16,12 @@ export const MealPlannerStates = () => {
     // header would present them as that week's meals.
     const [mealPlansLoading, setMealPlansLoading] = useState<boolean>(true);
     const [mealPlansError, setMealPlansError] = useState<string | null>(null);
+    // A failed leftover-lunch offer: shown above the grid, which stays visible
+    // because the dinner (and any lunches that did save) are real.
+    const [leftoverError, setLeftoverError] = useState<string | null>(null);
+    // The open "Add leftovers?" offer after a dinner pick; null = no dialog.
+    const [leftoverOffer, setLeftoverOffer] = useState<LeftoverOffer | null>(null);
+    const [leftoverSaving, setLeftoverSaving] = useState<boolean>(false);
 
     // Assigning or Creating meals
      const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
@@ -26,6 +33,8 @@ export const MealPlannerStates = () => {
     // Recipe Panel
      const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
      const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
+    // The recipe CreateRecipeModal edits; null means create mode.
+     const [recipeToEdit, setRecipeToEdit] = useState<Recipe | null>(null);
 
     // UI Limitations
     // If panels are open, disable cell clicks
@@ -52,6 +61,12 @@ export const MealPlannerStates = () => {
         setMealPlansLoading,
         mealPlansError,
         setMealPlansError,
+        leftoverError,
+        setLeftoverError,
+        leftoverOffer,
+        setLeftoverOffer,
+        leftoverSaving,
+        setLeftoverSaving,
         showMealSelectionPanel,
         setShowMealSelectionPanel,
         showCreateRecipeModal,
@@ -62,6 +77,8 @@ export const MealPlannerStates = () => {
         setShowRecipePanel,
         selectedRecipe,
         setSelectedRecipe,
+        recipeToEdit,
+        setRecipeToEdit,
         cellClickBool,
         setCellClickBool,
         dateWeekStartsWith,
