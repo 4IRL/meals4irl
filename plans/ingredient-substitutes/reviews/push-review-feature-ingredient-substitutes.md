@@ -48,3 +48,44 @@ XBase/X(table)/XPublic house pattern; composite PK, CASCADE FKs and the no-self 
 - [x] **Name the missing side in the FK-violation 409** — `backend/routers/ingredients.py` (`_substitute_integrity_detail`) — Change "Referenced ingredient does not exist." to "Substitute ingredient does not exist." (the 404 pre-check already covers `ingredient_id`), and update the matching assertion in `backend/tests/test_ingredient_substitutes_router.py`.
 - [x] **Add a non-integer path-id test** — `backend/tests/test_ingredient_substitutes_router.py` — Add a test that `POST /ingredient/abc/substitute/1` returns 422.
 - [x] **Keep `_substitute_exists` and `_substitute_integrity_detail` as they are** — `backend/routers/ingredients.py` — No change: `_substitute_exists` is the seam the race test monkeypatches and the UNIQUE branch is the race path it covers; the model-level no-self check stays out by plan DD-2 (DB CHECK + router 422). Tick this item once confirmed.
+
+## Review 2
+Generated: 2026-12-09 12:54
+Comparison: origin/main c2e542a1434f28848b1a6f587def4b9570ab775b..d927dc34ce963ce252ca5b394c6d24a3febd422e
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No security issues: ORM-parameterized queries, int-typed path params, additive table only, no secrets or unsafe I/O.
+
+#### 2. Correctness — PASS
+Self/404/duplicate/FK/UNIQUE mapping is ordered correctly, DELETE captures the public shape before deleting, and plan code blocks match the source.
+
+#### 3. Simplicity & Conciseness — PASS
+Small, direct code with no dead code or needless abstraction.
+
+#### 4. Test Coverage — PASS
+All three routes and the model have thorough tests.
+- (minor) `backend/routers/ingredients.py` — the fallback branch of `_substitute_integrity_detail` ("Database integrity constraint violated.") has no test; it is defensive and the self-link case is guarded by the 422 pre-check.
+
+#### 5. Completeness & Cleanup — PASS
+No debug code, stubs, commented-out code, stray TODOs or temp files.
+
+#### 6. Consistency & Style — PASS
+Follows the XBase/X/XPublic pattern, descriptive names, import style and route conventions. One conformance note, no change needed.
+
+#### 7. Integration Risk — PASS
+Additive new table, new routes only, no existing API or import changed; ON DELETE CASCADE keeps Ingredient delete working.
+
+#### 8. Error Handling & Silent Failures — PASS
+Narrow IntegrityError catch with rollback and chained cause; actionable details.
+
+#### 9. Type Design — PASS
+House Base/table/Public pattern; composite PK, CASCADE FKs and CHECK in the DB.
+
+### To-Do: Required Changes
+
+- [ ] **Pin the integrity-detail fallback text** — `backend/tests/test_ingredient_substitutes_router.py` — Add a unit test that calls `routers.ingredients._substitute_integrity_detail` with an `IntegrityError` whose `orig` reads like a CHECK violation (e.g. `sqlite3.IntegrityError("CHECK constraint failed: ck_ingredientsubstitute_not_self")`) and asserts it returns "Database integrity constraint violated." Optional, defensive branch.
+
+6b: 0 misses (the one new finding sits in the `_substitute_integrity_detail` hunk that Review 1's fixes changed)
