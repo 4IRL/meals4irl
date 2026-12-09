@@ -1,0 +1,297 @@
+# Ingredient Substitutes Link Table (F8)
+
+## Summary
+Add a backend-only `IngredientSubstitute` link table that records "`substitute_id` can stand in
+for `ingredient_id`" (one direction), plus three routes to list, add and remove substitutes of an
+ingredient. It backs a later swap UI; no UI, no grocery-generation use and no live-DB migration
+(the table is additive, so `create_all` creates it on the next start).
+
+## Research Findings
+- **Model pattern.** SQLModel 0.0.14's `Field` has no `ondelete` and raises `RuntimeError` when
+  `primary_key`/`foreign_key` are combined with `sa_column`, so both composite-PK columns must be
+  `Field(sa_column=Column(Integer, ForeignKey("ingredient.id", ondelete="CASCADE"), primary_key=True))`,
+  copying `backend/models/grocery_list_item.py:61-69`. `GroceryListItem` is also the only
+  `__table_args__ = (CheckConstraint(..., name="ck_grocerylistitem_..."),)` precedent (lines 38-47).
+  No model has a composite PK yet. No `Relationship` on `Ingredient` (grocery_list_item.py:80-82:
+  a back-populated collection would make the ORM NULL the FK instead of letting the DB cascade).
+- **Cascade verified.** `PRAGMA foreign_keys = ON` runs on every connection
+  (`database.py:7-18`, applied in `conftest.py:28`). An in-memory trial with this DDL showed
+  `session.delete(Ingredient)` + commit removes link rows on both FK sides, and that SQLite
+  reports the three violations distinctly: `CHECK constraint failed`, `FOREIGN KEY constraint
+  failed`, `UNIQUE constraint failed: ingredientsubstitute.ingredient_id, ingredientsubstitute.substitute_id`.
+- **Router conventions** (`routers/ingredients.py`, `routers/grocery_items.py`, `routers/rooms.py`):
+  keyword-only handlers with `session: Session = Depends(get_session)`; 404 is
+  `HTTPException(status_code=404, detail="Ingredient not found.")`; IntegrityError →
+  `session.rollback()` then 409 via a private `_integrity_detail` built on
+  `routers/_utils.is_fk_violation`; a hand-raised self-reference 422 has precedent
+  (`"Room cannot be its own ancestor."`, rooms.py:75); POST returns 200; DELETE returns the deleted
+  resource, serialized before `session.delete` (grocery_items.py:291-295). Routes go in
+  `routers/ingredients.py` (same `ingredient` prefix, `tags=["ingredients"]`), so `app.py` is
+  untouched. New paths differ from `/ingredient/{ingredient_id}` and `/convert` by segment
+  count or literal, so there is no ordering clash.
+- **Registration and blast radius.** New models must be imported in `models/__init__.py`
+  (side-effect import + re-export). No test, script or seeder enumerates all tables; rebuild
+  scripts never rebuild `ingredient`; `services/grocery_generation.py` and the frontend have no
+  substitute references. `IngredientPublic` is unchanged, so no frontend type changes.
+- **Tests.** Fixtures `session` (in-memory `StaticPool`, FKs on) and `client` (shares that
+  session). Ingredient needs only `name`. Model tests use a local
+  `_assert_commit_raises(session, fragment)` helper (test_grocery_list_item_model.py:31-36) and
+  `PRAGMA foreign_key_list(...)` with `fk_row[6] == "CASCADE"` (lines 160-166). Router tests
+  assert exact `{"detail": "..."}` dicts. Baseline in this worktree: `717 passed, 5 skipped`.
+- **Out of scope, noted.** Deleting an Ingredient used by a recipe silently deletes its
+  `RecipeIngredientLink` rows (ORM M2M), contrary to the comment at `routers/ingredients.py:19-22`;
+  an owner-deferred `/new-feature` intake covers it (block such deletes). This plan only updates
+  the comment's FK list and does not change delete behavior. At fold-back, Standing invariant 12
+  (rebuilds of `ingredient` turn FKs off) now also protects `ingredientsubstitute` rows.
+
+## Design decisions
+
+### DD-1 — Ingredient delete: cascade or block?
+**Chosen:** cascade: both FKs are `ON DELETE CASCADE` (asked, dd-261209-006).
+
+### DD-2 — How to reject self-substitution
+**Chosen:** both a DB `CheckConstraint("ingredient_id <> substitute_id", name="ck_ingredientsubstitute_not_self")`
+and a router 422 checked before any DB access (asked, dd-261209-007).
+
+### DD-3 — Grocery generation uses substitutes?
+**Chosen:** no. `services/grocery_generation.py` is untouched; at F8's fold-back, queue a
+`/new-feature` intake for "grocery generation uses substitutes" (asked, dd-261209-008).
+
+### DD-4 — Status for unknown ids on POST
+**Chosen:** a missing path `{ingredient_id}` → 404 `"Ingredient not found."` (pre-checked, as on
+every ingredient route); a missing `substitute_id` → the FK violation → 409
+`"Referenced ingredient does not exist."` (asked, dd-261209-011).
+
+### DD-5 — Response shapes
+**Chosen:** `GET /ingredient/{id}/substitutes/` returns `list[IngredientPublic]` (the substitute
+ingredients, ordered by id); `POST` and `DELETE` return the link row as
+`IngredientSubstitutePublic` `{ingredient_id: int, substitute_id: int}` (asked, dd-261209-012).
+
+## Steps
+
+### 1. Model: `IngredientSubstitute` table (TDD)
+Add the table with its composite PK, cascading FKs and self-check, proven by model-level tests.
+
+**To-do:**
+- [ ] **Red.** Create `backend/tests/test_ingredient_substitutes_model.py` (imports: `pytest`,
+  `from sqlalchemy.exc import IntegrityError`, `from sqlmodel import Session, select`,
+  `from models.ingredient import Ingredient`,
+  `from models.ingredient_substitute import IngredientSubstitute`). Local helpers:
+  `_seed_ingredient(session, name="lemons") -> int` (add `Ingredient(name=name)`, commit, return
+  id) and `_assert_commit_raises(session, expected_fragment)` (copy of
+  test_grocery_list_item_model.py:31-36: `pytest.raises(IntegrityError)` around `session.commit()`,
+  then `session.rollback()`, then assert the fragment is in `str(exc_info.value)`). Tests:
+  - `test_link_round_trips`: seed A, B; add `IngredientSubstitute(ingredient_id=a, substitute_id=b)`;
+    commit; `session.get(IngredientSubstitute, (a, b))` is not None.
+  - `test_self_substitution_violates_check`: seed A; add `IngredientSubstitute(ingredient_id=a, substitute_id=a)`;
+    `_assert_commit_raises(session, "ck_ingredientsubstitute_not_self")`. If SQLite's message
+    carries the expression rather than the name, assert `"CHECK constraint failed"` instead and
+    note it in the test's docstring.
+  - `test_duplicate_pair_violates_primary_key`: seed A, B; add and commit the link; then insert the
+    same pair through raw SQL so the identity map is bypassed (no SAWarning):
+    `session.connection().exec_driver_sql("INSERT INTO ingredientsubstitute (ingredient_id, substitute_id) VALUES (?, ?)", (a, b))`
+    inside `pytest.raises(IntegrityError)` with `"UNIQUE"` in the message; then `session.rollback()`.
+  - `test_unknown_ingredient_violates_foreign_key`: seed A; add
+    `IngredientSubstitute(ingredient_id=a, substitute_id=999)`; `_assert_commit_raises(session, "FOREIGN KEY")`.
+  - `test_reverse_direction_is_a_distinct_row`: seed A, B; add (a, b) and (b, a); commit; both
+    `session.get` lookups return rows (one-direction semantics, no implied symmetry).
+  - `test_deleting_ingredient_cascades_both_sides`: seed A, B, C; add (a, b), (b, a), (c, a), (b, c);
+    commit; `session.delete(session.get(Ingredient, a))`; commit; `session.expire_all()`; then
+    `[(r.ingredient_id, r.substitute_id) for r in session.exec(select(IngredientSubstitute)).all()] == [(b, c)]`.
+  - `test_ddl_declares_on_delete_cascade`: `fk_rows = session.connection().exec_driver_sql("PRAGMA foreign_key_list(ingredientsubstitute)").all()`;
+    assert `len(fk_rows) == 2`, `{r[2] for r in fk_rows} == {"ingredient"}`,
+    `{r[3] for r in fk_rows} == {"ingredient_id", "substitute_id"}`, `all(r[6] == "CASCADE" for r in fk_rows)`.
+  Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_model.py -v` and confirm
+  it fails at collection with `ModuleNotFoundError: No module named 'models.ingredient_substitute'`.
+- [ ] **Green.** Create `backend/models/ingredient_substitute.py`:
+  ```python
+  from sqlalchemy import CheckConstraint, ForeignKey, Integer
+  from sqlmodel import Column, Field, SQLModel
+
+
+  class IngredientSubstitute(SQLModel, table=True):
+      """Directed link: `substitute_id` can stand in for `ingredient_id` (not symmetric).
+
+      No Relationship on Ingredient on purpose: deleting an Ingredient relies on the DB's
+      ON DELETE CASCADE (PRAGMA foreign_keys is on project-wide); an ORM collection would try to
+      NULL these primary-key columns instead.
+      """
+
+      __table_args__ = (
+          CheckConstraint("ingredient_id <> substitute_id", name="ck_ingredientsubstitute_not_self"),
+      )
+
+      # SQLModel 0.0.14's Field has no `ondelete` and rejects primary_key/foreign_key alongside
+      # sa_column, so the composite PK and the CASCADE FK both live on the Column.
+      ingredient_id: int = Field(
+          sa_column=Column(Integer, ForeignKey("ingredient.id", ondelete="CASCADE"), primary_key=True),
+      )
+      substitute_id: int = Field(
+          sa_column=Column(Integer, ForeignKey("ingredient.id", ondelete="CASCADE"), primary_key=True),
+      )
+
+
+  class IngredientSubstitutePublic(SQLModel):
+      """Wire shape of one link row (POST/DELETE responses)."""
+
+      ingredient_id: int
+      substitute_id: int
+  ```
+  This module must not be imported by `models/ingredient.py` (avoids an import cycle).
+- [ ] Register it in `backend/models/__init__.py`: add `from . import ingredient_substitute  # noqa: F401`
+  right after `from . import ingredient  # noqa: F401`, and a re-export
+  `from .ingredient_substitute import IngredientSubstitute, IngredientSubstitutePublic` after
+  `from .ingredient import Ingredient`.
+- [ ] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_model.py -v`; all 7
+  tests pass with no SAWarning in the output.
+
+### 2. Routes: list and add substitutes (TDD)
+`GET /ingredient/{ingredient_id}/substitutes/` and `POST /ingredient/{ingredient_id}/substitute/{substitute_id}`.
+
+**To-do:**
+- [ ] **Red.** Create `backend/tests/test_ingredient_substitutes_router.py` with an HTTP helper
+  `_create_ingredient(client, name) -> int` (`client.post("/ingredient", json={"name": name})`,
+  assert 200, return `response.json()["id"]`). Tests:
+  - `test_list_substitutes_empty`: create A; `GET /ingredient/{a}/substitutes/` → 200, `[]`.
+  - `test_list_substitutes_unknown_ingredient_404`: `GET /ingredient/999/substitutes/` → 404,
+    `{"detail": "Ingredient not found."}`.
+  - `test_add_substitute_returns_link`: create A, B; `POST /ingredient/{a}/substitute/{b}` → 200,
+    `{"ingredient_id": a, "substitute_id": b}`.
+  - `test_list_returns_substitute_ingredients_in_id_order`: create A, B, C; POST (a, c) then (a, b);
+    GET for a → 200 with `[r["id"] for r in body] == [b, c]` and `body[0]["name"] == "B-name"`
+    (full `IngredientPublic` objects: keys `id, name, qualifiers, density, massUnit, volumeUnit`);
+    GET for b → `[]` (one direction only).
+  - `test_add_self_substitute_422`: create A; `POST /ingredient/{a}/substitute/{a}` → 422,
+    `{"detail": "An ingredient cannot substitute for itself."}`; GET for a → `[]`.
+  - `test_add_substitute_unknown_ingredient_404`: create B; `POST /ingredient/999/substitute/{b}` →
+    404, `{"detail": "Ingredient not found."}`.
+  - `test_add_unknown_substitute_409`: create A; `POST /ingredient/{a}/substitute/999` → 409,
+    `{"detail": "Referenced ingredient does not exist."}`; GET for a → `[]` (rolled back).
+  - `test_add_duplicate_substitute_409`: create A, B; POST (a, b) twice → second is 409,
+    `{"detail": "Ingredient substitute already exists."}`.
+  - `test_add_substitute_integrity_race_maps_unique_to_409` (fixtures `client, session,
+    monkeypatch`): simulate a concurrent duplicate that the pre-check misses. POST (a, b) once;
+    `session.expunge_all()` (so the identity map holds no (a, b) row and the second INSERT
+    reaches SQLite instead of raising SQLAlchemy's identity-conflict `FlushError`);
+    `monkeypatch.setattr("routers.ingredients._substitute_exists", lambda *args: False)`; POST
+    (a, b) again → 409 `{"detail": "Ingredient substitute already exists."}`.
+  Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py -v` and confirm
+  the new tests fail with 404/405 (routes missing).
+- [ ] **Green.** In `backend/routers/ingredients.py`:
+  - Imports: add `from models.ingredient_substitute import IngredientSubstitute, IngredientSubstitutePublic`
+    and change `from routers._utils import apply_update` to `from routers._utils import apply_update, is_fk_violation`.
+  - Add module-level helpers below `router = APIRouter(...)`:
+    ```python
+    def _substitute_exists(session: Session, ingredient_id: int, substitute_id: int) -> bool:
+        return session.get(IngredientSubstitute, (ingredient_id, substitute_id)) is not None
+
+
+    def _substitute_integrity_detail(exc: IntegrityError) -> str:
+        if is_fk_violation(exc):
+            return "Referenced ingredient does not exist."
+        if "UNIQUE" in str(exc.orig).upper():
+            return "Ingredient substitute already exists."
+        return "Database integrity constraint violated."
+    ```
+  - Append the routes after `delete_ingredient`:
+    ```python
+    @router.get("/ingredient/{ingredient_id}/substitutes/", response_model=list[IngredientPublic])
+    def read_ingredient_substitutes(*, session: Session = Depends(get_session), ingredient_id: int):
+        if not session.get(Ingredient, ingredient_id):
+            raise HTTPException(status_code=404, detail="Ingredient not found.")
+        statement = (
+            select(Ingredient)
+            .join(IngredientSubstitute, IngredientSubstitute.substitute_id == Ingredient.id)
+            .where(IngredientSubstitute.ingredient_id == ingredient_id)
+            .order_by(Ingredient.id)
+        )
+        return session.exec(statement).all()
+
+
+    @router.post(
+        "/ingredient/{ingredient_id}/substitute/{substitute_id}",
+        response_model=IngredientSubstitutePublic,
+    )
+    def create_ingredient_substitute(
+        *, session: Session = Depends(get_session), ingredient_id: int, substitute_id: int
+    ):
+        if ingredient_id == substitute_id:
+            raise HTTPException(status_code=422, detail="An ingredient cannot substitute for itself.")
+        if not session.get(Ingredient, ingredient_id):
+            raise HTTPException(status_code=404, detail="Ingredient not found.")
+        if _substitute_exists(session, ingredient_id, substitute_id):
+            raise HTTPException(status_code=409, detail="Ingredient substitute already exists.")
+        link = IngredientSubstitute(ingredient_id=ingredient_id, substitute_id=substitute_id)
+        try:
+            session.add(link)
+            session.commit()
+        except IntegrityError as exc:
+            session.rollback()
+            raise HTTPException(status_code=409, detail=_substitute_integrity_detail(exc)) from exc
+        return IngredientSubstitutePublic(ingredient_id=ingredient_id, substitute_id=substitute_id)
+    ```
+    (The missing `substitute_id` is deliberately not pre-checked: it surfaces as the FK
+    violation → 409, per DD-4. The self check comes first so the DB CHECK is a backstop, per DD-2.)
+- [ ] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py -v`;
+  all pass with no SAWarning in the output.
+
+### 3. Route: remove a substitute, and ingredient-delete cascade over HTTP (TDD)
+`DELETE /ingredient/{ingredient_id}/substitute/{substitute_id}`, plus the cascade seen through the
+existing `DELETE /ingredient/{id}`.
+
+**To-do:**
+- [ ] **Red.** Add to `backend/tests/test_ingredient_substitutes_router.py`:
+  - `test_remove_substitute_returns_link`: create A, B; POST (a, b); `DELETE /ingredient/{a}/substitute/{b}` →
+    200, `{"ingredient_id": a, "substitute_id": b}`; GET for a → `[]`.
+  - `test_remove_missing_substitute_404`: create A, B; `DELETE /ingredient/{a}/substitute/{b}` → 404,
+    `{"detail": "Ingredient substitute not found."}`.
+  - `test_remove_only_one_direction`: create A, B; POST (a, b) and (b, a); DELETE (a, b); GET for b →
+    `[a]` ids.
+  - `test_deleting_ingredient_removes_its_substitute_links`: create A, B, C; POST (a, b), (c, a);
+    `client.delete(f"/ingredient/{a}")` → 200; GET for c → `[]`; GET for b → `[]`; and
+    `session.exec(select(IngredientSubstitute)).all() == []` (take `client, session`).
+  Confirm the DELETE-route tests fail (405) and the cascade test passes already (DB cascade from step 1).
+- [ ] **Green.** Append to `backend/routers/ingredients.py`:
+  ```python
+  @router.delete(
+      "/ingredient/{ingredient_id}/substitute/{substitute_id}",
+      response_model=IngredientSubstitutePublic,
+  )
+  def delete_ingredient_substitute(
+      *, session: Session = Depends(get_session), ingredient_id: int, substitute_id: int
+  ):
+      link = session.get(IngredientSubstitute, (ingredient_id, substitute_id))
+      if not link:
+          raise HTTPException(status_code=404, detail="Ingredient substitute not found.")
+      public = IngredientSubstitutePublic.model_validate(link)
+      session.delete(link)
+      session.commit()
+      return public
+  ```
+- [ ] Update the comment at `backend/routers/ingredients.py:19-22` so its FK list is true:
+  `RecipeIngredientLink`, `Product`, `GroceryListItem` and `IngredientSubstitute` FK into
+  Ingredient; `Product` blocks the delete (409 below); `GroceryListItem` and
+  `IngredientSubstitute` rows are removed by the DB's `ON DELETE CASCADE`; and note that the
+  substitute routes' POST does catch IntegrityError (FK, PK and CHECK) because its ids are
+  user-supplied. Say nothing new about `RecipeIngredientLink` delete behavior beyond listing it
+  (its silent ORM delete is a separate, deferred intake).
+- [ ] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py tests/test_grocery_items_router.py -v`; all pass.
+
+### 4. Verify All Tests Pass
+Run the full suites and check every Expected-end-state fact.
+
+**To-do:**
+- [ ] Run `cd backend && .venv/bin/pytest` and confirm all pass with exactly 5 skips (baseline
+  was `717 passed, 5 skipped`; expect 717 + the new tests).
+- [ ] Run `npm run test`, `npm run typecheck` and `npm run lint` from the repo root; all at zero
+  failures (no frontend file changed, so any failure is pre-existing: report it, don't fix it here).
+- [ ] Check the Expected-end-state facts: `grep -n "class IngredientSubstitute" backend/models/ingredient_substitute.py`
+  hits; `grep -n "ondelete=\"CASCADE\"" backend/models/ingredient_substitute.py` shows 2 lines;
+  `grep -n "ck_ingredientsubstitute_not_self" backend/models/ingredient_substitute.py` hits;
+  `grep -nE '"/ingredient/\{ingredient_id\}/substitutes?/' backend/routers/ingredients.py` shows the
+  GET, POST and DELETE routes; `git diff --name-only main -- frontend/ backend/services/` is empty
+  (no UI, no grocery-generation change).
+- [ ] Investigate and fix any failures before marking the plan finished.
+
+## Status
+finished: false

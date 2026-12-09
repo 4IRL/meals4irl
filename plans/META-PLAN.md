@@ -763,7 +763,8 @@ chain.
 
 **Dependencies.** None (a new table only).
 
-**Sizing.** unscored (intake estimate S); split check pending.
+**Sizing.** 2/14 (data 1 — additive table, cascades on Ingredient delete; coupling 1 — reads
+Standing invariant 12) → **S**; split check pass.
 
 **Assumed starting state** = **Baseline**.
 
