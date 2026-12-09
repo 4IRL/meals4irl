@@ -141,3 +141,39 @@ Composite PK, cascading FKs, house Base/table/Public split; router-enforced self
 - [x] **Leave for fold-back** — `plans/META-PLAN.md` — Baseline "No substitute exists yet" and the F8 feature-list/backlog/status titles are rewritten by the F8 fold-back session; no change on this branch. Tick when confirmed.
 
 6b: 0 misses (every finding sits in text or code that 5b6f70d added or rewrote, or in a file outside Review 2's diff)
+
+## Review 4
+Generated: 2026-12-09 14:10
+Comparison: origin/feature/ingredient-substitutes 5b6f70de561c2071667ea54d8fc7c9a6e456b6c8..672c86847404d424b307e50d71743ddfd3ad23c3
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+The new substitute-row DELETE is scoped to merged duplicates' links, parameterized, and runs inside the backup-gated transaction with a row-count check and rollback.
+
+#### 2. Correctness — PASS
+Substitute rows are deleted before their link rows, only when the table exists; row-count expectation, FK check and reporting are correct; the no-op path is unchanged.
+
+#### 3. Simplicity & Conciseness — PASS
+- (minor) `backend/scripts/rebuild_recipe_mealplan_tables.py` — the table-exists check could become a small `table_exists(connection, name)` helper if another script needs it. Optional.
+
+#### 4. Test Coverage — PASS
+- (minor) `backend/tests/test_rebuild_recipe_mealplan_tables.py` — no test for a database that has `recipeingredientsubstitute` but no duplicate titles (rows unchanged, no "deleted … substitute rows" line).
+
+#### 5. Completeness & Cleanup — PASS
+#### 6. Consistency & Style — PASS
+#### 7. Integration Risk — PASS
+No schema, API or importer change outside the script; single transaction with rollback.
+
+#### 8. Error Handling & Silent Failures — PASS
+Explicit existence check, count folded into the post-rebuild verification, rollback on mismatch.
+
+(Type Design not launched: no type definitions changed.)
+
+### To-Do: Required Changes
+
+- [ ] **Test the no-merge path with the substitute table present** — `backend/tests/test_rebuild_recipe_mealplan_tables.py` — Create `recipeingredientsubstitute` with rows, run the rebuild on a database without duplicate titles, and assert the rows are unchanged and no "deleted … substitute rows" line is printed.
+- [ ] **Extract `table_exists` only when a second script needs it** — `backend/scripts/rebuild_recipe_mealplan_tables.py` — No change now; tick when confirmed.
+
+6b: 0 misses (both findings sit in code 672c868 added)
