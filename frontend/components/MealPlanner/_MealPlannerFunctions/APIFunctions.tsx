@@ -25,6 +25,8 @@ type HandleMealSelectArgs = FetchMealPlansSetters & {
     // A non-blocking notice shown above the grid, separate from setError (whose
     // load-failure message replaces the grid): a leftover failure keeps the grid up.
     setLeftoverError: ErrorSetter;
+    // Receives the leftover-lunch offer after a dinner; the planner shows it as a dialog.
+    setLeftoverOffer: Dispatch<SetStateAction<LeftoverOffer | null>>;
     selectedCell: MealPlan | MealPlanCellSelection | null;
     users: User[];
 };
@@ -73,18 +75,30 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
     }
 };
 
-const LEFTOVER_LUNCH_DAYS_AFTER_DINNER = 2;
+export const LEFTOVER_LUNCH_DAYS_AFTER_DINNER = 2;
+export const LEFTOVER_LUNCH_FAILURE_MESSAGE = "Couldn't add the leftover lunch. The dinner was saved; add the lunch by hand.";
 
-// Offers to fill Lunch LEFTOVER_LUNCH_DAYS_AFTER_DINNER days after a dinner with
-// leftovers, for each dinner user whose lunch that day is still empty. Users who
-// already have a lunch are skipped and named in the prompt. Resolves false when any
-// leftover POST failed (each failure is logged); a failed lookup rejects instead.
-const offerLeftoverLunch = async (
+export type LeftoverOfferUser = { id: number; name: string };
+
+// What the planner's "Add leftovers?" dialog offers after a dinner is saved:
+// Lunch on `date` with `recipe_id`, for the dinner users whose lunch that day is
+// still empty (`toFill`). `skipped` already have a lunch and are only named.
+export type LeftoverOffer = {
+    date: Date;
+    recipe_id: number;
+    toFill: LeftoverOfferUser[];
+    skipped: LeftoverOfferUser[];
+};
+
+// Looks up the lunch LEFTOVER_LUNCH_DAYS_AFTER_DINNER days after a dinner and
+// returns the offer, or null when every dinner user already has that lunch.
+// A failed lookup rejects.
+const findLeftoverOffer = async (
     dinnerDate: Date,
     recipe_id: number,
     dinnerUserIds: number[],
     users: User[],
-): Promise<boolean> => {
+): Promise<LeftoverOffer | null> => {
     const target = new Date(dinnerDate);
     target.setDate(target.getDate() + LEFTOVER_LUNCH_DAYS_AFTER_DINNER);
     const targetKey = dayjs(target).format('YYYY-MM-DD');
@@ -95,41 +109,54 @@ const offerLeftoverLunch = async (
             .filter((plan: MealPlan) => plan.mealOfDay === 'Lunch' && dayjs(plan.date).format('YYYY-MM-DD') === targetKey)
             .map((plan: MealPlan) => plan.user_id)
     );
-    const toFill = dinnerUserIds.filter((id: number) => !filled.has(id));
-    const skipped = dinnerUserIds.filter((id: number) => filled.has(id));
-    if (toFill.length === 0) return true;
-
-    const nameOf = (id: number): string => users.find((user: User) => user.id === id)?.name ?? `User ${id}`;
-    const message =
-        `Add leftovers of this dinner for Lunch on ${dayjs(target).format('ddd M/D')} for ${toFill.map(nameOf).join(', ')}?`
-        + (skipped.length ? `\nSkipped (lunch already planned): ${skipped.map(nameOf).join(', ')}.` : '');
-    if (!window.confirm(message)) return true;
-
-    // allSettled, not all: the caller's refetch must wait for every POST, so a
-    // lunch saved alongside a failed one still shows in the grid.
-    const results = await Promise.allSettled(toFill.map((user_id: number) =>
-        mealPlanAPI.createMealPlan({ date: target, mealOfDay: 'Lunch', recipe_id, user_id, leftover: true })
-    ));
-    let allSaved = true;
-    results.forEach((result, i: number) => {
-        if (result.status === 'rejected') {
-            allSaved = false;
-            console.error(`Error adding leftover lunch for user ${toFill[i]} on ${targetKey}:`, result.reason);
-        }
-    });
-    return allSaved;
+    const toOfferUser = (id: number): LeftoverOfferUser =>
+        ({ id, name: users.find((user: User) => user.id === id)?.name ?? `User ${id}` });
+    const toFill = dinnerUserIds.filter((id: number) => !filled.has(id)).map(toOfferUser);
+    if (toFill.length === 0) return null;
+    const skipped = dinnerUserIds.filter((id: number) => filled.has(id)).map(toOfferUser);
+    return { date: target, recipe_id, toFill, skipped };
 };
 
-const LEFTOVER_LUNCH_FAILURE_MESSAGE = "Couldn't add the leftover lunch. The dinner was saved; add the lunch by hand.";
+type AddLeftoverLunchesArgs = FetchMealPlansSetters & {
+    offer: LeftoverOffer;
+    userIds: number[];
+    setLeftoverOffer: Dispatch<SetStateAction<LeftoverOffer | null>>;
+    setLeftoverError: ErrorSetter;
+};
+
+// The dialog's confirm: creates a leftover Lunch for each checked user, closes
+// the dialog, refetches, and shows the notice when any POST failed (each
+// failure is logged with its user and date).
+export const addLeftoverLunches = async (
+    { offer, userIds, setLeftoverOffer, setLeftoverError, setMealPlans, setLoading, setError, dateWeekStartsWith }: AddLeftoverLunchesArgs,
+): Promise<void> => {
+    const targetKey = dayjs(offer.date).format('YYYY-MM-DD');
+    // allSettled, not all: the refetch must wait for every POST, so a lunch
+    // saved alongside a failed one still shows in the grid.
+    const results = await Promise.allSettled(userIds.map((user_id: number) =>
+        mealPlanAPI.createMealPlan({ date: offer.date, mealOfDay: 'Lunch', recipe_id: offer.recipe_id, user_id, leftover: true })
+    ));
+    results.forEach((result, i: number) => {
+        if (result.status === 'rejected') {
+            console.error(`Error adding leftover lunch for user ${userIds[i]} on ${targetKey}:`, result.reason);
+        }
+    });
+    setLeftoverOffer(null);
+    await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
+    // After the refetch, so the grid already shows what did save next to the notice.
+    if (!results.every((result) => result.status === 'fulfilled')) setLeftoverError(LEFTOVER_LUNCH_FAILURE_MESSAGE);
+};
 
 export const handleMealSelect = async (
-    { selectedCell, users, setMealPlans, setLoading, setError, setLeftoverError, dateWeekStartsWith, panelSetters }: HandleMealSelectArgs,
+    { selectedCell, users, setMealPlans, setLoading, setError, setLeftoverError, setLeftoverOffer, dateWeekStartsWith, panelSetters }: HandleMealSelectArgs,
     recipe_id: number,
     user_id?: number
 ): Promise<void> => {
     if (!selectedCell) return;
-    // The user's next pick is the retry, so it clears the previous notice (U7).
+    // The user's next pick is the retry, so it clears the previous notice and
+    // any offer still open from an earlier dinner.
     setLeftoverError(null);
+    setLeftoverOffer(null);
 
     try {
         if (user_id !== undefined) {
@@ -150,11 +177,12 @@ export const handleMealSelect = async (
             ));
         }
         let leftoverFailed = false;
+        let offer: LeftoverOffer | null = null;
         if (selectedCell.mealOfDay === 'Dinner') {
             const dinnerUserIds = user_id !== undefined ? [user_id] : users.map((user: User) => user.id);
             // The no-duplicate rule lives only here: the mealplan table has no unique constraint.
             try {
-                leftoverFailed = !(await offerLeftoverLunch(new Date(selectedCell.date), recipe_id, dinnerUserIds, users));
+                offer = await findLeftoverOffer(new Date(selectedCell.date), recipe_id, dinnerUserIds, users);
             } catch (error) {
                 // The dinner is saved; the refetch below still runs, then the failure is shown.
                 console.error('Error adding leftover lunch:', error);
@@ -162,8 +190,9 @@ export const handleMealSelect = async (
             }
         }
         await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
-        // After the refetch, so the grid already shows what did save next to the notice.
+        // After the refetch, so the grid already shows the dinner behind the notice or dialog.
         if (leftoverFailed) setLeftoverError(LEFTOVER_LUNCH_FAILURE_MESSAGE);
+        if (offer) setLeftoverOffer(offer);
         closeAllPanels(panelSetters);
     } catch (error) {
         // Logged in every build: this catch also sees non-API failures that BaseAPI

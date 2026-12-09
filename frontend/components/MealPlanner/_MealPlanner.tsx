@@ -9,7 +9,8 @@ import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
 import RecipePanel from "./RecipePanel/_RecipePanel";
 import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal";
 import { MealPlannerStates } from "./_MealPlannerStates";
-import { fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
+import LeftoverOfferDialog from "./LeftoverOfferDialog";
+import { addLeftoverLunches, fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
 import { handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
 import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
 import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
@@ -17,7 +18,7 @@ import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 type MealPlannerProps = {
     users: User[];
     recipeKinds: RecipeKind[];
-    // Receives the result of a successful "Generate grocery list" (DD-3).
+    // Receives the result of a successful "Generate grocery list".
     onGroceryListGenerated?: (result: GroceryGenerateResult) => void;
 };
 
@@ -29,6 +30,8 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         mealPlansLoading, setMealPlansLoading,
         mealPlansError, setMealPlansError,
         leftoverError, setLeftoverError,
+        leftoverOffer, setLeftoverOffer,
+        leftoverSaving, setLeftoverSaving,
         showMealSelectionPanel, setShowMealSelectionPanel,
         showCreateRecipeModal, setShowCreateRecipeModal,
         selectedCell, setSelectedCell,
@@ -43,7 +46,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     const [generateError, setGenerateError] = useState<string | null>(null);
 
     // Every close of the recipe modal (X, Cancel, save, Escape, meal select)
-    // goes through this wrapper, so closing also leaves edit mode (DD-1).
+    // goes through this wrapper, so closing also leaves edit mode.
     const setCreateRecipeModalShown = useCallback((show: boolean) => {
         setShowCreateRecipeModal(show);
         if (!show) setRecipeToEdit(null);
@@ -83,7 +86,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     const boundHandleChangeMeal = () => handleChangeMeal(panelSetters);
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
     const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchWithLoading);
-    // Opens the modal over the still-open RecipePanel (DD-3).
+    // Opens the modal over the still-open RecipePanel.
     const openRecipeEditor = () => {
         if (!selectedRecipe) return;
         setRecipeToEdit(selectedRecipe);
@@ -97,12 +100,24 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
     // surfaces through setError, since the cells really are stale at that point.
     const boundSelectMeal = (recipe_id: number, user_id?: number) =>
         handleMealSelect(
-            { selectedCell, users, ...mealPlanFetchSetters, setLeftoverError, panelSetters },
+            { selectedCell, users, ...mealPlanFetchSetters, setLeftoverError, setLeftoverOffer, panelSetters },
             recipe_id,
             user_id
         );
 
-    // Generates the visible week's grocery list (DD-36).
+    // No setLoading here either: the grid stays up behind the dialog while the
+    // lunches save, and the refetch only adds them.
+    const confirmLeftovers = async (userIds: number[]) => {
+        if (!leftoverOffer) return;
+        setLeftoverSaving(true);
+        try {
+            await addLeftoverLunches({ offer: leftoverOffer, userIds, setLeftoverOffer, setLeftoverError, ...mealPlanFetchSetters });
+        } finally {
+            setLeftoverSaving(false);
+        }
+    };
+
+    // Generates the visible week's grocery list.
     const handleGenerateGroceryList = async () => {
         setGenerateError(null);
         setGenerating(true);
@@ -149,7 +164,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                     </p>
                 )}
             </div>
-            {leftoverError && <p role="alert" className="mb-4 text-sm text-red-400">{leftoverError}</p>}
+            {leftoverError && <p role="alert" className="mb-4 text-red-500">{leftoverError}</p>}
             <MealPlanGrid
                 getRecipeFromId={boundGetRecipeFromId}
                 getMealPlan={boundGetMealPlan}
@@ -180,6 +195,17 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipe={selectedRecipe}
                     onEdit={openRecipeEditor}
+                />
+            )}
+
+            {leftoverOffer && (
+                <LeftoverOfferDialog
+                    // A new offer starts with every box checked again.
+                    key={`${leftoverOffer.date.getTime()}-${leftoverOffer.recipe_id}-${leftoverOffer.toFill.map(user => user.id).join(',')}`}
+                    offer={leftoverOffer}
+                    saving={leftoverSaving}
+                    onConfirm={confirmLeftovers}
+                    onSkip={() => setLeftoverOffer(null)}
                 />
             )}
 

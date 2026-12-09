@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import dayjs from 'dayjs';
 
 import MealPlanner from '@/components/MealPlanner/_MealPlanner';
 import { GroceryGenerateResult, MealPlan, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { groceryAPI } from '@/api/groceryAPI';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
+import { LEFTOVER_LUNCH_FAILURE_MESSAGE } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 
 vi.mock('@/api/mealPlanAPI', () => ({
     mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn() },
@@ -130,11 +132,113 @@ describe('MealPlanner meal-plan fetch wiring', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Pick recipe' }));
 
         const notice = await screen.findByRole('alert');
-        expect(notice).toHaveTextContent("Couldn't add the leftover lunch. The dinner was saved; add the lunch by hand.");
+        expect(notice).toHaveTextContent(LEFTOVER_LUNCH_FAILURE_MESSAGE);
         expect(notice).not.toHaveTextContent("Couldn't load this week's meal plans");
         const gridCells = screen.getAllByText('Add Meal');
         expect(gridCells).toHaveLength(21);
         expect(notice.compareDocumentPosition(gridCells[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+});
+
+describe('MealPlanner leftover offer dialog', () => {
+    const TWO_USERS: User[] = [{ id: 1, name: 'Sam' }, { id: 2, name: 'Alex' }];
+    // The planner shows the current week; Sunday's dinner offers Tuesday's lunch.
+    const sunday = new Date();
+    sunday.setDate(sunday.getDate() - sunday.getDay());
+    const tuesday = new Date(sunday);
+    tuesday.setDate(sunday.getDate() + 2);
+    const tuesdayKey = dayjs(tuesday).format('YYYY-MM-DD');
+    const tuesdayLabel = dayjs(tuesday).format('ddd M/D');
+
+    function lunchRow(id: number, user_id: number): MealPlan {
+        return { id, date: tuesdayKey, mealOfDay: 'Lunch', recipe_id: 3, user_id, leftover: false } as unknown as MealPlan;
+    }
+
+    function leftoverCreates() {
+        return createMealPlan.mock.calls.map(([plan]) => plan).filter((plan) => plan.leftover === true);
+    }
+
+    // Initial load, then the target-day lookup returns `lookup`; every later fetch is empty.
+    async function pickSundayDinner(lookup: MealPlan[] = []) {
+        getMealPlansDateBounded.mockResolvedValueOnce([]).mockResolvedValueOnce(lookup).mockResolvedValue([]);
+        createMealPlan.mockResolvedValue(CREATED_MEAL_PLAN);
+        render(<MealPlanner users={TWO_USERS} recipeKinds={[]} />);
+        const cells = await screen.findAllByText('Add Meal');
+        // Row order is Breakfast, Lunch, Dinner, so index 2 is Sunday's Dinner.
+        await userEvent.click(cells[2]);
+        await userEvent.click(screen.getByRole('button', { name: 'Pick recipe' }));
+        return screen.findByRole('alertdialog', { name: 'Add leftovers?' });
+    }
+
+    it('shows the dialog with the date, a checked box per user to fill, and the skipped line', async () => {
+        const dialog = await pickSundayDinner([lunchRow(5, 2)]);
+
+        expect(dialog).toHaveTextContent(`Lunch on ${tuesdayLabel} for:`);
+        expect(screen.getByRole('checkbox', { name: 'Sam' })).toBeChecked();
+        expect(screen.queryByRole('checkbox', { name: 'Alex' })).not.toBeInTheDocument();
+        expect(dialog).toHaveTextContent('Skipped (lunch already planned): Alex.');
+        expect(screen.getByRole('button', { name: 'Add leftovers' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument();
+        // Only the dinners are written until the dialog is confirmed.
+        expect(leftoverCreates()).toHaveLength(0);
+    });
+
+    it('creates leftover lunches only for the checked users on confirm, then closes with no notice', async () => {
+        await pickSundayDinner();
+
+        expect(screen.getByRole('checkbox', { name: 'Sam' })).toBeChecked();
+        expect(screen.getByRole('checkbox', { name: 'Alex' })).toBeChecked();
+        expect(screen.queryByText(/Skipped/)).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole('checkbox', { name: 'Sam' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Add leftovers' }));
+
+        await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+        expect(leftoverCreates()).toHaveLength(1);
+        expect(leftoverCreates()[0]).toMatchObject({ mealOfDay: 'Lunch', recipe_id: 1, user_id: 2, leftover: true });
+        expect(dayjs(leftoverCreates()[0].date).format('YYYY-MM-DD')).toBe(tuesdayKey);
+        // Initial load, target lookup, post-dinner refetch, post-lunch refetch.
+        expect(getMealPlansDateBounded).toHaveBeenCalledTimes(4);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('disables Add leftovers when every box is unchecked', async () => {
+        await pickSundayDinner();
+
+        await userEvent.click(screen.getByRole('checkbox', { name: 'Sam' }));
+        await userEvent.click(screen.getByRole('checkbox', { name: 'Alex' }));
+
+        expect(screen.getByRole('button', { name: 'Add leftovers' })).toBeDisabled();
+    });
+
+    it('writes nothing more when the offer is skipped', async () => {
+        await pickSundayDinner();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(createMealPlan).toHaveBeenCalledTimes(2);
+        expect(leftoverCreates()).toHaveLength(0);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('closes the dialog and shows the notice above a still-visible grid when a leftover POST fails, then clears it on the next pick', async () => {
+        await pickSundayDinner();
+        createMealPlan.mockRejectedValueOnce(new Error('boom'));
+
+        await userEvent.click(screen.getByRole('button', { name: 'Add leftovers' }));
+
+        const notice = await screen.findByRole('alert');
+        expect(notice).toHaveTextContent(LEFTOVER_LUNCH_FAILURE_MESSAGE);
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        const gridCells = screen.getAllByText('Add Meal');
+        expect(gridCells).toHaveLength(21);
+        expect(notice.compareDocumentPosition(gridCells[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+        // Sunday's Breakfast: no offer, and the pick clears the notice.
+        await userEvent.click(gridCells[0]);
+        await userEvent.click(screen.getByRole('button', { name: 'Pick recipe' }));
+        await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
 });
 
@@ -337,7 +441,7 @@ describe('MealPlanner recipe edit wiring', () => {
         await openCreateModalFromEmptyCell();
     });
 
-    // DD-11: Cancel closes through CreateRecipeModal's own prop, and the panel's
+    // Cancel closes through CreateRecipeModal's own prop, and the panel's
     // X is the raw setter, so this path only resets if the modal gets the wrapper.
     it('Cancel closes the editor, keeps the panel open, and resets the mode', async () => {
         await openEditor();
@@ -353,7 +457,7 @@ describe('MealPlanner recipe edit wiring', () => {
         await openCreateModalFromEmptyCell();
     });
 
-    // DD-3: the panel stays open and shows the PUT response after a save.
+    // The panel stays open and shows the PUT response after a save.
     it('Save updates the still-open recipe panel', async () => {
         updateRecipe.mockResolvedValue({ ...RECIPE, title: 'Cod Bake' });
         await openEditor();
