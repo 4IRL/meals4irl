@@ -311,7 +311,7 @@ Build the modal test-first, one behaviour at a time (Red → Green → Refactor)
 Wire the row button and the conditional mount in `_Pantry.tsx`.
 
 **To-do:**
-- [ ] **Red.** In `frontend/components/Pantry/__tests__/Pantry.test.tsx`, add `updateProduct: vi.fn()`
+- [x] (2026-12-09) **Red.** In `frontend/components/Pantry/__tests__/Pantry.test.tsx`, add `updateProduct: vi.fn()`
   to the existing `vi.mock('@/api/productsAPI', …)` factory (keep `getProducts` and
   `getProductByBarcode` as they are), import `productsAPI` from `@/api/productsAPI` and add
   `const mockedProducts = vi.mocked(productsAPI);` beside the other `mocked*` consts. Switch the
@@ -363,7 +363,7 @@ Wire the row button and the conditional mount in `_Pantry.tsx`.
   query collisions; fix any test that breaks by scoping, never by renaming the label). Run
   `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx` and confirm the new tests
   fail.
-- [ ] **Green.** In `frontend/components/Pantry/_Pantry.tsx`:
+- [x] (2026-12-09) **Green.** In `frontend/components/Pantry/_Pantry.tsx`:
   - Import `AttachBarcodeModal` from `./AttachBarcodeModal`.
   - Add the state `// The row whose "Attach barcode" was clicked; null = closed.` with
     `const [barcodeItem, setBarcodeItem] = useState<PantryItem | null>(null);`.
@@ -372,8 +372,10 @@ Wire the row button and the conditional mount in `_Pantry.tsx`.
   - After the ScanModal block, add
     `{/* Attach-barcode scanner — unmounting releases the camera */}{barcodeItem && (<AttachBarcodeModal product={barcodeItem.product} onClose={() => setBarcodeItem(null)} refreshPantry={fetchPantry} />)}`.
   Run the Pantry file until it is green.
-- [ ] **Refactor and full frontend check.** Run `npm run test && npm run typecheck && npm run lint`,
+- [x] (2026-12-09) **Refactor and full frontend check.** Run `npm run test && npm run typecheck && npm run lint`,
   all green.
+
+**Step 4 notes (2026-12-09):** Red confirmed: the 6 new tests failed (test 1 is split into two `it` blocks: barcode-less rows show the action, and a barcoded row hides it), and the 37 existing tests passed with no query collisions. Green: `Pantry.test.tsx` 43 passed. Refactor: nothing to remove. Gates: vitest **44 files, 613 tests passed**; typecheck clean; lint 0 errors, 0 warnings. Three-agent review: all PASS, no fixes.
 
 ### 5. Fold in the #56 Pantry minors (DD-8)
 Close the three open `PUSH-REVIEW-FINDINGS.md` items for `_Pantry.tsx`, plus the unmount guard.

@@ -7,6 +7,7 @@ import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { roomsAPI } from '@/api/roomsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { groceryAPI } from '@/api/groceryAPI';
+import { productsAPI } from '@/api/productsAPI';
 import { GroceryListItem, PantryItem, Product } from '@/types/MealPlanTypes';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
@@ -22,8 +23,10 @@ vi.mock('@/hooks/useCamera', () => ({
         stopCamera: vi.fn()
     })
 }));
+// Tests set scanState.detected to drive a detection (ScanModal.test.tsx's pattern).
+const scanState: { detected: { value: string; format: string } | null } = { detected: null };
 vi.mock('@/hooks/useScanLoop', () => ({
-    useScanLoop: () => ({ detected: null, clearDetected: vi.fn() })
+    useScanLoop: () => ({ detected: scanState.detected, clearDetected: vi.fn() })
 }));
 
 vi.mock('@/api/pantryAPI', () => ({
@@ -40,7 +43,11 @@ vi.mock('@/api/groceryAPI', () => ({
     groceryAPI: { getGroceryItems: vi.fn(), createGroceryItem: vi.fn() }
 }));
 vi.mock('@/api/productsAPI', () => ({
-    productsAPI: { getProducts: vi.fn().mockResolvedValue([]), getProductByBarcode: vi.fn() }
+    productsAPI: {
+        getProducts: vi.fn().mockResolvedValue([]),
+        getProductByBarcode: vi.fn(),
+        updateProduct: vi.fn()
+    }
 }));
 
 const mockedPantry = vi.mocked(pantryAPI);
@@ -48,6 +55,7 @@ const mockedIngredients = vi.mocked(ingredientsAPI);
 const mockedRooms = vi.mocked(roomsAPI);
 const mockedStores = vi.mocked(storesAPI);
 const mockedGrocery = vi.mocked(groceryAPI);
+const mockedProducts = vi.mocked(productsAPI);
 
 const sauceProduct: Product = {
     id: 1,
@@ -141,11 +149,13 @@ function productLine(product: Product): GroceryListItem {
 }
 
 beforeEach(() => {
+    scanState.detected = null;
     // afterEach's clearAllMocks keeps implementations (Vitest 4), so reset the
     // grocery mocks explicitly; resetAllMocks would also wipe the productsAPI
     // factory default.
     mockedGrocery.getGroceryItems.mockReset();
     mockedGrocery.createGroceryItem.mockReset();
+    mockedProducts.updateProduct.mockReset();
     mockedGrocery.getGroceryItems.mockResolvedValue([]);
     mockedGrocery.createGroceryItem.mockResolvedValue(productLine(sauceProduct));
     mockedStores.getStores.mockResolvedValue([]);
@@ -745,5 +755,96 @@ describe('Pantry product display and search', () => {
         expect(screen.getByText('Candle')).toBeInTheDocument();
         expect(screen.queryByText('Ragu Sauce')).not.toBeInTheDocument();
         expect(screen.queryByText('Black Beans')).not.toBeInTheDocument();
+    });
+});
+
+describe('Pantry attach barcode', () => {
+    it('shows the action on every active barcode-less row only', async () => {
+        await renderPantry();
+
+        expect(screen.getByRole('button', { name: 'Attach barcode: Ragu Sauce' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Attach barcode: Black Beans' })).toBeInTheDocument();
+    });
+
+    it('hides the action on a row whose Product already has a barcode', async () => {
+        mockedPantry.getPantryItems.mockResolvedValue([
+            { ...sauceItem, product: { ...sauceProduct, barcode: '036200002506', format: 'ean_13' } },
+            beansItem
+        ]);
+        await renderPantry();
+
+        expect(screen.queryByRole('button', { name: 'Attach barcode: Ragu Sauce' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Attach barcode: Black Beans' })).toBeInTheDocument();
+    });
+
+    it('does not show the action on archived rows', async () => {
+        await renderPantry();
+
+        fireEvent.click(screen.getByRole('button', { name: /Show archived/i }));
+
+        // Two rows read "Black Beans" (archivedItem reuses beansProduct), so
+        // find the archived row through its Restore button.
+        const restoreButton = await screen.findByRole('button', { name: /Restore/i });
+        const archivedRow = restoreButton.closest('.grid') as HTMLElement;
+        expect(within(archivedRow).getByText('Black Beans')).toBeInTheDocument();
+        expect(within(archivedRow).queryByRole('button', { name: /Attach barcode/ })).toBeNull();
+        expect(screen.getAllByRole('button', { name: 'Attach barcode: Black Beans' })).toHaveLength(1);
+    });
+
+    it('opens the scanner dialog, closes it and returns focus to the opener', async () => {
+        await renderPantry();
+
+        const opener = screen.getByRole('button', { name: 'Attach barcode: Ragu Sauce' });
+        opener.focus();
+        fireEvent.click(opener);
+
+        expect(screen.getByRole('dialog', { name: 'Attach barcode to Ragu Sauce' })).toBeInTheDocument();
+
+        // jsdom's fireEvent.click moves no focus; focus the close button first
+        // so the focus assertion proves the modal returns it.
+        const closeButton = screen.getByRole('button', { name: 'Close scanner' });
+        closeButton.focus();
+        fireEvent.click(closeButton);
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(opener).toHaveFocus();
+    });
+
+    it('gives the action a 48px touch target', async () => {
+        await renderPantry();
+
+        const button = screen.getByRole('button', { name: 'Attach barcode: Ragu Sauce' });
+        expect(button).toHaveClass('min-h-12');
+        expect(button).toHaveClass('min-w-12');
+    });
+
+    it('attaches the scanned barcode, closes the dialog and drops the row\'s action', async () => {
+        scanState.detected = { value: '036200002506', format: 'upc_a' };
+        mockedProducts.updateProduct.mockResolvedValue({
+            ...sauceProduct,
+            barcode: '036200002506',
+            format: 'upc_a'
+        });
+        await renderPantry();
+        mockedPantry.getPantryItems.mockResolvedValue([
+            { ...sauceItem, product: { ...sauceProduct, barcode: '036200002506', format: 'upc_a' } },
+            beansItem
+        ]);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Attach barcode: Ragu Sauce' }));
+        const dialog = screen.getByRole('dialog', { name: 'Attach barcode to Ragu Sauce' });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Attach barcode' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {
+            barcode: '036200002506',
+            format: 'upc_a'
+        });
+        await waitFor(() =>
+            expect(
+                screen.queryByRole('button', { name: 'Attach barcode: Ragu Sauce' })
+            ).not.toBeInTheDocument()
+        );
+        expect(screen.getByRole('button', { name: 'Attach barcode: Black Beans' })).toBeInTheDocument();
     });
 });

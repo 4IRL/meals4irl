@@ -4,6 +4,7 @@ import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
 import PantrySearchBar from "./PantrySearchBar";
 import EditPantryItemModal from "./EditPantryItemModal";
 import ScanModal, { PantryItemModalMode } from "./ScanModal/_ScanModal";
+import AttachBarcodeModal from "./AttachBarcodeModal";
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
 import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlanTypes";
 import { pantryAPI } from "@/api/pantryAPI";
@@ -43,6 +44,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     // "Scan Item" and "Add Item" open the same modal; null = closed.
     const [itemModalMode, setItemModalMode] = useState<PantryItemModalMode | null>(null);
     const [editItem, setEditItem] = useState<PantryItem | null>(null);
+    // The row whose "Attach barcode" was clicked; null = closed.
+    const [barcodeItem, setBarcodeItem] = useState<PantryItem | null>(null);
     // The row whose X was clicked, awaiting the archive dialog's answer.
     const [archiveCandidate, setArchiveCandidate] = useState<PantryItem | null>(null);
     // Products with an unchecked grocery line (their row hides "Add to Grocery
@@ -374,6 +377,17 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                                         Add to Grocery List
                                                     </button>
                                                 )}
+                                                {!item.product.barcode && (
+                                                    <button
+                                                        aria-label={`Attach barcode: ${item.product.name}`}
+                                                        title="Scan a barcode for this product"
+                                                        className="p-2 min-h-12 min-w-12 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors flex items-center justify-center disabled:opacity-50"
+                                                        disabled={actionBusy}
+                                                        onClick={() => setBarcodeItem(item)}
+                                                    >
+                                                        <ScanLine size={16} />
+                                                    </button>
+                                                )}
                                                 <button
                                                     aria-label="Archive item"
                                                     title="Archive (soft-delete) this item"
@@ -420,6 +434,15 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     mode={itemModalMode}
                     onClose={() => setItemModalMode(null)}
                     checkDBForIngredient={checkDBForIngredient}
+                    refreshPantry={fetchPantry}
+                />
+            )}
+
+            {/* Attach-barcode scanner — unmounting releases the camera */}
+            {barcodeItem && (
+                <AttachBarcodeModal
+                    product={barcodeItem.product}
+                    onClose={() => setBarcodeItem(null)}
                     refreshPantry={fetchPantry}
                 />
             )}
