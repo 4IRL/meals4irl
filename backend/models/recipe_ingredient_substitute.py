@@ -15,11 +15,13 @@ class RecipeIngredientSubstituteBase(SQLModel):
 
 
 class RecipeIngredientSubstitute(RecipeIngredientSubstituteBase, table=True):
-    """No Relationship on RecipeIngredientLink or Ingredient on purpose: deleting a recipe or an
-    ingredient removes RecipeIngredientLink rows through the ORM M2M secondary (a SQL DELETE),
-    and deleting an Ingredient removes its substitute rows, both through the DB's ON DELETE
-    CASCADE (PRAGMA foreign_keys is on project-wide); an ORM collection would try to NULL these
-    primary-key columns instead.
+    """No Relationship on RecipeIngredientLink or Ingredient on purpose: an ORM collection would
+    try to NULL these primary-key columns instead of letting the database cascade.
+
+    Substitute rows are removed by ON DELETE CASCADE (PRAGMA foreign_keys is on project-wide)
+    when their RecipeIngredientLink row or their substitute Ingredient is deleted. Deleting a
+    recipe or an ingredient removes its RecipeIngredientLink rows through the ORM M2M
+    secondary's SQL DELETE, which then cascades here.
     """
 
     # SQLModel 0.0.14's Field has no `ondelete` and rejects primary_key/foreign_key alongside

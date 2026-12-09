@@ -89,3 +89,55 @@ House Base/table/Public pattern; composite PK, CASCADE FKs and CHECK in the DB.
 - [ ] **Pin the integrity-detail fallback text** — `backend/tests/test_ingredient_substitutes_router.py` — Add a unit test that calls `routers.ingredients._substitute_integrity_detail` with an `IntegrityError` whose `orig` reads like a CHECK violation (e.g. `sqlite3.IntegrityError("CHECK constraint failed: ck_ingredientsubstitute_not_self")`) and asserts it returns "Database integrity constraint violated." Optional, defensive branch.
 
 6b: 0 misses (the one new finding sits in the `_substitute_integrity_detail` hunk that Review 1's fixes changed)
+
+## Review 3
+Generated: 2026-12-09 14:06
+Comparison: origin/feature/ingredient-substitutes aeea47fed3737781fbc723e56c1a50d713fa35af..5b6f70de561c2071667ea54d8fc7c9a6e456b6c8
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+Scope: the per-recipe-line rework (owner decision 2026-12-09, DD-6).
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+ORM-parameterized queries, int-typed path params, line/recipe ownership checked (404), no destructive ops.
+
+#### 2. Correctness — PASS
+Per-line routes, all three cascades and the 404 → 422 → 409 ordering are correct; plan and META-PLAN F8 text match the code.
+- (minor) `plans/META-PLAN.md` Baseline "No substitute exists yet" — update at F8 fold-back.
+
+#### 3. Simplicity & Conciseness — PASS
+One model, three routes, two small helpers. (Base class kept for the XBase/X/XPublic pattern.)
+
+#### 4. Test Coverage — PASS
+- (minor) No test that a substitute equal to another line's ingredient in the same recipe is allowed (guards against a widened self-check).
+
+#### 5. Completeness & Cleanup — PASS
+No leftovers of the global design in code.
+- (minor) Plan Research Findings ("Cascade verified", "Live DB", "Router conventions") and Step 4's greps still describe the global design; Step 4 lacks the "superseded by Step 5" note Steps 1–3 have.
+- (minor) META-PLAN F8 feature-list/backlog/status titles don't say "per-recipe" (fold-back rewrites these rows).
+- (minor) `RecipeIngredientSubstitute` docstring mixes the two cascade mechanisms.
+
+#### 6. Consistency & Style — PASS
+- (minor) Same docstring nit as above.
+- (minor) The `ingredient-line` path segment is the only hyphenated segment in the API (assumed DD-8, dd-261209-047; reviewed at the merge gate).
+
+#### 7. Integration Risk — PASS
+Additive table; delete paths cascade; removed global routes have no importers.
+- (minor) `backend/scripts/rebuild_recipe_mealplan_tables.py` merges duplicate recipes by deleting `recipeingredientlink` rows with foreign keys OFF, so if `recipeingredientsubstitute` already exists when it runs, substitute rows of merged-away lines are orphaned. Normal order (scripts before backend start) avoids it.
+
+#### 8. Error Handling & Silent Failures — PASS
+- (minor) Generic fallback 409 text is unreachable with the current schema.
+
+#### 9. Type Design — PASS
+Composite PK, cascading FKs, house Base/table/Public split; router-enforced self rule documented.
+
+### To-Do: Required Changes
+
+- [x] **Mark the global-design plan text superseded** — `plans/ingredient-substitutes/ingredient-substitutes.md` — Add the "> Superseded: Step 5 replaced this design; kept as history." note under Step 4, and update or mark superseded the Research Findings bullets "Cascade verified", "Live DB" (it must name `recipeingredientsubstitute`) and "Router conventions".
+- [x] **Clarify the RecipeIngredientSubstitute docstring** — `backend/models/recipe_ingredient_substitute.py` — Split into: no Relationship, because an ORM collection would NULL the PK columns; substitute rows are removed by ON DELETE CASCADE when their RecipeIngredientLink row or their substitute Ingredient is deleted (deleting a recipe or ingredient removes link rows via the ORM M2M secondary's SQL DELETE).
+- [x] **Test that another line's ingredient may be a substitute** — `backend/tests/test_recipe_ingredient_substitutes_router.py` — In a recipe with lines oil and flour, POST flour as a substitute on the oil line → 200.
+- [x] **Clean up substitute rows in the rebuild script's duplicate merge** — `backend/scripts/rebuild_recipe_mealplan_tables.py` — Where the duplicate-title merge deletes `recipeingredientlink` rows (FKs off), first delete `recipeingredientsubstitute` rows for those link ids when that table exists, and report the count; add or extend a script test.
+- [x] **Leave for fold-back** — `plans/META-PLAN.md` — Baseline "No substitute exists yet" and the F8 feature-list/backlog/status titles are rewritten by the F8 fold-back session; no change on this branch. Tick when confirmed.
+
+6b: 0 misses (every finding sits in text or code that 5b6f70d added or rewrote, or in a file outside Review 2's diff)

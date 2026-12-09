@@ -19,21 +19,26 @@ the live DB).
   `__table_args__ = (CheckConstraint(..., name="ck_grocerylistitem_..."),)` precedent (`GroceryListItem.__table_args__`).
   No model has a composite PK yet. No `Relationship` on `Ingredient` (the comment above `GroceryListItem.product`/`.ingredient` in grocery_list_item.py:
   a back-populated collection would make the ORM NULL the FK instead of letting the DB cascade).
-- **Cascade verified.** `PRAGMA foreign_keys = ON` runs on every connection
-  (`database.enable_sqlite_foreign_keys`, applied in `conftest.py`'s `session` fixture). An in-memory trial with this DDL showed
-  `session.delete(Ingredient)` + commit removes link rows on both FK sides, and that SQLite
-  reports the three violations distinctly: `CHECK constraint failed`, `FOREIGN KEY constraint
-  failed`, `UNIQUE constraint failed: ingredientsubstitute.ingredient_id, ingredientsubstitute.substitute_id`.
-- **Router conventions** (`routers/ingredients.py`, `routers/grocery_items.py`, `routers/rooms.py`):
-  keyword-only handlers with `session: Session = Depends(get_session)`; 404 is
-  `HTTPException(status_code=404, detail="Ingredient not found.")`; IntegrityError →
-  `session.rollback()` then 409 via a private `_integrity_detail` built on
+- **Cascade verified** (Step 5 design; the Steps 1–3 trial of the superseded global
+  `ingredientsubstitute` table is history). `PRAGMA foreign_keys = ON` runs on every connection
+  (`database.enable_sqlite_foreign_keys`, applied in `conftest.py`'s `session` fixture). The
+  `recipeingredientsubstitute` model tests show a raw `DELETE FROM recipeingredientlink` and
+  deleting the substitute `Ingredient` both remove its rows through `ON DELETE CASCADE`, and that
+  SQLite reports a duplicate as `UNIQUE constraint failed` and an unknown id as `FOREIGN KEY
+  constraint failed`. There is no CHECK: "not itself" is a router 422 (DD-2, revised).
+- **Router conventions** (`routers/recipes.py`, `routers/ingredients.py`, `routers/grocery_items.py`, `routers/rooms.py`):
+  keyword-only handlers with `session: Session = Depends(get_session)`; 404 is a plain
+  `HTTPException(status_code=404, detail="... not found.")`; IntegrityError →
+  `session.rollback()` then 409 via a private integrity-detail helper built on
   `routers/_utils.is_fk_violation`; a hand-raised self-reference 422 has precedent
   (`"Room cannot be its own ancestor."`, `rooms.py`'s `update_room`); POST returns 200; DELETE returns the deleted
-  resource, serialized before `session.delete` (`grocery_items.py`'s `delete_grocery_item`). Routes go in
-  `routers/ingredients.py` (same `ingredient` prefix, `tags=["ingredients"]`), so `app.py` is
-  untouched. New paths differ from `/ingredient/{ingredient_id}` and `/convert` by segment
-  count or literal, so there is no ordering clash.
+  resource, serialized before `session.delete` (`grocery_items.py`'s `delete_grocery_item`). Since
+  Step 5 the routes live in `routers/recipes.py` under
+  `/recipe/{recipe_id}/ingredient-line/{line_id}/substitute(s)/...` (DD-8), with helpers
+  `_get_recipe_line`, `_line_substitute_exists` and `_substitute_integrity_detail`, so `app.py`
+  is untouched. Each new path has more segments than `/recipe/{recipe_id}` and
+  `/recipe/{recipe_id}/canonical`, so there is no ordering clash. (Steps 1–3 put superseded
+  global routes in `routers/ingredients.py`; Step 5 removed them.)
 - **Registration and blast radius.** New models must be imported in `models/__init__.py`
   (side-effect import + re-export). No test, script or seeder enumerates all tables; rebuild
   scripts never rebuild `ingredient`; `services/grocery_generation.py` and the frontend have no
@@ -43,8 +48,9 @@ the live DB).
   `_assert_commit_raises(session, fragment)` helper (test_grocery_list_item_model.py) and
   `PRAGMA foreign_key_list(...)` with `fk_row[6] == "CASCADE"` (`test_ddl_declares_on_delete_cascade` there). Router tests
   assert exact `{"detail": "..."}` dicts.
-- **Live DB.** The `ingredientsubstitute` table appears in `M4I.db` on the first backend start
-  after merge (`create_all`). Its DDL is then frozen: `create_all` never alters an existing table,
+- **Live DB.** The `recipeingredientsubstitute` table appears in `M4I.db` on the first backend
+  start after merge (`create_all`); the superseded global `ingredientsubstitute` table never
+  reached it. Its DDL is then frozen: `create_all` never alters an existing table,
   so any later DDL change needs a table-rebuild script. A reverted F8 leaves an inert, empty
   table, by decision (as F11 recorded for `grocerylistitem`). Per Standing invariant 3, take the
   online backup before pulling the merge and restarting the backend.
@@ -361,6 +367,7 @@ existing `DELETE /ingredient/{id}`.
 - [x] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py tests/test_grocery_items_router.py -v`; all pass.
 
 ### 4. Verify All Tests Pass - COMPLETE (2026-12-09)
+> Superseded: Step 5 replaced this design; kept as history.
 Run the full suites and check every Expected-end-state fact.
 
 **To-do:**

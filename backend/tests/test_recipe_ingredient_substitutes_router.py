@@ -153,6 +153,21 @@ def test_add_self_substitute_422(client: TestClient, recipe_kind_id: int) -> Non
     assert _listed_ids(client, recipe_id, line_id) == []
 
 
+def test_add_another_lines_ingredient_as_substitute_allowed(
+    client: TestClient, recipe_kind_id: int
+) -> None:
+    """The self check compares with this line's ingredient only, not every line of the recipe."""
+    oil_id = _create_ingredient(client, "oil")
+    flour_id = _create_ingredient(client, "flour")
+    recipe_id, (oil_line_id, _flour_line_id) = _create_recipe(
+        client, recipe_kind_id, "Cake", [oil_id, flour_id]
+    )
+    response = client.post(_substitute_url(recipe_id, oil_line_id, flour_id))
+    assert response.status_code == 200
+    assert response.json() == {"recipe_ingredient_id": oil_line_id, "substitute_id": flour_id}
+    assert _listed_ids(client, recipe_id, oil_line_id) == [flour_id]
+
+
 def test_add_substitute_unknown_recipe_404(client: TestClient) -> None:
     butter_id = _create_ingredient(client, "butter")
     response = client.post(_substitute_url(999, 1, butter_id))
