@@ -32,7 +32,7 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
                 />
 
                 {showCanonical ? (
-                    // Keyed on the fields a save can change (DD-9): CanonicalView fetches
+                    // Keyed on the fields a save can change: CanonicalView fetches
                     // per recipeId only, so a same-id save must remount it to refetch.
                     <CanonicalView key={`${recipe.id}:${recipe.title}:${recipe.abbreviation ?? ''}`} recipeId={recipe.id} />
                 ) : (

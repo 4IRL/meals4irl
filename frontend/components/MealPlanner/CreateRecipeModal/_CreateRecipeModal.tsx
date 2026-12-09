@@ -119,7 +119,7 @@ const CreateRecipeModal = ({
         e.preventDefault();
         setSaveError(null);
 
-        // The form is noValidate, so these checks replace the browser's own (U16).
+        // The form is noValidate, so these checks replace the browser's own.
         const title = recipeFormData.title.trim();
         if (!title) {
             setSaveError('Enter a recipe title.');
