@@ -434,13 +434,15 @@ Close the three open `PUSH-REVIEW-FINDINGS.md` items for `_Pantry.tsx`, plus the
 Run the full suites and META-PLAN's Verification fact.
 
 **To-do:**
-- [ ] Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest)` and confirm every test passes (five expected skips).
-- [ ] Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && npm run test` and confirm every test passes.
-- [ ] Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest) && npm run test && npm run typecheck && npm run lint`
+- [x] (2026-12-09) Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest)` and confirm every test passes (five expected skips).
+- [x] (2026-12-09) Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && npm run test` and confirm every test passes.
+- [x] (2026-12-09) Run `cd /home/rmila/Code/meals4irl-wt-attach-barcode && (cd backend && .venv/bin/pytest) && npm run test && npm run typecheck && npm run lint`
   (META-PLAN's Verification fact, in a cwd-safe form: the subshell keeps the working directory at the
   worktree root, and a pytest failure still stops the chain with a non-zero status) and record each
   gate's result in this step.
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] (2026-12-09) Investigate and fix any failures before marking the plan finished.
+
+**Step 6 notes (2026-12-09):** all gates green, no failures to fix. pytest **719 passed, 0 failed, 5 skipped** (all five in `tests/test_deferred_features.py`); vitest **44 files, 614 tests passed, 0 failed**; typecheck (`tsc -b`) 0 errors; lint 0 errors, 0 warnings. The chained Verification command exited 0 with the same counts.
 
 ## Human verification (owner, at the /run-feature merge gate)
 Not executor steps: no executor box relays these checks, and the `## Status` line
@@ -468,5 +470,5 @@ the groceries-tab plan's DD-21).
   `real-phone scan check: passed on <date>, <device>`, as F10's Expected end state requires.
 
 ## Status
-finished: false
+finished: true
 real-phone scan check: pending (owner, at the /run-feature merge gate)
