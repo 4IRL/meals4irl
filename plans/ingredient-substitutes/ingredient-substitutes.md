@@ -305,16 +305,16 @@ existing `DELETE /ingredient/{id}`.
   ```
 - [x] Run `cd backend && .venv/bin/pytest tests/test_ingredient_substitutes_router.py tests/test_ingredients_router.py tests/test_grocery_items_router.py -v`; all pass.
 
-### 4. Verify All Tests Pass
+### 4. Verify All Tests Pass - COMPLETE (2026-12-09)
 Run the full suites and check every Expected-end-state fact.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all pass with exactly 5 skips (the deferred
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all pass with exactly 5 skips (the deferred
   DailyNote contracts).
-- [ ] Run `npm run test`, `npm run typecheck` and `npm run lint` from the repo root; all at zero
+- [x] Run `npm run test`, `npm run typecheck` and `npm run lint` from the repo root; all at zero
   failures; investigate and fix any failure in this branch (next boxes), pre-existing or not
   (review pass2-DD-2).
-- [ ] Check the Expected-end-state facts: `grep -n "class IngredientSubstitute" backend/models/ingredient_substitute.py`
+- [x] Check the Expected-end-state facts: `grep -n "class IngredientSubstitute" backend/models/ingredient_substitute.py`
   hits; `grep -n "ondelete=\"CASCADE\"" backend/models/ingredient_substitute.py` shows a line for each of `ingredient_id` and `substitute_id`;
   `grep -n "ck_ingredientsubstitute_not_self" backend/models/ingredient_substitute.py` hits;
   `grep -nE '"/ingredient/\{ingredient_id\}/substitutes?/' backend/routers/ingredients.py` shows the
@@ -324,7 +324,13 @@ Run the full suites and check every Expected-end-state fact.
   status check covers uncommitted edits). Exception: if a frontend gate failure above required a
   fix under `frontend/`, those files are expected here; every path the two commands print must be
   such a fix, and name each in the final report (review pass2-DD-2).
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] Investigate and fix any failures before marking the plan finished.
+  - ✅ pytest: 737 passed, 5 skipped (deferred DailyNote), 0 failed; no SAWarning (one third-party
+    starlette/anyio DeprecationWarning)
+  - ✅ vitest: 43 files, 593 tests passed; typecheck and lint exit 0 with no output
+  - ✅ End-state greps all hit (3 classes, 2 CASCADE FKs, CHECK name, GET/POST/DELETE routes);
+    `git diff --name-only main...HEAD` and `git status --porcelain` under `frontend/` and
+    `backend/services/` print nothing (no frontend fix was needed)
 
 ## Fold-back notes (for META-PLAN)
 For the fold-back session after F8 merges:
@@ -343,4 +349,4 @@ For the fold-back session after F8 merges:
   type) in a later feature.
 
 ## Status
-finished: false
+finished: true
