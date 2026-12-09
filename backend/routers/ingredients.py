@@ -23,7 +23,7 @@ def _substitute_exists(session: Session, ingredient_id: int, substitute_id: int)
 
 def _substitute_integrity_detail(exc: IntegrityError) -> str:
     if is_fk_violation(exc):
-        return "Referenced ingredient does not exist."
+        return "Substitute ingredient does not exist."
     if "UNIQUE" in str(exc.orig).upper():
         return "Ingredient substitute already exists."
     return "Database integrity constraint violated."
@@ -162,7 +162,7 @@ def create_ingredient_substitute(
     except IntegrityError as exc:
         session.rollback()
         raise HTTPException(status_code=409, detail=_substitute_integrity_detail(exc)) from exc
-    return IngredientSubstitutePublic(ingredient_id=ingredient_id, substitute_id=substitute_id)
+    return IngredientSubstitutePublic.model_validate(link)
 
 
 @router.delete(

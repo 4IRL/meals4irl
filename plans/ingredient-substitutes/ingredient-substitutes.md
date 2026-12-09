@@ -66,7 +66,7 @@ and a router 422 checked before any DB access (asked, dd-261209-007).
 ### DD-4 — Status for unknown ids on POST
 **Chosen:** a missing path `{ingredient_id}` → 404 `"Ingredient not found."` (pre-checked, as on
 every ingredient route); a missing `substitute_id` → the FK violation → 409
-`"Referenced ingredient does not exist."` (asked, dd-261209-011).
+`"Substitute ingredient does not exist."` (asked, dd-261209-011; detail text reworded by push review 1 to name the substitute side).
 
 ### DD-5 — Response shapes
 **Chosen:** `GET /ingredient/{id}/substitutes/` returns `list[IngredientPublic]` (the substitute
@@ -161,7 +161,9 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
 `GET /ingredient/{ingredient_id}/substitutes/` and `POST /ingredient/{ingredient_id}/substitute/{substitute_id}`.
 
 **To-do:**
-- [x] **Red.** Create `backend/tests/test_ingredient_substitutes_router.py` with an HTTP helper
+- [x] **Red.** (Push review 1 later renamed the test ids A/B/C to `lemons_id`/`limes_id`/`oranges_id`
+  and added `test_add_substitute_non_integer_path_id_422`; the bullets below keep the original names.)
+  Create `backend/tests/test_ingredient_substitutes_router.py` with an HTTP helper
   `_create_ingredient(client, name) -> int` (`client.post("/ingredient", json={"name": name})`,
   assert 200, return `response.json()["id"]`). Throughout Steps 2 and 3, "create A, B, C" means
   `a = _create_ingredient(client, "A-name")`, `b = …"B-name"`, `c = …"C-name"`. Tests:
@@ -181,7 +183,7 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
   - `test_add_substitute_unknown_ingredient_404`: create B; `POST /ingredient/999/substitute/{b}` →
     404, `{"detail": "Ingredient not found."}`.
   - `test_add_unknown_substitute_409`: create A; `POST /ingredient/{a}/substitute/999` → 409,
-    `{"detail": "Referenced ingredient does not exist."}`; GET for a → `[]` (rolled back).
+    `{"detail": "Substitute ingredient does not exist."}`; GET for a → `[]` (rolled back).
   - `test_add_duplicate_substitute_409`: create A, B; POST (a, b) twice → second is 409,
     `{"detail": "Ingredient substitute already exists."}`.
   - `test_add_substitute_integrity_race_maps_unique_to_409` (fixtures `client, session,
@@ -206,7 +208,7 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
 
     def _substitute_integrity_detail(exc: IntegrityError) -> str:
         if is_fk_violation(exc):
-            return "Referenced ingredient does not exist."
+            return "Substitute ingredient does not exist."
         if "UNIQUE" in str(exc.orig).upper():
             return "Ingredient substitute already exists."
         return "Database integrity constraint violated."
@@ -246,7 +248,7 @@ Add the table with its composite PK, cascading FKs and self-check, proven by mod
         except IntegrityError as exc:
             session.rollback()
             raise HTTPException(status_code=409, detail=_substitute_integrity_detail(exc)) from exc
-        return IngredientSubstitutePublic(ingredient_id=ingredient_id, substitute_id=substitute_id)
+        return IngredientSubstitutePublic.model_validate(link)
     ```
     (The missing `substitute_id` is deliberately not pre-checked: it surfaces as the FK
     violation → 409, per DD-4. The self check comes first so the DB CHECK is a backstop, per DD-2.)
