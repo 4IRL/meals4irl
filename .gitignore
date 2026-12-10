@@ -30,7 +30,9 @@ vibe/*
 graphify-out/*
 
 # Claude Code Files
-.claude
+.claude/*
+!.claude/settings.json
+*/**/.claude/
 *research.md
 tmp/
 *graphify-out*

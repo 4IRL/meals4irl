@@ -1,0 +1,11 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "network": {
+      "allowedDomains": ["github.com", "api.github.com", "pypi.org", "files.pythonhosted.org", "registry.npmjs.org"]
+    },
+    "filesystem": {
+      "allowWrite": ["/home/rmila/Code/meals4irl/.git", "/tmp"]
+    }
+  }
+}
