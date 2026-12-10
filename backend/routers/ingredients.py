@@ -18,8 +18,12 @@ router = APIRouter(tags=["ingredients"])
 
 # Ingredient has no UNIQUE column and no outbound FKs, so create/update cannot raise IntegrityError from
 # user-supplied data and need no try/except 409 branch (see IngredientBase docstring). Delete is different:
-# RecipeIngredientLink and Product FK INTO Ingredient, so commit() on delete can raise IntegrityError
-# (FK enforcement is on project-wide; see database.enable_sqlite_foreign_keys).
+# RecipeIngredientLink, Product, GroceryListItem and RecipeIngredientSubstitute (substitute_id) FK INTO
+# Ingredient. Product blocks the delete, so commit() on delete can raise IntegrityError (409 below).
+# RecipeIngredientLink rows go through the ORM M2M secondary (a SQL DELETE); the DB's ON DELETE CASCADE then
+# removes their RecipeIngredientSubstitute rows (via recipe_ingredient_id), as it removes GroceryListItem rows
+# and the RecipeIngredientSubstitute rows naming this ingredient as the substitute (FK enforcement is on
+# project-wide; see database.enable_sqlite_foreign_keys).
 @router.post("/ingredient", response_model=IngredientPublic)
 def create_ingredient(*, session: Session = Depends(get_session), ingredient: IngredientCreate):
     db_ingredient = Ingredient.model_validate(ingredient)

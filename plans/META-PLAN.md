@@ -161,7 +161,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F8 — Ingredient substitutes** | pending | `feature/ingredient-substitutes` | — |
+| **F8 — Ingredient substitutes** | in-review | `feature/ingredient-substitutes` | [#60](https://github.com/4IRL/meals4irl/pull/60) |
 | **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
 | **F14 — Restock on check-off** ★FOCUS | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
@@ -753,34 +753,53 @@ deletes lines nor edits their qty (F34 adds both).
 > section is deleted too; the Feature list's "Superseded, never built" note keeps its ID
 > resolvable.
 
-## F8 — Ingredient substitutes link table · Phase 3 · Effort S · (added 2026-10-13)
+## F8 — Per-recipe ingredient substitutes link table · Phase 3 · Effort S · (added 2026-10-13)
 
-**Goal.** Record that one ingredient can stand in for another, to back a later swap UI
-([Feature list](#feature-list-intake-record)).
+**Goal.** Record that, in one recipe, an ingredient line's ingredient can be replaced by
+another ingredient (substitutes are specific to a recipe line, not global; owner,
+2026-12-09), to back a later swap UI ([Feature list](#feature-list-intake-record)).
 
 **Rank rationale.** Independent and small; it can run in a worktree beside the grocery
 chain.
 
 **Dependencies.** None (a new table only).
 
-**Sizing.** unscored (intake estimate S); split check pending.
+**Sizing.** 2/14 (data 1 — additive table, cascades on recipe line and Ingredient delete;
+coupling 1 — reads Standing invariant 12) → **S**; split check pass.
 
 **Assumed starting state** = **Baseline**.
 
 **Expected end state** (repo-checkable):
-- New `IngredientSubstitute` table: composite PK `(ingredient_id, substitute_id)`, both FK
-  `ingredient.id`, meaning "`substitute_id` can stand in for `ingredient_id`" (one
-  direction); self-substitution rejected (422).
-- Routes per house convention, e.g. `GET /ingredient/{id}/substitutes/`,
-  `POST|DELETE /ingredient/{id}/substitute/{substitute_id}`; FK violations 409, duplicates
-  409.
-- No UI in this feature. All suites green.
+- New `RecipeIngredientSubstitute` table (`backend/models/recipe_ingredient_substitute.py`):
+  composite PK `(recipe_ingredient_id, substitute_id)`; `recipe_ingredient_id` FK
+  `recipeingredientlink.id` and `substitute_id` FK `ingredient.id`, both `ON DELETE
+  CASCADE`; meaning "`substitute_id` can stand in for that line's ingredient, in that recipe
+  only" (one direction), with the substitute's own optional amount, nullable `qty`/`unit`
+  mirroring the line's (owner, 2026-12-09). No CHECK constraint; self-substitution is
+  rejected by the router (422).
+- Routes in `routers/recipes.py`: `GET /recipe/{recipe_id}/ingredient-line/{line_id}/substitutes/`
+  (entries `{ingredient: IngredientPublic, qty, unit}`, by ingredient id) and
+  `POST|DELETE /recipe/{recipe_id}/ingredient-line/{line_id}/substitute/{substitute_id}`
+  (the link row with `qty`/`unit`; POST takes an optional `{qty, unit}` body, no body =
+  nulls; an amount changes by DELETE then POST). Unknown recipe, or a line missing or of
+  another recipe → 404; unknown substitute → 409; duplicate → 409; missing link on
+  DELETE → 404.
+- `POST /recipe` also takes substitutes nested in each `recipeIngredients` entry
+  (`substitutes: [{substitute_id, qty, unit}]`), saved atomically with the recipe (owner,
+  2026-12-09): self or a duplicate within a line → 422, unknown substitute → 409; any
+  failure writes nothing.
+- No `/ingredient/{id}/substitute*` routes and no global `IngredientSubstitute` table.
+  `GET /recipe` responses, grocery generation and the frontend are unchanged. All suites
+  green.
 
-**Test-suite deltas.** New `backend/tests/test_ingredient_substitutes*.py`.
+**Test-suite deltas.** New `backend/tests/test_recipe_ingredient_substitutes*.py`.
 
-**Open risks / decisions.** (a) Whether deleting an Ingredient cascades its substitute
-rows or is blocked (409). (b) Whether grocery generation (the F12 contract) uses
-substitutes before the swap UI (default: no; it does not today).
+**Open risks / decisions.** (a) Deleting a recipe, a recipe line's ingredient or the
+substitute ingredient cascades its substitute rows (decided: cascade). (b) Grocery
+generation (the F12 contract) does not use substitutes (decided: no). (c) A rebuild of
+`recipeingredientlink` or `ingredient` with FKs on would cascade-delete substitute rows
+(Standing invariant 12 must cover both at fold-back). (d) Showing, adding and removing a
+line's substitutes in the recipe view is a later swap-UI feature.
 
 ---
 

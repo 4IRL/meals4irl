@@ -8,7 +8,8 @@ Data policy (owner, 2026-10-21): the existing data is conformed to the new schem
 aborting, and every change is printed. Extra columns, indexes and triggers on ``recipe`` or
 ``mealplan`` are dropped. Duplicate recipe titles are merged into the lowest id: the
 duplicates' meal plans are repointed to it, and the duplicate recipes are dropped together with
-their own ingredient links and instructions. It still aborts unchanged on what it cannot
+their own ingredient links (and, when the F8 ``recipeingredientsubstitute`` table exists, those
+links' substitute rows) and instructions. It still aborts unchanged on what it cannot
 conform: a partial state, a missing table or legacy column, or a failed ``foreign_key_check``
 or row-count check.
 
@@ -65,6 +66,10 @@ MEALPLAN_NEW_DDL = (
 RECIPE_LEGACY_COLUMNS = ("title", "lastAssigned", "notes", "recipe_kind_id", "id")
 MEALPLAN_LEGACY_COLUMNS = ("date", "mealOfDay", "user_id", "recipe_id", "id")
 CHILD_TABLES = ("recipeingredientlink", "recipeinstruction")
+# F8's per-line substitutes key on recipeingredientlink.id. With foreign_keys OFF its ON DELETE
+# CASCADE does not fire, so the merge deletes a duplicate's substitute rows itself, before the
+# link rows, when the table exists (a database migrated before F8 merged has none).
+SUBSTITUTE_TABLE = "recipeingredientsubstitute"
 
 
 def _quoted(columns: tuple[str, ...]) -> str:
@@ -130,9 +135,17 @@ def rebuild_recipe_mealplan_tables(db_path: str) -> bool:
         # stopped during the migration; a new column appearing in the gap would be dropped as
         # extra rather than refused as partial.
         connection.execute("BEGIN IMMEDIATE")
-        old_counts = {
-            table: _count(connection, table) for table in ("recipe", "mealplan", *CHILD_TABLES)
-        }
+        has_substitute_table = (
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                (SUBSTITUTE_TABLE,),
+            ).fetchone()
+            is not None
+        )
+        counted_tables = ("recipe", "mealplan", *CHILD_TABLES) + (
+            (SUBSTITUTE_TABLE,) if has_substitute_table else ()
+        )
+        old_counts = {table: _count(connection, table) for table in counted_tables}
 
         # 1. Columns: a missing legacy column aborts; an extra one is left behind by the copy.
         dropped_columns: list[str] = []
@@ -164,9 +177,11 @@ def rebuild_recipe_mealplan_tables(db_path: str) -> bool:
         dropped_objects = [name for _, name in stray_objects]
 
         # 3. Duplicate titles merge into the lowest id: meal plans are repointed, and the
-        # duplicates' own ingredient links and instructions are deleted.
+        # duplicates' own ingredient links (with their substitute rows) and instructions are
+        # deleted.
         merged: dict[str, tuple[int, list[int]]] = {}
         deleted_child_rows = dict.fromkeys(CHILD_TABLES, 0)
+        deleted_substitute_rows = 0
         duplicate_groups = connection.execute(
             "SELECT title, min(id), group_concat(id) FROM recipe GROUP BY title "
             "HAVING count(*) > 1 ORDER BY title"
@@ -178,6 +193,13 @@ def rebuild_recipe_mealplan_tables(db_path: str) -> bool:
                 connection.execute(
                     "UPDATE mealplan SET recipe_id = ? WHERE recipe_id = ?", (keeper, dupe)
                 )
+                if has_substitute_table:
+                    cursor = connection.execute(
+                        f"DELETE FROM {SUBSTITUTE_TABLE} WHERE recipe_ingredient_id IN "
+                        "(SELECT id FROM recipeingredientlink WHERE recipe_id = ?)",
+                        (dupe,),
+                    )
+                    deleted_substitute_rows += cursor.rowcount
                 for child_table in CHILD_TABLES:
                     cursor = connection.execute(
                         f"DELETE FROM {child_table} WHERE recipe_id = ?", (dupe,)
@@ -222,6 +244,10 @@ def rebuild_recipe_mealplan_tables(db_path: str) -> bool:
                 for child_table in CHILD_TABLES
             },
         }
+        if has_substitute_table:
+            expected_counts[SUBSTITUTE_TABLE] = (
+                old_counts[SUBSTITUTE_TABLE] - deleted_substitute_rows
+            )
         new_counts = {table: _count(connection, table) for table in expected_counts}
         for table, expected in expected_counts.items():
             if new_counts[table] != expected:
@@ -238,6 +264,11 @@ def rebuild_recipe_mealplan_tables(db_path: str) -> bool:
             print(f"recipe, mealplan: dropped indexes/triggers {dropped_objects}")
         for title, (keeper, dupes) in merged.items():
             print(f"recipe: merged duplicate titles {title!r}: kept {keeper}, dropped {dupes}")
+        if deleted_substitute_rows:
+            print(
+                f"{SUBSTITUTE_TABLE}: deleted {deleted_substitute_rows} substitute rows of the "
+                "merged duplicates' ingredient links"
+            )
         print(
             f"recipe, mealplan: rebuilt ({new_counts['recipe']} recipes, "
             f"{new_counts['mealplan']} meal plans copied)"

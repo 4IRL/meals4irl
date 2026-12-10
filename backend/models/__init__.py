@@ -1,4 +1,5 @@
 from . import recipe_ingredient  # noqa: F401
+from . import recipe_ingredient_substitute  # noqa: F401
 from . import recipe_instruction  # noqa: F401
 from . import recipe_kind  # noqa: F401
 from . import ingredient  # noqa: F401
@@ -24,7 +25,17 @@ from .recipe import (
     RecipeIngredientLinkPublic,
     RecipePublicFull,
 )
-from .recipe_ingredient import RecipeIngredientLink, RecipeIngredientLinkCreate
+from .recipe_ingredient import (
+    RecipeIngredientLink,
+    RecipeIngredientLinkCreate,
+    RecipeIngredientSubstituteNestedCreate,
+)
+from .recipe_ingredient_substitute import (
+    RecipeIngredientSubstitute,
+    RecipeIngredientSubstituteCreate,
+    RecipeIngredientSubstituteDetail,
+    RecipeIngredientSubstitutePublic,
+)
 from .recipe_instruction import (
     RecipeInstruction,
     RecipeInstructionNestedCreate,

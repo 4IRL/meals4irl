@@ -264,6 +264,39 @@ def test_rebuild_merges_duplicate_titles(live_like_db: str, capsys: pytest.Captu
     assert "rebuilt (3 recipes, 5 meal plans copied)" in output
 
 
+def test_rebuild_merge_deletes_substitute_rows_of_dropped_links(
+    live_like_db: str, capsys: pytest.CaptureFixture[str]
+):
+    """With F8's table present, the merge removes the dropped links' substitute rows itself
+    (foreign_keys is OFF, so ON DELETE CASCADE cannot), and keeps the keeper's."""
+    _execute_with_foreign_keys_off(
+        live_like_db,
+        "CREATE TABLE recipeingredientsubstitute (recipe_ingredient_id INTEGER NOT NULL, "
+        "substitute_id INTEGER NOT NULL, PRIMARY KEY (recipe_ingredient_id, substitute_id), "
+        "FOREIGN KEY(recipe_ingredient_id) REFERENCES recipeingredientlink (id) ON DELETE CASCADE, "
+        "FOREIGN KEY(substitute_id) REFERENCES ingredient (id) ON DELETE CASCADE)",
+        "INSERT INTO ingredient (id, name) VALUES (2, 'turkey'), (3, 'lentils')",
+        "INSERT INTO recipe (id, title, recipe_kind_id) VALUES (7, 'Beef Chili', 2)",
+        "INSERT INTO recipeingredientlink (id, recipe_id, ingredient_id) VALUES (2, 7, 1)",
+        "INSERT INTO recipeingredientsubstitute (recipe_ingredient_id, substitute_id) VALUES "
+        "(1, 2), (2, 2), (2, 3)",
+    )
+    capsys.readouterr()
+
+    assert _backed_up_rebuild(live_like_db) is True
+
+    output = capsys.readouterr().out
+    assert _query(live_like_db, "SELECT * FROM recipeingredientlink ORDER BY id") == [(1, 1, 1)]
+    assert _query(
+        live_like_db, "SELECT * FROM recipeingredientsubstitute ORDER BY recipe_ingredient_id"
+    ) == [(1, 2)]
+    assert _query(live_like_db, "PRAGMA foreign_key_check") == []
+    assert (
+        "recipeingredientsubstitute: deleted 2 substitute rows of the merged duplicates' "
+        "ingredient links" in output
+    )
+
+
 def test_rebuild_merges_several_duplicate_groups(live_like_db: str, capsys: pytest.CaptureFixture[str]):
     _execute_with_foreign_keys_off(
         live_like_db,
