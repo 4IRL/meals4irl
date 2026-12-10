@@ -214,3 +214,39 @@ Table not yet in the live DB; no consumers of the old GET shape; the rebuild scr
 - [x] **Convert to IngredientPublic in the GET** — `backend/routers/recipes.py` (`read_line_substitutes`) — Build `ingredient=IngredientPublic.model_validate(ingredient)` and simplify the `amount` fallback.
 
 6b: 0 misses (all findings sit in code or text d6a2005 added, or in pre-existing patterns outside Review 4's diff)
+
+## Review 6
+Generated: 2026-12-09 19:25
+Comparison: origin/feature/ingredient-substitutes 8567d7eed383cfe0e41d04d782fef6d7fd533b89..b4ba08a316c62b2bc90bf7eba732854aefc45780
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+Scope: substitutes nested in POST /recipe (DD-11), plus Review 5 fixes.
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+#### 2. Correctness — PASS
+Links exclude substitutes, rows are added after the link flush and before commit, validation precedes any write, an FK failure rolls back the whole recipe, and response shapes are unchanged.
+#### 3. Simplicity & Conciseness — PASS
+- (minor) `create_line_substitute` repeats `amount is not None` twice; one `is None` fallback is shorter.
+#### 4. Test Coverage — PASS
+- (minor) No case combines nested substitutes with an instruction `ref` segment.
+- (minor) No wrong-typed nested `qty`/`unit` case.
+- (minor) The self/duplicate 422 tests use only the first line.
+#### 5. Completeness & Cleanup — PASS
+- (minor) The `create_line_substitute` comment says "not itself" is enforced "here only"; POST /recipe now enforces it too.
+#### 6. Consistency & Style — PASS
+- (minor) The detail constants sit mid-module; move them under `router = ...`.
+#### 7. Integration Risk — PASS
+The added field is optional, no caller sends it, and no schema change is needed.
+#### 8. Error Handling & Silent Failures — PASS
+- (minor) The nested 422s don't name the offending line. An unknown nested substitute gets the generic FK 409 (dd-261209-061, pending owner review).
+#### 9. Type Design — PASS
+
+### To-Do: Required Changes
+
+- [ ] **Tighten nested-substitute tests** — `backend/tests/test_recipe_nested_substitutes.py` — Add a POST /recipe case with substitutes plus an instruction `ref` to the same line (assert `ri_id` and substitute rows); add a parametrized wrong-typed nested `qty`/`unit` → 422 with nothing written; put the invalid substitute on the second line in one 422 test.
+- [ ] **Tidy create_line_substitute and constants** — `backend/routers/recipes.py` — Use `amount = RecipeIngredientSubstituteCreate() if amount is None else amount`; reword the "here only" comment to name both routes; move `SELF_SUBSTITUTE_DETAIL` and `DUPLICATE_NESTED_SUBSTITUTE_DETAIL` under `router = ...`.
+- [ ] **Name the offending line in nested 422s (optional)** — `backend/routers/recipes.py` (`_validate_nested_substitutes`) — Append the line's index or `ingredient_id` to the detail; revisit the 409 text if dd-261209-061 is overturned.
+
+6b: 0 misses (all findings sit in code b4ba08a added)
