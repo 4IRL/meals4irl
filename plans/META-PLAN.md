@@ -773,11 +773,13 @@ deletes lines nor edits their qty (F34 adds both).
   their line, so a delete-and-re-add edit would silently erase them.
 - **Block deleting an ingredient that recipes use** *(owner, 2026-12-09; intake pending through
   `/new-feature`: Phase 3, effort S, backend only)*: `DELETE /ingredient/{id}` refuses (409)
-  until the ingredient is replaced in every dependent recipe. Land it before any UI deletes
-  ingredients. Decide at intake whether an ingredient that is only a line's substitute also
+  until the ingredient is replaced in every dependent recipe. Today the delete silently removes
+  those recipe lines and leaves instruction `ref` segments pointing at them dangling. Land it
+  before any UI deletes ingredients. Decide at intake whether an ingredient that is only a line's substitute also
   blocks or keeps cascading.
 - **Grocery generation uses substitutes** *(F8 plan DD-3, owner 2026-12-09; intake through
-  `/new-feature` if still applicable)*: F8 left generation unaware of substitutes.
+  `/new-feature` if still applicable)*: F8 left generation unaware of substitutes. Effort
+  unestimated.
 - **Oversized path ids return 500** *(F8 Step 2 review)*: an integer path id above SQLite's
   int64 range (e.g. `2**63`) raises `OverflowError` on the ingredient and substitute routes; fix
   across routers, e.g. with a shared bounded path-id type. S.
