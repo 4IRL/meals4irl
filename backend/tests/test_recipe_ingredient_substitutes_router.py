@@ -130,17 +130,56 @@ def test_add_substitute_with_empty_body_stores_null_amount(
     assert response.json()["unit"] is None
 
 
-def test_add_substitute_with_non_numeric_qty_422(
-    client: TestClient, recipe_kind_id: int
+@pytest.mark.parametrize(
+    ("raw_body", "expected_qty", "expected_unit"),
+    [
+        ("null", None, None),
+        ('{"qty": 2}', 2, None),
+        ('{"unit": "cup"}', None, "cup"),
+        ('{"qty": null, "unit": null}', None, None),
+    ],
+    ids=["null-body", "qty-only", "unit-only", "explicit-nulls"],
+)
+def test_add_substitute_with_partial_or_null_body_stores_given_values(
+    client: TestClient,
+    recipe_kind_id: int,
+    raw_body: str,
+    expected_qty: float | None,
+    expected_unit: str | None,
 ) -> None:
-    """The body mirrors a recipe line's qty/unit types (float | None, str | None) and nothing
-    more; a non-numeric qty fails FastAPI's body validation."""
     butter_id = _create_ingredient(client, "butter")
     oil_id = _create_ingredient(client, "oil")
     recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [butter_id])
     response = client.post(
-        _substitute_url(recipe_id, line_id, oil_id), json={"qty": "lots", "unit": "cup"}
+        _substitute_url(recipe_id, line_id, oil_id),
+        content=raw_body,
+        headers={"Content-Type": "application/json"},
     )
+    assert response.status_code == 200
+    assert response.json() == {
+        "recipe_ingredient_id": line_id,
+        "substitute_id": oil_id,
+        "qty": expected_qty,
+        "unit": expected_unit,
+    }
+    (listed,) = client.get(_substitutes_url(recipe_id, line_id)).json()
+    assert (listed["qty"], listed["unit"]) == (expected_qty, expected_unit)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"qty": "lots", "unit": "cup"}, {"qty": 1, "unit": 5}],
+    ids=["non-numeric-qty", "non-string-unit"],
+)
+def test_add_substitute_with_wrongly_typed_amount_422(
+    client: TestClient, recipe_kind_id: int, body: dict[str, object]
+) -> None:
+    """The body mirrors a recipe line's qty/unit types (float | None, str | None) and nothing
+    more; a non-numeric qty or a non-string unit fails FastAPI's body validation."""
+    butter_id = _create_ingredient(client, "butter")
+    oil_id = _create_ingredient(client, "oil")
+    recipe_id, (line_id,) = _create_recipe(client, recipe_kind_id, "Cake", [butter_id])
+    response = client.post(_substitute_url(recipe_id, line_id, oil_id), json=body)
     assert response.status_code == 422
     assert _listed_ids(client, recipe_id, line_id) == []
 

@@ -25,7 +25,11 @@ from .recipe import (
     RecipeIngredientLinkPublic,
     RecipePublicFull,
 )
-from .recipe_ingredient import RecipeIngredientLink, RecipeIngredientLinkCreate
+from .recipe_ingredient import (
+    RecipeIngredientLink,
+    RecipeIngredientLinkCreate,
+    RecipeIngredientSubstituteNestedCreate,
+)
 from .recipe_ingredient_substitute import (
     RecipeIngredientSubstitute,
     RecipeIngredientSubstituteCreate,

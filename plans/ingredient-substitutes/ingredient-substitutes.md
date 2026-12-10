@@ -106,6 +106,8 @@ ingredients, ordered by id); `POST` and `DELETE` return the link row as
 fields from `IngredientSubstituteBase` (asked, dd-261209-012; Base per review pass1-DD-2).
 Step 5 keeps the same shapes on the new routes: `list[IngredientPublic]` and
 `RecipeIngredientSubstitutePublic` `{recipe_ingredient_id: int, substitute_id: int}`.
+(Superseded by DD-10: GET returns list[RecipeIngredientSubstituteDetail]; POST/DELETE rows gain
+qty/unit.)
 
 ### DD-6 — Global or per-recipe substitutes?
 **Chosen:** per recipe ingredient line, not global: a substitute holds only for one line of one
@@ -140,7 +142,25 @@ takes an optional JSON body `RecipeIngredientSubstituteCreate` `{qty, unit}` (no
 null); `GET .../substitutes/` returns `list[RecipeIngredientSubstituteDetail]`
 `{ingredient: IngredientPublic, qty, unit}` ordered by ingredient id; `POST`/`DELETE` keep
 returning `RecipeIngredientSubstitutePublic`, now with `qty`/`unit`; changing an amount is
-DELETE then POST again, no PUT (assumed: dd-policy, dd-261209-058, dd-261209-059).
+DELETE then POST again, no PUT (assumed: dd-policy, dd-261209-058, dd-261209-059). Since DD-11,
+creation also has the recipe-payload path: substitutes nested in `POST /recipe`.
+
+### DD-11 — Substitutes travel with the recipe
+Substitutes are edited through the parent recipe, like its base ingredient lines (asked,
+dd-261209-060, owner 2026-12-09).
+**Chosen:** each `recipeIngredients` entry of `POST /recipe` (`RecipeIngredientLinkCreate`)
+takes an optional `substitutes: list[RecipeIngredientSubstituteNestedCreate]`
+`{substitute_id, qty, unit}` (default empty), saved in the same transaction as the recipe; the
+standalone GET/POST/DELETE line routes stay as they are. A substitute's `qty`/`unit` stay
+independent of the line's (dd-261209-058 upheld). `GET /recipe/{id}` and the `POST /recipe`
+response are unchanged: no `substitutes` key; substitutes are read through the line's GET route.
+Error contract (assumed: dd-policy, dd-261209-061): a substitute equal to its line's
+`ingredient_id` → 422 `"An ingredient cannot substitute for itself."`; the same `substitute_id`
+twice within one line → 422 `"Duplicate substitute for one ingredient line."` (both checked in
+the router before any DB write); an unknown `substitute_id` → 409 `"Referenced recipe kind or
+ingredient does not exist."`, the FK-violation error `POST /recipe` already returns for an
+unknown `ingredient_id`. The whole POST is atomic: any failure writes nothing. The same
+substitute on two different lines is allowed.
 
 ## Steps
 
@@ -410,6 +430,8 @@ Run the full suites and check every Expected-end-state fact.
     `backend/services/` print nothing (no frontend fix was needed)
 
 ### 5. Rework: per-recipe substitutes (owner decision 2026-12-09) - COMPLETE (2026-12-09)
+Shapes changed by Step 6 / DD-10.
+
 Replace the global `IngredientSubstitute` design of Steps 1–3 with per-recipe-line substitutes
 (DD-6..DD-9, revised DD-2 and DD-4). Nothing had merged, so the old table, routes and tests are
 deleted outright (no migration; the table never reached the live DB).
@@ -480,6 +502,36 @@ added in place with no migration.
 - [x] **Verify.** `cd backend && .venv/bin/pytest`; `npm run test`, `npm run typecheck`,
   `npm run lint`.
 
+### 7. Nested substitutes on POST /recipe (owner decision 2026-12-09) - COMPLETE (2026-12-09)
+Substitutes travel with the recipe (DD-11), and push review 5's small items land here too.
+
+**To-do:**
+- [x] **Red.** New `backend/tests/test_recipe_nested_substitutes.py`: nested substitutes stored
+  with `qty`/`unit` and read back through the GET line route; a line without substitutes stores
+  none; the same substitute on two lines is allowed; another line's ingredient as a substitute
+  is allowed; self → 422, duplicate within a line → 422, unknown substitute → 409 (mirrors the
+  unknown-ingredient error), non-integer `substitute_id` → 422, each writing nothing (no
+  recipe, line or substitute rows); the POST response and `GET /recipe/{id}` carry no
+  `substitutes` key. In `backend/tests/test_recipe_ingredient_substitutes_router.py`: the
+  standalone POST with body `null`, `{"qty": 2}`, `{"unit": "cup"}` and
+  `{"qty": null, "unit": null}` → 200 with the stored values (parametrized), and the 422 test
+  gains a non-string `unit` case. Confirmed 6 failures before the change.
+- [x] **Green, model.** `backend/models/recipe_ingredient.py`: new
+  `RecipeIngredientSubstituteNestedCreate` `{substitute_id, qty, unit}` (placed here because
+  `recipe_ingredient_substitute.py` imports `models.ingredient`, which imports this module) and
+  `RecipeIngredientLinkCreate.substitutes` (`Field(default_factory=list)`); re-exported from
+  `backend/models/__init__.py`.
+- [x] **Green, routes.** `backend/routers/recipes.py`: `create_recipe` validates nested
+  substitutes (self, duplicate) before any write, builds each link from
+  `model_dump(exclude={"substitutes"})`, and adds the substitute rows after the link flush, before
+  the commit; `read_line_substitutes` builds `IngredientPublic.model_validate(ingredient)`;
+  `create_line_substitute` reads the optional body with a direct conditional.
+- [x] **Verify.** `cd backend && .venv/bin/pytest`; `npm run test`, `npm run typecheck`,
+  `npm run lint`.
+  - ✅ pytest: 766 passed, 5 skipped (deferred DailyNote), 0 failed
+  - ✅ vitest: 43 files, 593 tests passed; typecheck and lint exit 0; existing recipe tests
+    unchanged and passing
+
 ## Fold-back notes (for META-PLAN)
 For the fold-back session after F8 merges:
 - **Deferred follow-up / intake:** "Grocery generation uses substitutes" (DD-3, owner
@@ -498,9 +550,17 @@ For the fold-back session after F8 merges:
   recipe line's substitutes inside the Recipe create/edit page, per ingredient line (not a
   separate screen; owner, 2026-12-09). The substitute picker is a dropdown that excludes the
   line's own ingredient, so the UI guards "not itself" at assignment time; the router 422 stays
-  as the backstop. `GET /recipe/{id}` must include each line's substitutes WITH their
-  `qty`/`unit` (DD-10), so a cook who has the recipe open while cooking can swap live based on
-  what is actually in the kitchen (owner 2026-12-09).
+  as the backstop. The cook must see each line's substitutes WITH their `qty`/`unit` (DD-10),
+  so a cook who has the recipe open while cooking can swap live based on what is actually in
+  the kitchen (owner 2026-12-09). Substitutes stay hidden unless the user chooses to see and
+  swap them (owner 2026-12-09). `GET /recipe/{id}` is unchanged in F8 (DD-9, DD-11); the swap-UI
+  feature changes it to carry each line's substitutes with their `qty`/`unit`, so they are ready
+  to swap the moment the cook opens them (owner 2026-12-09), while the UI keeps them hidden
+  until asked.
+- **Intake: edit recipe lines after creation** (run `/new-feature` at fold-back; owner
+  2026-12-09): recipe ingredient lines, and their substitutes (edited like any other line), must
+  be editable when the user edits a recipe; today `PUT /recipe` only edits
+  title/kind/abbreviation/notes.
 - Deferred follow-up (review of Step 2, triage dd-261209-041): an integer path id above SQLite's
   int64 range (e.g. `2**63`) makes the driver raise `OverflowError` → 500 on every ingredient
   route, the new substitute routes included; fix across routers (e.g. a shared bounded path-id

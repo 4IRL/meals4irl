@@ -781,8 +781,13 @@ coupling 1 — reads Standing invariant 12) → **S**; split check pass.
   (entries `{ingredient: IngredientPublic, qty, unit}`, by ingredient id) and
   `POST|DELETE /recipe/{recipe_id}/ingredient-line/{line_id}/substitute/{substitute_id}`
   (the link row with `qty`/`unit`; POST takes an optional `{qty, unit}` body, no body =
-  nulls; an amount changes by DELETE then POST). Unknown recipe, or a line missing or of another recipe → 404; unknown
-  substitute → 409; duplicate → 409; missing link on DELETE → 404.
+  nulls; an amount changes by DELETE then POST). Unknown recipe, or a line missing or of
+  another recipe → 404; unknown substitute → 409; duplicate → 409; missing link on
+  DELETE → 404.
+- `POST /recipe` also takes substitutes nested in each `recipeIngredients` entry
+  (`substitutes: [{substitute_id, qty, unit}]`), saved atomically with the recipe (owner,
+  2026-12-09): self or a duplicate within a line → 422, unknown substitute → 409; any
+  failure writes nothing.
 - No `/ingredient/{id}/substitute*` routes and no global `IngredientSubstitute` table.
   `GET /recipe` responses, grocery generation and the frontend are unchanged. All suites
   green.

@@ -208,9 +208,9 @@ Table not yet in the live DB; no consumers of the old GET shape; the rebuild scr
 
 ### To-Do: Required Changes
 
-- [ ] **Reject non-finite qty and bound unit** — `backend/models/recipe_ingredient_substitute.py`, `backend/models/recipe_ingredient.py` — Add `allow_inf_nan=False` on `qty` and a `max_length` on `unit` for both the substitute and the recipe line together, in a follow-up so the two stay consistent.
-- [ ] **Cover partial and null bodies** — `backend/tests/test_recipe_ingredient_substitutes_router.py` — Parametrized POST test for body `null`, `{"qty": 2}`, `{"unit": "cup"}`, `{"qty": null, "unit": null}` → 200 with the stored values; add a non-string `unit` to the 422 test.
-- [ ] **Point DD-5 and Step 5 at DD-10** — `plans/ingredient-substitutes/ingredient-substitutes.md` — Append the superseded note to DD-5 and a "Shapes changed by Step 6 / DD-10" line under Step 5; rewrap the long META-PLAN F8 line.
-- [ ] **Convert to IngredientPublic in the GET** — `backend/routers/recipes.py` (`read_line_substitutes`) — Build `ingredient=IngredientPublic.model_validate(ingredient)` and simplify the `amount` fallback.
+- [ ] **Reject non-finite qty and bound unit** — `backend/models/recipe_ingredient_substitute.py`, `backend/models/recipe_ingredient.py` — Add `allow_inf_nan=False` on `qty` and a `max_length` on `unit` for both the substitute and the recipe line together, in a follow-up so the two stay consistent. (follow-up, with recipe lines)
+- [x] **Cover partial and null bodies** — `backend/tests/test_recipe_ingredient_substitutes_router.py` — Parametrized POST test for body `null`, `{"qty": 2}`, `{"unit": "cup"}`, `{"qty": null, "unit": null}` → 200 with the stored values; add a non-string `unit` to the 422 test.
+- [x] **Point DD-5 and Step 5 at DD-10** — `plans/ingredient-substitutes/ingredient-substitutes.md` — Append the superseded note to DD-5 and a "Shapes changed by Step 6 / DD-10" line under Step 5; rewrap the long META-PLAN F8 line.
+- [x] **Convert to IngredientPublic in the GET** — `backend/routers/recipes.py` (`read_line_substitutes`) — Build `ingredient=IngredientPublic.model_validate(ingredient)` and simplify the `amount` fallback.
 
 6b: 0 misses (all findings sit in code or text d6a2005 added, or in pre-existing patterns outside Review 4's diff)
