@@ -250,3 +250,28 @@ The added field is optional, no caller sends it, and no schema change is needed.
 - [ ] **Name the offending line in nested 422s (optional)** — `backend/routers/recipes.py` (`_validate_nested_substitutes`) — Append the line's index or `ingredient_id` to the detail; revisit the 409 text if dd-261209-061 is overturned.
 
 6b: 0 misses (all findings sit in code b4ba08a added)
+
+## Review 7
+Generated: 2026-12-10 08:37
+Comparison: origin/feature/ingredient-substitutes aff5a967e146705b6a20c62a995788ff89dc00e0..dce71220d7e978de79df5d9e7bf54810803e12d8
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+Scope: `line_id` description on the three substitute routes (API docs only), plus the in-place-update requirement in the edit-recipe-lines intake.
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+#### 2. Correctness — PASS
+#### 3. Simplicity & Conciseness — PASS
+#### 4. Test Coverage — PASS
+- (minor) No test asserts that the `line_id` description appears in `/openapi.json`.
+#### 5. Completeness & Cleanup — PASS
+#### 6. Consistency & Style — PASS
+#### 7. Integration Risk — PASS
+#### 8. Error Handling & Silent Failures — PASS
+
+### To-Do: Required Changes
+
+- [ ] **Assert the line_id description (optional)** — `backend/tests/test_recipe_ingredient_substitutes_router.py` — Read `/openapi.json` and check that the `line_id` parameter has a description on the three substitute routes.
+
+6b: 0 misses (the finding sits in code dce7122 added)
