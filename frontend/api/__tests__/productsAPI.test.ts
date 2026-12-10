@@ -166,6 +166,18 @@ describe('productsAPI CRUD requests', () => {
         );
     });
 
+    it('moveBarcode POSTs the barcode to /product/{id}/barcode', async () => {
+        await productsAPI.moveBarcode(5, { barcode: '036200002506', format: 'upc_a' });
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            '/api/product/5/barcode',
+            expect.objectContaining({
+                method: 'POST',
+                body: JSON.stringify({ barcode: '036200002506', format: 'upc_a' }),
+            })
+        );
+    });
+
     it('deleteProduct sends DELETE to /product/{id} with no body', async () => {
         await productsAPI.deleteProduct(1);
 

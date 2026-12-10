@@ -4,6 +4,7 @@ import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
 import PantrySearchBar from "./PantrySearchBar";
 import EditPantryItemModal from "./EditPantryItemModal";
 import ScanModal, { PantryItemModalMode } from "./ScanModal/_ScanModal";
+import AttachBarcodeModal from "./AttachBarcodeModal";
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
 import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlanTypes";
 import { pantryAPI } from "@/api/pantryAPI";
@@ -43,6 +44,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     // "Scan Item" and "Add Item" open the same modal; null = closed.
     const [itemModalMode, setItemModalMode] = useState<PantryItemModalMode | null>(null);
     const [editItem, setEditItem] = useState<PantryItem | null>(null);
+    // The row whose "Attach barcode" was clicked; null = closed.
+    const [barcodeItem, setBarcodeItem] = useState<PantryItem | null>(null);
     // The row whose X was clicked, awaiting the archive dialog's answer.
     const [archiveCandidate, setArchiveCandidate] = useState<PantryItem | null>(null);
     // Products with an unchecked grocery line (their row hides "Add to Grocery
@@ -50,6 +53,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     // hides every row's button.
     const [listedProductIds, setListedProductIds] = useState<Set<number> | null>(null);
     const [groceryListError, setGroceryListError] = useState<boolean>(false);
+    // True while the grocery-list load is in flight (disables Retry).
+    const [groceryLoading, setGroceryLoading] = useState<boolean>(false);
 
     const initialLoadRef = useRef(true);
     // Only the latest in-flight fetch may write state, so an out-of-order
@@ -57,6 +62,15 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const fetchSeqRef = useRef(0);
     // Same latest-wins guard for the grocery-list load.
     const grocerySeqRef = useRef(0);
+    // False after unmount, so an async action never sets state on a gone component.
+    const mountedRef = useRef(true);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
 
     // Filters pantry by archived state, room, stock, and the user's substring search
     const filteredPantryItems: PantryItem[] = pantry.filter(item => {
@@ -141,6 +155,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     // blocks the pantry.
     const loadGroceryList = useCallback(async () => {
         const grocerySeq = ++grocerySeqRef.current;
+        setGroceryLoading(true);
         try {
             const lines = await groceryAPI.getGroceryItems();
             if (grocerySeq !== grocerySeqRef.current) return;
@@ -155,6 +170,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             setListedProductIds(null);
             setGroceryListError(true);
             console.error('Load grocery list error:', err);
+        } finally {
+            if (grocerySeq === grocerySeqRef.current) setGroceryLoading(false);
         }
     }, []);
 
@@ -171,12 +188,16 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         try {
             await groceryAPI.createGroceryItem({ product_id: item.product_id, qty: 1 });
         } catch (err) {
+            console.error('Add to grocery list error:', err);
+            if (!mountedRef.current) return;
             setActionError(err instanceof Error ? err.message : 'Failed to add to grocery list');
             setActionBusy(false);
             return;
         }
+        if (!mountedRef.current) return;
         // loadGroceryList never throws: a failed refetch shows its own notice.
         await loadGroceryList();
+        if (!mountedRef.current) return;
         setActionBusy(false);
     };
 
@@ -306,8 +327,12 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             {groceryListError && (
                 <p className="text-yellow-500 mb-2" role="status">
                     Couldn't check the grocery list.{' '}
-                    <button className="underline" onClick={() => loadGroceryList()}>
-                        Retry
+                    <button
+                        className="underline disabled:opacity-50"
+                        disabled={groceryLoading}
+                        onClick={() => loadGroceryList()}
+                    >
+                        {groceryLoading ? 'Retrying…' : 'Retry'}
                     </button>
                 </p>
             )}
@@ -374,6 +399,17 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                                         Add to Grocery List
                                                     </button>
                                                 )}
+                                                {!item.product.barcode && (
+                                                    <button
+                                                        aria-label={`Attach barcode: ${item.product.name}`}
+                                                        title="Scan a barcode for this product"
+                                                        className="p-2 min-h-12 min-w-12 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors flex items-center justify-center disabled:opacity-50"
+                                                        disabled={actionBusy}
+                                                        onClick={() => setBarcodeItem(item)}
+                                                    >
+                                                        <ScanLine size={16} />
+                                                    </button>
+                                                )}
                                                 <button
                                                     aria-label="Archive item"
                                                     title="Archive (soft-delete) this item"
@@ -420,6 +456,15 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     mode={itemModalMode}
                     onClose={() => setItemModalMode(null)}
                     checkDBForIngredient={checkDBForIngredient}
+                    refreshPantry={fetchPantry}
+                />
+            )}
+
+            {/* Attach-barcode scanner — unmounting releases the camera */}
+            {barcodeItem && (
+                <AttachBarcodeModal
+                    product={barcodeItem.product}
+                    onClose={() => setBarcodeItem(null)}
                     refreshPantry={fetchPantry}
                 />
             )}

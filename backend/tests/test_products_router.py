@@ -225,6 +225,29 @@ def test_put_product_duplicate_barcode_returns_409(client):
     assert "036200002506" in response.json()["detail"]
 
 
+def test_put_product_attaches_barcode_to_barcode_less_product(client):
+    _seed_ingredient(client)
+    product_id = client.post("/product", json={"name": "Strawberries", "ingredient_id": 1}).json()["id"]
+    response = client.put(f"/product/{product_id}", json={"barcode": "033383000016", "format": "upc_a"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["barcode"] == "033383000016"
+    assert body["format"] == "upc_a"
+    assert body["name"] == "Strawberries"
+
+
+def test_put_duplicate_barcode_onto_barcode_less_product_leaves_it_null(client):
+    _seed_ingredient(client)
+    client.post("/product", json=_full_product_payload())
+    product_id = client.post("/product", json={"name": "Strawberries", "ingredient_id": 1}).json()["id"]
+    response = client.put(f"/product/{product_id}", json={"barcode": "036200002506", "format": "ean_13"})
+    assert response.status_code == 409
+    assert "036200002506" in response.json()["detail"]
+    stored = client.get(f"/product/{product_id}").json()
+    assert stored["barcode"] is None
+    assert stored["format"] is None
+
+
 def test_put_product_orphan_ingredient_id_returns_409(client):
     _seed_ingredient(client)
     client.post("/product", json=_full_product_payload())
@@ -462,3 +485,72 @@ def test_put_product_accepts_every_measure_and_each_unit(client, container_unit)
     response = client.put("/product/1", json={"containerUnit": container_unit})
     assert response.status_code == 200
     assert response.json()["containerUnit"] == container_unit
+
+
+MOVE_BARCODE = "036200002506"
+
+
+def _create_product(client, **overrides) -> int:
+    response = client.post("/product", json={**_full_product_payload(), **overrides})
+    assert response.status_code == 200
+    return response.json()["id"]
+
+
+def test_move_barcode_takes_it_from_the_owner(client):
+    _seed_ingredient(client)
+    target_id = _create_product(client, barcode=None, format=None)
+    owner_id = _create_product(client, barcode=MOVE_BARCODE)
+    # SQLAlchemy orders UPDATEs by primary key, so with the owner's id higher
+    # only the router's explicit flush() clears it before the target takes the barcode.
+    assert owner_id > target_id
+
+    response = client.post(
+        f"/product/{target_id}/barcode", json={"barcode": MOVE_BARCODE, "format": "upc_a"}
+    )
+    assert response.status_code == 200
+    assert response.json()["barcode"] == MOVE_BARCODE
+    assert response.json()["format"] == "upc_a"
+
+    owner = client.get(f"/product/{owner_id}").json()
+    assert owner["barcode"] is None
+    assert owner["format"] is None
+
+
+def test_move_barcode_to_product_when_unowned(client):
+    _seed_ingredient(client)
+    target_id = _create_product(client, barcode=None, format=None)
+
+    response = client.post(
+        f"/product/{target_id}/barcode", json={"barcode": MOVE_BARCODE, "format": "upc_a"}
+    )
+    assert response.status_code == 200
+    assert response.json()["barcode"] == MOVE_BARCODE
+    assert response.json()["format"] == "upc_a"
+
+
+def test_move_barcode_onto_its_current_owner_is_a_no_op(client):
+    _seed_ingredient(client)
+    owner_id = _create_product(client, barcode=MOVE_BARCODE)
+
+    response = client.post(
+        f"/product/{owner_id}/barcode", json={"barcode": MOVE_BARCODE, "format": "ean_13"}
+    )
+    assert response.status_code == 200
+    assert response.json()["format"] == "ean_13"
+    assert client.get(f"/product/{owner_id}").json()["barcode"] == MOVE_BARCODE
+
+
+def test_move_barcode_unknown_product_returns_404(client):
+    response = client.post("/product/999/barcode", json={"barcode": MOVE_BARCODE})
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Product not found."
+
+
+def test_move_barcode_blank_returns_422(client):
+    _seed_ingredient(client)
+    owner_id = _create_product(client, barcode=MOVE_BARCODE)
+    target_id = _create_product(client, barcode=None, format=None)
+
+    response = client.post(f"/product/{target_id}/barcode", json={"barcode": "   "})
+    assert response.status_code == 422
+    assert client.get(f"/product/{owner_id}").json()["barcode"] == MOVE_BARCODE

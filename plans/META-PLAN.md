@@ -162,7 +162,7 @@ not on every reconcile.
 | Feature | Status | Branch | PR |
 |---|---|---|---|
 | **F8 — Ingredient substitutes** | in-review | `feature/ingredient-substitutes` | [#60](https://github.com/4IRL/meals4irl/pull/60) |
-| **F10 — Scan to attach a barcode** | pending | `feature/attach-barcode` | — |
+| **F10 — Scan to attach a barcode** | in-review | `feature/attach-barcode` | [#61](https://github.com/4IRL/meals4irl/pull/61) |
 | **F14 — Restock on check-off** ★FOCUS | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |
@@ -825,6 +825,13 @@ small and frontend-only.
 - A barcode already owned by another Product (unique constraint → 409) is reported, not
   overwritten.
 - All suites green; the plan's Status records a real-phone scan check.
+
+Owner amendment, 2026-12-09: after the real-phone test the owner revised the end state. A
+conflicting barcode is shown at scan time, naming the Product that owns it, and the owner
+can acknowledge it and Move the barcode to the selected Product through a new atomic backend
+endpoint (`POST /product/{id}/barcode`; the previous owner becomes barcode-less). F10 is no
+longer frontend-only. Test-suite deltas now also include pytest for the move endpoint
+(`backend/tests/test_products_router.py`).
 
 **Test-suite deltas.** Vitest for the attach flow, including the conflict path.
 

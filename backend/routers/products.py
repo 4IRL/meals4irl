@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from database import get_session
-from models.product import Product, ProductCreate, ProductPublic, ProductUpdate
+from models.product import Product, ProductBarcodeMove, ProductCreate, ProductPublic, ProductUpdate
 from routers._utils import apply_update, is_fk_violation
 
 router = APIRouter(tags=["products"])
@@ -84,6 +84,37 @@ def update_product(
     except IntegrityError as exc:
         session.rollback()
         raise HTTPException(status_code=409, detail=_integrity_detail(exc, applied_barcode))
+
+
+@router.post("/product/{product_id}/barcode", response_model=ProductPublic)
+def move_barcode(
+    *,
+    session: Session = Depends(get_session),
+    product_id: int,
+    data: ProductBarcodeMove,
+):
+    product = session.get(Product, product_id)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found.")
+    owner = session.exec(select(Product).where(Product.barcode == data.barcode)).first()
+    try:
+        if owner is not None and owner.id != product.id:
+            # Clear the previous owner and flush before the target takes the
+            # barcode: SQLAlchemy orders UPDATEs by primary key, so without the
+            # flush a lower-id target would hit UNIQUE(barcode) first.
+            owner.barcode = None
+            owner.format = None
+            session.add(owner)
+            session.flush()
+        product.barcode = data.barcode
+        product.format = data.format
+        session.add(product)
+        session.commit()
+        session.refresh(product)
+        return product
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=_integrity_detail(exc, data.barcode))
 
 
 @router.delete("/product/{product_id}", response_model=ProductPublic)
