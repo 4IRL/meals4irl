@@ -59,10 +59,10 @@ week selector) on F13, F34 (grocery line delete + qty edit) after F14, and F36 (
 planned meal, replace on swap) and F40 (block deleting an ingredient recipes use) alongside.
 Phase 3 also holds the recipe-editing track: F38 (ingredient-line editor) → F37 (substitute
 swap UI) and F39 (instruction editor), with F41 (grocery substitute suggestions) after F37;
-deployment does not wait for it. Phase 4's household deployment is
-F16 (go-live at `meals.milarachi.app`) → F42 (login, public access) and F17 (deploy-on-merge), gated on Phase 3's grocery chain
-closing (F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
-and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
+deployment does not wait for it. Phase 4's household deployment is F16 (go-live at
+`meals.milarachi.app`) → F42 (login, public access) and F17 (deploy-on-merge), gated on Phase 3's
+grocery chain closing (F14) and on the external `homelab` step 1 (`milarachi-factory`
+bootstrap). Phase 4's kiosk and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
 up. F15, F21, F22 and F35 (Phase 6: per-day notes, planner outside-click, permanent
 founding user, per-user meals) already have one and are free-floating, runnable whenever
 the owner picks them up.
@@ -946,10 +946,12 @@ Owner, 2026-12-10: removing `dev:lan` is also the accepted fix for the Vite dev 
 `M4I.db` and its backups to the LAN (Baseline, *Deployment*), so it must not be dropped from scope.
 
 **Rank rationale.** The first Phase 4 feature: the kiosk, PWA and in-store use all need
-the app on the household server. The rollout record gates it on the Phase 3 MVP.
+the app on the household server. The rollout record gates it on the Phase 3 MVP: the grocery
+chain, which F14 closes.
 
-**Dependencies.** F14 (hard by decision: Phase 3 closes first, per the rollout record's
-step 5 and ROADMAP's phase order). External: `homelab` step 1 live on `milarachi-factory` (OS,
+**Dependencies.** F14 (hard by decision: Phase 3's grocery chain closes first, per the rollout
+record's step 5 and ROADMAP's phase order; the rest of Phase 3, recipe editing included, never
+gates it). External: `homelab` step 1 live on `milarachi-factory` (OS,
 Tailscale, Docker, Caddy built with `caddy-dns/cloudflare` and its root-only token, the
 `milarachi-factory` hostname), plus a working answer to the FiOS router's DNS-rebinding protection
 (Pi-hole Stage A is rollout step 4 and may not exist yet).
