@@ -52,11 +52,11 @@ catalog reshape that has landed: F18's schema and rebuild template (#30) and F7'
 Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-plan schema
 (#42: `Recipe.abbreviation`, `MealPlan.leftover`), F31's convertible units (#46) and F12's
 generation engine (#49), F19's store manager (#52), F20's product form with store assignment
-(#54), F13's Groceries tab (#56), F30's abbreviation + leftover UI (#58) and F8's per-recipe
-ingredient substitutes (table and API, #60) have landed; F14 remains, with F32 (product edit
-from the pantry row) building on F20, F33 (planner week selector) on F13, F34 (grocery line
-delete + qty edit) after F14, F36 (clear a planned meal, replace on swap), and F10
-alongside. Phase 4's household deployment is
+(#54), F13's Groceries tab (#56), F30's abbreviation + leftover UI (#58), F8's per-recipe
+ingredient substitutes (table and API, #60) and F10's scan-to-attach barcode (#61) have
+landed; F14 remains, with F32 (product edit from the pantry row) building on F20, F33 (planner
+week selector) on F13, F34 (grocery line delete + qty edit) after F14, and F36 (clear a
+planned meal, replace on swap) alongside. Phase 4's household deployment is
 F16 (go-live at `meals.milarachi.app`) → F17 (deploy-on-merge), gated on Phase 3 closing
 (F14) and on the external `homelab` step 1 (`milarachi-factory` bootstrap). Phase 4's kiosk
 and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they come
@@ -75,9 +75,9 @@ Completed-feature contracts below.
 ### Shortest path to the focus feature
 
 F14 is runnable from `main` now: the check-off it hooks into (F13, #56) has merged, and it
-is the last feature of Phase 3's grocery chain. F33, F32 and F10 gate nothing in Phase 3's chain
-and can run beside F14 in worktrees (F32 and F10 share the pantry row's actions). F33 and
-F15 both edit the planner (see *Couplings to honor (planner)*).
+is the last feature of Phase 3's grocery chain. F33 and F32 gate nothing in Phase 3's chain
+and can run beside F14 in worktrees (F32 and F14 both edit `_Pantry.tsx`, see *Couplings to
+honor (catalog)*). F33 and F15 both edit the planner (see *Couplings to honor (planner)*).
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -96,7 +96,6 @@ split on 2026-10-15 into F18, F19 and F20. F9 (recipe abbreviation + meal-plan l
 added 2026-10-13) was split on 2026-10-21 into F29 (schema) and F30 (UI) after scoring 7/14 → L
 with Data 2 (§4.2). These IDs are retired, never reused.
 
-- [ ] **F10** (added 2026-10-13): Scan to attach a barcode to an existing Product from the pantry list.
 - [ ] **F14** (added 2026-10-13): Standing grocery list (rewrite of F5): check-off restocks the pantry automatically. (amended 2026-10-13: was an offer, now automatic; restock goes into the latest room for previously stocked Products or no room for new ones; rooms are fixed manually afterwards.)
 - [ ] **F15** (added 2026-10-13): capture free-text notes about each day that will help inform what recipes to select for the mealplan. For example, if a user adds a note 'Kids have soccer this evening' then they may select a less involved recipe for that day's dinner. notes should be displayed within the corresponding 'Days' column cell.
 - [ ] **F16** (added 2026-10-14): Household deployment at meals.milarachi.app. Run meals4irl on the household Pi 5, following the hosting decision `_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md`: Caddy serves the built frontend and proxies /api to uvicorn on loopback, stripping the prefix (F1's contract, with no VITE_API_BASE_URL needed); uvicorn runs in a Docker container; M4I.db moves to the Pi using an online backup, with a verified restore; Caddy gets a Let's Encrypt certificate via Cloudflare DNS-01, and the name is reachable over Tailscale; the hostname m4i gives a plain-http m4i.local fallback; retires F1's self-signed certificate for phone use. Exit check: camera scanning on iOS Safari and Android Chrome via https://meals.milarachi.app, both on the LAN and over cellular. (intake decisions 2026-10-14: uvicorn runs in a Docker container per the rollout record §3, not systemd; deploy-on-merge is split out as F17; `dev:lan` and the self-signed plugin are removed entirely; meals4irl ships its Caddy site snippet for `homelab`'s Caddyfile to import; `http://m4i.local/` serves meals; gated on Phase 3 closing.)
@@ -121,26 +120,25 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| 1 | **F10** — Scan to attach a barcode to an existing Product | S | — | 3 |
-| 2 | **F32** — Product store + ingredient edit from the pantry row | S | — | 3 |
-| 3 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
-| ★ 4 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
-| 5 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
-| 6 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
-| 7 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 8 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
-| 9 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 10 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 11 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 12 | **F22** — Permanent founding user | M | — | 6 |
-| 13 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 14 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
-| 15 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 16 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 17 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 18 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 1 | **F32** — Product store + ingredient edit from the pantry row | S | — | 3 |
+| 2 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
+| ★ 3 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
+| 4 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 5 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
+| 6 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 7 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
+| 8 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 9 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 10 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 11 | **F22** — Permanent founding user | M | — | 6 |
+| 12 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 13 | **F24** — Recipe draft review → save flow + extractor seam | L | F23 | 5 |
+| 14 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 15 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 16 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 17 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 35 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 34 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -160,7 +158,6 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F10 — Scan to attach a barcode** | in-review | `feature/attach-barcode` | [#61](https://github.com/4IRL/meals4irl/pull/61) |
 | **F14 — Restock on check-off** ★FOCUS | pending | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |
@@ -192,7 +189,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #60 / `dbd30de`)
+## Baseline: the codebase as it exists today (`main` at #61 / `06fd9f0`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -267,7 +264,11 @@ the count-path messages name both units, with `ea` shown as `x` ("Cannot convert
 **Interfaces.** One router per resource in `backend/routers/`, no path prefix: singular
 item routes (`POST /room`, `GET|PUT|DELETE /room/{id}`), plural lists with a trailing slash
 (`GET /rooms/`; `GET /stores/` sorts by name, and `DELETE /store/{id}` is a 409
-`Store is used by N product(s).` while Products reference it), plus `GET /product/by_barcode/{barcode}`, `GET /ingredient/{id}/convert`,
+`Store is used by N product(s).` while Products reference it), plus `GET /product/by_barcode/{barcode}`,
+`POST /product/{id}/barcode` (`{barcode, format}`: moves a barcode onto the Product in one
+transaction, clearing `barcode` and `format` on any other owner, which keeps everything else;
+404 unknown Product, 422 blank barcode, 409 on an integrity error; `PUT /product/{id}` with a
+barcode another Product owns stays a 409), `GET /ingredient/{id}/convert`,
 `POST /recipe/draft` (deterministic stub), `GET /recipe/{id}/canonical`, `GET /healthz`
 (503 with the same body when a dependency is unhealthy). Recipe POST/PUT 409s name the cause
 (orphan FK, duplicate title or other). A recipe line's substitutes have
@@ -382,7 +383,12 @@ origins (5173/8000 × http/https; see invariant 10).
   (`EditPantryItemModal`) does not offer the product edit (F32). Each row's "Add to Grocery
   List" button POSTs a manual line of qty 1 (one container) for the row's Product and is
   hidden while that Product has an unchecked grocery line; a failed grocery-list load shows a
-  notice with Retry. Shared form classes live in `frontend/components/shared/formStyles.ts`,
+  notice with Retry (disabled while it loads). An unarchived row whose Product has no barcode
+  also has an "Attach barcode" icon button, which opens `AttachBarcodeModal.tsx` (ScanModal's
+  `ScannerView` and camera hooks). The scanned code is looked up at once: a free code is
+  attached with `PUT /product/{id}`; a code another Product owns names that owner and offers
+  "Move barcode to …" (`productsAPI.moveBarcode`) or "Scan again" instead of Attach, and a 409
+  at Attach shows the same view. Shared form classes live in `frontend/components/shared/formStyles.ts`,
   and `ingredientOptionLabel` in `frontend/lib/ingredients.ts` (re-exported by
   `useIngredientLink`).
 - **`ea` displays as `x`** everywhere the frontend shows a unit: `frontend/lib/format.ts`'s
@@ -450,8 +456,8 @@ origins (5173/8000 × http/https; see invariant 10).
   `foreign_key_check` or row count. On the live DB it is now a no-op ("already rebuilt");
   tests in `backend/tests/test_rebuild_recipe_mealplan_tables.py`.
 
-**Tests & CI.** Backend 766 passed / 5 skipped (the skips are the deferred DailyNote
-contracts in `backend/tests/test_deferred_features.py`); frontend 43 files / 593 tests;
+**Tests & CI.** Backend 773 passed / 5 skipped (the skips are the deferred DailyNote
+contracts in `backend/tests/test_deferred_features.py`); frontend 44 files / 623 tests;
 `npm run typecheck` and `npm run lint` at zero. No CI workflow; `main` is protected and
 changes land by PR.
 
@@ -745,14 +751,12 @@ deletes lines nor edits their qty (F34 adds both).
   call the grocery-list engine the next major phase; reword both at F14's fold-back, when
   Phase 3 closes.
 - **Open push-review minors from #56** *(`plans/completed/groceries-tab/reviews/push-review-feature-groceries-tab.md`)*:
-  disable the Pantry grocery-list Retry while loading and test its success path;
-  `console.error` and an unmount guard in `_Pantry.tsx`'s `addToGroceryList`; import `ingredientOptionLabel`
-  from `@/lib/ingredients` and drop the hook's re-export; merge `_Groceries.tsx`'s `loading`
-  and `listSettled`; drop or unit-test `canMove`; make `GroceryListItemCreate` a discriminated
-  union; document the generate-result shapes' `string | null` `unit`; test a second generate
-  result arriving while the tab is mounted; optionally hold a late generate result's reload
-  while a row action is in flight (seq-guarded today, a UX edge only). Promote through `/new-feature`, or fold the Pantry
-  ones into F32 or F10, which edit the same row. S.
+  import `ingredientOptionLabel` from `@/lib/ingredients` and drop the hook's re-export; merge
+  `_Groceries.tsx`'s `loading` and `listSettled`; drop or unit-test `canMove`; make
+  `GroceryListItemCreate` a discriminated union; document the generate-result shapes' `string |
+  null` `unit`; test a second generate result arriving while the tab is mounted; optionally
+  hold a late generate result's reload while a row action is in flight (seq-guarded today, a UX
+  edge only). F10 (#61) shipped the Pantry ones. Promote the rest through `/new-feature`. S.
 - **Open push-review minors from #58** *(`plans/completed/meal-leftovers-ui/reviews/push-review-feature-meal-leftovers-ui.md`, Reviews 1–3)*:
   compute the leftover target date once; share `CreateRecipeModal.handleSubmit`'s
   close-and-refetch tail; optionally make `MealPlanCell`'s `leftover` prop required; clear the
@@ -788,6 +792,18 @@ deletes lines nor edits their qty (F34 adds both).
   recipe rebuild's no-merge path with substitute rows present; tighten the nested-substitute
   tests; tidy `create_line_substitute` and its detail constants; optionally name the offending
   line in nested 422s and assert the `line_id` description. Promote through `/new-feature`. S.
+- **F10 real-phone check not recorded** *(plan `plans/attach-barcode/attach-barcode.md` *Status*:
+  `real-phone scan check: pending` at merge)*: the owner's first phone test (2026-12-09) led to
+  the scan-time conflict and Move; that revised flow has no recorded phone check. Steps are in
+  the plan's *Human verification*. Its worktree and throwaway database are gone, and Move writes
+  to the database, so back up `M4I.db` first.
+- **Open push-review minors from #61** *(`plans/attach-barcode/reviews/push-review-feature-attach-barcode.md`,
+  Reviews 1–2)*: tests for `move_barcode`'s rollback, a target that already holds a barcode and
+  an omitted `format`; a Move 409 test and unmount-mid-save tests (`AttachBarcodeModal`,
+  `_Pantry.tsx`); drop the restating JSX comments and plan IDs from `AttachBarcodeModal.tsx`;
+  optionally share its owner lookup, simplify `attach()`, drop the `mountedRef` guards and warn
+  when the scan-time lookup fails. F32 may fold in the Pantry test. Promote the rest through
+  `/new-feature`. S.
 
 ---
 
@@ -797,43 +813,6 @@ deletes lines nor edits their qty (F34 adds both).
 > says otherwise. A section is deleted at its feature's fold-back. A superseded feature's
 > section is deleted too; the Feature list's "Superseded, never built" note keeps its ID
 > resolvable.
-
-## F10 — Scan to attach a barcode to an existing Product · Phase 3 · Effort S · (added 2026-10-13)
-
-**Goal.** From the pantry list, scan a barcode and attach it to that row's barcode-less
-Product, so produce or migrated Products gain a barcode later
-([Feature list](#feature-list-intake-record)).
-
-**Rank rationale.** It completes the "barcode later" path F7's migrated Products rely on;
-small and frontend-only.
-
-**Dependencies.** None open (F7 merged, #32: every pantry row has a Product).
-
-**Sizing.** unscored (intake estimate S); split check pending.
-
-**Assumed starting state** = **Baseline**.
-
-**Expected end state** (repo-checkable):
-- A pantry row whose Product has no barcode offers "scan barcode"; it reuses
-  `ScannerView` (camera hooks) and saves through the existing `PUT /product/{id}`
-  (`ProductUpdate.barcode`).
-- A barcode already owned by another Product (unique constraint → 409) is reported, not
-  overwritten.
-- All suites green; the plan's Status records a real-phone scan check.
-
-Owner amendment, 2026-12-09: after the real-phone test the owner revised the end state. A
-conflicting barcode is shown at scan time, naming the Product that owns it, and the owner
-can acknowledge it and Move the barcode to the selected Product through a new atomic backend
-endpoint (`POST /product/{id}/barcode`; the previous owner becomes barcode-less). F10 is no
-longer frontend-only. Test-suite deltas now also include pytest for the move endpoint
-(`backend/tests/test_products_router.py`).
-
-**Test-suite deltas.** Vitest for the attach flow, including the conflict path.
-
-**Open risks / decisions.** (a) Whether the 409 path offers to merge the two Products
-(default: no, report only).
-
----
 
 ## F14 — Restock on check-off · Phase 3 · Effort M · ★FOCUS · (added 2026-10-13)
 
@@ -866,17 +845,17 @@ Completed-feature contracts).
 **Test-suite deltas.** Backend tests for check-off → restock (new Product, previously
 stocked Product, archived row restored); Vitest for check-off and the "no room" filter.
 
-**Open risks / decisions.** (a) Ingredient-only lines have no Product to stock: ask for
-one at check-off (pick or create, barcode attachable later via F10), or check off without
-restocking. (a)'s outcome decides whether the F12 contract's pre-F14 gap continues after
-F14: an ingredient-only line checked off without restocking still counts nowhere, so
+**Open risks / decisions.** (a) Ingredient-only lines have no Product to stock: ask for one
+at check-off (pick or create, barcode attachable later from the pantry row), or check off
+without restocking. (a)'s outcome decides whether the F12 contract's pre-F14 gap continues
+after F14: an ingredient-only line checked off without restocking still counts nowhere, so
 regenerating resets it while the plan still needs it. (b) Un-checking a line by mistake:
 reverse the restock or leave the pantry alone. A manual re-add (`POST /grocery_item`, F11
 decision a) also unchecks a checked line and means buy again, so it must never reverse a
 restock; nor may generation's reset of a checked line (the F12 contract). Restock, and any
-reversal (b) settles on, hooks only into the user's check/uncheck PUT of `checked` and
-fires only when `checked` actually changes (false→true, or true→false), so a repeated PUT
-is idempotent; F14 planning settles the details.
+reversal (b) settles on, hooks only into the user's check/uncheck PUT of `checked` and fires
+only when `checked` actually changes (false→true, or true→false), so a repeated PUT is
+idempotent; F14 planning settles the details.
 (c) A restored archived row: add to its `qty` or overwrite it.
 (d) Several listed rows for the Product in different rooms: whether the latest-room row
 gains the stock.
@@ -1425,8 +1404,8 @@ filters by easier; nothing waits on it.
 **Open risks / decisions.** (a) Whether the modal saves the PantryItem and Product edits with
 one Save button (two requests) or separate sections with their own Save. (b) The change applies
 to every pantry row of that Product (store and ingredient belong to the Product); the modal
-should say so. (c) Coupling with F10, which adds a "scan barcode" action to the same row
-(which already carries F13's "Add to Grocery List" button, #56).
+should say so. (c) The row already carries "Add to Grocery List" (F13, #56) and, for a
+barcode-less Product, "Attach barcode" (F10, #61); keep both working.
 
 ---
 
@@ -1683,8 +1662,7 @@ F17's deploy script runs after its pre-deploy backup, so it must stay idempotent
 ## Dependencies & couplings (remaining work)
 
 ```
-Catalog:        F10                                  (independent since F7, #32)
-                F32                                  (F20 merged, #54; shares F10's row actions)
+Catalog:        F32                                  (independent; F20 merged, #54)
 Grocery:      ★ F14 ··► F34                          (F11 #39, F12 #49, F13 #56 merged; F14 closes the grocery chain;
                                                       F34 after F14 by order only, same file, never in a parallel worktree)
 Planner:        F33                                  (independent; F13 merged, #56)
@@ -1704,7 +1682,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
 
 - **Hard chains:** F14 → F16 → F17;
   F23 → F24 → {F25, F26, F27, F28}.
-- **Soft preferences:** F10, F15, F21, F22, F32, F33 and F36 are free-floating and can run in a
+- **Soft preferences:** F15, F21, F22, F32, F33 and F36 are free-floating and can run in a
   worktree beside the grocery chain. F23 has no prerequisites but follows Phase 4 by phase
   order; F26–F28 prefer F25 first, for its Claude client. F35 prefers F36 first (its
   replace-on-pick rule).
@@ -1734,9 +1712,9 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
 - **Couplings to honor (catalog):** a pantry row is stock of a Product (invariant 11), so
   F12's stock math, F13's display and F14's restock read size, unit, brand and ingredient
   from the Product. Any later change to an existing table follows the rebuild-script
-  pattern (invariant 2) and runs before the backend starts (invariant 3). F32, F10 and
-  F14's "no room" filter all touch the pantry's row actions in `_Pantry.tsx` (which F13
-  rewrote for "Add to Grocery List", #56); whichever lands second rebases onto the other.
+  pattern (invariant 2) and runs before the backend starts (invariant 3). F32 and F14's "no room"
+  filter both touch the pantry table in `_Pantry.tsx` (whose rows carry F13's "Add to Grocery
+  List", #56, and F10's "Attach barcode", #61); whichever lands second rebases onto the other.
 - **Couplings to honor (grocery):** F11's one-line-per-Product/Ingredient uniqueness is the
   contract generation (F12, #49) writes into and F13 renders; generation only ever adds (it
   diffs against pantry + unchecked lines) and writes only `generated` lines, apart from
