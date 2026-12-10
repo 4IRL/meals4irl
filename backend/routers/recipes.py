@@ -1,6 +1,7 @@
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.responses import PlainTextResponse
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
@@ -32,6 +33,18 @@ from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, parse
 logger = logging.getLogger("uvicorn")
 
 router = APIRouter(tags=["recipes"])
+
+# Shown on /docs: a line's `id` is easy to confuse with its `order` or `ingredient_id`.
+RecipeLineId = Annotated[
+    int,
+    Path(
+        description=(
+            "The `id` of an entry in `GET /recipe/{recipe_id}`'s `recipeIngredients` "
+            "(not its `order` or `ingredient_id`)."
+        )
+    ),
+]
+
 
 def _integrity_detail(exc: IntegrityError, fk_detail: str) -> str:
     # Inspect the driver message to tell an orphan FK (SQLite does not say which
@@ -289,7 +302,7 @@ def delete_recipe(*, session: Session = Depends(get_session), recipe_id: int):
     response_model=list[RecipeIngredientSubstituteDetail],
 )
 def read_line_substitutes(
-    *, session: Session = Depends(get_session), recipe_id: int, line_id: int
+    *, session: Session = Depends(get_session), recipe_id: int, line_id: RecipeLineId
 ):
     _get_recipe_line(session, recipe_id, line_id)
     statement = (
@@ -314,7 +327,7 @@ def create_line_substitute(
     *,
     session: Session = Depends(get_session),
     recipe_id: int,
-    line_id: int,
+    line_id: RecipeLineId,
     substitute_id: int,
     amount: RecipeIngredientSubstituteCreate | None = None,
 ):
@@ -344,7 +357,11 @@ def create_line_substitute(
     response_model=RecipeIngredientSubstitutePublic,
 )
 def delete_line_substitute(
-    *, session: Session = Depends(get_session), recipe_id: int, line_id: int, substitute_id: int
+    *,
+    session: Session = Depends(get_session),
+    recipe_id: int,
+    line_id: RecipeLineId,
+    substitute_id: int,
 ):
     _get_recipe_line(session, recipe_id, line_id)
     link = session.get(RecipeIngredientSubstitute, (line_id, substitute_id))

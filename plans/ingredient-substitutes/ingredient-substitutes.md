@@ -560,7 +560,10 @@ For the fold-back session after F8 merges:
 - **Intake: edit recipe lines after creation** (run `/new-feature` at fold-back; owner
   2026-12-09): recipe ingredient lines, and their substitutes (edited like any other line), must
   be editable when the user edits a recipe; today `PUT /recipe` only edits
-  title/kind/abbreviation/notes.
+  title/kind/abbreviation/notes. Requirement: update existing lines in place, keeping their
+  `id`. Substitutes cascade-delete with their line (DD-7), so a "delete all lines, re-add them"
+  edit would silently erase every substitute on the recipe. Only a line the user actually
+  removes should lose its substitutes.
 - Deferred follow-up (review of Step 2, triage dd-261209-041): an integer path id above SQLite's
   int64 range (e.g. `2**63`) makes the driver raise `OverflowError` → 500 on every ingredient
   route, the new substitute routes included; fix across routers (e.g. a shared bounded path-id
