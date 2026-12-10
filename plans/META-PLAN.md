@@ -387,8 +387,9 @@ origins (5173/8000 × http/https; see invariant 10).
   also has an "Attach barcode" icon button, which opens `AttachBarcodeModal.tsx` (ScanModal's
   `ScannerView` and camera hooks). The scanned code is looked up at once: a free code is
   attached with `PUT /product/{id}`; a code another Product owns names that owner and offers
-  "Move barcode to …" (`productsAPI.moveBarcode`) or "Scan again" instead of Attach, and a 409
-  at Attach shows the same view. Shared form classes live in `frontend/components/shared/formStyles.ts`,
+  "Move barcode to …" (`productsAPI.moveBarcode`) or "Scan again" instead of Attach. A 409
+  at Attach looks the owner up again and shows the same view, or an error line if it finds
+  none. Shared form classes live in `frontend/components/shared/formStyles.ts`,
   and `ingredientOptionLabel` in `frontend/lib/ingredients.ts` (re-exported by
   `useIngredientLink`).
 - **`ea` displays as `x`** everywhere the frontend shows a unit: `frontend/lib/format.ts`'s
