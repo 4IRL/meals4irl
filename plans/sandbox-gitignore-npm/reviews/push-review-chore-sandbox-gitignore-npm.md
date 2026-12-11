@@ -38,7 +38,7 @@ vitest and @vitest/ui stay exact-pinned together.
 
 ### To-Do: Required Changes
 
-- [ ] **Decide whether to deny `.git/hooks` and `.git/config`** — `.claude/settings.json` — add them to `sandbox.filesystem.denyWithinAllow` if worktree commits still work without writing them; otherwise accept.
+- [x] **Decide whether to deny `.git/hooks` and `.git/config`** — `.claude/settings.json` — add them to `sandbox.filesystem.denyWithinAllow` if worktree commits still work without writing them; otherwise accept. Done: both added to `denyWrite`. The sandbox already kept them read-only (checked 2026-12-10); the explicit entries keep that if the built-in protection changes.
 - [ ] **Decide whether `/tmp` is needed in `allowWrite`** — `.claude/settings.json` — drop it if `$TMPDIR` covers worktree commits.
 - [ ] **Note the machine-specific `.git` path** — `CLAUDE.md` — one line saying `allowWrite` names this checkout's absolute path and must change if the repo moves (or accept as is: single-owner repo).
 - [ ] **Reword the sandbox item in META-PLAN's *Assumptions to revisit*** — `plans/META-PLAN.md` — say the block is now tracked, at the next fold-back.
