@@ -356,7 +356,7 @@ The store select and ingredient link fields become reusable outside a `<form>`.
 - [x] Run `npx vitest run frontend/components/Pantry`, `npm run typecheck` and `npm run lint`. All
   must be green with no test edits.
 
-### 4. ScanModal clear-store test (deferred #54 minor, DD-5)
+### 4. ScanModal clear-store test (deferred #54 minor, DD-5) - COMPLETE (2026-12-13)
 This closes the gap the #54 push review left.
 
 **To-do:**
@@ -639,24 +639,24 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
 - [x] Run `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx`, `npm run typecheck`
   and `npm run lint`. All must be green.
 
-### 8. Verify All Tests Pass
+### 8. Verify All Tests Pass - COMPLETE (2026-12-13)
 Run the full test suites to confirm nothing is broken.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected skips).
-- [ ] Run `npm run test` and confirm all UI/functional tests pass.
-- [ ] Run `npm run typecheck` and `npm run lint` and confirm zero errors.
-- [ ] Run `npm run build` (only the >500 kB chunk warning is expected).
-- [ ] Grep checks:
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected skips).
+- [x] Run `npm run test` and confirm all UI/functional tests pass.
+- [x] Run `npm run typecheck` and `npm run lint` and confirm zero errors.
+- [x] Run `npm run build` (only the >500 kB chunk warning is expected).
+- [x] Grep checks:
   - `grep -n "saveProductLinks\|useProductEditFields\|ProductEditFields" frontend/components/Pantry/EditPantryItemModal.tsx`
     hits.
   - `grep -nE '^const (errorReason|asSentence|withSavedNote)\b|^type SaveProgress\b|ingredientsAPI\.(createIngredient|updateIngredient)' frontend/components/Pantry/ScanModal/_ScanModal.tsx || true`
     prints nothing, and
     `grep -n "resolveIngredientLink(" frontend/components/Pantry/ScanModal/_ScanModal.tsx` hits
     (the thin `resolveIngredient` wrapper).
-- [ ] Investigate and fix any failures before marking the plan finished. Record the commands and
+- [x] Investigate and fix any failures before marking the plan finished. Record the commands and
   their results in the Verification log.
-- [ ] Copy the manual checks below verbatim into your final report.
+- [x] Copy the manual checks below verbatim into your final report.
 
 **Manual checks (for the user at the merge gate):**
 These are the user's merge-gate list, kept in this plan file; the final-report copy is a
@@ -709,6 +709,13 @@ worktree's own database (Review pass 2 DD-6).
   Review fixes: the unmount test asserts the add started before `unmount()`; the post-edit test
   waits for the post-add grocery refetch, then asserts the Attach barcode button is enabled. Re-run
   65/65, typecheck and lint clean.
+- Step 8 (2026-12-13): `cd backend && .venv/bin/pytest` 773 passed, 5 skipped (expected
+  DailyNote), 0 failed (1 third-party starlette/anyio DeprecationWarning). `npm run test` 45/45
+  files, 673/673 tests. `npm run typecheck` 0 errors; `npm run lint` 0 errors, 0 warnings.
+  `npm run build` succeeded; the only warning is the >500 kB chunk-size one. Grep gates:
+  `EditPantryItemModal.tsx` hits `saveProductLinks` (L13, L165), `useProductEditFields` (L19,
+  L63) and `ProductEditFields` (L21, L289); the `_ScanModal.tsx` leftover-helper grep prints
+  nothing; `resolveIngredientLink(` hits `_ScanModal.tsx` L427. No failures to fix.
 
 ## Status
-finished: false
+finished: true
