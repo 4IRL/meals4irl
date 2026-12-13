@@ -211,7 +211,7 @@ Add the additive table that records each restock so Undo can reverse it.
 Decide restock and reversal writes without touching a Session.
 
 **To-do:**
-- [ ] Red: create `backend/tests/test_pantry_restock.py` with unit tests for
+- [x] Red: create `backend/tests/test_pantry_restock.py` with unit tests for
   `plan_restock(rows, qty, today)` and `plan_reversal(record, current)`, building
   `StockRowState` and `RestockRecord` values directly:
   - no rows → `RestockPlan(kind="create", pantry_item_id=None, qty=qty, listed=True,
@@ -228,7 +228,7 @@ Decide restock and reversal writes without touching a Session.
     qty 1 and qtyAdded 2 → qty 0 (clamped), listed True; priorListed False → qty priorQty,
     listed False, the prior date.
   Run `cd backend && .venv/bin/pytest tests/test_pantry_restock.py` and confirm the import fails.
-- [ ] Green: create `backend/services/pantry_restock.py`, a pure module (no Session, and it
+- [x] Green (COMPLETE 2026-12-13): create `backend/services/pantry_restock.py`, a pure module (no Session, and it
   imports no models) with a docstring like `grocery_generation.py`'s. It defines:
   `class StockRowState(BaseModel): id: int; qty: float; listed: bool; lastStocked: date;
   room_id: int | None`;
@@ -242,7 +242,7 @@ Decide restock and reversal writes without touching a Session.
   (target = `max(rows, key=lambda r: (r.lastStocked, r.id))`; for an update, `room_id` is the
   target's own); and `def plan_reversal(record: RestockRecord, current: StockRowState) ->
   ReversalPlan` (the *Reversal formula*).
-- [ ] Run the test file and confirm it passes.
+- [x] Run the test file and confirm it passes.
 
 ### 3. Backend: restock fields on `GroceryListItemUpdate`
 Accept the ingredient-line picker's choice on the check-off PUT, and keep the new fields off the
