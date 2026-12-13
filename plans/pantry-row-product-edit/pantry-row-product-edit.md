@@ -369,12 +369,12 @@ This closes the gap the #54 push review left.
 - [x] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, `npm
   run typecheck` and `npm run lint`. All must be green. (2026-12-13: 104/104 passed; typecheck and lint clean.)
 
-### 5. Pencil modal: load stores and show the product fields (TDD)
+### 5. Pencil modal: load stores and show the product fields (TDD) - COMPLETE (2026-12-13)
 Until Step 6, Save ignores the product fields; this is an intermediate, unpushed branch state only
 (Review DD-8).
 
 **To-do:**
-- [ ] Red, in `frontend/components/Pantry/__tests__/Pantry.test.tsx`:
+- [x] Red, in `frontend/components/Pantry/__tests__/Pantry.test.tsx`:
   - Hoist `createDeferred<T>()`, with its comment ("A manually resolvable promise …"), out of the
     'fetchPantry race guard' describe (L548-555) to module scope (next to `productLine`), unchanged;
     the race-guard test keeps calling it. Steps 5, 6 and 7 use it for controlled promises.
@@ -414,7 +414,7 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
     `queryByLabelText('Store')` absence assertion and keep the brand/size/unit summary assertions.
 
   Run the file and confirm the new tests fail.
-- [ ] Green, in `EditPantryItemModal.tsx`:
+- [x] Green, in `EditPantryItemModal.tsx`:
   - Add props `ingredients: Ingredient[]` and `checkDBForIngredient: (ingredient: IngredientCreate)
     => Promise<number>` to `EditPantryItemModalProps`, but destructure only `ingredients` in this
     step (an unused destructured binding fails `noUnusedParameters` / lint; Step 6 destructures
@@ -456,9 +456,9 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
     ${productLabel(item.product)}.`
   - Rewrite the header comment (L10-12) to describe the stock fields + the product store/ingredient
     section.
-- [ ] In `_Pantry.tsx`, pass `ingredients={ingredients}` and `checkDBForIngredient={checkDBForIngredient}`
+- [x] In `_Pantry.tsx`, pass `ingredients={ingredients}` and `checkDBForIngredient={checkDBForIngredient}`
   to `<EditPantryItemModal>`.
-- [ ] Run `npx vitest run frontend/components/Pantry`, `npm run typecheck` and `npm run lint`. All
+- [x] Run `npx vitest run frontend/components/Pantry`, `npm run typecheck` and `npm run lint`. All
   must be green.
 
 ### 6. One Save: pantry PUT, then the product step; U6/U7/U9/U13 (TDD)
@@ -692,6 +692,9 @@ worktree's own database (Review pass 2 DD-6).
 - Step 3 (2026-12-13): `npx vitest run frontend/components/Pantry` 4 files, 173/173 tests, no test
   edits; typecheck 0 errors; lint 0 errors, 0 warnings. Dead-import grep on `ProductEditForm.tsx`
   (`labelClasses|NO_INGREDIENT|useIngredientLink|productLabel|IngredientLinkFields`) prints nothing.
+- Step 5 (2026-12-13): Red confirmed (4 new tests failed against the stock-only modal; 44 passed).
+  Green: `npx vitest run frontend/components/Pantry` 4 files, 178/178 tests; typecheck 0 errors;
+  lint 0 errors, 0 warnings.
 
 ## Status
 finished: false

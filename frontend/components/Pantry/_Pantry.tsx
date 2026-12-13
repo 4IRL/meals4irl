@@ -434,6 +434,8 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                 <EditPantryItemModal
                     item={editItem}
                     rooms={rooms}
+                    ingredients={ingredients}
+                    checkDBForIngredient={checkDBForIngredient}
                     onClose={() => setEditItem(null)}
                     refreshPantry={fetchPantry}
                 />

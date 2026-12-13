@@ -1,26 +1,38 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
-import { PantryItem, Room } from '@/types/MealPlanTypes';
+import { Ingredient, IngredientCreate, PantryItem, Room, Store } from '@/types/MealPlanTypes';
 import { pantryAPI } from '@/api/pantryAPI';
+import { storesAPI } from '@/api/storesAPI';
 import { formatQtyUnit } from '@/lib/format';
+import { asSentence, errorReason } from '@/lib/productSave';
+import { productLabel } from '@/lib/products';
 import { buildRoomOptions } from '@/lib/rooms';
+import { useProductEditFields } from '@/hooks/useProductEditFields';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
+import ProductEditFields from '@/components/Pantry/ScanModal/ProductEditFields';
 
-// Edit modal for a pantry row: stock fields only (qty, room, dates) → PUT
-// /pantry_item/{id}. The row's Product governs its name, brand, size and unit,
-// which are shown read-only; re-pointing a row at another Product is not offered here.
+// Edit modal for a pantry row. The stock fields (qty, room, dates) save through
+// PUT /pantry_item/{id}. Below them, once the stores load, the row's Product
+// store and ingredient link are editable; those belong to the Product, so a
+// change applies to every pantry row of it. The Product's name, brand, size and
+// unit are shown read-only; re-pointing a row at another Product is not offered here.
 
 type EditPantryItemModalProps = {
     item: PantryItem;
     rooms: Room[];
+    ingredients: Ingredient[];
+    checkDBForIngredient: (ingredient: IngredientCreate) => Promise<number>;
     onClose: () => void;
     refreshPantry: () => void;
 };
 
+type StoresState = 'loading' | 'loaded' | 'error';
+
 const EditPantryItemModal = ({
     item,
     rooms,
+    ingredients,
     onClose,
     refreshPantry
 }: EditPantryItemModalProps) => {
@@ -32,6 +44,42 @@ const EditPantryItemModal = ({
     const [expiryDate, setExpiryDate] = useState<string>(item.expiryDate ?? '');
     const [saving, setSaving] = useState<boolean>(false);
     const [formError, setFormError] = useState<string | null>(null);
+    const [stores, setStores] = useState<Store[]>([]);
+    const [storesState, setStoresState] = useState<StoresState>('loading');
+    const [storesError, setStoresError] = useState<string | null>(null);
+
+    const { storeId, setStoreId, fieldsProps } = useProductEditFields(item.product, ingredients);
+
+    // Neither the mount load nor a Retry may set state after the modal closes.
+    const mountedRef = useRef(true);
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
+
+    // Keeps storesError while a Retry is pending, so the message and its button stay.
+    const loadStores = useCallback(async () => {
+        setStoresState('loading');
+        try {
+            const list = await storesAPI.getStores();
+            if (!mountedRef.current) return;
+            setStores([...list].sort((a, b) => a.name.localeCompare(b.name)));
+            setStoresState('loaded');
+            setStoresError(null);
+        } catch (err) {
+            console.error('Failed to load stores:', err);
+            if (!mountedRef.current) return;
+            setStoresError(`Could not load stores: ${asSentence(errorReason(err))}`);
+            setStoresState('error');
+        }
+    }, []);
+
+    useEffect(() => {
+        void loadStores();
+    }, [loadStores]);
 
     const roomOptions = buildRoomOptions(rooms);
     const { brand, containerSize, containerUnit } = item.product;
@@ -169,6 +217,31 @@ const EditPantryItemModal = ({
                         />
                     </div>
                 </div>
+
+                {storesState === 'loaded' && (
+                    <ProductEditFields
+                        product={item.product}
+                        stores={stores}
+                        storeId={storeId}
+                        onStoreChange={setStoreId}
+                        fieldsProps={fieldsProps}
+                        note={`Store and ingredient belong to the product: changes apply to every pantry row of ${productLabel(item.product)}.`}
+                    />
+                )}
+                {/* The button sits after the <p>, so the message is the <p>'s whole text. */}
+                {storesError !== null && storesState !== 'loaded' && (
+                    <div className="mb-4">
+                        <p className="text-red-500 text-sm mb-2">{storesError}</p>
+                        <button
+                            type="button"
+                            className="min-h-12 px-4 rounded-lg bg-gray-600 text-white hover:bg-gray-500 transition-colors disabled:opacity-50"
+                            disabled={storesState === 'loading'}
+                            onClick={() => void loadStores()}
+                        >
+                            {storesState === 'loading' ? 'Retrying…' : 'Retry'}
+                        </button>
+                    </div>
+                )}
 
                 {formError && <p className="text-red-500 text-sm mb-4">{formError}</p>}
 

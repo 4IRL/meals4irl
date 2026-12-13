@@ -8,7 +8,7 @@ import { roomsAPI } from '@/api/roomsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { groceryAPI } from '@/api/groceryAPI';
 import { productsAPI } from '@/api/productsAPI';
-import { GroceryListItem, PantryItem, Product } from '@/types/MealPlanTypes';
+import { GroceryListItem, PantryItem, Product, Store } from '@/types/MealPlanTypes';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
 // detector lib kicks off a ponyfill import at module load) — mock them out.
@@ -133,6 +133,8 @@ const archivedItem: PantryItem = {
     product: beansProduct
 };
 
+const costco: Store = { id: 3, name: 'Costco', color: '#2e7d32' };
+
 // An unchecked manual line for the given Product (one container).
 function productLine(product: Product): GroceryListItem {
     return {
@@ -148,14 +150,27 @@ function productLine(product: Product): GroceryListItem {
     };
 }
 
+// A manually resolvable promise, so the test controls exactly when each
+// overlapping getPantryItems call settles (independent of trigger order).
+function createDeferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(res => { resolve = res; });
+    return { promise, resolve };
+}
+
 beforeEach(() => {
     scanState.detected = null;
     // afterEach's clearAllMocks keeps implementations (Vitest 4), so reset the
     // grocery mocks explicitly; resetAllMocks would also wipe the productsAPI
-    // factory default.
+    // factory default. updatePantry and createIngredient are reset for the same
+    // reason: the 'keeps the modal open … when the PUT fails' test leaves
+    // updatePantry rejecting, and clearAllMocks keeps that implementation.
     mockedGrocery.getGroceryItems.mockReset();
     mockedGrocery.createGroceryItem.mockReset();
     mockedProducts.updateProduct.mockReset();
+    mockedPantry.updatePantry.mockReset();
+    mockedPantry.updatePantry.mockResolvedValue(sauceItem);
+    mockedIngredients.createIngredient.mockReset();
     // AttachBarcodeModal looks up every detected code; default to "no owner".
     mockedProducts.getProductByBarcode.mockReset();
     mockedProducts.getProductByBarcode.mockResolvedValue(null);
@@ -546,14 +561,6 @@ describe('Pantry row actions', () => {
 });
 
 describe('fetchPantry race guard', () => {
-    // A manually resolvable promise, so the test controls exactly when each
-    // overlapping getPantryItems call settles (independent of trigger order).
-    function createDeferred<T>() {
-        let resolve!: (value: T) => void;
-        const promise = new Promise<T>(res => { resolve = res; });
-        return { promise, resolve };
-    }
-
     it('discards a stale response that resolves after a newer, later-triggered fetch', async () => {
         await renderPantry();
 
@@ -676,7 +683,6 @@ describe('Edit modal validation and failure paths', () => {
         expect(modal.getByText('Ragu · 24 fl oz')).toBeInTheDocument();
         expect(modal.queryByLabelText('Container Size')).not.toBeInTheDocument();
         expect(modal.queryByLabelText('Brand')).not.toBeInTheDocument();
-        expect(modal.queryByLabelText('Store')).not.toBeInTheDocument();
     });
 
     it("shows an 'ea' product's size as x in the edit modal summary", async () => {
@@ -706,6 +712,75 @@ describe('Edit modal validation and failure paths', () => {
             expiryDate: null
         });
         expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+    });
+});
+
+describe('Edit modal product store and ingredient', () => {
+    beforeEach(() => {
+        mockedStores.getStores.mockResolvedValue([costco]);
+        mockedProducts.updateProduct.mockImplementation(async (id, body) => ({
+            ...sauceProduct,
+            ...body,
+            id
+        }));
+    });
+
+    async function openEditModal() {
+        const rendered = await renderPantry();
+        fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
+        expect(await screen.findByText('Edit Ragu Sauce')).toBeInTheDocument();
+        return rendered;
+    }
+
+    it("shows the product's current store and ingredient", async () => {
+        await openEditModal();
+
+        expect(await screen.findByLabelText(/^Store$/)).toHaveValue('');
+        expect(screen.getByLabelText(/^Ingredient$/i)).toHaveValue('marinara (pasta)');
+    });
+
+    it('notes that the product fields apply to every pantry row of the product', async () => {
+        await openEditModal();
+
+        await screen.findByLabelText(/^Store$/);
+        expect(screen.getByText(/changes apply to every pantry row of/)).toBeInTheDocument();
+    });
+
+    it('lists the stores sorted by name', async () => {
+        mockedStores.getStores.mockResolvedValue([
+            { id: 4, name: 'Walmart', color: '#1565c0' },
+            costco
+        ]);
+        await openEditModal();
+
+        const storeSelect = await screen.findByLabelText(/^Store$/);
+        const optionNames = within(storeSelect)
+            .getAllByRole('option')
+            .map(option => option.textContent);
+        expect(optionNames).toEqual(['No store', 'Costco', 'Walmart']);
+    });
+
+    it('shows a stores-load failure with Retry and keeps the stock fields editable', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedStores.getStores.mockRejectedValueOnce(new Error('down'));
+        await openEditModal();
+
+        expect(await screen.findByText('Could not load stores: down.')).toBeInTheDocument();
+        const retryButton = screen.getByRole('button', { name: 'Retry' });
+        expect(screen.queryByLabelText(/^Store$/)).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Quantity')).toBeEnabled();
+        expect(consoleError).toHaveBeenCalledWith('Failed to load stores:', expect.any(Error));
+
+        const retry = createDeferred<Store[]>();
+        mockedStores.getStores.mockReturnValueOnce(retry.promise);
+        fireEvent.click(retryButton);
+        const pendingButton = screen.getByRole('button', { name: 'Retrying…' });
+        expect(pendingButton).toBeDisabled();
+
+        await act(async () => {
+            retry.resolve([costco]);
+        });
+        expect(await screen.findByLabelText(/^Store$/)).toBeInTheDocument();
     });
 });
 
