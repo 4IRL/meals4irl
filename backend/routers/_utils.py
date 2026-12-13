@@ -2,9 +2,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import SQLModel
 
 
-def apply_update(db_obj: SQLModel, update_data: SQLModel) -> None:
-    """Apply only the explicitly set fields of `update_data` onto `db_obj` (PUT partial-update semantics)."""
-    for key, value in update_data.model_dump(exclude_unset=True).items():
+def apply_update(db_obj: SQLModel, update_data: SQLModel, *, exclude: frozenset[str] = frozenset()) -> None:
+    """Apply only the explicitly set fields of `update_data` onto `db_obj` (PUT partial-update semantics).
+
+    Fields named in `exclude` are request-only and are never set on `db_obj`.
+    """
+    for key, value in update_data.model_dump(exclude_unset=True, exclude=exclude).items():
         setattr(db_obj, key, value)
 
 

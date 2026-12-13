@@ -249,7 +249,7 @@ Accept the ingredient-line picker's choice on the check-off PUT, and keep the ne
 ORM row.
 
 **To-do:**
-- [ ] Red:
+- [x] Red:
   - in `backend/tests/test_grocery_list_item_model.py`, add tests:
     `GroceryListItemUpdate(checked=True, restock_product_id=3, restockQty=2)` validates;
     `restock_product_id` without `restockQty`, or the reverse, raises `ValidationError`;
@@ -273,21 +273,21 @@ ORM row.
   tests/test_apply_update.py tests/test_grocery_items_router.py` and confirm the rejection tests
   and the `apply_update` test fail. The valid-body model test and the router 200 test already
   pass (unknown fields are ignored today); they guard the Green step, which would otherwise 500.
-- [ ] Green: in `backend/models/grocery_list_item.py`, add to `GroceryListItemUpdate`:
+- [x] Green (lax coercion kept to match repo convention: assumed, dd-policy, dd-261213-093): in `backend/models/grocery_list_item.py`, add to `GroceryListItemUpdate`:
   `restock_product_id: int | None = None`, `restockQty: float | None = Field(default=None,
   gt=0)`, and `reject_non_finite_restock_qty = field_validator("restockQty")(reject_non_finite)`.
   Extend the existing `mode="before"` validator `reject_null_for_required_field`'s field list
   with both names. Add a `model_validator(mode="after")` named `check_restock_fields`: both or
   neither, else `ValueError("restock_product_id and restockQty go together.")`; when present,
   `checked` must be `True`, else `ValueError("Restock fields need checked: true.")`.
-- [ ] Green: in `backend/routers/_utils.py`, give `apply_update` an optional keyword
+- [x] Green (COMPLETE 2026-12-13): in `backend/routers/_utils.py`, give `apply_update` an optional keyword
   `exclude: frozenset[str] = frozenset()` (after a `*`) and pass it to
   `update_data.model_dump(exclude_unset=True, exclude=exclude)`; extend the docstring with one
   sentence on it. In `backend/routers/grocery_items.py`, add module-level
   `RESTOCK_FIELDS = frozenset({"restock_product_id", "restockQty"})` with a comment (request-only
   fields, read by the check-off restock, never set on the row) and change
   `update_grocery_item`'s call to `apply_update(db_item, grocery_item_data, exclude=RESTOCK_FIELDS)`.
-- [ ] Run the three test files again and confirm they pass, then run the whole backend suite
+- [x] Run the three test files again and confirm they pass, then run the whole backend suite
   (`cd backend && .venv/bin/pytest`) and confirm everything passes with only the 5 expected
   skips.
 

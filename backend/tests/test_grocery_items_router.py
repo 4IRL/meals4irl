@@ -369,6 +369,17 @@ def test_put_grocery_item_explicit_null_unit_returns_422(client):
     assert "unit cannot be null" in response.text
 
 
+def test_put_grocery_item_restock_fields_on_ingredient_line_return_200(client):
+    _seed_ingredient(client, "flour")
+    _seed_product(client)
+    line = client.post("/grocery_item", json={"ingredient_id": 1, "qty": 2, "unit": "ea"}).json()
+    response = client.put(
+        f"/grocery_item/{line['id']}", json={"checked": True, "restock_product_id": 1, "restockQty": 1}
+    )
+    assert response.status_code == 200
+    assert response.json()["checked"] is True
+
+
 def test_put_grocery_item_missing_id_returns_404(client):
     response = client.put("/grocery_item/999", json={"qty": 1})
     assert response.status_code == 404

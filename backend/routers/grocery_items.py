@@ -35,6 +35,10 @@ from services.grocery_generation import (
 
 router = APIRouter(tags=["grocery_items"])
 
+# Request-only fields of GroceryListItemUpdate, read by the check-off restock
+# (F14); they are never set on the GroceryListItem row.
+RESTOCK_FIELDS = frozenset({"restock_product_id", "restockQty"})
+
 
 def _integrity_detail(exc: IntegrityError) -> str:
     if is_fk_violation(exc):
@@ -268,7 +272,7 @@ def update_grocery_item(
     changes = grocery_item_data.model_dump(exclude_unset=True)
     if "unit" in changes and db_item.product_id is not None:
         raise HTTPException(status_code=422, detail="Product lines have no unit.")
-    apply_update(db_item, grocery_item_data)
+    apply_update(db_item, grocery_item_data, exclude=RESTOCK_FIELDS)
     if changes.keys() & {"qty", "unit"}:
         # A quantity the user touched is user-owned, so generation (F12) never
         # rewrites it; toggling `checked` alone leaves `source` alone.
