@@ -171,17 +171,17 @@ green (one commit holds the tests and the guard).
 - [x] `grep -rn "deleteIngredient" frontend/components || true` prints nothing (grep exits 1 when
   nothing matches; that is the pass).
 
-### 3. Verify All Tests Pass
+### 3. Verify All Tests Pass - COMPLETE (2026-12-13)
 
 Run the full test suites to confirm nothing is broken. Step 1's provisioning provides `backend/.venv`
 (symlink) and `node_modules` (`npm ci`); if either is missing, rerun the Step 1 provisioning line first.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (the five deferred
-  DailyNote skips are expected)
-- [ ] Run `npm run test` and confirm all UI/functional tests pass
-- [ ] Run `npm run typecheck && npm run lint` and confirm zero errors
-- [ ] Investigate and fix any failures before marking the plan finished
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (the five deferred
+  DailyNote skips are expected): 776 passed, 5 skipped (all `tests/test_deferred_features.py`)
+- [x] Run `npm run test` and confirm all UI/functional tests pass: 44 files, 623 tests passed
+- [x] Run `npm run typecheck && npm run lint` and confirm zero errors: both exit 0
+- [x] Investigate and fix any failures before marking the plan finished: none
 
 ## Status
-finished: false
+finished: true
