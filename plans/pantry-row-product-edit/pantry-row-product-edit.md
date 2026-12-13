@@ -226,12 +226,12 @@ The quality gates need `node_modules` and `backend/.venv` in this worktree.
   same line, and stop. On a later run where the gate passes, delete that marker line before ticking
   the box.
 
-### 2. Extract the product save chain into `frontend/lib/productSave.ts` (TDD)
+### 2. Extract the product save chain into `frontend/lib/productSave.ts` (TDD) - COMPLETE (2026-12-13)
 This moves ScanModal's private step-naming helpers and the `ProductEditPayload` type (Review DD-6)
 into a shared module, with behaviour unchanged, plus the new helpers the pencil modal needs.
 
 **To-do:**
-- [ ] Red: create `frontend/lib/__tests__/productSave.test.ts` (vitest, mock `@/api/ingredientsAPI`
+- [x] Red: create `frontend/lib/__tests__/productSave.test.ts` (vitest, mock `@/api/ingredientsAPI`
   and `@/api/productsAPI`), covering:
   - `errorReason(new Error('  '))` is `'Unknown error'`.
   - `asSentence('x')` is `'x.'`, and `asSentence('x!')` is `'x!'`.
@@ -255,7 +255,7 @@ into a shared module, with behaviour unchanged, plus the new helpers the pencil 
 
   Run `npx vitest run frontend/lib/__tests__/productSave.test.ts` and confirm it fails (the module
   is missing).
-- [ ] Green: create `frontend/lib/productSave.ts`. Its imports: `ingredientsAPI` from
+- [x] Green: create `frontend/lib/productSave.ts`. Its imports: `ingredientsAPI` from
   `@/api/ingredientsAPI`, `productsAPI` from `@/api/productsAPI`, `type { Ingredient,
   IngredientCreate, Product }` from `@/types/MealPlanTypes`, and `type { IngredientLink }` from
   `@/hooks/useIngredientLink` (type-only). It exports:
@@ -282,10 +282,10 @@ into a shared module, with behaviour unchanged, plus the new helpers the pencil 
     `const link = payload.ingredient; const linkChanged = link === null ? product.ingredient_id !=
     null : link.kind === 'new' || link.update !== undefined || link.id !== (product.ingredient_id ??
     null); return payload.store_id !== (product.store_id ?? null) || linkChanged;`.
-- [ ] In `ProductEditForm.tsx`, delete the `ProductEditPayload` interface, add `import type {
+- [x] In `ProductEditForm.tsx`, delete the `ProductEditPayload` interface, add `import type {
   ProductEditPayload } from '@/lib/productSave';` (its `onSubmit` prop still uses it), and drop
   `IngredientLink` from the `@/hooks/useIngredientLink` import (the interface was its only use).
-- [ ] Refactor `_ScanModal.tsx` to use the module. Change L8 to `import ProductEditForm from
+- [x] Refactor `_ScanModal.tsx` to use the module. Change L8 to `import ProductEditForm from
   './ProductEditForm';` and import `ProductEditPayload` (as a type) together with the helpers from
   `@/lib/productSave`. Delete the local `errorReason`, `asSentence`, `SaveProgress` and
   `withSavedNote`. Just above `resolveIngredient` (~L419), define one component-level `const
@@ -304,7 +304,7 @@ into a shared module, with behaviour unchanged, plus the new helpers the pencil 
   `createProductAndInstance` and the pantry-load error paths use them) and import each from
   `@/lib/productSave`. `ingredientsAPI` stays imported (L148 still calls `getIngredients()`);
   remove any other import made dead by the move, checking each with grep.
-- [ ] Run `npx vitest run frontend/lib/__tests__/productSave.test.ts frontend/components/Pantry/ScanModal`,
+- [x] Run `npx vitest run frontend/lib/__tests__/productSave.test.ts frontend/components/Pantry/ScanModal`,
   `npm run typecheck` and `npm run lint`. All must be green: ScanModal's step-naming tests (~L1669,
   ~L1689, and the 'edit product' describe ~L2088) prove the behaviour is unchanged.
 
@@ -684,6 +684,11 @@ worktree's own database (Review pass 2 DD-6).
   created with Python 3.12.11; requirements installed. Baseline on the untouched tree: pytest 773
   passed, 5 skipped (expected DailyNote), 0 failed; vitest 44/44 files, 623/623 tests; typecheck
   0 errors; lint 0 errors, 0 warnings.
+- Step 2 (2026-12-13): Red confirmed (`productSave.test.ts` failed to import the missing module).
+  Green: `npx vitest run frontend/lib/__tests__/productSave.test.ts frontend/components/Pantry/ScanModal`
+  3 files, 135/135 tests (productSave 28/28); typecheck 0 errors; lint 0 errors. One wording
+  change from verbatim: `resolveIngredientLink`'s update comment now says "before the product
+  write; if this fails, the product is untouched" (true for both the create and edit callers).
 
 ## Status
 finished: false

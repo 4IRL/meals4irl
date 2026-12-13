@@ -2,21 +2,15 @@ import { useState } from 'react';
 
 import { Ingredient, Product, Store } from '@/types/MealPlanTypes';
 import { labelClasses } from '@/components/shared/formStyles';
-import { IngredientLink, NO_INGREDIENT, useIngredientLink } from '@/hooks/useIngredientLink';
+import { NO_INGREDIENT, useIngredientLink } from '@/hooks/useIngredientLink';
 import { productLabel } from '@/lib/products';
+import type { ProductEditPayload } from '@/lib/productSave';
 import IngredientLinkFields from './IngredientLinkFields';
 
 // "Edit product" form, shown from the scan modal's In Pantry view: sets an
 // existing Product's store and ingredient (an existing one, a new one created
 // inline, or "No ingredient"). The parent owns the save ([ingredient →] one
 // PUT /product/{id}).
-
-export interface ProductEditPayload {
-    // null: "No ingredient".
-    ingredient: IngredientLink | null;
-    // null: "No store".
-    store_id: number | null;
-}
 
 type ProductEditFormProps = {
     product: Product;
