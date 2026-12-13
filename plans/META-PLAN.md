@@ -193,7 +193,7 @@ not on every reconcile.
 | **F37 — Substitute swap UI** | pending | `feature/substitute-swap-ui` | — |
 | **F38 — Recipe ingredient-line editor** | pending | `feature/recipe-line-editor` | — |
 | **F39 — Recipe instruction editor** | pending | `feature/recipe-instruction-editor` | — |
-| **F40 — Ingredient delete guard** | pending | `feature/ingredient-delete-guard` | — |
+| **F40 — Ingredient delete guard** | in-progress | `feature/ingredient-delete-guard` | — |
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
 
