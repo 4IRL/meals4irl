@@ -208,17 +208,17 @@ density: 2 })`, then the product PUT, in that order (assumed: dd-policy, dd-2612
 
 ## Steps
 
-### 1. Install per-worktree packages
+### 1. Install per-worktree packages - COMPLETE (2026-12-13)
 The quality gates need `node_modules` and `backend/.venv` in this worktree.
 
 **To-do:**
-- [ ] From the repo root, run `npm ci --cache "$TMPDIR/npm-cache"` (the sandbox makes
+- [x] From the repo root, run `npm ci --cache "$TMPDIR/npm-cache"` (the sandbox makes
   `~/.npm/_cacache` read-only; only `~/.npm/_logs` is writable). It installs exactly from
   `package-lock.json`, so no new dependency is added. Never symlink `../meals4irl/node_modules`.
-- [ ] From `backend/`, run `python3 -m venv .venv && .venv/bin/pip install --no-cache-dir -r ../requirements/requirements.txt`.
+- [x] From `backend/`, run `python3 -m venv .venv && .venv/bin/pip install --no-cache-dir -r ../requirements/requirements.txt`.
   These two installs reach `registry.npmjs.org`, `pypi.org` and `files.pythonhosted.org`; in auto
   mode, declare them in the Bash call's `allowed_domains`.
-- [ ] Baseline: run `cd backend && .venv/bin/pytest -q && cd .. && npm run test && npm run typecheck && npm run lint`
+- [x] Baseline: run `cd backend && .venv/bin/pytest -q && cd .. && npm run test && npm run typecheck && npm run lint`
   and record the pass counts in the Verification log below. The gates must be green. If either
   install fails (for example the sandbox denies the registry host), or the baseline is not green
   on an untouched tree, leave this box unticked, write directly under it
@@ -679,6 +679,11 @@ worktree's own database (Review pass 2 DD-6).
   although the list renders outside the dialog (U13, Review pass 3 DD-1).
 
 ## Verification log
+- Step 1 (2026-12-13): `npm ci --cache "$TMPDIR/npm-cache"` added 384 packages, 0 vulnerabilities
+  (esbuild postinstall skipped by npm allowScripts; vitest/typecheck unaffected). `backend/.venv`
+  created with Python 3.12.11; requirements installed. Baseline on the untouched tree: pytest 773
+  passed, 5 skipped (expected DailyNote), 0 failed; vitest 44/44 files, 623/623 tests; typecheck
+  0 errors; lint 0 errors, 0 warnings.
 
 ## Status
 finished: false
