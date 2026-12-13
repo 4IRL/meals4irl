@@ -308,11 +308,11 @@ into a shared module, with behaviour unchanged, plus the new helpers the pencil 
   `npm run typecheck` and `npm run lint`. All must be green: ScanModal's step-naming tests (~L1669,
   ~L1689, and the 'edit product' describe ~L2088) prove the behaviour is unchanged.
 
-### 3. Split ProductEditForm into a hook + fields component (refactor, behaviour unchanged)
+### 3. Split ProductEditForm into a hook + fields component (refactor, behaviour unchanged) - COMPLETE (2026-12-13)
 The store select and ingredient link fields become reusable outside a `<form>`.
 
 **To-do:**
-- [ ] Create `frontend/hooks/useProductEditFields.ts`. Its imports: `{ useState }` from `react`;
+- [x] Create `frontend/hooks/useProductEditFields.ts`. Its imports: `{ useState }` from `react`;
   `type { Ingredient, Product }` from `@/types/MealPlanTypes`; `{ NO_INGREDIENT, useIngredientLink,
   type IngredientLinkFieldsProps }` from `@/hooks/useIngredientLink`; and `type {
   ProductEditPayload }` from `@/lib/productSave` (Step 2 put it there; this step does not move the
@@ -328,7 +328,7 @@ The store select and ingredient link fields become reusable outside a `<form>`.
   "the parent reports a failed ingredients fetch" (the hook now has two parents). `buildPayload` is
   `() => { const result = buildLink(); if ('error' in result) return result; return { payload: {
   ingredient: result.link, store_id: storeId === '' ? null : Number(storeId) } }; }`.
-- [ ] Create `frontend/components/Pantry/ScanModal/ProductEditFields.tsx`. Its imports: `type {
+- [x] Create `frontend/components/Pantry/ScanModal/ProductEditFields.tsx`. Its imports: `type {
   Product, Store }` from `@/types/MealPlanTypes`; `type { IngredientLinkFieldsProps }` from
   `@/hooks/useIngredientLink`; `{ labelClasses }` from `@/components/shared/formStyles`; `{
   productLabel }` from `@/lib/products`; and `IngredientLinkFields` from `./IngredientLinkFields`.
@@ -339,7 +339,7 @@ The store select and ingredient link fields become reusable outside a `<form>`.
   the 'Store' label, `select#edit-product-store` with the 'No store' option) and, when `note` is
   set, a `<p className="text-sm text-gray-400 mb-2">{note}</p>` under the heading. It then renders
   `<IngredientLinkFields {...fieldsProps} />`. The markup is moved, not copied.
-- [ ] Rewrite `ProductEditForm.tsx` to use `useProductEditFields` + `<ProductEditFields>` inside its
+- [x] Rewrite `ProductEditForm.tsx` to use `useProductEditFields` + `<ProductEditFields>` inside its
   existing `<form noValidate>` with the same `formError` and buttons:
   `const { storeId, setStoreId, fieldsProps, buildPayload } = useProductEditFields(product,
   ingredients);`, the store card + `<IngredientLinkFields>` replaced by `<ProductEditFields
@@ -353,7 +353,7 @@ The store select and ingredient link fields become reusable outside a `<form>`.
   `./ProductEditFields`. Remove the now-dead imports: `labelClasses`, `NO_INGREDIENT` and
   `useIngredientLink` (the whole `@/hooks/useIngredientLink` import line), `productLabel` and
   `IngredientLinkFields`. Check each with grep.
-- [ ] Run `npx vitest run frontend/components/Pantry`, `npm run typecheck` and `npm run lint`. All
+- [x] Run `npx vitest run frontend/components/Pantry`, `npm run typecheck` and `npm run lint`. All
   must be green with no test edits.
 
 ### 4. ScanModal clear-store test (deferred #54 minor, DD-5)
@@ -689,6 +689,9 @@ worktree's own database (Review pass 2 DD-6).
   3 files, 135/135 tests (productSave 28/28); typecheck 0 errors; lint 0 errors. One wording
   change from verbatim: `resolveIngredientLink`'s update comment now says "before the product
   write; if this fails, the product is untouched" (true for both the create and edit callers).
+- Step 3 (2026-12-13): `npx vitest run frontend/components/Pantry` 4 files, 173/173 tests, no test
+  edits; typecheck 0 errors; lint 0 errors, 0 warnings. Dead-import grep on `ProductEditForm.tsx`
+  (`labelClasses|NO_INGREDIENT|useIngredientLink|productLabel|IngredientLinkFields`) prints nothing.
 
 ## Status
 finished: false
