@@ -2170,6 +2170,24 @@ describe('ScanModal edit product', () => {
         );
     });
 
+    it('clears an existing store and resets storeOrder', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue({ ...raguEdit, store_id: 3 });
+        await openEditForm();
+
+        expect(storeSelect()).toHaveValue('3');
+        chooseStore('');
+        saveEditForm();
+
+        // A store change (here to none) always resets storeOrder.
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(raguEdit.id, {
+                ingredient_id: 5,
+                store_id: null,
+                storeOrder: null
+            })
+        );
+    });
+
     it('clears the ingredient with "No ingredient"', async () => {
         await openEditForm();
 

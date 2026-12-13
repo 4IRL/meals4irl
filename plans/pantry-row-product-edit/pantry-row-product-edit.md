@@ -360,14 +360,14 @@ The store select and ingredient link fields become reusable outside a `<form>`.
 This closes the gap the #54 push review left.
 
 **To-do:**
-- [ ] In `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, inside the 'ScanModal
+- [x] In `frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, inside the 'ScanModal
   edit product' describe (~L2088), add 'clears an existing store and resets storeOrder'.
   `getProductByBarcode` resolves `{ ...raguEdit, store_id: 3 }` with stores `[costco]`. Open Edit
   product, then `chooseStore('')` and save. Expect `updateProduct(1, { ingredient_id: 5, store_id:
   null, storeOrder: null })`. Follow the neighbouring tests' setup exactly. The test should pass
   at once (it covers shipped behaviour).
-- [ ] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, `npm
-  run typecheck` and `npm run lint`. All must be green.
+- [x] Run `npx vitest run frontend/components/Pantry/ScanModal/__tests__/ScanModal.test.tsx`, `npm
+  run typecheck` and `npm run lint`. All must be green. (2026-12-13: 104/104 passed; typecheck and lint clean.)
 
 ### 5. Pencil modal: load stores and show the product fields (TDD)
 Until Step 6, Save ignores the product fields; this is an intermediate, unpushed branch state only
