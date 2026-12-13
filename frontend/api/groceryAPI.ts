@@ -22,7 +22,9 @@ class GroceryAPI extends BaseAPI {
         });
     }
 
-    // PUT is a partial update; `checked` alone keeps the line's source.
+    // PUT is a partial update; `checked` alone keeps the line's source. A
+    // false→true `checked` restocks the pantry (F14), and true→false reverses
+    // that restock.
     async updateGroceryItem(itemId: number, update: GroceryListItemUpdate): Promise<GroceryListItem> {
         return this.request<GroceryListItem>(`/grocery_item/${itemId}`, {
             method: 'PUT',

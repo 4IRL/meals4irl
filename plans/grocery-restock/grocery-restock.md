@@ -411,17 +411,17 @@ Wire the service into the check/uncheck PUT, in its single commit.
 Mirror the new PUT fields.
 
 **To-do:**
-- [ ] In `frontend/types/MealPlanTypes.ts`, extend `GroceryListItemUpdate` with
+- [x] (COMPLETE 2026-12-13) In `frontend/types/MealPlanTypes.ts`, extend `GroceryListItemUpdate` with
   `restock_product_id?: number; restockQty?: number;` and a comment: "both together, only with
   `checked: true`, ingredient lines only (F14)".
-- [ ] In `frontend/api/groceryAPI.ts`, update the comment on `updateGroceryItem`: a
+- [x] In `frontend/api/groceryAPI.ts`, update the comment on `updateGroceryItem`: a
   false→true `checked` restocks the pantry, and true→false reverses that restock.
-- [ ] In `frontend/api/__tests__/groceryAPI.test.ts`, add a test that
+- [x] In `frontend/api/__tests__/groceryAPI.test.ts`, add a test that
   `updateGroceryItem(5, {checked: true, restock_product_id: 3, restockQty: 2})` calls
   `fetchMock` with url `/api/grocery_item/5`, method `PUT` and a body whose `JSON.parse` equals
   the payload, reading `const [url, options] = fetchMock.mock.calls[0]` like the file's
   `generateGroceryList` test.
-- [ ] Run `npx vitest run frontend/api/__tests__/groceryAPI.test.ts && npm run typecheck && npm run lint`.
+- [x] Run `npx vitest run frontend/api/__tests__/groceryAPI.test.ts && npm run typecheck && npm run lint`.
 
 ### 6. Frontend: reusable picker and create-form props
 Let the scan modal's picker and create form serve the check-off dialog.

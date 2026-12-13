@@ -336,6 +336,9 @@ export interface GroceryListItemUpdate {
   qty?: number;
   unit?: IngredientLineUnit;
   checked?: boolean;
+  // Both together, only with `checked: true`, ingredient lines only (F14).
+  restock_product_id?: number;
+  restockQty?: number;
 }
 export interface GroceryManualConflict {
   grocery_item_id: number;
