@@ -156,9 +156,9 @@ green (one commit holds the tests and the guard).
   commands, not skill-config's marker runner (`pytest -m "{MARKER}"` errors here: the project has no
   markers).
 
-### 2. Refactor and confirm no other contract moved
+### 2. Refactor and confirm no other contract moved - COMPLETE (2026-12-13)
 **To-do:**
-- [ ] `git diff --stat main...HEAD` lists no file outside `backend/routers/ingredients.py`,
+- [x] `git diff --stat main...HEAD` lists no file outside `backend/routers/ingredients.py`,
   `backend/models/recipe_ingredient_substitute.py` (docstring only),
   `backend/tests/test_ingredients_router.py`, `backend/tests/test_recipe_ingredient_substitutes_router.py`,
   `plans/ingredient-delete-guard/` (plan and reviews) and `plans/META-PLAN.md`: no script, migration or
@@ -166,9 +166,9 @@ green (one commit holds the tests and the guard).
   `git diff --name-only main...HEAD | grep -vE '^(backend/routers/ingredients\.py|backend/models/recipe_ingredient_substitute\.py|backend/tests/test_ingredients_router\.py|backend/tests/test_recipe_ingredient_substitutes_router\.py|plans/ingredient-delete-guard/|plans/META-PLAN\.md$)' || true`,
   which prints nothing (grep exits 1 when every file is allowed; that is the pass), and confirm
   `git diff main...HEAD -- backend/models/recipe_ingredient_substitute.py` touches only docstring lines.
-- [ ] `grep -n "ondelete=\"CASCADE\"" backend/models/recipe_ingredient_substitute.py` still prints both
+- [x] `grep -n "ondelete=\"CASCADE\"" backend/models/recipe_ingredient_substitute.py` still prints both
   FKs (`recipeingredientlink.id` and `ingredient.id`).
-- [ ] `grep -rn "deleteIngredient" frontend/components || true` prints nothing (grep exits 1 when
+- [x] `grep -rn "deleteIngredient" frontend/components || true` prints nothing (grep exits 1 when
   nothing matches; that is the pass).
 
 ### 3. Verify All Tests Pass

@@ -110,6 +110,8 @@ def delete_ingredient(*, session: Session = Depends(get_session), ingredient_id:
     ingredient = session.get(Ingredient, ingredient_id)
     if not ingredient:
         raise HTTPException(status_code=404, detail="Ingredient not found.")
+    # Accepted race: a line added between this check and the commit is still removed through the M2M
+    # secondary, with no IntegrityError backstop (single-household app).
     recipe_titles = session.exec(
         select(Recipe.title)
         .join(RecipeIngredientLink, RecipeIngredientLink.recipe_id == Recipe.id)
