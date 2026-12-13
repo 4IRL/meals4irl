@@ -12,6 +12,7 @@ from . import meal_plan  # noqa: F401
 from . import user  # noqa: F401
 from . import daily_note  # noqa: F401
 from . import grocery_list_item  # noqa: F401
+from . import pantry_restock  # noqa: F401
 
 from .ingredient import Ingredient
 from .pantry import PantryItem
@@ -57,3 +58,4 @@ from .grocery_list_item import (
     GroceryListItemPublic,
     GroceryListItemUpdate,
 )
+from .pantry_restock import PantryRestock
