@@ -461,9 +461,9 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
 - [x] Run `npx vitest run frontend/components/Pantry`, `npm run typecheck` and `npm run lint`. All
   must be green.
 
-### 6. One Save: pantry PUT, then the product step; U6/U7/U9/U13 (TDD)
+### 6. One Save: pantry PUT, then the product step; U6/U7/U9/U13 (TDD) - COMPLETE (2026-12-13)
 **To-do:**
-- [ ] Red, in `Pantry.test.tsx`:
+- [x] Red, in `Pantry.test.tsx`:
   - Change `renderPantry` (L187-191) to `async function renderPantry(checkDBForIngredient =
     vi.fn().mockResolvedValue(0)) { const result = render(<Pantry
     checkDBForIngredient={checkDBForIngredient} />); await screen.findByText('Ragu Sauce'); return {
@@ -568,7 +568,7 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
   ingredient and block even a qty-only save. This is unreachable in practice: the FK blocks deleting
   a linked ingredient, and `_Pantry` loads ingredients in the same fetch as the rows. If it ever
   happens, the user can pick the ingredient or 'No ingredient'.
-- [ ] Green, in `EditPantryItemModal.tsx`:
+- [x] Green, in `EditPantryItemModal.tsx`:
   - Destructure `checkDBForIngredient` from the props, and add `buildPayload` to the
     `useProductEditFields` destructuring.
   - Extend the `@/lib/productSave` import to `{ addSavedNote, asSentence, errorReason,
@@ -588,7 +588,7 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
     reload after a write that landed). `setSaving(false)`.
   - The `Could not update pantry item` message for a pantry failure replaces today's bare
     `err.message`.
-- [ ] U6/U9 in `EditPantryItemModal.tsx` (read `AttachBarcodeModal.tsx` L37-69 and
+- [x] U6/U9 in `EditPantryItemModal.tsx` (read `AttachBarcodeModal.tsx` L37-69 and
   `ConfirmDialog.tsx` L51-62 first):
   - Set `disabled={saving}` on the X and Cancel buttons, and add `disabled:opacity-50` to both
     classNames (the Save button already has it).
@@ -611,7 +611,7 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
   - Focus return: copy `AttachBarcodeModal`'s `openerRef` (`useRef<HTMLElement | null>(
     document.activeElement instanceof HTMLElement ? document.activeElement : null)`) and its
     cleanup effect that calls `opener.focus()` when `opener?.isConnected`, with its comment.
-- [ ] Run `npx vitest run frontend/components/Pantry` (it includes
+- [x] Run `npx vitest run frontend/components/Pantry` (it includes
   `ScanModal/__tests__/ScanModal.test.tsx`, which now imports the moved helpers), `npm run
   typecheck` and `npm run lint`. All must be green.
 
@@ -695,6 +695,12 @@ worktree's own database (Review pass 2 DD-6).
 - Step 5 (2026-12-13): Red confirmed (4 new tests failed against the stock-only modal; 44 passed).
   Green: `npx vitest run frontend/components/Pantry` 4 files, 178/178 tests; typecheck 0 errors;
   lint 0 errors, 0 warnings.
+- Step 6 (2026-12-13): Red confirmed: 14 new/updated tests failed against Step 5; **qty-only edit**
+  and **U9 Escape with the listbox open** passed as predicted (the listbox Escape needed no
+  `defaultPrevented` guard). Green: `npx vitest run frontend/components/Pantry` 4 files, 193/193
+  tests (ScanModal.test uses the moved `@/test-utils/ingredientLinkQueries` helpers); typecheck 0
+  errors; lint 0 errors, 0 warnings. The earlier "_(unverified: no node_modules in worktree)_"
+  notes in Step 6 are now verified.
 
 ## Status
 finished: false
