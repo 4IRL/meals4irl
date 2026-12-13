@@ -173,7 +173,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F14 — Restock on check-off** ★FOCUS | pending | `feature/grocery-restock` | — |
+| **F14 — Restock on check-off** ★FOCUS | in-progress | `feature/grocery-restock` | — |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |
 | **F17 — Deploy-on-merge** | pending | `feature/deploy-on-merge` | — |
