@@ -562,6 +562,24 @@ describe('Pantry row actions', () => {
         // The add itself succeeded: no action error.
         expect(screen.queryByText('refetch down')).not.toBeInTheDocument();
     });
+
+    it('skips the grocery reload when the add settles after unmount', async () => {
+        const { unmount } = await renderPantry();
+        const deferred = createDeferred<GroceryListItem>();
+        mockedGrocery.createGroceryItem.mockReturnValueOnce(deferred.promise);
+
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        );
+        expect(mockedGrocery.createGroceryItem).toHaveBeenCalledWith({ product_id: 1, qty: 1 });
+        unmount();
+        await act(async () => {
+            deferred.resolve(productLine(sauceProduct));
+        });
+
+        // Only the initial load: _Pantry's mountedRef guard skips the reload.
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('fetchPantry race guard', () => {
@@ -1058,6 +1076,38 @@ describe('Edit modal product store and ingredient', () => {
         const dialog = screen.getByRole('dialog', { name: 'Edit Ragu Sauce' });
         expect(dialog.tagName).toBe('DIV');
         expect(dialog).toContainElement(heading.closest('form'));
+    });
+
+    it('row actions still work after a product edit', async () => {
+        await openEditModal();
+        const storeSelect = await screen.findByLabelText(/^Store$/);
+
+        fireEvent.change(storeSelect, { target: { value: '3' } });
+        saveChanges();
+
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {
+                ingredient_id: 7,
+                store_id: 3,
+                storeOrder: null
+            })
+        );
+        await waitForModalClose();
+
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        );
+        await waitFor(() =>
+            expect(mockedGrocery.createGroceryItem).toHaveBeenCalledWith({ product_id: 1, qty: 1 })
+        );
+        // The initial load plus the post-add refetch; the edit save reloads no grocery list.
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        // sauceProduct has no barcode, so the attach action stays on its row, enabled once busy clears.
+        await waitFor(() =>
+            expect(
+                screen.getByRole('button', { name: 'Attach barcode: Ragu Sauce' })
+            ).toBeEnabled()
+        );
     });
 });
 

@@ -615,9 +615,9 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
   `ScanModal/__tests__/ScanModal.test.tsx`, which now imports the moved helpers), `npm run
   typecheck` and `npm run lint`. All must be green.
 
-### 7. Row actions stay working, and the Pantry unmount-mid-add test (DD-5)
+### 7. Row actions stay working, and the Pantry unmount-mid-add test (DD-5) - COMPLETE (2026-12-13)
 **To-do:**
-- [ ] In `Pantry.test.tsx`, inside the 'Edit modal product store and ingredient' describe (so its
+- [x] In `Pantry.test.tsx`, inside the 'Edit modal product store and ingredient' describe (so its
   `beforeEach` supplies `getStores` `[costco]` and the `updateProduct` implementation), add 'row
   actions still work after a product edit'. Open the pencil, await the Store select, choose Costco
   and save. Expect `updateProduct(1, { ingredient_id: 7, store_id: 3, storeOrder: null })` and wait
@@ -626,7 +626,7 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
   `createGroceryItem({ product_id: 1, qty: 1 })`. Then confirm `screen.getByRole('button', { name:
   'Attach barcode: Ragu Sauce' })` is still shown (`sauceProduct` has no barcode). The existing
   'Pantry row actions' and 'Pantry attach barcode' describes must stay green unchanged.
-- [ ] Add the #61 unmount-mid-add test (Review DD-2), reusing Step 6's `renderPantry` return value:
+- [x] Add the #61 unmount-mid-add test (Review DD-2), reusing Step 6's `renderPantry` return value:
   `const { unmount } = await renderPantry();`. `const deferred = createDeferred<GroceryListItem>();
   mockedGrocery.createGroceryItem.mockReturnValueOnce(deferred.promise);` (the module-scope helper
   Step 5 hoisted). Click `await screen.findByRole('button', { name: 'Add to Grocery List: Ragu
@@ -635,8 +635,8 @@ Until Step 6, Save ignores the product fields; this is an intermediate, unpushed
   act(async () => { deferred.resolve(productLine(sauceProduct)); })`). Assert `getGroceryItems` was
   called exactly once (the initial load): without `_Pantry`'s `mountedRef` guard (L197) the reload
   would make it twice. No console assertion (React 19 does not warn on a state update after
-  unmount). _(unverified: no node_modules in worktree)_
-- [ ] Run `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx`, `npm run typecheck`
+  unmount).
+- [x] Run `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx`, `npm run typecheck`
   and `npm run lint`. All must be green.
 
 ### 8. Verify All Tests Pass
@@ -701,6 +701,14 @@ worktree's own database (Review pass 2 DD-6).
   tests (ScanModal.test uses the moved `@/test-utils/ingredientLinkQueries` helpers); typecheck 0
   errors; lint 0 errors, 0 warnings. The earlier "_(unverified: no node_modules in worktree)_"
   notes in Step 6 are now verified.
+- Step 7 (2026-12-13): added 'row actions still work after a product edit' (edit-modal describe)
+  and 'skips the grocery reload when the add settles after unmount' (Pantry row actions describe).
+  `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx` 65/65; typecheck 0 errors;
+  lint 0 errors, 0 warnings. Mutation check: deleting `_Pantry.tsx`'s post-add `mountedRef` guard
+  makes the unmount test fail (`getGroceryItems` called 2 times); file restored.
+  Review fixes: the unmount test asserts the add started before `unmount()`; the post-edit test
+  waits for the post-add grocery refetch, then asserts the Attach barcode button is enabled. Re-run
+  65/65, typecheck and lint clean.
 
 ## Status
 finished: false
