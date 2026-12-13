@@ -295,7 +295,7 @@ ORM row.
 Wire the service into the check/uncheck PUT, in its single commit.
 
 **To-do:**
-- [ ] Red: in `backend/tests/test_grocery_items_router.py`, add the session-based seed helpers
+- [x] Red: in `backend/tests/test_grocery_items_router.py`, add the session-based seed helpers
   `_seed_pantry(session, product_id, qty, lastStocked, listed=True, room_id=None) -> int` and
   `_pantry_rows(session, product_id) -> list[PantryItem]` (`session.expire_all()` first). Add
   an autouse-free fixture `today(monkeypatch)` that sets
@@ -343,7 +343,7 @@ Wire the service into the check/uncheck PUT, in its single commit.
     and after `session.rollback()` the line is still unchecked and no pantry row or record exists.
     This test guards the rollback path only (P3-DD-1); the single commit rests on the Green text,
     which places the restock inside the existing `try` before the one `session.commit()`.
-- [ ] Red: in `backend/tests/test_grocery_generate_router.py`, using its existing `_seed_sauce`
+- [x] Red: in `backend/tests/test_grocery_generate_router.py`, using its existing `_seed_sauce`
   (a 50 fl oz need against a 24 fl oz Product), `_seed_line`, `_generate`, `_list` and `WEEK`,
   add two tests that also monkeypatch `routers.grocery_items._today` to return
   `date(2026, 12, 13)` (import `PantryRestock` from `models.pantry_restock`):
@@ -357,14 +357,14 @@ Wire the service into the check/uncheck PUT, in its single commit.
     (`reset == [line_id]`, qty 2); check it off again (pantry qty 3); `PUT {"checked": False}`:
     the pantry row is back to qty 1, and `session.exec(select(PantryRestock))` returned exactly
     one record for the line just before the Undo and none after.
-- [ ] Run `cd backend && .venv/bin/pytest tests/test_grocery_items_router.py
+- [x] Run `cd backend && .venv/bin/pytest tests/test_grocery_items_router.py
   tests/test_grocery_generate_router.py` and confirm the restock, reversal (Undo),
   ignored-fields, 422/409, stale-record and generate tests fail: each asserts a pantry write
   right after a check-off, which nothing makes yet (tests that take the `today` fixture or patch
   `_today` error until `_today` exists). The no-pantry-write guards (repeated check-off,
   ingredient line alone, uncheck with no record, manual re-add, atomicity) already pass and are
   regression guards.
-- [ ] Green: in `backend/routers/grocery_items.py`:
+- [x] Green (COMPLETE 2026-12-13): in `backend/routers/grocery_items.py`:
   - add `def _today() -> date: return date.today()` near the top (comment: monkeypatched in tests);
   - import `PantryRestock` from `models.pantry_restock` and `RestockRecord`, `StockRowState`,
     `plan_restock`, `plan_reversal` from `services.pantry_restock`;
@@ -404,7 +404,7 @@ Wire the service into the check/uncheck PUT, in its single commit.
     on `was_checked and not db_item.checked`: `_reverse_restock(session, db_item)`.
   - Leave `create_grocery_item` and `_apply_plan` unchanged: they never reverse (DD-2). Add a
     one-line comment at each `checked = False` saying so.
-- [ ] Run the two test files, then the whole backend suite (`cd backend && .venv/bin/pytest`).
+- [x] Run the two test files, then the whole backend suite (`cd backend && .venv/bin/pytest`).
   Confirm everything passes with only the 5 expected skips.
 
 ### 5. Frontend: types and API

@@ -19,6 +19,7 @@ from models.grocery_list_item import (
 from models.ingredient import Ingredient
 from models.meal_plan import MealPlan
 from models.pantry import PantryItem
+from models.pantry_restock import PantryRestock
 from models.product import Product
 from models.recipe_ingredient import RecipeIngredientLink
 from routers._utils import apply_update, is_fk_violation
@@ -32,12 +33,18 @@ from services.grocery_generation import (
     StockRow,
     plan_generation,
 )
+from services.pantry_restock import RestockRecord, StockRowState, plan_restock, plan_reversal
 
 router = APIRouter(tags=["grocery_items"])
 
 # Request-only fields of GroceryListItemUpdate, read by the check-off restock
 # (F14); they are never set on the GroceryListItem row.
 RESTOCK_FIELDS = frozenset({"restock_product_id", "restockQty"})
+
+
+def _today() -> date:
+    # The check-off restock's "today"; monkeypatched in tests.
+    return date.today()
 
 
 def _integrity_detail(exc: IntegrityError) -> str:
@@ -184,6 +191,7 @@ def _apply_plan(session: Session, plan: GenerationPlan, lines_by_id: dict[int, G
             line = lines_by_id[write.line_id]
             line.qty = write.qty
             if write.kind == "reset":
+                # A generate reset never reverses the line's restock (DD-2).
                 line.checked = False
                 line.source = grocerySourceEnum.GENERATED
                 if line.ingredient_id is not None:
@@ -244,6 +252,7 @@ def create_grocery_item(*, session: Session = Depends(get_session), grocery_item
         # re-shows a line that was already checked off as bought.
         db_item.qty = grocery_item.qty
         db_item.unit = grocery_item.unit
+        # A manual re-add never reverses the line's restock (DD-2).
         db_item.checked = False
         db_item.source = grocerySourceEnum.MANUAL
     else:
@@ -258,6 +267,72 @@ def create_grocery_item(*, session: Session = Depends(get_session), grocery_item
         raise HTTPException(status_code=409, detail=_integrity_detail(exc)) from exc
 
 
+def _stock_rows(session: Session, product_id: int) -> list[StockRowState]:
+    """Every pantry row of the Product, listed or archived, as restock inputs."""
+    rows = session.exec(select(PantryItem).where(PantryItem.product_id == product_id)).all()
+    return [StockRowState.model_validate(row, from_attributes=True) for row in rows]
+
+
+def _drop_restock_record(session: Session, line_id: int) -> None:
+    """Delete any earlier restock record of the line, then flush.
+
+    The flush is required: within one flush SQLAlchemy emits INSERTs before
+    DELETEs, so a new record for the same line would trip the UNIQUE
+    `grocery_item_id`.
+    """
+    for record in session.exec(select(PantryRestock).where(PantryRestock.grocery_item_id == line_id)).all():
+        session.delete(record)
+    session.flush()
+
+
+def _restock(session: Session, line: GroceryListItem, product_id: int, qty: float) -> None:
+    """Stock `qty` containers of the Product and record it for Undo; no commit."""
+    plan = plan_restock(_stock_rows(session, product_id), qty, _today())
+    if plan.kind == "create":
+        pantry_item = PantryItem(
+            product_id=product_id, qty=plan.qty, lastStocked=plan.lastStocked, listed=True, room_id=None
+        )
+        session.add(pantry_item)
+        session.flush()
+    else:
+        # Already in the identity map from _stock_rows's select.
+        pantry_item = session.get(PantryItem, plan.pantry_item_id)
+        assert pantry_item is not None
+        pantry_item.qty = plan.qty
+        pantry_item.listed = plan.listed
+        pantry_item.lastStocked = plan.lastStocked
+    session.add(
+        PantryRestock(
+            grocery_item_id=line.id,
+            pantry_item_id=pantry_item.id,
+            # The bought count, never plan.qty (the row's new total).
+            qtyAdded=qty,
+            created=plan.created,
+            priorQty=plan.priorQty,
+            priorListed=plan.priorListed,
+            priorLastStocked=plan.priorLastStocked,
+        )
+    )
+
+
+def _reverse_restock(session: Session, line: GroceryListItem) -> None:
+    """Undo the line's recorded restock and delete the record; no commit."""
+    record = session.exec(select(PantryRestock).where(PantryRestock.grocery_item_id == line.id)).first()
+    if record is None:
+        return
+    # The record's FK cascades from its pantry row, so the row exists.
+    pantry_item = session.get(PantryItem, record.pantry_item_id)
+    assert pantry_item is not None
+    plan = plan_reversal(
+        RestockRecord.model_validate(record, from_attributes=True),
+        StockRowState.model_validate(pantry_item, from_attributes=True),
+    )
+    pantry_item.qty = plan.qty
+    pantry_item.listed = plan.listed
+    pantry_item.lastStocked = plan.lastStocked
+    session.delete(record)
+
+
 # No single-item GET /grocery_item/{id}, unlike the other routers: F12 and F13 read the list.
 @router.put("/grocery_item/{grocery_item_id}", response_model=GroceryListItemPublic)
 def update_grocery_item(
@@ -270,8 +345,18 @@ def update_grocery_item(
     if not db_item:
         raise HTTPException(status_code=404, detail="Grocery item not found.")
     changes = grocery_item_data.model_dump(exclude_unset=True)
+    was_checked = db_item.checked
     if "unit" in changes and db_item.product_id is not None:
         raise HTTPException(status_code=422, detail="Product lines have no unit.")
+    if "restock_product_id" in changes and db_item.product_id is not None:
+        raise HTTPException(status_code=422, detail="Product lines restock their own Product.")
+    checking_off = not was_checked and changes.get("checked") is True
+    if (
+        checking_off
+        and "restock_product_id" in changes
+        and session.get(Product, changes["restock_product_id"]) is None
+    ):
+        raise HTTPException(status_code=409, detail="Referenced product or ingredient does not exist.")
     apply_update(db_item, grocery_item_data, exclude=RESTOCK_FIELDS)
     if changes.keys() & {"qty", "unit"}:
         # A quantity the user touched is user-owned, so generation (F12) never
@@ -279,6 +364,15 @@ def update_grocery_item(
         db_item.source = grocerySourceEnum.MANUAL
     try:
         session.add(db_item)
+        # The restock or its reversal shares the check-off's single commit (F14).
+        if checking_off:
+            _drop_restock_record(session, db_item.id)
+            if db_item.product_id is not None:
+                _restock(session, db_item, db_item.product_id, db_item.qty)
+            elif "restock_product_id" in changes:
+                _restock(session, db_item, changes["restock_product_id"], changes["restockQty"])
+        elif was_checked and changes.get("checked") is False:
+            _reverse_restock(session, db_item)
         session.commit()
         session.refresh(db_item)
         return db_item

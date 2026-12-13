@@ -9,6 +9,7 @@ from models.grocery_list_item import GroceryListItem
 from models.ingredient import Ingredient
 from models.meal_plan import MealPlan
 from models.pantry import PantryItem
+from models.pantry_restock import PantryRestock
 from models.product import Product
 from models.recipe import Recipe
 from models.recipe_ingredient import RecipeIngredientLink
@@ -521,3 +522,50 @@ def test_generate_select_count_is_independent_of_written_lines(client, session: 
     assert three_write_body["reset"] == [reset]
     assert all(line["product_id"] is not None for line in three_write_body["lines"])
     assert three_write_selects == one_write_selects
+
+
+def _patch_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("routers.grocery_items._today", lambda: date(2026, 12, 13))
+
+
+def _check(client, line_id: int, checked: bool) -> None:
+    response = client.put(f"/grocery_item/{line_id}", json={"checked": checked})
+    assert response.status_code == 200, response.text
+
+
+def test_checked_off_product_line_is_not_reset_after_restock(client, session: Session, monkeypatch):
+    _patch_today(monkeypatch)
+    _, product_id = _seed_sauce(session)
+    body = _generate(client)
+    assert [(line["product"]["id"], line["qty"]) for line in body["lines"]] == [(product_id, 3)]
+    line_id = body["lines"][0]["id"]
+    _check(client, line_id, True)
+    # 3 listed containers (72 fl oz) now cover the 50 fl oz need.
+    assert _generate(client)["reset"] == []
+    assert [line["checked"] for line in _list(client)] == [True]
+
+
+def test_recheck_after_reset_reverses_only_the_second_restock(client, session: Session, monkeypatch):
+    _patch_today(monkeypatch)
+    _, product_id = _seed_sauce(session)
+    line_id = _seed_line(session, product_id=product_id, qty=1, source=grocerySourceEnum.MANUAL)
+
+    def pantry_qtys() -> list[float]:
+        session.expire_all()
+        return [row.qty for row in session.exec(select(PantryItem).where(PantryItem.product_id == product_id)).all()]
+
+    def records() -> list[PantryRestock]:
+        session.expire_all()
+        return list(session.exec(select(PantryRestock).where(PantryRestock.grocery_item_id == line_id)).all())
+
+    _check(client, line_id, True)
+    assert pantry_qtys() == [1]  # 24 fl oz: a shortfall remains
+    body = _generate(client)
+    assert body["reset"] == [line_id]
+    assert body["lines"][0]["qty"] == 2
+    _check(client, line_id, True)
+    assert pantry_qtys() == [3]
+    assert len(records()) == 1
+    _check(client, line_id, False)
+    assert pantry_qtys() == [1]
+    assert records() == []
