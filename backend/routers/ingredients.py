@@ -10,6 +10,8 @@ from models.ingredient import (
     IngredientPublic,
     IngredientUpdate,
 )
+from models.recipe import Recipe
+from models.recipe_ingredient import RecipeIngredientLink
 from routers._utils import apply_update
 from services.unit_conversion import convert_quantity
 
@@ -19,11 +21,11 @@ router = APIRouter(tags=["ingredients"])
 # Ingredient has no UNIQUE column and no outbound FKs, so create/update cannot raise IntegrityError from
 # user-supplied data and need no try/except 409 branch (see IngredientBase docstring). Delete is different:
 # RecipeIngredientLink, Product, GroceryListItem and RecipeIngredientSubstitute (substitute_id) FK INTO
-# Ingredient. Product blocks the delete, so commit() on delete can raise IntegrityError (409 below).
-# RecipeIngredientLink rows go through the ORM M2M secondary (a SQL DELETE); the DB's ON DELETE CASCADE then
-# removes their RecipeIngredientSubstitute rows (via recipe_ingredient_id), as it removes GroceryListItem rows
-# and the RecipeIngredientSubstitute rows naming this ingredient as the substitute (FK enforcement is on
-# project-wide; see database.enable_sqlite_foreign_keys).
+# Ingredient. A recipe line whose main ingredient this is blocks the delete with a 409 naming the recipes,
+# checked before any write (F40). A Product blocks it through the FK, so commit() on delete can raise
+# IntegrityError (409 below). GroceryListItem rows and the RecipeIngredientSubstitute rows naming this
+# ingredient as the substitute are removed by ON DELETE CASCADE (FK enforcement is on project-wide; see
+# database.enable_sqlite_foreign_keys).
 @router.post("/ingredient", response_model=IngredientPublic)
 def create_ingredient(*, session: Session = Depends(get_session), ingredient: IngredientCreate):
     db_ingredient = Ingredient.model_validate(ingredient)
@@ -108,6 +110,19 @@ def delete_ingredient(*, session: Session = Depends(get_session), ingredient_id:
     ingredient = session.get(Ingredient, ingredient_id)
     if not ingredient:
         raise HTTPException(status_code=404, detail="Ingredient not found.")
+    recipe_titles = session.exec(
+        select(Recipe.title)
+        .join(RecipeIngredientLink, RecipeIngredientLink.recipe_id == Recipe.id)
+        .where(RecipeIngredientLink.ingredient_id == ingredient_id)
+        .distinct()
+        .order_by(Recipe.title)
+    ).all()
+    if recipe_titles:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Ingredient is used by recipes: {', '.join(recipe_titles)}. "
+            "Replace it on those recipes before deleting it.",
+        )
     session.delete(ingredient)
     try:
         session.commit()

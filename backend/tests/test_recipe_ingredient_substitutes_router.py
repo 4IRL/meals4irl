@@ -437,9 +437,13 @@ def test_deleting_substitute_ingredient_removes_its_rows(
 
     assert _stored_pairs(session) == [(line_id, margarine_id)]
     assert _listed_ids(client, recipe_id, line_id) == [margarine_id]
+    recipe_response = client.get(f"/recipe/{recipe_id}")
+    assert recipe_response.status_code == 200
+    recipe_lines = recipe_response.json()["recipeIngredients"]
+    assert [line["ingredient"]["id"] for line in recipe_lines] == [oil_id]
 
 
-def test_deleting_line_ingredient_removes_its_rows(
+def test_deleting_line_ingredient_is_blocked_and_keeps_its_rows(
     client: TestClient, session: Session, recipe_kind_id: int
 ) -> None:
     oil_id = _create_ingredient(client, "oil")
@@ -452,6 +456,8 @@ def test_deleting_line_ingredient_removes_its_rows(
     assert client.post(_substitute_url(recipe_id, oil_line_id, butter_id)).status_code == 200
     assert client.post(_substitute_url(recipe_id, flour_line_id, almond_flour_id)).status_code == 200
 
-    assert client.delete(f"/ingredient/{oil_id}").status_code == 200
+    assert client.delete(f"/ingredient/{oil_id}").status_code == 409
 
-    assert _stored_pairs(session) == [(flour_line_id, almond_flour_id)]
+    assert _stored_pairs(session) == sorted(
+        [(oil_line_id, butter_id), (flour_line_id, almond_flour_id)]
+    )
