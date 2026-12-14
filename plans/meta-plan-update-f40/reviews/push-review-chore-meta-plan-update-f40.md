@@ -43,3 +43,26 @@ No stale rows or sections; remaining F32/F33/F14 mentions describe shipped work;
 - [x] **Name the modals that lack `aria-modal`** — `plans/META-PLAN.md` Deferred follow-ups — Done before push.
 
 6b: 0 misses
+
+## Review 3
+Generated: 2026-12-13 22:24
+Comparison: origin/chore/meta-plan-update-f40 1ae8f5b..5ecd943
+Verdict: **PUSHED WITH MINOR FINDINGS**
+Mode: docs-only
+
+### Results by Reviewer
+
+#### 2. Correctness — PASS
+All ten freeze-header SHA/PR pairs match the merge commits on `main`. The harvested counts match each source review's open items (59 total; one F10 item is ticked as resolved in F32). Source links and every cited plan path resolve. F43's Backlog row, tally (40), ledger row, section and diagram agree, and Next F-ID is F44. The ticked leftover-notice item holds in `_MealPlanner.tsx`.
+- minor: the F10 section shows 12 open of the source's 13 because one item was resolved in F32; the inline note explains it.
+
+#### 5. Completeness & Cleanup — PASS
+No live reference to the ten old plan paths remains. Every moved unit has its freeze header and no `tmp/`. F43 appears everywhere a feature normally does.
+- minor: PUSH-REVIEW-FINDINGS.md's header counts ("Open at verification: …") cover only the 2026-10-18 verification; the same paragraph already says later harvests were not re-verified.
+
+### To-Do: Required Changes
+
+- [x] **Leave the F10 section's open count as is** — `plans/PUSH-REVIEW-FINDINGS.md` — the resolved-in-F32 note on the ticked item explains the difference. *(no change needed)*
+- [x] **Leave the header's verification counts as is** — `plans/PUSH-REVIEW-FINDINGS.md` — they are dated to the 2026-10-18 verification by the same paragraph. *(no change needed)*
+
+6b: 0 misses (Review 2's range 4f204b7..1ae8f5b is not touched by these findings)
