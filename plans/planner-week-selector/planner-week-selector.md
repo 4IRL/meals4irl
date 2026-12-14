@@ -290,7 +290,7 @@ The 5-minute idle reset, ported from chores4irl, plus the DOM probe it skips on 
 One hook owning the week offset, today and the idle reset; M4I will call it in step 6.
 
 **To-do:**
-- [ ] Red: create `frontend/hooks/__tests__/usePlannerWeek.test.ts` (`renderHook`, full fake
+- [x] Red: create `frontend/hooks/__tests__/usePlannerWeek.test.ts` (`renderHook`, full fake
   timers, `vi.setSystemTime(new Date(2026, 11, 16, 12))`, a Wednesday). Cases: initial
   `offset` 0, `isCurrent` true, `toDateKey(start)` `'2026-12-13'`, `label` "Dec 13–19";
   `next()` → offset 1, start `'2026-12-20'`, `isCurrent` false; `previous()` twice from 0 →
@@ -314,7 +314,7 @@ One hook owning the week offset, today and the idle reset; M4I will call it in s
   `const previous = result.current.start`, advance exactly `60_000` ms inside `act`, then
   `expect(result.current.start).toBe(previous)` and `toDateKey(result.current.start)` is still
   `'2026-12-13'` (a `useMemo` keyed on `[today, offset]` fails this). Confirm it fails.
-- [ ] Green: create the hook:
+- [x] Green: create the hook:
   ```ts
   export type PlannerWeek = {
       start: Date;          // local midnight of the selected Sunday; identity-stable per week
@@ -335,7 +335,7 @@ One hook owning the week offset, today and the idle reset; M4I will call it in s
   `const reset = useCallback(() => setOffset(0), []);` `useIdleReset({ onIdle: reset });`
   `const label = formatWeekRange(start, today);` return `useMemo(() => ({ start, offset, isCurrent: offset === 0, label, previous, next, reset }), [start, offset, label, previous, next, reset])`.
   Comment: the offset lives in M4I's render tree so it survives tab switches; nothing persists
-  it, so a reload starts at the current week. Confirm the test passes. `npm run typecheck && npm run lint` stay clean.
+  it, so a reload starts at the current week. Confirm the test passes. `npm run typecheck && npm run lint` stay clean. - COMPLETE (2026-12-13)
 
 ### 5. Sequence-guarded meal-plan loading (DD-4)
 Make every meal-plan fetch safe against late responses before the week can change, still using
