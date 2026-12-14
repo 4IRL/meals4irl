@@ -182,7 +182,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F17 — Deploy-on-merge** | pending | `feature/deploy-on-merge` | — |
 | **F21 — Planner outside-click via refs** | pending | `feature/planner-outside-click` | — |
 | **F22 — Permanent founding user** | pending | `feature/founding-user` | — |
-| **F23 — Recipe ingest format** ★FOCUS | pending | `feature/recipe-format` | — |
+| **F23 — Recipe ingest format** ★FOCUS | in-progress | `feature/recipe-format` | — |
 | **F24 — Recipe draft review → save** | pending | `feature/recipe-draft-review` | — |
 | **F25 — Ingest: pasted text** | pending | `feature/ingest-text` | — |
 | **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
