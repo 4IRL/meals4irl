@@ -692,7 +692,7 @@ Fill `ingredientId` on an exact unique match and give the route a session.
 Add the TS contract so F24 builds against it.
 
 **To-do:**
-- [ ] Create `frontend/types/RecipeDraftTypes.ts` (2-space indent like `MealPlanTypes.ts`, `export interface` / `export type`, header comment
+- [x] Create `frontend/types/RecipeDraftTypes.ts` (2-space indent like `MealPlanTypes.ts`, `export interface` / `export type`, header comment
   `// Wire mirror of backend \`RecipeDraftResponse\` (backend/services/recipe_draft.py); spec: docs/recipe-format.md`). Import
   `IngredientLineUnit` and `TextSegment` from `@/types/MealPlanTypes` (`IngredientLineUnit` is `typeof ingredientLineUnitOptions[number]`,
   the line-unit vocabulary). Declare:
@@ -709,13 +709,13 @@ Add the TS contract so F24 builds against it.
   `export interface DraftWarning { code: DraftWarningCode; message: string; path: string | null }`
   `export interface RecipeDraft { title: string | null; notes: string | null; recipeKindId: number | null; recipeYield: DraftYield | null; times: DraftTimes | null; sources: DraftSource[]; recipeIngredients: DraftIngredientLine[]; instructions: DraftInstruction[]; warnings: DraftWarning[] }`
   `export interface RecipeDraftRequest { rawText: string }`.
-  Nullable fields are `T | null`, not optional, because the backend always serializes every key (`model_dump` includes `None`).
-- [ ] Create `frontend/types/__tests__/RecipeDraftTypes.test.ts` (header `// @vitest-environment node`, import `describe/it/expect` from
+  Nullable fields are `T | null`, not optional, because the backend always serializes every key (`model_dump` includes `None`). - COMPLETE (2026-12-14)
+- [x] Create `frontend/types/__tests__/RecipeDraftTypes.test.ts` (header `// @vitest-environment node`, import `describe/it/expect` from
   `vitest`): a `const sourdough = { … } satisfies RecipeDraft` literal copied from the Step 6 sourdough JSON (first three ingredient lines, since
   instruction 0 refs index 2, and the first instruction are enough, plus empty `sources`/`warnings`), and tests that every ref's `ingredientIndex` is `< recipeIngredients.length` and
   that the `DraftWarningCode` list, held as a `const codes = [...] as const satisfies readonly DraftWarningCode[]`, has the 5 codes (mirrors
-  `test_warning_codes`).
-- [ ] In the same test file, check every interface's keys against the pinned backend schema (R1-DD-12): import the Step 3 snapshot
+  `test_warning_codes`). - COMPLETE (2026-12-14)
+- [x] In the same test file, check every interface's keys against the pinned backend schema (R1-DD-12): import the Step 3 snapshot
   with a relative JSON import, `import schema from '../../../backend/tests/snapshots/recipe_draft_schema.json';` (the
   `frontend/__tests__/viteConfig.test.ts` import of `../../package.json` is the precedent; `shared/tsconfig.app.json`'s
   `moduleResolution: "bundler"` resolves it with no tsconfig change). For each of `DraftMeasure`, `DraftIngredientLine`,
@@ -726,8 +726,10 @@ Add the TS contract so F24 builds against it.
   either side then fails typecheck (`satisfies`) or this test. Check the closed vocabularies against the snapshot too
   (R2-DD-15): `[...codes].sort()` equals `[...schema.response.$defs.draftWarningCodeEnum.enum].sort()`, and
   `const kinds = ["text", "url", "video", "image"] as const satisfies readonly DraftSourceKind[]`, sorted, equals
-  `[...schema.response.$defs.DraftSource.properties.kind.enum].sort()`.
-- [ ] Verify, from the repo root: `npm run typecheck && npx vitest run frontend/types/__tests__/RecipeDraftTypes.test.ts && npm run lint` all pass.
+  `[...schema.response.$defs.DraftSource.properties.kind.enum].sort()`. - COMPLETE (2026-12-14)
+- [x] Verify, from the repo root: `npm run typecheck && npx vitest run frontend/types/__tests__/RecipeDraftTypes.test.ts && npm run lint` all pass. - COMPLETE (2026-12-14): typecheck 0 errors, 4/4 tests, lint clean; full vitest 54 files / 807 tests passed
+  - Files written: `frontend/types/RecipeDraftTypes.ts`, `frontend/types/__tests__/RecipeDraftTypes.test.ts`.
+  - Step review fixes (all minor): test file re-indented to 4 spaces like the other frontend tests; added a `TextSegment` key check against `$defs.TextSegment` and a line-unit vocabulary check (`ingredientLineUnitOptions` vs the snapshot's mass/volume/count enums); a comment records the known limit that only key names, not types or nullability, are mirrored. Kept the plan's five-codes test (mirrors `test_warning_codes`) although the snapshot vocabulary check also covers it.
 
 ### 8. Docs and pointers
 **To-do:**
