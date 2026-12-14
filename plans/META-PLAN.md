@@ -57,7 +57,10 @@ and the recipe-editing track: F38 (ingredient-line editor) → F37 (substitute s
 (instruction editor), with F41 (grocery substitute suggestions) after F37. Phase 4's household
 deployment is F16 (go-live at `meals.milarachi.app`) → F42 (login, public access) and F17
 (deploy-on-merge); with F14 merged, F16 waits only on the external `homelab` step 1
-(`milarachi-factory` bootstrap). Phase 4's kiosk and PWA work, and the rest of Phases 5–6,
+(`milarachi-factory` bootstrap). Phase 4's mobile and kiosk usability track is F44 (Playwright
+visual harness) → F45 (Pantry + Utilities layout fixes) → F46 (swipe to edit/delete on touch),
+with F47 (mobile audit of the other screens) after F44; F44 runs between F23 and F24 (owner,
+2026-12-13). Phase 4's kiosk mode and PWA work, and the rest of Phases 5–6,
 get F-IDs through `/new-feature` when they come up. Phase 5's recipe ingestion is F23 (the
 format) → F24 (shared draft review → save flow) → F25–F28 (one source each: pasted text,
 website URLs, cooking videos, photos). F15, F21, F22 and F35 (Phase 6: per-day notes,
@@ -76,6 +79,9 @@ trip on a real phone. It takes three features in one hard chain, 7 points in all
 prerequisite in this repo:
 
 1. **F23** (M, ★FOCUS): the draft format spec and wire contract. Runnable now.
+   - Then **F44** (M, Phase 4, off the hard chain): the Playwright visual harness, run here by
+     owner choice (2026-12-13) so F24's phone-first review screen is checked on phone and kiosk
+     viewports as it is built, not retrofitted. ★FOCUS passes from F23 to F44, then to F24.
 2. **F24** (L): the draft review → save flow and the extractor seam. Needs F23.
 3. **F25** (M): pasted text through a Claude-backed parser. Needs F24, and `cond:` an Anthropic
    API key in the backend's environment. Without the key, `/recipe/draft` falls back to the
@@ -84,7 +90,7 @@ prerequisite in this repo:
 Off the MVP path: F24's soft preferences F38 and F39 (its review screen reuses their editors
 only if they have landed), the other sources F26–F28, and the share-sheet entry, which needs
 Phase 4's PWA (F24 risk (d): entry is in-app until then). F16 is not needed either: the phone
-check runs over `dev:lan` (Phase 2.5). The Backlog summary puts F23 → F24 → F25 first, so
+check runs over `dev:lan` (Phase 2.5). The Backlog summary puts F23 → F44 → F24 → F25 first, so
 `/run-feature` with no F-ID takes them in order, and ★FOCUS moves down this chain at each
 fold-back.
 
@@ -96,7 +102,7 @@ fold-back.
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F44`
+**Next F-ID:** `F48`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -125,6 +131,10 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F41** (added 2026-12-10): Grocery generation uses substitutes. (intake decisions 2026-12-10: suggest only: generation still adds the main ingredient, and a notice says when the pantry holds a substitute for that recipe line; the user decides whether to skip buying. Phase 3, after the recipe editing features.)
 - [ ] **F42** (added 2026-12-10): Capture the need to add login. Likely we can implement a similar Cloudflare methodology as `chores4irl`, serving only to authorized users. (intake decisions 2026-12-10: meals.milarachi.app becomes reachable from any browser through a Cloudflare Tunnel, with Cloudflare Access sign-in in front, and the app stays on the household server; sign-in is a gate only, not linked to the app's users; Phase 4, after F16. Login does not fix the Vite dev server serving the database files, since `dev:lan` traffic never passes through Cloudflare; F16 ends that.)
 - [ ] **F43** (added 2026-12-13): default selected color should update to one that does not match an already-existing store color after the user adds a store. No two stores should have the same color unless the user explicitly re-assigns it to the same color. (intake decisions 2026-12-13: the default comes from a fixed palette of visually distinct colors, the first one no store uses, with a generated distinct hue once the palette runs out; it applies on load and after every add or delete, not only after an add; a color the user explicitly picks that another store already uses is allowed, with a non-blocking hint naming that store; no backend uniqueness rule. Phase 3, effort S.)
+- [ ] **F44** (added 2026-12-13): Playwright visual harness so mobile and kiosk UI can be checked automatically: screenshot or screen-record during Playwright tests, on phone and kiosk viewports, to verify the mobile UI cleanup. (intake decisions 2026-12-13: phone emulation with touch on WebKit and Chromium plus a kiosk viewport; screenshots, video and traces go to a gitignored folder; geometric layout checks (no overlapping controls, no sideways overflow) are the gates, not pixel-diff snapshots; Playwright's `webServer` starts the backend and Vite in the same command; the backend runs against a throwaway seeded database, never `M4I.db`; reuse networks4irl's e2e setup; the enabler for F45–F47 and, later, a stronghold-wide "UI capture" Project fact for `/run-feature`; Phase 4; runs after F23 and before F24, owner 2026-12-13.)
+- [ ] **F45** (added 2026-12-13): the mobile UI needs cleaning up; Pantry buttons overlap or kick text to separate lines. Buttons overlap text on Utilities pane. (intake decisions 2026-12-13: Pantry rows and the Utilities pane (users, recipe kinds, rooms, stores); checked with F44's layout gates; Phase 4, after F44.)
+- [ ] **F46** (added 2026-12-13): On mobile and kiosk, edit and delete behaviors should emulate swipes seen in `chores4irl`, rather than buttons that take up precious real estate. (intake decisions 2026-12-13: port chores4irl's `SwipeableRow` and `useIsTouchDevice`: a swipe only reveals the action buttons and never acts by itself, hidden fallback buttons stay for keyboard and screen-reader users, and mouse-first devices keep today's buttons; Pantry rows and the Utilities lists only; the Groceries tab keeps its buttons by design, with no later reconciliation; Phase 4, after F45.)
+- [ ] **F47** (added 2026-12-13): Mobile-viewport audit of the remaining screens (Meals planner, Groceries, scan flow, modals) with F44's harness. (intake decisions 2026-12-13: the first slice of ROADMAP Phase 4's all-functions-on-mobile audit; records findings and fixes small layout defects, while anything larger enters through `/new-feature`; Phase 4, after F44.)
 
 ---
 
@@ -133,27 +143,31 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
 | ★ 1 | **F23** — Recipe ingest format (spec + draft contract) **[FOCUS]** | M | — | 5 |
-| 2 | **F24** — Recipe draft review → save flow + extractor seam | L | F23; soft: F38, F39 | 5 |
-| 3 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 4 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
-| 5 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
-| 6 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
-| 7 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
-| 8 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
-| 9 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
-| 10 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
-| 11 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 12 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
-| 13 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 14 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
-| 15 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 16 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 17 | **F22** — Permanent founding user | M | — | 6 |
-| 18 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 19 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 20 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 2 | **F44** — Playwright visual harness (phone + kiosk viewports, layout gates, screenshots) | M | — | 4 |
+| 3 | **F24** — Recipe draft review → save flow + extractor seam | L | F23; soft: F38, F39, F44 | 5 |
+| 4 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 5 | **F45** — Mobile layout fixes: Pantry rows + Utilities pane | S | F44 | 4 |
+| 6 | **F46** — Swipe to edit/delete on touch (Pantry + Utilities) | M | F45 | 4 |
+| 7 | **F47** — Mobile-viewport audit of the remaining screens | M | F44 | 4 |
+| 8 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 9 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
+| 10 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
+| 11 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
+| 12 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
+| 13 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
+| 14 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
+| 15 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 16 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
+| 17 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 18 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
+| 19 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 20 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 21 | **F22** — Permanent founding user | M | — | 6 |
+| 22 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 23 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 24 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 40 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 47 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -193,6 +207,10 @@ not on every reconcile.
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
 | **F43 — Distinct default store color** | pending | `feature/store-color-default` | — |
+| **F44 — Playwright visual harness** | pending | `feature/visual-harness` | — |
+| **F45 — Mobile layout fixes (Pantry + Utilities)** | pending | `feature/mobile-layout-fixes` | — |
+| **F46 — Swipe to edit/delete on touch** | pending | `feature/swipe-row-actions` | — |
+| **F47 — Mobile-viewport audit** | pending | `feature/mobile-audit` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -791,7 +809,8 @@ carries `restocked`, and `RestockDialog.tsx` shares `rowWritePending` and the ro
   (rollout record §4). Still without an F-ID: the kiosk experience (large-format planner,
   cook mode whose "mark cooked" decrement clamps pantry stock at zero and flags
   shortfalls, wake lock; hardware research in `plans/kiosk/research-kiosk-hardware.md`)
-  and the installable PWA with the all-functions-on-mobile audit.
+  and the installable PWA with the rest of the all-functions-on-mobile audit (its first
+  slice, a layout audit with F44's harness, is F47; F45 and F46 are mobile usability fixes).
 - **Recipe-sufficiency views** *(owner idea, 2026-10-13; enter through `/new-feature`)*: a
   per-recipe indicator in the planner's recipe-selection pane (do pantry + grocery list
   cover it?) and a minimizable recipe explorer on the pantry tab (recipes makeable from the
@@ -1259,7 +1278,8 @@ feature's planning.
 **Rank rationale.** Shared by F25–F28; without it no source can save anything.
 
 **Dependencies.** F23 (hard: the draft contract it renders and saves). Soft: F38 and F39,
-whose line and step editors the review screen can reuse.
+whose line and step editors the review screen can reuse, and F44, whose harness checks the
+mobile-first review screen on phone and kiosk viewports (owner order, 2026-12-13).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
@@ -1888,6 +1908,190 @@ phone). (c) Whether a delete should reset a create-row color the user picked by 
 
 ---
 
+## F44 — Playwright visual harness (phone + kiosk viewports) · Phase 4 · Effort M · (added 2026-12-13)
+
+**Goal.** Layout on phones and the kiosk is checked by machine, not only by eye
+([Feature list](#feature-list-intake-record)). A Playwright suite drives the real app on
+phone and kiosk viewports, fails on overlapping controls or sideways overflow, and saves
+screenshots (and video or traces on demand) that an agent or the owner can open. Owner
+decisions, 2026-12-13: phone emulation with touch on WebKit (closest to iOS Safari) and
+Chromium plus one kiosk viewport; geometric layout checks are the gates, never pixel-diff
+snapshots (brittle across machines); captures go to a gitignored folder; the backend runs
+against a throwaway seeded database, never `M4I.db`.
+
+**Rank rationale.** The enabler for F45–F47, which are verified with it. The owner placed it
+right after F23 and before F24 (2026-12-13) so F24's phone-first review screen is checked as
+it is built. It is also the pilot for a stronghold-wide "UI capture" Project fact in
+`/run-feature`, a global-skill change made later from a `~/Code` session once this lands.
+
+**Dependencies.** None.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -n "playwright" package.json` prints nothing.
+- `grep -n 'sqlite_file_name = "M4I.db"' backend/database.py` hits: the database path is
+  fixed today, and `SQL_ECHO` is the only environment variable.
+- Vitest's default include (`**/*.{test,spec}.?(c|m)[jt]s?(x)`) is in force: `vite.config.ts`
+  sets no `test.include`/`exclude`.
+
+**Expected end state** (repo-checkable):
+- `@playwright/test` as a root dev dependency, a root `playwright.config.ts` and an `e2e/`
+  folder (location left to the plan); a `npm run e2e` script. Projects: at least one iPhone-class
+  WebKit device, one Android-class Chromium device (both `hasTouch`, `isMobile`) and a kiosk
+  viewport (size from `plans/kiosk/research-kiosk-hardware.md`, or the plan picks one).
+- `webServer` starts the backend and Vite in the one Playwright command (a sandboxed command
+  has its own network, so a server from an earlier command is unreachable), the backend on a
+  throwaway SQLite file seeded by the existing seeders. The backend gains one explicit
+  database-path override for this (parsed per the env-var rules; default stays `M4I.db`);
+  CLAUDE.md's *Env* line and README document it. Nothing in the suite can open `M4I.db`.
+- A shared layout check, run on every tab (Meals, Pantry, Groceries, Utils) per project:
+  no two visible interactive elements' boxes intersect, and no page or row scrolls sideways
+  (`scrollWidth > clientWidth`). Known current defects (F45's) are marked expected-fail with
+  the F-ID that fixes them, so the suite is green on `main`.
+- Each test saves a full-page screenshot per viewport to the gitignored output folder;
+  video and traces are kept on failure (`retain-on-failure`). README says how to run it and
+  where the captures land.
+- Vitest does not collect the Playwright specs; typecheck and lint cover `e2e/`. The
+  Project facts `Verification` row is unchanged unless the plan adds `npm run e2e` to it
+  (decision (b)).
+- All suites green.
+
+**Test-suite deltas.** The new Playwright suite; a pytest for the database-path override
+(default and override); a test that the override never resolves to `M4I.db` in tests if the
+plan adds a guard.
+
+**Open risks / decisions.** (a) Reuse networks4irl's setup
+(`/home/rmila/Code/networks4irl/frontend/playwright.config.ts`,
+`/home/rmila/Code/networks4irl/backend/scripts/e2e_up.sh`), adapted from Postgres to a temp
+SQLite file. (b) Whether `npm run e2e` joins the `Verification` fact (every feature pays its
+run time) or runs only for UI features. (c) WebKit's Linux build needs system libraries;
+check `npx playwright install-deps` needs before relying on it, and that the cached browsers in
+`~/.cache/ms-playwright` match the pinned version. (d) Which elements count as "interactive"
+for the overlap check, and a tolerance for intentional overlaps (badges on buttons). (e) F42
+later puts Cloudflare Access in front of the API; its development setting must keep this suite
+running without Cloudflare.
+
+---
+
+## F45 — Mobile layout fixes: Pantry rows + Utilities pane · Phase 4 · Effort S · (added 2026-12-13)
+
+**Goal.** On a phone, Pantry rows and the Utilities pane read cleanly: no button overlaps
+text, and no row's text is pushed onto separate lines by its buttons
+([Feature list](#feature-list-intake-record)). Owner report, 2026-12-13: Pantry buttons overlap
+or kick text to separate lines; buttons overlap text on the Utilities pane.
+
+**Rank rationale.** The defects the owner hits in daily phone use; first user of F44's gates.
+Runs before F46, which reworks the same rows.
+
+**Dependencies.** F44 (hard: its layout gates verify the fix, and its expected-fail markers
+for these defects are removed here).
+
+**Sizing.** unscored (intake estimate S); split check pending.
+
+**Assumed starting state** = F44's *Expected end state*. Verify:
+- F44's suite marks the Pantry and Utilities overlap/overflow cases expected-fail, citing F45.
+- `frontend/components/Pantry/_Pantry.tsx` rows carry the Edit, restore and Archive (X)
+  buttons; `Utils/_Utils.tsx` (users, recipe kinds), `Utils/RoomManager.tsx` and
+  `Utils/StoreManager.tsx` rows carry Edit/Delete (X) buttons.
+
+**Expected end state** (repo-checkable):
+- F44's layout checks pass for Pantry and Utils on every phone and kiosk project, with the
+  expected-fail markers removed; screenshots in the plan's Status show the fixed rows.
+- Row text truncates or wraps by a deliberate rule (the plan states it) and never sits under
+  a button; buttons keep a usable touch target.
+- No behavior change: existing Vitest for Pantry and Utils pass unchanged except for markup
+  assertions the plan names. All suites green.
+
+**Test-suite deltas.** F44 markers removed; any Vitest markup updates.
+
+**Open risks / decisions.** (a) Truncate with ellipsis versus wrap for long product and
+store names. (b) F43 also edits `Utils/StoreManager.tsx`; run them one at a time, not in
+parallel worktrees.
+
+---
+
+## F46 — Swipe to edit/delete on touch (Pantry + Utilities) · Phase 4 · Effort M · (added 2026-12-13)
+
+**Goal.** On touch-first devices (phones and the kiosk), Pantry rows and the Utilities lists
+hide their edit and delete buttons behind a swipe, as chores4irl does, giving the row's text
+the full width ([Feature list](#feature-list-intake-record)). Owner decisions, 2026-12-13:
+Pantry rows and the Utilities lists only; the Groceries tab keeps its buttons by design and
+needs no later reconciliation.
+
+**Rank rationale.** Builds on F45's cleaned-up rows; the space it frees matters most on the
+phone. Verified with F44's touch-enabled projects.
+
+**Dependencies.** F45 (hard: the same rows). F44 through F45.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F45's *Expected end state*. Verify:
+- `grep -rn "react-swipeable\|SwipeableRow\|useIsTouchDevice" frontend package.json` prints
+  nothing.
+
+**Expected end state** (repo-checkable):
+- A shared `SwipeableRow` and `useIsTouchDevice` in `frontend/` (location left to the plan),
+  ported from chores4irl (`/home/rmila/Code/chores4irl/frontend/src/components/common/SwipeableRow.tsx`,
+  `/home/rmila/Code/chores4irl/frontend/src/hooks/useIsTouchDevice.ts`; `react-swipeable` as a new
+  dependency). Touch-first means `(pointer: coarse)`, so a mouse-first laptop with a
+  touchscreen keeps its buttons.
+- A swipe only reveals the row's action buttons; tapping one runs the action, which keeps
+  today's confirmation (Pantry's archive confirm, the managers' delete confirm). A swipe never
+  edits or deletes by itself. Hidden fallback buttons keep every action reachable by keyboard
+  and screen reader.
+- Applied to Pantry rows (Edit, restore, Archive) and the Utilities lists (users, recipe
+  kinds, rooms, stores). On a fine pointer every row looks and works as after F45.
+- F44's suite covers a swipe-reveal-tap on a phone project for one Pantry row and one
+  Utilities row, and its layout checks still pass. Vitest covers both pointer modes. All suites
+  green.
+
+**Test-suite deltas.** `SwipeableRow`/`useIsTouchDevice` unit tests; Pantry and Utils Vitest
+for touch and mouse modes; F44 swipe specs.
+
+**Open risks / decisions.** (a) Swipe direction and how a revealed row closes (tap elsewhere,
+swipe back, opening another row). (b) Inline edit rows in Room/Store managers: whether the
+edit form replaces the swiped row. (c) Gesture conflict with vertical scrolling on the
+kiosk's touchscreen. (d) F43 also edits `Utils/StoreManager.tsx`; never in parallel worktrees.
+
+---
+
+## F47 — Mobile-viewport audit of the remaining screens · Phase 4 · Effort M · (added 2026-12-13)
+
+**Goal.** Every screen outside Pantry rows and the Utilities pane gets the same phone and
+kiosk layout check: the Meals planner, the Groceries tab, the scan flow and the modals
+([Feature list](#feature-list-intake-record)). Owner decisions, 2026-12-13: the first slice of
+ROADMAP Phase 4's all-functions-on-mobile audit; findings are recorded and small layout defects
+fixed here, while anything larger enters through `/new-feature`.
+
+**Rank rationale.** Extends F44's coverage beyond the tabs' first screens, ahead of the
+kiosk and PWA work, which needs a known-good layout.
+
+**Dependencies.** F44 (hard: the harness). Soft: none; it may run beside F45/F46 only if
+it edits none of their files.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F44's *Expected end state*.
+
+**Expected end state** (repo-checkable):
+- F44 specs open each remaining surface on every phone and kiosk project and run the layout
+  checks: the planner grid and its panels, the Groceries tab with lines, the restock dialog,
+  the scan modal's states (camera access is not exercised), and the create/edit modals.
+- An audit record in the plan (surface × viewport, finding, fixed here or new F-ID proposed),
+  with screenshots referenced from the gitignored output.
+- Small defects fixed with their specs passing; larger ones left expected-fail citing the
+  follow-up the owner takes through `/new-feature`.
+- All suites green.
+
+**Test-suite deltas.** F44 specs for the surfaces above.
+
+**Open risks / decisions.** (a) The line between "small fix here" and "new F-ID". (b) The
+scan modal needs a camera stub or a manual-entry path to reach its later states. (c) The
+planner's grid may need a phone layout rather than a fix, which would be its own feature.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
@@ -1903,6 +2107,8 @@ Stores:         F43                                  (independent; Phase 3, runn
 Deployment:     F16 ──► F17                          (Phase 4; ext. gate: homelab step 1 live; F14 merged, #68)
                 F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
                 F16 ──► F42                          (login; cond: public-tier hosting decision + Cloudflare Tunnel)
+Mobile UI:      F44 ──┬─► F45 ──► F46                (Phase 4; F44 runs after F23, before F24, owner 2026-12-13)
+                      └─► F47                        (F44's harness ··► F24's phone-first review screen)
 Ingestion:    ★ F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API key)   (Phase 5)
                               ├─► F26 (URLs)    ┐
                               ├─► F27 (videos)  ├─ soft: F25's Claude client
@@ -1911,12 +2117,20 @@ Ingestion:    ★ F23 ──► F24 ──┬─► F25 (text; cond: Anthropic A
 ```
 
 - **Hard chains:** F16 → {F17, F42}; F38 → {F37, F39};
-  F23 → F24 → {F25, F26, F27, F28}.
+  F23 → F24 → {F25, F26, F27, F28}; F44 → F45 → F46; F44 → F47.
 - **Soft preferences:** F15, F21, F22, F36, F38 and F43 are free-floating and can run in a
   worktree beside the ingestion chain. F41 prefers F37 first (recipes need substitutes), and
-  F24 prefers F38 and F39 first (their editors). F23 has no prerequisites and is ★FOCUS
-  ahead of Phase 4 (owner, 2026-12-13); F26–F28 prefer F25 first, for its Claude client. F35
+  F24 prefers F38 and F39 first (their editors) and F44 first (its harness checks the review
+  screen). F23 has no prerequisites and is ★FOCUS ahead of Phase 4 (owner, 2026-12-13); F44
+  follows it by owner order, ahead of F24. F26–F28 prefer F25 first, for its Claude client. F35
   prefers F36 first (its replace-on-pick rule).
+- **Couplings to honor (mobile UI):** F45 and F46 edit the same Pantry and Utilities rows;
+  F43 also edits `Utils/StoreManager.tsx`; run these one at a time, never in parallel
+  worktrees. F46 leaves the Groceries tab's buttons alone by owner decision (2026-12-13), so
+  F34's delete with Undo is unaffected. F44's harness must keep running once F42 adds
+  Cloudflare Access (F42's development setting), and once F16 removes `dev:lan` (the harness
+  uses plain `npm run dev` behind the `/api` proxy). Every later UI feature may add F44 specs
+  for its own screens.
 - **Couplings to honor (ingestion):** F23's draft contract is the one shape every source
   adapter returns and F24 saves; a source needing a new field amends F23's spec in its own
   PR. Saving goes through the existing recipe POST (`recipeIngredients`, invariant 7), and
