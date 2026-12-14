@@ -1,0 +1,680 @@
+# Recipe draft format (F23)
+
+The one standardized recipe **draft** that every ingestion source produces and recipe review (F24) consumes.
+This document is the spec; the code implements it.
+
+## 1. Purpose
+
+Every recipe source adapter (pasted text, a URL, a video, an image) returns the same draft shape, and F24's review
+screen turns a draft into a saved recipe. The deterministic text parser and the later LLM adapters (F25–F28) all emit
+this shape, so review is written once.
+
+- **Implementation:** `backend/services/recipe_draft.py` (the Pydantic models, `parse_recipe_draft`, `match_ingredients`).
+- **Endpoint:** `POST /recipe/draft` (`backend/routers/recipes.py`): body `RecipeDraftRequest`, response `RecipeDraftResponse`.
+  It runs the deterministic parser, then the catalog match (§3, *Catalog match*). It reads the database and never writes it.
+- **Frontend mirror:** `frontend/types/RecipeDraftTypes.ts`.
+
+Every key in the request and response is camelCase. A few `POST /recipe` keys are snake_case; F24 maps them (§6).
+
+## 2. Field reference
+
+### Request: `RecipeDraftRequest`
+
+| Key | Type | Required / default | Rule |
+|---|---|---|---|
+| `rawText` | `str` | required; at most 50 000 characters | The recipe text. A body without `rawText` (the old `raw_text` key included) is a 422; over the cap is a 422. |
+
+### Response: `RecipeDraftResponse`
+
+The backend always serializes every key, `null` included.
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `title` | `str \| None` | optional, `None` | First non-URL pre-header line, stripped, verbatim (§3 *Title*) | yes: `Recipe.title` |
+| `notes` | `str \| None` | optional, `None` | Notes lines verbatim, joined with `\n`; extra pre-header lines prepended (§3 *Notes*) | yes: `Recipe.notes` |
+| `recipeKindId` | `int \| None` | optional, `None` | Never set by the deterministic parser; chosen in review | yes: `Recipe.recipe_kind_id` |
+| `recipeYield` | `DraftYield \| None` | optional, `None` | Never set by the deterministic parser (F25's LLM parser fills it) | draft-only |
+| `times` | `DraftTimes \| None` | optional, `None` | Never set by the deterministic parser (F25's LLM parser fills it) | draft-only |
+| `sources` | `list[DraftSource]` | optional, `[]` | Every URL found, first-seen order, de-duplicated (§3 *Sources*) | draft-only |
+| `recipeIngredients` | `list[DraftIngredientLine]` | optional, `[]` | One per ingredient line, parsed or not (§3) | yes: `RecipeIngredientLink` + `Ingredient` |
+| `instructions` | `list[DraftInstruction]` | optional, `[]` | One per step, with ref recovery (§3 *Refs*) | yes: `RecipeInstruction` |
+| `warnings` | `list[DraftWarning]` | optional, `[]` | Capped at 50 plus one terminal warning (§4) | transient |
+
+### Nested models
+
+All are plain `pydantic.BaseModel` classes in `backend/services/recipe_draft.py`.
+
+**`DraftIngredientLine`**
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `raw` | `str` | required | The original line, stripped (bullet kept) | draft-only |
+| `parsed` | `bool` | optional, `True` | `False` when the line grammar fails (§4) | draft-only |
+| `qty` | `float \| None` | optional, `None` | Primary quantity; the low end of a range | yes: `RecipeIngredientLink.qty` |
+| `qtyMax` | `float \| None` | optional, `None` | High end of a range, as written; `None` without a range | draft-only |
+| `qtyText` | `str \| None` | optional, `None` | `to taste` or `as needed`, lowercased | draft-only |
+| `unit` | `IngredientLineUnit \| None` | optional, `None` | Normalized through `_UNIT_ALIASES`; `ea` for a bare count | yes: `RecipeIngredientLink.unit` |
+| `unitRaw` | `str \| None` | optional, `None` | The unit token as written; `None` for a bare count | draft-only |
+| `alt` | `DraftMeasure \| None` | optional, `None` | The second measure (§3 *Two measures*) | draft-only |
+| `name` | `str` | required | First comma part (or the cleaned line when unparsed) | yes: `Ingredient.name` |
+| `qualifiers` | `list[str]` | optional, `[]` | Identity comma parts (§3 *Qualifiers vs modifiers*) | yes: `Ingredient.qualifiers` |
+| `modifiers` | `str \| None` | optional, `None` | Per-line prep comma parts, then any `;` tail | yes: `RecipeIngredientLink.modifiers` |
+| `ingredientId` | `int \| None` | optional, `None` | Exact unique catalog match (§3 *Catalog match*) | yes: `RecipeIngredientLink.ingredient_id` |
+| `groupIndex` | `int` | optional, `0` | Block index in the Ingredients section (§3 *Groups*) | draft-only |
+| `groupTitle` | `str \| None` | optional, `None` | The block's heading, trailing `:` removed | draft-only |
+
+**`DraftMeasure`** (the `alt` measure)
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `qty` | `float \| None` | optional, `None` | As `DraftIngredientLine.qty` | draft-only |
+| `qtyMax` | `float \| None` | optional, `None` | As `DraftIngredientLine.qtyMax` | draft-only |
+| `unit` | `IngredientLineUnit \| None` | optional, `None` | As `DraftIngredientLine.unit` | draft-only |
+| `unitRaw` | `str \| None` | optional, `None` | As `DraftIngredientLine.unitRaw` | draft-only |
+
+**`DraftInstruction`**
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `order` | `int` | required | Counts steps from 0 | yes: `RecipeInstruction.order` |
+| `content` | `list[DraftSegment]` | required | Text and ref segments, no empty text segment | yes: `RecipeInstruction.content` |
+| `groupIndex` | `int` | optional, `0` | Block index in the Instructions section | draft-only |
+| `groupTitle` | `str \| None` | optional, `None` | The block's heading, trailing `:` removed | draft-only |
+
+**`DraftSegment`** is `TextSegment | DraftRefSegment`, discriminated by `t`. `TextSegment { t: "text", v: str }` is reused
+from `backend/models/recipe_instruction_segments.py`.
+
+**`DraftRefSegment`**
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `t` | `Literal["ref"]` | optional, `"ref"` | Discriminator | yes |
+| `ingredientIndex` | `int` | required | Position in `recipeIngredients` | yes, as `ri_id` after save |
+| `qty` | `float \| None` | optional, `None` | `None` when the step wrote the line's primary measure as a single quantity; otherwise the amount the step wrote (a matching range: two refs, each with its own `qty`; §3 *Instructions and refs*) | yes: the ref's `qty` |
+| `unit` | `IngredientLineUnit \| None` | optional, `None` | As `qty`; the written unit, normalized | yes: the ref's `unit` |
+
+**`DraftYield`**
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `qty` | `float \| None` | optional, `None` | Yield amount | draft-only |
+| `qtyMax` | `float \| None` | optional, `None` | High end of a yield range | draft-only |
+| `unit` | `str \| None` | optional, `None` | Free text (`loaves`, `servings`), not a measure unit | draft-only |
+| `raw` | `str` | required | The yield text as found | draft-only |
+
+**`DraftTimes`** (minutes)
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `prepMin` | `int \| None` | optional, `None` | Prep time | draft-only |
+| `cookMin` | `int \| None` | optional, `None` | Cook time | draft-only |
+| `activeMin` | `int \| None` | optional, `None` | Hands-on time | draft-only |
+| `totalMin` | `int \| None` | optional, `None` | Total time | draft-only |
+| `raw` | `str \| None` | optional, `None` | The time text as found | draft-only |
+
+**`DraftSource`**
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `kind` | `"text" \| "url" \| "video" \| "image"` | required | `video` for a video host, else `url` (§3 *Sources*) | draft-only |
+| `url` | `str \| None` | optional, `None` | The URL token, trailing punctuation stripped | draft-only |
+| `label` | `str \| None` | optional, `None` | Not set by the deterministic parser | draft-only |
+
+**`DraftWarning`**
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `code` | `draftWarningCodeEnum` | required | One of the codes in §4 | transient |
+| `message` | `str` | required | Human-readable; reflected input capped at 200 characters plus `…` | transient |
+| `path` | `str \| None` | optional, `None` | JSON-pointer-like: `"recipeIngredients[3]"`, `"notes"`, or `None` | transient |
+
+**Unit typing.** `DraftIngredientLine.unit`, `DraftMeasure.unit` and `DraftRefSegment.unit` are `IngredientLineUnit`
+(`backend/enums.py`: the union of `massUnitsEnum`, `volumeUnitsEnum` and `countUnitsEnum`). Input outside that vocabulary
+(`"cups"`, `"x"`) is rejected, and JSON carries the enum value (`"g"`, `"fl oz"`, `"ea"`). `DraftYield.unit` stays free text.
+
+## 3. Normalization rules
+
+These are the deterministic parser's rules; the numbers in brackets are the rule numbers in the plan and the module docstring.
+
+### Lines and sections [1, 2]
+
+`rawText` is split on `\n` and every line is right-stripped (trailing spaces, `\r`), so CRLF text parses like LF text.
+A line whose `strip().rstrip(":").strip()` equals `Notes`, `Ingredients` or `Instructions` (any case) switches the
+section; no other line does. A repeated header continues its section: the new lines are appended after the earlier ones,
+and blank-line grouping restarts at the header, so the first lines after it start a new block. Empty or whitespace-only
+`rawText` is accepted and gives the empty draft (`title`/`notes` `null`, every list `[]`, no warnings).
+
+### Title and pre-header lines [3]
+
+Lines before the first section header (the whole text when there is none):
+- A line that is exactly one URL (§3 *Sources*) becomes a source; trailing `.,;:!?)` after the URL is formatting.
+- The first other non-blank line is the **title**, stripped and verbatim.
+- Any further non-blank pre-header lines are prepended to `notes` with one `PRE_HEADER_TEXT` warning (`path: "notes"`).
+  They are notes lines, so the notes rules below apply to them in full: their URLs are added to `sources`, and a lone
+  capitalized word adds `UNKNOWN_SECTION`.
+
+### Notes [4]
+
+The non-blank lines are kept verbatim and joined with `\n` (inner blank lines collapsed, leading and trailing ones
+dropped). A notes line that is a lone capitalized word (`^[A-Z][a-zA-Z]+$`, e.g. `Equipment`) stays in notes and adds an
+`UNKNOWN_SECTION` warning. Every URL in a notes line is also added to `sources`; the notes text is unchanged.
+
+### Sources [5]
+
+A URL token is a match of `https?://[^\s<>"]+` with trailing `.,;:!?)` stripped. `kind` is `video` when the URL's host
+is `youtube.com`, `youtu.be`, `instagram.com` or `tiktok.com`, or a subdomain of one (`www.youtube.com` is a video,
+`notyoutube.com` is not); otherwise `url`. A host that cannot be read (`https://[abc`) gives `url`. `label` is `None`.
+Sources keep first-seen order and are de-duplicated by URL. URLs are kept as written, query string included; stripping
+tracking parameters (`si=`, `utm_*`) is a later feature.
+
+### Groups [6]
+
+In the Ingredients and Instructions sections, content lines are grouped by blank lines into blocks. A **group heading**
+is the first line of a block, with at least one more line or step after it in that block, that is header-shaped (a lone
+capitalized word), or ends with `:`, or (Ingredients only) fails the line grammar, has no comma and the next line in its
+block parses. A heading names its block (`groupTitle`, trailing `:` removed) and is not itself a line or step. Any other
+line, including a header-shaped line alone in its block (`Salt`, `Serve`) or one in the middle of a block, is an
+ordinary line or step.
+
+`groupIndex` counts blocks from 0, counting only blocks that hold at least one line or step. **Collapse rule:** if every
+block of a section holds exactly one line or step and none has a title, all of them get `groupIndex: 0` (the blank lines
+were just spacing).
+
+A stored ingredient line with no quantity and no qualifiers that is first in its block re-reads as a group title when
+the heading rule makes it one (header-shaped, or its next line parses). Such canonical text does not round-trip, and
+review shows the line as the group's title.
+
+### Quantities [7]
+
+After a leading bullet (`-`, `•`, `*`) is removed, a line starts with a quantity:
+- an integer (`2`), a decimal (`0.5`), a fraction `a/b` (`1/2`), a mixed number `a b/c` (`1 1/2`), or a unicode
+  vulgar fraction (`½ ⅓ ⅔ ¼ ¾ ⅛`) alone or after an integer (`1½`);
+- or a **range** of two of these joined by `-`, `–` or ` to ` (`3 to 5`, `2–3`). The unit may also follow both ends
+  (`43g to 71g`) when both normalize to the same unit. `qty` is the first-written number and `qtyMax` the second, in
+  written order even when the first is larger (`5-3 cups` → `qty` 5, `qtyMax` 3).
+- **`qtyText`:** a leading or trailing `to taste` / `as needed` (any case) sets `qtyText` (lowercased) and is removed; the
+  line counts as parsed without a quantity.
+
+A line with neither a quantity nor `qtyText` is unparseable (§4). So is a zero denominator or a quantity that is not a
+finite number (numbers are read with `float()`, never `int()`, so a long digit run reads as `inf`): the parser never
+raises on any input.
+
+### Units [7, 8]
+
+The unit token follows the quantity, glued or spaced, and is matched case-insensitively through `_UNIT_ALIASES`;
+`unitRaw` keeps the token as written and a trailing `.` is allowed (`tbsp.`). A unit is a whole token: it ends at whitespace, `(`, `)`, a
+`.` followed by whitespace, or the end of the line, so `)` closes an alt such as `(180g)` and a one-letter
+alias never matches a word prefix (`2 cloves garlic` is a count of `cloves garlic`, not 2 cups). A quantity with no unit
+token is a plain count: `unit` `ea`, `unitRaw` `None`.
+
+| Written (any case) | Unit |
+|---|---|
+| `g`, `gram`, `grams`, `gr` | `g` |
+| `kg`, `kilogram`, `kilograms` | `kg` |
+| `lb`, `lbs`, `lbm`, `pound`, `pounds` | `lbm` |
+| `oz`, `ounce`, `ounces` | `ozm`, with an `AMBIGUOUS_UNIT` warning |
+| `ozm` | `ozm` (no warning: an explicit weight) |
+| `fl oz`, `fl. oz`, `fluid ounce`, `fluid ounces` | `fl oz` |
+| `ml`, `milliliter(s)`, `millilitre(s)` | `mL` |
+| `l`, `liter(s)`, `litre(s)` | `L` |
+| `cc`, `cm3`, `cm³` | `cm³` |
+| `cup`, `cups`, `c` | `cup` |
+| `tbsp`, `tbs`, `tbl`, `tablespoon(s)` | `tbsp` |
+| `tsp`, `teaspoon(s)` | `tsp` |
+| `qt`, `quart(s)` | `qt` |
+| `pt`, `pint(s)` | `pt` |
+| `gal`, `gallon(s)` | `gal` |
+| `x`, `ea`, `each` | `ea` |
+
+- Two-word units (`fl oz`) are tried before one-word ones. Every `backend/enums.py` value is itself an alias, so the
+  canonical renderer's own output (`1lbm chicken`, `8ozm mushrooms`) re-parses.
+- **Bare `oz`** (not preceded by `fl`/`fl.`/`fluid`) is read as weight `ozm` and flagged `AMBIGUOUS_UNIT`, in the primary
+  or the `alt` measure; `fl oz` is always fluid.
+- **`ea` is stored, `x` is shown:** a count is stored as `ea`; the frontend displays it as `x` (`frontend/lib/format.ts`).
+- `_UNIT_ALIASES` is the free-text parsing table and is private to `recipe_draft.py`; stored-unit aliasing stays
+  `unit_conversion.UNIT_ALIASES` / `normalize_unit`.
+
+### Size words [7]
+
+An optional `small`, `medium`, `large`, `medium-large`, `extra-large` or `jumbo` after the measure (before or after the
+alt parenthesis) becomes the first qualifier. Size words match longest first (`medium-large` before `medium`) and as a
+whole token (ending at whitespace, `(` or the end of the line) (`5 large eggs` → name `eggs`, qualifiers `["large"]`).
+
+### Two measures [7]
+
+A parenthesis right after the measure (or the size word) holding a quantity or range plus a unit, e.g. `(180g)` or
+`(43g to 71g)`, is a second measure. When exactly one of the two measures is a mass, the **mass measure is primary**
+(`qty`/`qtyMax`/`unit`/`unitRaw`) and the other is kept as `alt`; otherwise the first-written stays primary.
+`1 1/2 cups (180g) flour` → `qty` 180, `unit` `g`, `alt` `{qty 1.5, unit cup}`.
+
+### Qualifiers vs modifiers [7]
+
+The rest of the line is split once on `;`; the tail is a modifier part. The head is split on `,`: the first part is the
+`name`. Each later part is:
+- a **modifier** (per-recipe prep, stored on the recipe line) if any of its words (split on spaces and hyphens, lowercased) is in
+  `_PREP_WORDS` or its first word is in `_PREP_PREPOSITIONS`;
+- otherwise a **qualifier** (ingredient identity, stored on the catalog `Ingredient` and portable across recipes).
+
+`_PREP_WORDS`: `minced diced chopped sliced grated shredded cubed beaten divided melted softened cold peeled crushed
+julienned zested juiced sifted packed toasted rinsed drained trimmed halved quartered freshly`.
+`_PREP_PREPOSITIONS`: `in into for at to until from with`.
+
+`modifiers` joins the modifier parts with `, `, then appends `; <tail>` (or just the tail); `None` when empty.
+`70g butter, cubed; let rise to room temperature` → modifiers `cubed; let rise to room temperature`.
+
+**Brands are not qualifiers**, but the deterministic parser cannot tell a brand from an identity word, so a brand stays
+in `qualifiers` and blocks the exact catalog match, leaving the line unmatched for review. The quiche's
+`flour, AP, King Arthur Unbleached` gives qualifiers `["AP", "King Arthur Unbleached"]`, and
+`cheddar, grated, Garlic & Herb, Cabot` gives `["Garlic & Herb", "Cabot"]` (modifiers `grated`). LLM adapters (F25+) put
+recognized brands in `modifiers`. Size words (`large`, `medium-large`) are handled like brands: they stay in `qualifiers`,
+block the exact match, and review lets the user remove them or move them to `modifiers`.
+
+### Instructions and refs [9]
+
+Each non-blank, non-heading Instructions line is one step (stripped, one leading bullet or `1.` / `1)` number removed);
+`order` counts from 0. A step's `content` is built by **ref recovery**: an ingredient mention in the step text becomes a
+`DraftRefSegment` pointing at its line by `ingredientIndex`, and the text around it becomes text segments.
+
+- **Candidates:** parsed lines that have a `qty`. A **mention** is a written quantity, a unit token that is an alias of
+  one of the line's measure units (primary or `alt`; an `ea` line also matches a bare count or `x`), whitespace, and the
+  line's `name`, optionally followed by `, q1, q2` (its qualifiers, as the canonical renderer prints them).
+- **Written quantities** use the same grammar as ingredient lines, and are compared as numbers: `0.5`, `1/2` and `½` are
+  equal. A mention never starts inside a decimal, fraction or mixed number (`Add 0.5 tsp salt` is one mention at `0.5`). A zero
+  denominator or non-finite number is not a quantity: that step text stays text.
+- **Which amount the ref carries:**
+  - the step wrote the line's primary measure → `qty`/`unit` are `None`;
+  - the step wrote the line's `alt` measure → the alt's `qty` and `unit`;
+  - any other single amount is a **partial usage**: the written `qty` and normalized `unit`. The cinnamon rolls' step
+    `Cook 150mL(g) water with 30g AP flour` refs the `450g AP flour` line with `qty` 30, `unit` `g`.
+  - A written **range** equal to one of the line's range measures (the primary included) becomes **two refs**, one per
+    end, each with its own `qty` and the range's unit; the separator stays text. Quiche line
+    `3 to 5 tablespoons (43g to 71g) water, ice-cold`, step `Add 3 to 5 tablespoons water` →
+    `[text "Add ", ref{qty 3, unit tbsp}, text " to ", ref{qty 5, unit tbsp}]`. The canonical renderer writes each ref
+    as `<qty><unit> <name>`, so that step renders back as `Add 3tbsp water to 5tbsp water` (the name twice), which
+    re-parses to the same two refs. A single quantity never equals a range measure, and any other range stays text.
+- **Scan and ties:** the step is scanned left to right, case-insensitively; at each position the longest textual match
+  decides, and if no line accepts it the span stays text (no shorter retry). Only candidate lines' names count toward the
+  match: with lines `1 cup chicken` and `chicken broth, to taste`, step `Add 1 cup chicken broth` gives
+  `[text "Add ", ref 0, text " broth"]`. A range that equals none of the line's range measures stays text and the scan
+  resumes after the whole range, so its high end is never read alone (`Add 1-2 tsp salt` for a `1 tsp salt` line is one
+  text segment). When several lines accept the same span, a
+  line whose measure the step wrote exactly beats a partial usage; then the lowest-index line not yet referenced in the
+  recipe wins (Chicken Marsala's two `1 tbsp margarine` lines), else the lowest-index line.
+- Bare names (`Add shallot and garlic`), a unit that is not an alias of the line's units, and a name not written exactly
+  as the line's (`227g onions` for `onion`, `43g to 71g ice water` for `water`) stay text.
+- Converting units consistently across a line and every ref to it is a later feature, the recipe-panel unit toggle.
+
+### Catalog match [12]
+
+After parsing, the route calls `match_ingredients(draft, session)`: each parsed line gets `ingredientId` only when
+exactly one catalog `Ingredient` has the same name (case-insensitive, trimmed) and the same qualifier set
+(case-insensitive, order-free; `None` ≡ `[]`). Otherwise, and always for an unparsed line, it stays `null`. The parser
+itself is pure and never touches the database.
+
+### Not set by the deterministic parser [13]
+
+`recipeKindId`, `recipeYield` and `times`. Notes stay verbatim; servings and times are not extracted (F25's LLM parser
+fills them).
+
+## 4. Never drop
+
+Content that cannot be normalized is kept and flagged, never dropped. Every non-blank input line other than a section
+header ends up in `title`, `notes`, `sources`, a group title, an ingredient line (parsed or not), or a step. Section
+headers are consumed by design, and the trailing `.,;:!?)` after the URL on a URL-only pre-header line counts as
+formatting.
+
+| Leftover | Where it goes |
+|---|---|
+| Text before the first header, after the title | Prepended to `notes` (`PRE_HEADER_TEXT`) |
+| A lone capitalized word in Notes (an unknown section name) | Stays in `notes` (`UNKNOWN_SECTION`) |
+| A URL-only pre-header line | `sources` only (not `notes`) |
+| A URL inside a notes line or a prepended pre-header line | Added to `sources` (the notes text keeps it) |
+| An ingredient line the grammar cannot read | `DraftIngredientLine{raw: <line>, parsed: false, name: <cleaned line>}` (`UNPARSED_INGREDIENT`) |
+| A heading line | The group's `groupTitle` |
+| Step text that is not a mention | Text segments |
+
+**Warning codes**
+
+| `code` | When it fires | `path` |
+|---|---|---|
+| `UNPARSED_INGREDIENT` | An ingredient line has no quantity and no `qtyText`, has nothing left for `name`, or has an unreadable quantity; message `Could not parse ingredient line: '<cleaned line, truncated>'` | `"recipeIngredients[i]"` |
+| `AMBIGUOUS_UNIT` | A primary or `alt` unit is a bare `oz`/`ounce`/`ounces`, read as weight `ozm` | `"recipeIngredients[i]"` |
+| `PRE_HEADER_TEXT` | Non-URL text after the title and before the first header (once per draft) | `"notes"` |
+| `UNKNOWN_SECTION` | A Notes line (or prepended pre-header line) is a lone capitalized word | `"notes"` |
+| `WARNINGS_TRUNCATED` | The 50-warning cap was reached; appended once, last | `None` |
+
+**Caps.** The request is at most 50 000 characters. Reflected input in every warning `message` (any code) is capped at 200
+characters, with `…` appended. At most 50 warnings are kept, then one terminal `WARNINGS_TRUNCATED`: past the cap, warnings are
+dropped; `parsed: false` still marks unparsed lines, but an `oz` line's AMBIGUOUS_UNIT may be lost.
+
+## 5. Draft-only fields and candidate columns
+
+These draft fields have no column yet. Each is a candidate column (or table) for a later reviewed table-rebuild script
+(invariant 2: schema changes to an existing table only through such a script). Column names below are illustrative;
+the exact list and names are settled by the optional-recipe-columns feature taken in at F23's fold-back.
+
+| Draft field | Candidate column or table |
+|---|---|
+| `recipeYield` | `Recipe` columns (`yieldQty`, `yieldQtyMax`, `yieldUnit`, `yieldRaw`) |
+| `times` | `Recipe` columns (`prepMin`, `cookMin`, `activeMin`, `totalMin`) |
+| `sources` | a `recipesource` table (several sources per recipe: `recipe_id`, `kind`, `url`, `label`, `order`) |
+| `groupIndex` / `groupTitle` (ingredient lines) | `RecipeIngredientLink` columns, or a recipe-group table |
+| `groupIndex` / `groupTitle` (steps) | `RecipeInstruction` columns, or the same recipe-group table |
+| `qtyMax` | `RecipeIngredientLink.qtyMax` |
+| `qtyText` | `RecipeIngredientLink.qtyText` |
+| `alt` | `RecipeIngredientLink` alt-measure columns (`altQty`, `altQtyMax`, `altUnit`) |
+| `raw`, `unitRaw`, `parsed` | none planned: review-time aids, not recipe data |
+
+**Until the columns exist (F24 rule, DD-3):** review shows these fields read-only, and saving folds the recipe-data ones
+(`recipeYield`, `times`, `sources`, the groups, `qtyMax`, `qtyText`, `alt`) into the recipe's `notes` text, so nothing the source said is lost.
+
+## 6. Saving a draft (F24 mapping)
+
+F24 maps a reviewed draft onto the `POST /recipe` body (`RecipeCreateWithNested`):
+
+| Draft | `POST /recipe` body |
+|---|---|
+| `title` | `title` (required and unique: a duplicate is a 409, which F24 resolves) |
+| `recipeKindId` | `recipe_kind_id` (required, chosen in review) |
+| `notes` | `notes` (plus the folded draft-only fields, §5) |
+| `recipeIngredients[i]` | `recipeIngredients[i] = {ingredient_id: ingredientId (matched, or created in review), order: i, qty, unit, modifiers}` |
+| `recipeIngredients[i].qualifiers` | the matched or created `Ingredient`'s `qualifiers`, never the line |
+| `instructions[j]` | `instructions[j] = {order, content}` |
+| `DraftRefSegment.ingredientIndex` | `RefSegmentCreate.ingredient_index` |
+| `DraftRefSegment.qty` / `unit` | `RefSegmentCreate.qty` / `unit` |
+
+- **Unparsed lines** (`parsed: false`) must be fixed or removed in review before save.
+- **Removing a line** re-indexes every later `ingredientIndex`. A ref to the removed line itself becomes a text segment
+  that writes the amount it stood for the way the canonical renderer would (the ref's own `qty`/`unit`, else the line's
+  primary `qty`/`unit`, then the line's `name` and qualifiers, e.g. `30g AP flour`), so no step text is lost, and review
+  warns the user, naming each step changed this way.
+- **Brands:** a line left unmatched because a qualifier is a brand (`King Arthur Unbleached`, `Cabot`) is resolved in
+  review, which lets the user remove a qualifier or move it to `modifiers` before save, so brands never create duplicate
+  catalog `Ingredient` rows. A line left unmatched by a size word (`large`, `medium-large`) is resolved the same way.
+
+## 7. schema.org mapping
+
+URL adapters read a page's schema.org `Recipe` (JSON-LD) into this draft (DD-1):
+
+| schema.org `Recipe` | Draft |
+|---|---|
+| `name` | `title` |
+| `description` | `notes` |
+| `recipeYield` | `recipeYield` (`raw` keeps the text) |
+| `prepTime` / `cookTime` / `totalTime` (ISO 8601 durations) | `times.prepMin` / `cookMin` / `totalMin` |
+| `recipeIngredient[]` (strings) | `recipeIngredients[].raw`, then parsed by the line grammar (§3) |
+| `recipeInstructions` (`HowToStep.text`, or `HowToSection.name` + its steps) | `instructions` (`groupTitle` = the section name) |
+| `url` | `sources[{kind: "url"}]` |
+| `video.contentUrl` | `sources[{kind: "video"}]` |
+| `author.name` | `sources[0].label` |
+| `recipeCategory`, `recipeCuisine`, `keywords`, `nutrition`, `image` | not mapped |
+
+Mapped steps get the same ref recovery (§3 *Instructions and refs*) against the mapped ingredient lines, so a URL draft
+links steps the way a pasted one does. F24's seam exposes the parser's line-grammar and ref-recovery helpers to adapters.
+
+## 8. Worked examples
+
+The per-recipe tables below were derived by hand from the rules; Step 6 of the F23 plan overwrites them, and fills the
+JSON, from the implemented parser's actual output. `ingredientId` is shown as `null` (no catalog in the examples).
+
+### (a) Sourdough canonical text
+
+The canonical renderer's output for the seeded sourdough recipe (`SOURDOUGH_CANONICAL_TEXT`,
+`backend/services/sourdough_fixture.py`):
+
+~~~text
+Notes
+
+Yields 2x loaves
+Full process 7 hrs. 2 hr active time
+50 min bake each + 20 min rest
+
+Ingredients
+
+750g flour, whole wheat
+250g flour, all-purpose
+800g water
+30g salt, kosher
+7g yeast, active dry
+
+Instructions
+
+Autolyse 750g flour, whole wheat, 250g flour, all-purpose, and 800g water. Rest 20-30 min.
+Mix in 30g salt, kosher. Rest 15 min.
+Add 7g yeast, active dry. Mix gently. Rest 30 min (bulk fermentation begins).
+Stretch and fold at 30, 60, 90 min marks.
+Final proof 2 hrs at room temp until 50% size increase.
+Score and bake at 450°F for 50 min covered, 20 min uncovered. Rest 20 min.
+~~~
+
+It parses with no warnings: `title` `null`, `notes` the three notes lines, 5 ingredient lines, 6 steps; step 0 refs lines
+0, 1 and 2 with `qty`/`unit` `null` (each written exactly as the line's primary measure).
+
+Draft JSON:
+
+<!-- filled in Step 6 -->
+
+### (b) Owner recipes
+
+The owner's real recipes, verbatim (typos and paste artifacts included), as committed in
+`backend/tests/recipe_ingest_samples.py`.
+
+#### Chicken Marsala (`CHICKEN_MARSALA_TEXT`)
+
+~~~text
+Chicken Marsala 
+
+Notes
+-If you need couple of batches of chicken, sear, deglaze, save sauce, wipe clean, then next batch
+-Needs more sauce 
+
+Ingredients
+1 lb chicken 
+6 tbsp flour
+2 tsp salt 
+To taste black pepper, freshly-ground
+
+8 oz mushrooms
+1 tbsp margarine
+1x shallot
+2x garlic cloves, minced 
+
+1 cup marsala wine 
+2 cup chicken broth
+2x fresh thyme sprigs
+1 tbsp margarine
+
+Instructions
+170F oven, aluminum foil lined sheet pan, rack set on top. 
+
+Whisk 6 tbsp flour, 2 tsp salt, few turns of pepper. Dredge chicken. 
+
+Millard 1 lb chicken, both sides. Keep warm in oven. 
+
+Millard 8 oz mushrooms. Set aside. 
+
+Melt 1 tbsp margarine. Add shallot and garlic, sauté til fragrant. Deglaze with 1 cup marsala wine and 2 cups chicken broth. Add thyme
+
+Reduce by half. Remove from heat. Pad with margarine.
+~~~
+
+| Input | Parses as |
+|---|---|
+| `Chicken Marsala ` | `title` `"Chicken Marsala"` |
+| `-If you need couple of batches …` / `-Needs more sauce ` | `notes`, verbatim |
+| `1 lb chicken ` | line 0: `qty` 1, `unit` `lbm`, `name` `chicken`, group 0 |
+| `6 tbsp flour` / `2 tsp salt ` | lines 1, 2: `tbsp`, `tsp`, group 0 |
+| `To taste black pepper, freshly-ground` | line 3: `qty` `null`, `qtyText` `to taste`, `name` `black pepper`, `modifiers` `freshly-ground` |
+| `8 oz mushrooms` | line 4: `qty` 8, `unit` `ozm`, `unitRaw` `oz`; one `AMBIGUOUS_UNIT` at `recipeIngredients[4]`; group 1 |
+| `1x shallot` | line 6: `qty` 1, `unit` `ea`, `unitRaw` `x` |
+| `2x garlic cloves, minced ` | line 7: `unit` `ea`, `name` `garlic cloves`, `modifiers` `minced` |
+| `2 cup chicken broth` | line 9: `qty` 2, `unit` `cup`, group 2 |
+| `1 tbsp margarine` (twice) | lines 5 (group 1) and 11 (group 2), both kept |
+| `Whisk 6 tbsp flour, 2 tsp salt, few turns of pepper. …` | step 1: refs to lines 1 and 2 |
+| `Millard 1 lb chicken, both sides. …` | step 2: ref to line 0 |
+| `Melt 1 tbsp margarine. … 1 cup marsala wine and 2 cups chicken broth. Add thyme` | step 4: refs to line 5 (the first margarine), 8 and 9 |
+| `Reduce by half. Remove from heat. Pad with margarine.` | step 5: one text segment (bare name) |
+| the Instructions blocks | 6 steps, all `groupIndex` 0 (collapse rule) |
+
+12 ingredient lines, all parsed (groups 0, 1, 2 of 4 lines each); `sources` `[]`; the only warning is the `AMBIGUOUS_UNIT`.
+
+#### Roasted Butternut Squash & Spinach Quiche (`QUICHE_TEXT`)
+
+~~~text
+Roasted Butternut Squash & Spinach Quiche (a la Natasha) 
+
+https://www.kingarthurbaking.com/recipes/classic-single-pie-crust-recipe
+https://www.kingarthurbaking.com/recipes/roasted-butternut-squash-spinach-quiche-recipe
+
+Notes
+20 min caramelization 
+Double crust next time 
+
+Ingredients
+Crust
+1 1/2 cups (180g) flour, AP, King Arthur Unbleached 
+1/2 teaspoon salt, kosher 
+4 tablespoons (46g) vegetable shortening
+5 tablespoons (71g) butter, unsalted, cold
+3 to 5 tablespoons (43g to 71g) water, ice-cold 
+
+Filling
+1 medium-large (227g) onion, yellow, diced 
+2 tablespoons (25g) olive oil, divided
+1 tablespoon (14g) balsamic vinegar
+1 1/2 cups (213g) butternut squash, diced
+1 cup (227g) milk, whole
+5 large eggs
+1 tablespoon fresh rosemary, chopped
+1/2 teaspoon fresh thyme
+1/2 teaspoon table salt
+1/2 teaspoon black pepper
+1 cup (113g) cheddar, grated, Garlic & Herb, Cabot 
+1 cup (28g) spinach, baby, chopped
+
+Instructions
+Whisk 180g flour with 0.5 tsp salt
+Work in 46g shortening 
+Distribute 71g butter, cold 
+Fold with 43g to 71g ice water
+Refrigerate 1" thick disk for minimum 30 min
+
+Preheat oven to 375°F
+
+Blind bake crust 10 min.
+Roast 213g cubed butternut squash with salt, pepper, olive oil 
+Caramelize 227g onions. Add 14g balsamic vinegar towards end. 
+Whisk 227g milk, 5 eggs, rosemary, thyme. Fold salt, pepper, 113g cheddar, spinach, onions and squash. 
+Fill crust. Bake for 45 min
+~~~
+
+| Input | Parses as |
+|---|---|
+| title line | `title` `"Roasted Butternut Squash & Spinach Quiche (a la Natasha)"` |
+| the two `kingarthurbaking.com` lines | 2 `url` sources, in order |
+| Notes lines | `notes` `"20 min caramelization\nDouble crust next time"` |
+| `Crust` / `Filling` | `groupTitle` of group 0 (lines 0–4) and group 1 (lines 5–16) |
+| `1 1/2 cups (180g) flour, AP, King Arthur Unbleached ` | line 0: `qty` 180, `unit` `g`, `alt` `{qty 1.5, unit cup}`, `qualifiers` `["AP", "King Arthur Unbleached"]` |
+| `1/2 teaspoon salt, kosher ` | line 1: `qty` 0.5, `unit` `tsp`, `qualifiers` `["kosher"]` |
+| `5 tablespoons (71g) butter, unsalted, cold` | line 3: `qty` 71, `unit` `g`, `alt` `{qty 5, unit tbsp}`, `qualifiers` `["unsalted"]`, `modifiers` `cold` |
+| `3 to 5 tablespoons (43g to 71g) water, ice-cold ` | line 4: `qty` 43, `qtyMax` 71, `unit` `g`, `alt` `{qty 3, qtyMax 5, unit tbsp}`, `modifiers` `ice-cold` |
+| `1 medium-large (227g) onion, yellow, diced ` | line 5: `qty` 227, `unit` `g`, `alt` `{qty 1, unit ea}`, `qualifiers` `["medium-large", "yellow"]`, `modifiers` `diced` |
+| `2 tablespoons (25g) olive oil, divided` | line 6: `qty` 25, `unit` `g`, `alt` `{qty 2, unit tbsp}`, `modifiers` `divided` |
+| `1 cup (227g) milk, whole` | line 9: `qty` 227, `unit` `g`, `alt` `{qty 1, unit cup}`, `qualifiers` `["whole"]` |
+| `5 large eggs` | line 10: `qty` 5, `unit` `ea`, `name` `eggs`, `qualifiers` `["large"]` |
+| `1 cup (113g) cheddar, grated, Garlic & Herb, Cabot ` | line 15: `qty` 113, `unit` `g`, `alt` `{qty 1, unit cup}`, `qualifiers` `["Garlic & Herb", "Cabot"]`, `modifiers` `grated` |
+| `Whisk 180g flour with 0.5 tsp salt` | step 0: `[text "Whisk ", ref 0, text " with ", ref 1]`, both exact (`qty`/`unit` `null`) |
+| `Fold with 43g to 71g ice water` | step 3: text (`ice water` is not the line's name) |
+| `Preheat oven to 375°F` | step 5, alone in group 1 |
+| `Caramelize 227g onions. Add 14g balsamic vinegar towards end. ` | step 8: `227g onions` stays text; ref to line 7 |
+| `Whisk 227g milk, 5 eggs, rosemary, thyme. Fold salt, pepper, 113g cheddar, …` | step 9: refs to lines 9, 10 and 15, in order (bare names stay text) |
+
+17 ingredient lines, all parsed; 11 steps in groups 0 (steps 0–4), 1 (step 5) and 2 (steps 6–10); no warnings.
+
+#### Cinnamon rolls (`CINNAMON_ROLLS_TEXT`)
+
+~~~text
+Cinnamon rolls 
+
+Notes 
+375F, 25 min bake
+Overnight proof
+1-1.5 hr prebake
+Def proof in separate containers, not worth the trouble of futzing to separate 
+Roll tightly! May be ok not to roll it out so large and thin, better to have some thickness so it doesn't easily tear through layers. If dough is thicker, maybe you can pull it towards you as you roll to get tight, without risk of tearing. Maybe you can roll it wider than tall, so you can get many, smaller rolls 
+Use less oil than you think on rolling pin and surface. Dough isn't too sticky after first proof 
+
+Pumpkin spice version
+https://youtu.be/QsMNoGvPAJ4Mis en place 
+
+Ingredients 
+Mis en place 70g butter, cubed; let rise to room temperature
+
+Mis en place in big glass bowl 
+-450g AP flour 
+-50g sugar 
+-7g yeast
+-2 tsp salt 
+
+-2 eggs, beaten in smaller glsss bowl
+-165mL buttermilk, in measuring glass
+
+Instructions
+Make Tangzhong. Cook 150mL(g) water with 30g AP flour until mixture reaches 175F. Constantly whisk to prevent burning and even distribution of heat. 
+
+Add Tangzhong directly to stand mixer bowl. Drizzle in 165mL buttermilk and mix with whisk attachment until smooth. Add all measured mis en place. Knead for 2 mins. Add additional flour 1 tbsp at a time as needed until dough barely clears sides of bowl. (needed 6 tbsp additional, not sure why this shouldn't just be added upfront?) 
+ 
+Add 70g butter, 1 cube at a time. Allow to mix fully before next
+
+Knead on medium speed for 6 min. Dough will be quite hydrated, but not sticky. 
+
+Proof 1-2 hrs til doubled. 
+
+Oil working surface, hands, and rolling pin. Roll to 12 x 20 in, 20 in facing you. Spread/melt 60g butter evenly by hand
+
+Sieve sugar mix onto dough. 
+
+Roll tightly, pinch seam. Seam down. Cut off ends, then divide log into 12 even rolls, cleaning knife with wet hand towel between cuts 
+
+Place rolls into a 9x13 sprayed with non-stick, lined parchment paper
+
+Cover tightly with well oiled plastic wrap, fridge overnight
+
+Preheat 375F. Sit out for 1-1.5hr ahead of bake 
+
+25 min, rotate halfway
+~~~
+
+| Input | Parses as |
+|---|---|
+| `Cinnamon rolls ` | `title` `"Cinnamon rolls"` |
+| `Notes ` | the Notes header (trailing space tolerated) |
+| `Pumpkin spice version` | stays in `notes` |
+| `https://youtu.be/QsMNoGvPAJ4Mis en place ` | stays in `notes`; one `video` source `https://youtu.be/QsMNoGvPAJ4Mis` |
+| `Mis en place 70g butter, cubed; let rise to room temperature` | line 0: `parsed: false`, group 0, one `UNPARSED_INGREDIENT` at `recipeIngredients[0]` |
+| `Mis en place in big glass bowl ` | `groupTitle` of group 1 (lines 1–4) |
+| `-450g AP flour ` | line 1: `qty` 450, `unit` `g`, `name` `AP flour` |
+| `-2 eggs, beaten in smaller glsss bowl` | line 5: `qty` 2, `unit` `ea`, `name` `eggs`, `modifiers` `beaten in smaller glsss bowl`, group 2 |
+| `-165mL buttermilk, in measuring glass` | line 6: `qty` 165, `unit` `mL`, `modifiers` `in measuring glass` |
+| `Make Tangzhong. Cook 150mL(g) water with 30g AP flour until …` | step 0: one ref, to line 1 with `qty` 30, `unit` `g` (partial usage) |
+| `Add Tangzhong directly … Drizzle in 165mL buttermilk …` | step 1: one ref, to line 6 (`qty`/`unit` `null`) |
+| `Add 70g butter, 1 cube at a time. …` | step 2: text (the butter line is unparsed, so not a candidate) |
+| the Instructions blocks | 12 steps, all `groupIndex` 0 (collapse rule) |
+
+7 ingredient lines; the only warning is the `UNPARSED_INGREDIENT`.
+
+### (c) Chicken Marsala draft JSON
+
+<!-- filled in Step 6 -->
+
+## 9. Changing the contract
+
+Any change to a draft field updates, in one PR:
+1. this spec;
+2. the Pydantic models in `backend/services/recipe_draft.py`;
+3. the pinned schema snapshot `backend/tests/snapshots/recipe_draft_schema.json`, regenerated with
+   `cd backend && mkdir -p tests/snapshots && .venv/bin/python -c "import json; from services.recipe_draft import RecipeDraftRequest as Q, RecipeDraftResponse as R; print(json.dumps({'request': Q.model_json_schema(), 'response': R.model_json_schema()}, indent=2, sort_keys=True, ensure_ascii=False))" > tests/snapshots/recipe_draft_schema.json`;
+4. the frontend mirror `frontend/types/RecipeDraftTypes.ts`.
+
+The snapshot also embeds the unit enums from `backend/enums.py` (docstrings included) and `TextSegment` from
+`backend/models/recipe_instruction_segments.py`, so a change to either regenerates it.

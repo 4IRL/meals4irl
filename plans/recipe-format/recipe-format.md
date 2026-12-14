@@ -347,7 +347,7 @@ Owner decision (2026-12-14, R-impl-1): the cinnamon video URL's `si=` share toke
 Write the format spec first, so the code and tests are written against it.
 
 **To-do:**
-- [ ] Create `docs/recipe-format.md` (the repo's first `docs/` file) with these sections, in order:
+- [x] Create `docs/recipe-format.md` (the repo's first `docs/` file) with these sections, in order: - COMPLETE (2026-12-14)
   1. **Purpose.** One draft shape that every source adapter (text, URL, video, image) returns and F24's review saves. A
      deterministic parser and later LLM adapters all emit it. Cite `backend/services/recipe_draft.py` and `POST /recipe/draft`.
   2. **Field reference.** The *Response* and nested-model tables from this plan's *The format* section, with each field's type,
@@ -406,8 +406,9 @@ Write the format spec first, so the code and tests are written against it.
      snapshot (`backend/tests/snapshots/recipe_draft_schema.json`, with its regenerate command), and
      `frontend/types/RecipeDraftTypes.ts`. The snapshot also embeds the unit enums from `backend/enums.py` (docstrings
      included) and `TextSegment` from `backend/models/recipe_instruction_segments.py`, so a change to either regenerates it.
-- [ ] Verify, from the repo root (prints nothing; each missing term prints `missing: <term>`):
+- [x] Verify, from the repo root (prints nothing; each missing term prints `missing: <term>`): - COMPLETE (2026-12-14): printed nothing
   `for t in "Field reference" "Persisted today?" "draft-only" "Normalization rules" "never dropped" "Worked examples" "schema.org mapping" "candidate column" "Saving a draft" "Changing the contract" "ingredientIndex" "recipeKindId" "recipeYield" "times" "sources" "qtyMax" "qtyText" "unitRaw" "qualifiers" "modifiers" "ingredientId" "warnings" "required" "fraction" "range"; do grep -qiF "$t" docs/recipe-format.md 2>/dev/null || echo "missing: $t"; done`
+  - Files written: `docs/recipe-format.md` (§1–§9; the four input texts in §8 inserted from the fixture constants and script-checked byte-for-byte; §8's per-recipe tables are hand-derived and marked for Step 6 to overwrite; both JSON examples left as `<!-- filled in Step 6 -->` markers)
 
 ### 3. Draft models + pinned contract (Red → Green)
 Replace the old nested models with the spec's, and pin the JSON schema.
