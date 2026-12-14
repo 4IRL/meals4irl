@@ -628,19 +628,19 @@ The grid's Days column shows each day's date under its weekday, and `getMealPlan
 row on its own weekday (DD-21).
 
 **To-do:**
-- [ ] Red (`MealPlanGrid/__tests__/MealPlanGrid.test.tsx`): rendering with
+- [x] Red (`MealPlanGrid/__tests__/MealPlanGrid.test.tsx`): rendering with
   `renderGrid({ dateWeekStartsWith: new Date(2026, 8, 6) })` (local midnight Sun Sep 6 2026; the
   file's `WEEK_START` is UTC midnight, which is Sat Sep 5 in a US time zone) the Days column
   shows "Sunday" with "9/6" and "Saturday" with "9/12"; rerendering with
   `dateWeekStartsWith: new Date(2026, 8, 13)` shows "9/13" … "9/19". Confirm it fails.
-- [ ] Green (`MealPlanGrid/_MealPlanGrid.tsx`): under `<p className="font-medium">{dayOfWeek}</p>`
+- [x] Green (`MealPlanGrid/_MealPlanGrid.tsx`): under `<p className="font-medium">{dayOfWeek}</p>`
   add `<p className="text-sm text-gray-400">{dayjs(addDays(dateWeekStartsWith, dayIndex)).format('M/D')}</p>`,
   and make the day cell's flex container `flex-col` so the two lines stack (`flex flex-col
   items-center justify-center`). Import `dayjs` from `'dayjs'` (the file has no dayjs import
   yet) and `addDays` from `@/lib/weeks` (DD-13;
   `MealPlanCell` keeps its own date math, unchanged). Confirm the grid test passes and the planner
   suite is still green (`npx vitest run frontend/components/MealPlanner`).
-- [ ] Red (DD-21): create
+- [x] Red (DD-21): create
   `frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/DataFunctions.test.tsx`
   (the file does not exist yet) for `getMealPlan`. Build wire rows as `APIFunctions.test.tsx`'s
   `wireRow` does: the API sends `date` as a `'YYYY-MM-DD'` string while `MealPlan.date` is typed
@@ -651,7 +651,7 @@ row on its own weekday (DD-21).
   `MealPlanner.test.tsx` uses) still matches `'Sunday'`. Run
   `npx vitest run frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/DataFunctions.test.tsx`
   and confirm the 1 January case fails (the current code puts it on Saturday in a US zone).
-- [ ] Green (`_MealPlannerFunctions/DataFunctions.tsx`, `getMealPlan`): replace the four lines
+- [x] Green (`_MealPlannerFunctions/DataFunctions.tsx`, `getMealPlan`): replace the four lines
   that mix UTC and local getters
   (`const year = cellDate.getUTCFullYear();`, `const month = cellDate.getMonth();`,
   `const cellDay = cellDate.getDate();`, `const mealPlanDay = new Date(year, month, cellDay + 1);`)
@@ -659,7 +659,8 @@ row on its own weekday (DD-21).
   `const mealPlanDay = new Date(cellDate.getUTCFullYear(), cellDate.getUTCMonth(), cellDate.getUTCDate());`
   plus a comment: the API's `'YYYY-MM-DD'` parses as UTC midnight, so the UTC fields are the
   stored calendar date in any zone. Rerun the DataFunctions test and
-  `npx vitest run frontend/components/MealPlanner`; all green. `npm run typecheck && npm run lint` stay clean.
+  `npx vitest run frontend/components/MealPlanner`; all green. `npm run typecheck && npm run lint` stay clean. - COMPLETE (2026-12-13)
+  Review: one minor finding (grid test's rerender duplicated renderGrid's props) fixed with a shared `grid()` helper.
 
 ### 8. Verify All Tests Pass
 

@@ -19,8 +19,10 @@ const WEEK_START = new Date('2026-09-06T00:00:00Z');
 
 let retryFetchMealPlans: Mock<() => void>;
 
-function renderGrid(overrides: Partial<Parameters<typeof MealPlanGrid>[0]> = {}) {
-    return render(
+type GridOverrides = Partial<Parameters<typeof MealPlanGrid>[0]>;
+
+function grid(overrides: GridOverrides = {}) {
+    return (
         <MealPlanGrid
             getRecipeFromId={() => null}
             getMealPlan={() => null}
@@ -31,8 +33,12 @@ function renderGrid(overrides: Partial<Parameters<typeof MealPlanGrid>[0]> = {})
             mealPlansError={null}
             retryFetchMealPlans={retryFetchMealPlans}
             {...overrides}
-        />,
+        />
     );
+}
+
+function renderGrid(overrides: GridOverrides = {}) {
+    return render(grid(overrides));
 }
 
 beforeEach(() => {
@@ -108,5 +114,22 @@ describe('MealPlanGrid leftover threading', () => {
             .getAllByTestId('meal-plan-cell')
             .filter((cell) => cell.dataset.leftover === 'true');
         expect(leftoverCells).toHaveLength(1);
+    });
+});
+
+describe('MealPlanGrid day labels', () => {
+    // Local midnight, as usePlannerWeek's startOfWeek produces; the file's
+    // WEEK_START is UTC midnight, which is the Saturday before in a US zone.
+    it('shows each day\'s date under its weekday and follows the selected week', () => {
+        const { rerender } = renderGrid({ dateWeekStartsWith: new Date(2026, 8, 6) });
+
+        expect(screen.getByText('Sunday').nextElementSibling).toHaveTextContent('9/6');
+        expect(screen.getByText('Saturday').nextElementSibling).toHaveTextContent('9/12');
+
+        rerender(grid({ dateWeekStartsWith: new Date(2026, 8, 13) }));
+
+        expect(screen.getByText('Sunday').nextElementSibling).toHaveTextContent('9/13');
+        expect(screen.getByText('Saturday').nextElementSibling).toHaveTextContent('9/19');
+        expect(screen.queryByText('9/6')).not.toBeInTheDocument();
     });
 });
