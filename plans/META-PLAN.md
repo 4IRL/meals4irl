@@ -325,9 +325,18 @@ nothing changes) or while a Product references it. An ingredient used only as a 
 substitute still deletes, its substitute rows and grocery lines cascading. Recipe and
 meal-plan responses carry `abbreviation` and `leftover`; `PUT /recipe/{id}` returns 422 for an explicit null `title` or `recipe_kind_id`
 (null `abbreviation` clears it), and `PUT /meal_plan/{id}` returns 422 for an explicit null
-`leftover`. The grocery list's routes (`GET /grocery_items/`, `POST /grocery_item`,
-`PUT|DELETE /grocery_item/{id}`, `POST /grocery_items/generate`) are specified by the F11, F12
-and F14 contracts under Completed-feature contracts.
+`leftover`. The grocery list has `GET /grocery_items/` (unchecked
+only unless `include_checked=true`), `POST /grocery_item` (an upsert: an existing line is
+unchecked and takes the posted `qty`/`unit`, never summed, as `manual`) and
+`PUT|DELETE /grocery_item/{id}`, with no single-item GET. A PUT that sets `qty` or `unit` makes
+the line `manual`; a PUT whose `checked` actually changes restocks the pantry (false→true, with
+request-only `restock_product_id` + `restockQty` on an ingredient line) or reverses that restock
+(true→false). A `unit` on a product line is a 422; a UNIQUE race is a 409 whose detail says to
+retry (`_integrity_detail` in `routers/grocery_items.py`).
+`POST /grocery_items/generate?start_date=YYYY-MM-DD` writes the week's shortfall (needs −
+listed pantry stock − unchecked lines) as `generated` lines and returns
+`{lines, manualConflicts, unresolved, sufficient, reset}`. The F11, F12 and F14 entries under
+Completed-feature contracts hold the finer rules while a remaining feature targets them.
 FK violations map to 409 via `is_fk_violation()` (SQLite does not name the column, so
 product's 409 reads "Referenced ingredient or store does not exist.", pantry's
 "Referenced product or room does not exist." and the grocery list's "Referenced product or
@@ -358,9 +367,10 @@ origins (5173/8000 × http/https; see invariant 10).
   `updateGroceryItem`, `deleteGroceryItem`, `generateGroceryList`). Ingredient-only and
   store-less product lines sit on top under every filter; store lines sort by `storeOrder`
   (null first), then store name, product name and id; each product line shows its store
-  pill; store filter chips (`role="group"`, `aria-pressed`) narrow the list. Check-off, its 15 s
-  Undo and the row lock follow the F13 and F14 contracts (a product line's Undo bar says
-  "added to pantry"); an ingredient line opens `RestockDialog.tsx` ("Containers bought", default 1; a Product picker listing the
+  pill; store filter chips (`role="group"`, `aria-pressed`) narrow the list. A product
+  line's check-off is one `PUT` `{checked: true}` at once, which restocks its Product; a 15 s
+  Undo sends `{checked: false}`, which reverses it; every row action is locked while one is in
+  flight. An ingredient line opens `RestockDialog.tsx` ("Containers bought", default 1; a Product picker listing the
   ingredient's linked Products first; "New product" with the ingredient fixed; or "Check off
   only"; Cancel, Escape or the backdrop leave it unchecked). Reorder is up/down buttons (no
   drag-and-drop): a move is same-store only, renumbers that store's whole catalog product
@@ -677,11 +687,8 @@ shortfall is reset as `generated`; see the F12 contract). A PUT of `checked` alo
 `source` unchanged, and the API never writes `source` directly. A manual re-add of an
 existing line unchecks it and sets its `qty`/`unit` to the posted values, never summing. A
 checked line keeps its Product/Ingredient's unique slot. List responses embed the Product
-(`store_id`, `storeOrder`) and the Ingredient. Routes: `GET /grocery_items/` (unchecked only unless
-`include_checked=true`), `POST /grocery_item` (the upsert above), `PUT|DELETE
-/grocery_item/{id}`, no single-item GET. A `unit` on a product line is a 422; a UNIQUE
-collision from two concurrent writes for the same target is a 409 whose detail says to retry
-(`_integrity_detail` in `routers/grocery_items.py`). A rebuild of `product` or `ingredient`
+(`store_id`, `storeOrder`) and the Ingredient. Routes and 409/422 behavior are as in Baseline
+*Interfaces*. A rebuild of `product` or `ingredient`
 must keep invariant 12.
 
 **F12 — Grocery generation engine** (#49). Targeted by F41 (adds substitute suggestions to
@@ -2065,8 +2072,8 @@ Ingestion:    ★ F23 ──► F24 ──┬─► F25 (text; cond: Anthropic A
   pattern (invariant 2) and runs before the backend starts (invariant 3). The pantry table's rows
   (`_Pantry.tsx`) carry F13's "Add to Grocery List" (#56), F10's "Attach barcode" (#61) and
   F32's product edit (#67); keep all three working.
-- **Couplings to honor (grocery):** the F11–F14 contracts (Completed-feature contracts) are
-  the rules every grocery feature keeps: one line per Product/Ingredient; generation writes
+- **Couplings to honor (grocery):** every grocery feature keeps the rules in Baseline
+  *Interfaces* (and, while they remain, the F11–F14 contracts): one line per Product/Ingredient; generation writes
   only `generated` lines and never an unchecked `manual` one; only a PUT whose `checked`
   changes restocks or reverses. Sort and filter come from `product.store_id`/`storeOrder`. F34
   deletes and edits lines on the same tab: its DELETE waits for the Undo window and its qty
