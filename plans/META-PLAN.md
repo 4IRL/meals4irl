@@ -860,8 +860,8 @@ carries `restocked`, and `RestockDialog.tsx` shares `rowWritePending` and the ro
   week change and the grid's day labels across 1 January; move the `M/D` format into
   `lib/weeks.ts`; decide whether `PlannerWeek.offset` stays public; optionally extract the
   loader and focus handoff into hooks and name the week in the leftover-failure notice. S.
-- **Idle reset ignores non-`aria-modal` forms** *(F33, #69)*: the Utils and Pantry form modals
-  lack `aria-modal`, so the 5-minute week reset can fire while one is open (it changes only
+- **Idle reset ignores non-`aria-modal` forms** *(F33, #69)*: Utils' `CreateRecipeKindModal` and
+  `CreateUserModal` and Pantry's `ScanModal` lack `aria-modal`, so the 5-minute week reset can fire while one is open (it changes only
   the planner's week). Add `aria-modal` to them when next touched. The Groceries tab's
   "Nothing to buy for this week." copy does not say which week was generated. S.
 - **Open push-review minors from #68** *(`plans/grocery-restock/reviews/push-review-feature-grocery-restock.md`,

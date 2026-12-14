@@ -20,3 +20,26 @@ No F40 leftovers in the ledger, backlog, feature list, section, diagram or soft 
 ### To-Do: Required Changes
 
 - [x] **Re-wrap the Phase 3 status paragraph and the `DELETE /ingredient/{id}` Baseline sentence** — `plans/META-PLAN.md` — Re-flow both to the surrounding width (done before push in ae05ba1).
+
+## Review 2
+Generated: 2026-12-13 22:00
+Comparison: origin/chore/meta-plan-update-f40 4f204b7c54bf5bd660ef6e4c757637c7f8dbc080..3e4feaef53f2a5b1a0d530d29e73bd410df429fa
+Verdict: **PUSHED WITH MINOR FINDINGS**
+Mode: docs-only
+
+Scope: the F32 (#67), F33 (#69) and F14 (#68) fold-backs stacked onto this PR, the ★FOCUS move to F23 and the CLAUDE.md/README intro rewording.
+
+### Results by Reviewer
+
+#### 2. Correctness — PASS
+Facts, cross-references, the tally (39), the shortest-path arithmetic (7) and invariant 12 check out against HEAD.
+- minor: the "Idle reset ignores non-`aria-modal` forms" item named "Utils and Pantry form modals"; only `CreateRecipeKindModal`, `CreateUserModal` and `ScanModal` lack `aria-modal`.
+
+#### 5. Completeness & Cleanup — PASS
+No stale rows or sections; remaining F32/F33/F14 mentions describe shipped work; open review items carried into Deferred follow-ups; F23 consistently ★FOCUS; diagram aligned.
+
+### To-Do: Required Changes
+
+- [x] **Name the modals that lack `aria-modal`** — `plans/META-PLAN.md` Deferred follow-ups — Done before push.
+
+6b: 0 misses
