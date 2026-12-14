@@ -138,6 +138,124 @@ def test_delete_ingredient_with_referenced_product_returns_409(client):
     assert response.json() == {"detail": "Ingredient is referenced by another resource."}
 
 
+def _create_recipe_kind(client) -> int:
+    response = client.post("/recipe_kind", json={"name": "Baking", "color": "#3b82f6"})
+    assert response.status_code == 200
+    return response.json()["id"]
+
+
+def _post_recipe(client, payload: dict) -> dict:
+    response = client.post("/recipe", json=payload)
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_delete_ingredient_used_by_recipe_line_returns_409_and_changes_nothing(client):
+    recipe_kind_id = _create_recipe_kind(client)
+    for name in ("oil", "butter", "flour"):
+        assert client.post("/ingredient", json={"name": name}).status_code == 200
+    cake = _post_recipe(
+        client,
+        {
+            "title": "Cake",
+            "recipe_kind_id": recipe_kind_id,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0, "qty": 100, "unit": "g"},
+                {"ingredient_id": 3, "order": 1},
+            ],
+            "instructions": [
+                {
+                    "order": 0,
+                    "content": [{"t": "text", "v": "Mix "}, {"t": "ref", "ingredient_index": 0}],
+                }
+            ],
+        },
+    )
+    bread = _post_recipe(
+        client,
+        {
+            "title": "Bread",
+            "recipe_kind_id": recipe_kind_id,
+            "recipeIngredients": [{"ingredient_id": 1, "order": 0}],
+        },
+    )
+    cake_oil_line_id = next(
+        line["id"] for line in cake["recipeIngredients"] if line["ingredient_id"] == 1
+    )
+    substitutes_url = f"/recipe/{cake['id']}/ingredient-line/{cake_oil_line_id}/substitutes/"
+    substitute_response = client.post(
+        f"/recipe/{cake['id']}/ingredient-line/{cake_oil_line_id}/substitute/2"
+    )
+    assert substitute_response.status_code == 200
+    cake_before = client.get(f"/recipe/{cake['id']}").json()
+    bread_before = client.get(f"/recipe/{bread['id']}").json()
+    substitutes_before = client.get(substitutes_url).json()
+    assert substitutes_before != []
+
+    response = client.delete("/ingredient/1")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Ingredient is used by recipes: Bread, Cake. "
+        "Replace it on those recipes before deleting it."
+    }
+    assert client.get("/ingredient/1").status_code == 200
+    assert client.get(f"/recipe/{cake['id']}").json() == cake_before
+    assert client.get(f"/recipe/{bread['id']}").json() == bread_before
+    assert client.get(substitutes_url).json() == substitutes_before
+
+
+def test_delete_ingredient_used_twice_in_one_recipe_names_it_once(client):
+    recipe_kind_id = _create_recipe_kind(client)
+    assert client.post("/ingredient", json={"name": "oil"}).status_code == 200
+    _post_recipe(
+        client,
+        {
+            "title": "Cake",
+            "recipe_kind_id": recipe_kind_id,
+            "recipeIngredients": [
+                {"ingredient_id": 1, "order": 0},
+                {"ingredient_id": 1, "order": 1},
+            ],
+        },
+    )
+
+    response = client.delete("/ingredient/1")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Ingredient is used by recipes: Cake. "
+        "Replace it on those recipes before deleting it."
+    }
+
+
+def test_delete_ingredient_used_by_recipe_and_product_returns_recipe_409(client):
+    recipe_kind_id = _create_recipe_kind(client)
+    assert client.post("/ingredient", json={"name": "strawberries"}).status_code == 200
+    _post_recipe(
+        client,
+        {
+            "title": "Cake",
+            "recipe_kind_id": recipe_kind_id,
+            "recipeIngredients": [{"ingredient_id": 1, "order": 0}],
+        },
+    )
+    product_response = client.post(
+        "/product",
+        json={"name": "Strawberries", "containerSize": 8, "containerUnit": "ozm", "ingredient_id": 1},
+    )
+    assert product_response.status_code == 200
+
+    response = client.delete("/ingredient/1")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Ingredient is used by recipes: Cake. "
+        "Replace it on those recipes before deleting it."
+    }
+    assert client.get("/ingredient/1").status_code == 200
+
+
 def test_get_ingredient_convert_same_family_mass(client):
     client.post("/ingredient", json={"name": "flour"})
     response = client.get(

@@ -29,8 +29,9 @@ class RecipeIngredientSubstitute(RecipeIngredientSubstituteBase, table=True):
 
     Substitute rows are removed by ON DELETE CASCADE (PRAGMA foreign_keys is on project-wide)
     when their RecipeIngredientLink row or their substitute Ingredient is deleted. Deleting a
-    recipe or an ingredient removes its RecipeIngredientLink rows through the ORM M2M
-    secondary's SQL DELETE, which then cascades here.
+    recipe removes its RecipeIngredientLink rows through the ORM M2M secondary's SQL DELETE,
+    which then cascades here; deleting an ingredient that a line uses is refused with a 409
+    (F40).
     """
 
     # SQLModel 0.0.14's Field has no `ondelete` and rejects primary_key/foreign_key alongside
