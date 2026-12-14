@@ -667,21 +667,21 @@ row on its own weekday (DD-21).
 Run the full test suites to confirm nothing is broken:
 
 **To-do:**
-- [ ] If `backend/.venv` does not exist in this worktree, run from the repo root
+- [x] If `backend/.venv` does not exist in this worktree, run from the repo root
   `ln -s /home/rmila/Code/meals4irl/backend/.venv backend/.venv` (DD-16; the main checkout's venv
   has `bin/pytest`). The link is ignored: `.git/info/exclude`, shared by every worktree, lists
   `backend/.venv` (`git check-ignore -v backend/.venv` prints that rule). Revert with
-  `rm backend/.venv`. Tick as N/A when the venv already exists.
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (five expected
-  skips; no backend file changed: `git diff --name-only main -- backend` prints nothing).
-- [ ] Run `npm run test` and confirm all vitest tests pass (more than the 623 baseline).
-- [ ] Run `npm run typecheck && npm run lint` and confirm zero errors.
-- [ ] Check the Expected end state greps: `grep -rn "TODO: setDateWeekStartsWith" frontend`
+  `rm backend/.venv`. Tick as N/A when the venv already exists. - DONE (2026-12-13): link created; `git check-ignore -v` shows `.git/info/exclude:7`.
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all backend tests pass (five expected
+  skips; no backend file changed: `git diff --name-only main -- backend` prints nothing). - 773 passed, 5 skipped; backend diff empty.
+- [x] Run `npm run test` and confirm all vitest tests pass (more than the 623 baseline). - 50 files, 717 tests passed.
+- [x] Run `npm run typecheck && npm run lint` and confirm zero errors. - both clean.
+- [x] Check the Expected end state greps: `grep -rn "TODO: setDateWeekStartsWith" frontend`
   prints nothing; `grep -rln "useIdleReset\|useMidnightClock" frontend` lists the two hooks,
   their tests and `usePlannerWeek.ts`; `grep -n "usePlannerWeek" frontend/components/M4I.tsx`
   hits; `grep -n 'aria-label="Previous week"\|aria-label="Next week"' frontend/components/MealPlanner/_MealPlanner.tsx`
-  hits twice.
-- [ ] Investigate and fix any failures before marking the plan finished.
+  hits twice. - all four as expected (lines 206, 216).
+- [x] Investigate and fix any failures before marking the plan finished. - none to fix. COMPLETE (2026-12-13)
 
 ## Manual checks (for the user, not the executor)
 Read these at `/run-feature`'s merge gate, beside its verification brief (DD-22). They are not
@@ -704,4 +704,4 @@ servers and delete `backend/M4I.db` from THIS worktree only (never the main chec
   still on next week.
 
 ## Status
-finished: false
+finished: true
