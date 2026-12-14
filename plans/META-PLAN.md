@@ -53,10 +53,11 @@ Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-
 (#42: `Recipe.abbreviation`, `MealPlan.leftover`), F31's convertible units (#46) and F12's
 generation engine (#49), F19's store manager (#52), F20's product form with store assignment
 (#54), F13's Groceries tab (#56), F30's abbreviation + leftover UI (#58), F8's per-recipe
-ingredient substitutes (table and API, #60) and F10's scan-to-attach barcode (#61) have
-landed; F14 remains, with F32 (product edit from the pantry row) building on F20, F33 (planner
+ingredient substitutes (table and API, #60), F10's scan-to-attach barcode (#61) and F40's
+ingredient delete guard (#66) have landed; F14 remains, with F32 (product edit from the pantry
+row) building on F20, F33 (planner
 week selector) on F13, F34 (grocery line delete + qty edit) after F14, and F36 (clear a
-planned meal, replace on swap) and F40 (block deleting an ingredient recipes use) alongside.
+planned meal, replace on swap) alongside.
 Phase 3 also holds the recipe-editing track: F38 (ingredient-line editor) → F37 (substitute
 swap UI) and F39 (instruction editor), with F41 (grocery substitute suggestions) after F37;
 deployment does not wait for it. Phase 4's household deployment is F16 (go-live at
@@ -78,7 +79,7 @@ Completed-feature contracts below.
 ### Shortest path to the focus feature
 
 F14 is runnable from `main` now: the check-off it hooks into (F13, #56) has merged, and it
-is the last feature of Phase 3's grocery chain. F40, F33 and F32 gate nothing in that chain
+is the last feature of Phase 3's grocery chain. F33 and F32 gate nothing in that chain
 and can run beside F14 in worktrees (F32 and F14 both edit `_Pantry.tsx`, see *Couplings to
 honor (catalog)*). F33 and F15 both edit the planner (see *Couplings to honor (planner)*).
 
@@ -119,7 +120,6 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F37** (added 2026-12-10): Substitute swap UI: show, add and remove a recipe line's substitutes inside the recipe create/edit page, per line, not on a separate screen. The picker is a dropdown that excludes the line's own ingredient. GET /recipe/{id} carries each line's substitutes with their qty and unit, so a cook who has the recipe open can swap live based on what is actually in the kitchen; substitutes stay hidden unless the user chooses to see and swap them. (intake decisions 2026-12-10: a live swap changes the open view only and saves nothing; Phase 3, after the line editor F38.)
 - [ ] **F38** (added 2026-12-10): Edit recipe lines after creation: ingredient lines become editable when a recipe is edited, updated in place so each keeps its id and its substitutes. (intake decisions 2026-12-10: the recipe modal has no ingredient lines even at creation, so this covers both create and edit: add, change, reorder and remove lines; the owner also wants instruction steps editable, split out as F39; Phase 3, after F36.)
 - [ ] **F39** (added 2026-12-10): Recipe instruction editor, split from F38's intake: add, change, reorder and remove a recipe's instruction steps, with their ingredient references, in create and edit.
-- [ ] **F40** (added 2026-12-10): Block deleting an ingredient that recipes use: block these deletes until the ingredient is replaced on all dependent recipes. (intake decisions 2026-12-10: an ingredient that is only a line's substitute does not block; its substitute rows keep cascading, as F8 decided. Phase 3, effort S, first in Backlog order, backend only.)
 - [ ] **F41** (added 2026-12-10): Grocery generation uses substitutes. (intake decisions 2026-12-10: suggest only: generation still adds the main ingredient, and a notice says when the pantry holds a substitute for that recipe line; the user decides whether to skip buying. Phase 3, after the recipe editing features.)
 - [ ] **F42** (added 2026-12-10): Capture the need to add login. Likely we can implement a similar Cloudflare methodology as `chores4irl`, serving only to authorized users. (intake decisions 2026-12-10: meals.milarachi.app becomes reachable from any browser through a Cloudflare Tunnel, with Cloudflare Access sign-in in front, and the app stays on the household server; sign-in is a gate only, not linked to the app's users; Phase 4, after F16. Login does not fix the Vite dev server serving the database files, since `dev:lan` traffic never passes through Cloudflare; F16 ends that.)
 
@@ -129,31 +129,30 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| 1 | **F40** — Block deleting an ingredient that recipes use | S | — | 3 |
-| 2 | **F32** — Product store + ingredient edit from the pantry row | S | — | 3 |
-| 3 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
-| ★ 4 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
-| 5 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
-| 6 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
-| 7 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
-| 8 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
-| 9 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
-| 10 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
-| 11 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 12 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
-| 13 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 14 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
-| 15 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 16 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 17 | **F22** — Permanent founding user | M | — | 6 |
-| 18 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
-| 19 | **F24** — Recipe draft review → save flow + extractor seam | L | F23; soft: F38, F39 | 5 |
-| 20 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 21 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 22 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 23 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 1 | **F32** — Product store + ingredient edit from the pantry row | S | — | 3 |
+| 2 | **F33** — Planner week selector (arrows, This week, idle reset) | M | — | 3 |
+| ★ 3 | **F14** — Restock on check-off **[FOCUS]** | M | — | 3 |
+| 4 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 5 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
+| 6 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
+| 7 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
+| 8 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
+| 9 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
+| 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 11 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
+| 12 | **F16** — Household deployment at `meals.milarachi.app` | L | F14; homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 13 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
+| 14 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 15 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 16 | **F22** — Permanent founding user | M | — | 6 |
+| 17 | **F23** — Recipe ingest format (spec + draft contract) | M | — | 5 |
+| 18 | **F24** — Recipe draft review → save flow + extractor seam | L | F23; soft: F38, F39 | 5 |
+| 19 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 20 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 21 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 22 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 45 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 44 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -193,7 +192,6 @@ not on every reconcile.
 | **F37 — Substitute swap UI** | pending | `feature/substitute-swap-ui` | — |
 | **F38 — Recipe ingredient-line editor** | pending | `feature/recipe-line-editor` | — |
 | **F39 — Recipe instruction editor** | pending | `feature/recipe-instruction-editor` | — |
-| **F40 — Ingredient delete guard** | in-review | `feature/ingredient-delete-guard` | [#66](https://github.com/4IRL/meals4irl/pull/66) |
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
 
@@ -210,7 +208,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #61 / `06fd9f0`)
+## Baseline: the codebase as it exists today (`main` at #66 / `169fb58`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -301,9 +299,10 @@ line's own ingredient, 409 for a duplicate or unknown substitute. `POST /recipe`
 `substitutes: [{substitute_id, qty, unit}]` in each `recipeIngredients` entry, saved atomically
 with the recipe (self or duplicate → 422, unknown → 409, nothing written). `GET /recipe/{id}`
 does not carry substitutes, and `PUT /recipe/{id}` never touches ingredient lines.
-`DELETE /ingredient/{id}` is a 409 only while a Product references the ingredient; otherwise
-its recipe lines are silently deleted (with their substitutes), leaving instruction `ref`
-segments dangling (F40 blocks this). Recipe and meal-plan responses carry
+`DELETE /ingredient/{id}` is a 409 while any recipe line uses the ingredient as its main
+ingredient (checked before any write; the detail names the recipes, sorted by title, and
+nothing changes) or while a Product references it. An ingredient used only as a line's
+substitute still deletes, its substitute rows and grocery lines cascading. Recipe and meal-plan responses carry
 `abbreviation` and `leftover`; `PUT /recipe/{id}` returns 422 for an explicit null `title` or `recipe_kind_id`
 (null `abbreviation` clears it), and `PUT /meal_plan/{id}` returns 422 for an explicit null
 `leftover`. The grocery list has `GET /grocery_items/` (unchecked
@@ -550,6 +549,9 @@ poller come from the `homelab` repo.
 14. **Confirmations are in-app.** Every confirmation goes through the shared
     `frontend/components/shared/ConfirmDialog.tsx`, never the browser's `window.confirm` or
     `alert` (owner decision at the F30 merge gate, 2026-12-09; F30, #58).
+15. **Deleting an ingredient never removes recipe lines.** `DELETE /ingredient/{id}` refuses
+    with a 409 while any recipe line uses it as the main ingredient; only substitute rows and
+    grocery lines cascade (F40, #66).
 
 ### Assumptions to revisit at planning time
 
@@ -805,6 +807,10 @@ deletes lines nor edits their qty (F34 adds both).
   the scan-time conflict and Move; that revised flow has no recorded phone check. Steps are in
   the plan's *Human verification*. Its worktree and throwaway database are gone, and Move writes
   to the database, so back up `M4I.db` first.
+- **Open push-review minors from #66** *(`plans/ingredient-delete-guard/reviews/push-review-feature-ingredient-delete-guard.md`)*:
+  move `test_ingredients_router.py`'s recipe helpers above the first test, optionally share the
+  expected 409 detail, and revisit the 409's "Replace it on those recipes" wording when F38
+  ships (until then no route changes a line's ingredient). S.
 - **Open push-review minors from #61** *(`plans/attach-barcode/reviews/push-review-feature-attach-barcode.md`,
   Reviews 1–2)*: tests for `move_barcode`'s rollback, a target that already holds a barcode and
   an omitted `format`; a Move 409 test and unmount-mid-save tests (`AttachBarcodeModal`,
@@ -1802,44 +1808,6 @@ segment shape; coordinate if F23 runs first.
 
 ---
 
-## F40 — Block deleting an ingredient that recipes use · Phase 3 · Effort S · (added 2026-12-10)
-
-**Goal.** `DELETE /ingredient/{id}` refuses while any recipe line uses the ingredient, until it is
-replaced on every dependent recipe ([Feature list](#feature-list-intake-record)). Today the ORM
-silently deletes those lines through `Ingredient.used_in_recipes`, and instruction `ref`s to them
-dangle.
-
-**Rank rationale.** It protects real recipe data, is small, and must land before any UI deletes
-ingredients. First in Backlog order by owner decision; it gates nothing, so ★FOCUS stays on F14.
-
-**Dependencies.** None. F8 merged (#60).
-
-**Sizing.** unscored (intake estimate S); split check pending.
-
-**Assumed starting state** = **Baseline**. Verify:
-- `grep -n "used_in_recipes" backend/models/ingredient.py` hits.
-- `grep -rn "deleteIngredient" frontend/components` prints nothing.
-
-**Expected end state** (repo-checkable):
-- Deleting an ingredient that is the main ingredient of any recipe line returns 409, with a detail
-  that says recipes use it, and changes nothing: lines, substitutes, instructions and the
-  ingredient all stay.
-- An ingredient used only as a line's substitute does not block: the delete succeeds and its
-  substitute rows cascade (owner, 2026-12-10). Both `ON DELETE CASCADE` FKs of
-  `recipeingredientsubstitute` stay.
-- The 409 for Products, the cascade of grocery lines and the delete of an unused ingredient work as
-  before. The router comment on what blocks a delete is correct. No schema or frontend change. All
-  suites green.
-
-**Test-suite deltas.** Pytest for a line's main ingredient (409, nothing changed), a substitute-only
-ingredient (deleted, substitute rows gone, line kept), a Product-linked one and an unused one.
-
-**Open risks / decisions.** (a) Whether the 409 names the recipes or only counts them. (b) Until F38
-ships, no route changes a line's ingredient, so an ingredient in use cannot be deleted without
-deleting its recipes; accepted, since no UI deletes ingredients.
-
----
-
 ## F41 — Grocery substitute suggestions · Phase 3 · Effort M · (added 2026-12-10)
 
 **Goal.** When generation adds an ingredient to the list and the pantry holds a substitute for the
@@ -1943,8 +1911,7 @@ cookie, so check that another site cannot trigger writes.
 ## Dependencies & couplings (remaining work)
 
 ```
-Catalog:        F40                                  (independent; backend only)
-                F32                                  (independent; F20 merged, #54)
+Catalog:        F32                                  (independent; F20 merged, #54)
 Grocery:      ★ F14 ··► F34                          (F11 #39, F12 #49, F13 #56 merged; F14 closes the grocery chain;
                                                       F34 after F14 by order only, same file, never in a parallel worktree)
 Planner:        F33                                  (independent; F13 merged, #56)
@@ -1967,7 +1934,7 @@ Ingestion:      F23 ──► F24 ──┬─► F25 (text; cond: Anthropic API
 
 - **Hard chains:** F14 → F16 → {F17, F42}; F38 → {F37, F39};
   F23 → F24 → {F25, F26, F27, F28}.
-- **Soft preferences:** F15, F21, F22, F32, F33, F36, F38 and F40 are free-floating and can run
+- **Soft preferences:** F15, F21, F22, F32, F33, F36 and F38 are free-floating and can run
   in a worktree beside the grocery chain. F41 prefers F37 first (recipes need substitutes), and
   F24 prefers F38 and F39 first (their editors). F23 has no prerequisites but follows Phase 4 by phase
   order; F26–F28 prefer F25 first, for its Claude client. F35 prefers F36 first (its
