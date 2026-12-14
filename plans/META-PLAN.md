@@ -173,7 +173,7 @@ not on every reconcile.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F14 — Restock on check-off** ★FOCUS | in-progress | `feature/grocery-restock` | — |
+| **F14 — Restock on check-off** ★FOCUS | in-review | `feature/grocery-restock` | [#68](https://github.com/4IRL/meals4irl/pull/68) |
 | **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |
 | **F17 — Deploy-on-merge** | pending | `feature/deploy-on-merge` | — |
