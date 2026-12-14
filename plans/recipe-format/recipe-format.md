@@ -745,11 +745,16 @@ Add the TS contract so F24 builds against it.
 Run the full suites to confirm nothing is broken.
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all tests pass (5 expected skips in `tests/test_deferred_features.py`).
-- [ ] Run `npm run test` from the repo root and confirm all Vitest tests pass.
-- [ ] Run `npm run typecheck` and `npm run lint` from the repo root at zero errors.
-- [ ] Confirm no schema change: `git diff main --stat -- ':/backend/models' ':/backend/scripts' ':/backend/app.py'` prints nothing (root-anchored pathspecs, so it works from any directory of this checkout or a worktree).
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all tests pass (5 expected skips in `tests/test_deferred_features.py`).
+  - ✅ COMPLETE (2026-12-14): `932 passed, 5 skipped`; all 5 skips are the deferred DailyNote contracts in `tests/test_deferred_features.py`.
+- [x] Run `npm run test` from the repo root and confirm all Vitest tests pass.
+  - ✅ COMPLETE (2026-12-14): `Test Files 54 passed (54)`, `Tests 807 passed (807)`.
+- [x] Run `npm run typecheck` and `npm run lint` from the repo root at zero errors.
+  - ✅ COMPLETE (2026-12-14): typecheck exit 0, no errors; lint exit 0, 0 errors and 0 warnings.
+- [x] Confirm no schema change: `git diff main --stat -- ':/backend/models' ':/backend/scripts' ':/backend/app.py'` prints nothing (root-anchored pathspecs, so it works from any directory of this checkout or a worktree).
+  - ✅ COMPLETE (2026-12-14): prints nothing (rc=0).
+- [x] Investigate and fix any failures before marking the plan finished.
+  - ✅ COMPLETE (2026-12-14): no failures to fix.
 
 ## Fold-back intakes (for `/run-feature` Phase C)
 The owner asked for 1 and 2 at F23's fold-back (DD-3, DD-11); 3 comes from plan review (R2-DD-8); 4 from the owner during Step 1 (R-impl-1). Run `/new-feature` for each
@@ -913,4 +918,4 @@ Preheat 375F. Sit out for 1-1.5hr ahead of bake
 ~~~
 
 ## Status
-finished: false
+finished: true
