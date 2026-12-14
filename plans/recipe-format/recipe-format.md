@@ -733,12 +733,13 @@ Add the TS contract so F24 builds against it.
 
 ### 8. Docs and pointers
 **To-do:**
-- [ ] `CLAUDE.md`, *Backend architecture* → **Layout** bullet: after "recipe-draft parsing", add "(the draft format is specified in `docs/recipe-format.md`)".
+- [x] `CLAUDE.md`, *Backend architecture* → **Layout** bullet: after "recipe-draft parsing", add "(the draft format is specified in `docs/recipe-format.md`)".
   In the **Recipe structure** bullet, add one sentence: "`POST /recipe/draft` returns the F23 draft (camelCase, refs by `ingredientIndex`), which F24 maps onto this POST body."
   In *Frontend architecture* → **Types and units**, after the `MealPlanTypes.ts` sentence, add: "The recipe-draft wire mirror is
   `frontend/types/RecipeDraftTypes.ts`; it changes in the same PR as the backend draft models (`docs/recipe-format.md`, *Changing the contract*)."
-- [ ] `docs/recipe-format.md` and the module docstring agree on every rule number they cite. Verify, from the repo root, that each of the three files cites the spec (prints nothing):
+- [x] `docs/recipe-format.md` and the module docstring agree on every rule number they cite. Verify, from the repo root, that each of the three files cites the spec (prints nothing):
   `for f in CLAUDE.md backend/services/recipe_draft.py frontend/types/RecipeDraftTypes.ts; do grep -q "docs/recipe-format.md" "$f" 2>/dev/null || echo "missing in $f"; done`.
+  - ✅ COMPLETE (2026-12-14): check prints nothing; the spec lacked tags for module rules 10 (caps) and 11 (never drop), so `[11]` was added to the §4 heading and `[10]` to its **Caps** paragraph.
 
 ### 9. Verify all tests pass
 Run the full suites to confirm nothing is broken.

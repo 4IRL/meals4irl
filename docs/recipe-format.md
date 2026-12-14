@@ -316,7 +316,7 @@ itself is pure and never touches the database.
 `recipeKindId`, `recipeYield` and `times`. Notes stay verbatim; servings and times are not extracted (F25's LLM parser
 fills them).
 
-## 4. Never drop
+## 4. Never drop [11]
 
 Content that cannot be normalized is kept and flagged, never dropped. Every non-blank input line other than a section
 header ends up in `title`, `notes`, `sources`, a group title, an ingredient line (parsed or not), or a step. Section
@@ -343,7 +343,7 @@ formatting.
 | `UNKNOWN_SECTION` | A Notes line (or prepended pre-header line) is a lone capitalized word | `"notes"` |
 | `WARNINGS_TRUNCATED` | The 50-warning cap was reached; appended once, last | `None` |
 
-**Caps.** The request is at most 50 000 characters. Reflected input in every warning `message` (any code) is capped at 200
+**Caps [10].** The request is at most 50 000 characters. Reflected input in every warning `message` (any code) is capped at 200
 characters, with `…` appended. At most 50 warnings are kept, then one terminal `WARNINGS_TRUNCATED`: past the cap, warnings are
 dropped; `parsed: false` still marks unparsed lines, but an `oz` line's AMBIGUOUS_UNIT may be lost.
 
