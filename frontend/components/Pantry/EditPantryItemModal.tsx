@@ -48,6 +48,10 @@ const EditPantryItemModal = ({
     refreshPantry
 }: EditPantryItemModalProps) => {
     const titleId = useId();
+    // Whether the current press started on the backdrop itself. A press that
+    // starts inside the dialog and is released over the backdrop fires click on
+    // the backdrop; it must not close the modal and lose edits.
+    const pressStartedOnBackdropRef = useRef(false);
     // String(item.qty), not formatQty: the display formatter rounds to 0.01,
     // and an unrelated edit must not silently PUT a rounded quantity.
     const [qty, setQty] = useState<string>(String(item.qty));
@@ -180,8 +184,13 @@ const EditPantryItemModal = ({
         <div
             className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-20"
             data-testid="edit-pantry-item-backdrop"
+            onMouseDown={event => {
+                pressStartedOnBackdropRef.current = event.target === event.currentTarget;
+            }}
             onClick={event => {
-                if (event.target === event.currentTarget && !saving) onClose();
+                const pressStartedOnBackdrop = pressStartedOnBackdropRef.current;
+                pressStartedOnBackdropRef.current = false;
+                if (pressStartedOnBackdrop && event.target === event.currentTarget && !saving) onClose();
             }}
         >
             <div

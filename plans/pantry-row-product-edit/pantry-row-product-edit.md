@@ -140,8 +140,7 @@ on this unpushed branch (asked, dd-261213-039).
 Ingredient input closes only the listbox and the modal stays (assumed: dd-policy, dd-261213-043).
 
 ### Review pass 2 DD-2: A drag from inside the form that ends on the backdrop
-**Chosen:** Accept it, with a prose note under the U9 spec: the backdrop check is ConfirmDialog's
-verbatim (assumed: dd-policy, dd-261213-044).
+**Chosen:** Track mousedown; close only when press and release are both on the backdrop (overturned at review; was assumed dd-261213-044).
 
 ### Review pass 2 DD-3: A product ingredient missing from `ingredients`
 **Chosen:** Accept it, with a prose note under Step 6 (asked, dd-261213-045).
@@ -184,10 +183,10 @@ density: 2 })`, then the product PUT, in that order (assumed: dd-policy, dd-2612
 - **U9** (assumed: dd-policy, dd-261213-008; extended by Review DD-3, dd-261213-034): Escape and a
   backdrop click dismiss the modal (new: it had neither), except while saving, and on close focus
   returns to the row's 'Edit item' button that opened it. Escape while the Ingredient combobox's
-  listbox is open closes only the listbox (Review pass 2 DD-1). The backdrop check is
-  ConfirmDialog's verbatim (`event.target === event.currentTarget`), so a click (or a drag) that
-  ends on the overlay closes the modal even when it started inside the form; this matches
-  ConfirmDialog and is accepted (Review pass 2 DD-2).
+  listbox is open closes only the listbox (Review pass 2 DD-1). The backdrop closes the modal
+  only when both the mousedown and the click land on the overlay itself (a ref records whether
+  the press started there), so a press that starts inside the form and is released over the
+  overlay leaves the modal open (Review pass 2 DD-2, overturned at review).
 - **U13** (assumed: rule U13, dd-261213-047; Review pass 2 DD-5; placement by Review pass 3 DD-3,
   dd-261213-074): the modal panel is a labelled dialog: `role="dialog" aria-modal="true"
   aria-labelledby={titleId}` with `id={titleId}` on the 'Edit …' heading. The attributes go on a

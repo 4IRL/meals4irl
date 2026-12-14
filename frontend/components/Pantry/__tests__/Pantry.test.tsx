@@ -1018,7 +1018,9 @@ describe('Edit modal product store and ingredient', () => {
         expect(screen.getByRole('button', { name: 'Close edit modal' })).toBeDisabled();
         fireEvent.keyDown(window, { key: 'Escape' });
         expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
-        fireEvent.click(screen.getByTestId('edit-pantry-item-backdrop'));
+        const backdrop = screen.getByTestId('edit-pantry-item-backdrop');
+        fireEvent.mouseDown(backdrop);
+        fireEvent.click(backdrop);
         expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
     });
 
@@ -1048,8 +1050,21 @@ describe('Edit modal product store and ingredient', () => {
         fireEvent.click(screen.getByLabelText('Quantity'));
         expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
 
-        fireEvent.click(screen.getByTestId('edit-pantry-item-backdrop'));
+        // A real click fires mousedown then click on the same target.
+        const backdrop = screen.getByTestId('edit-pantry-item-backdrop');
+        fireEvent.mouseDown(backdrop);
+        fireEvent.click(backdrop);
         await waitForModalClose();
+    });
+
+    it('stays open when a press starts inside the dialog and is released on the backdrop (U9)', async () => {
+        await openEditModal();
+
+        // The browser fires click on the common ancestor, i.e. the backdrop.
+        fireEvent.mouseDown(screen.getByLabelText('Quantity'));
+        fireEvent.click(screen.getByTestId('edit-pantry-item-backdrop'));
+
+        expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
     });
 
     it("returns focus to the row's Edit item button on close (U9)", async () => {

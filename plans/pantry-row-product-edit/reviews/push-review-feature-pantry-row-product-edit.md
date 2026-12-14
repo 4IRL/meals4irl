@@ -13,7 +13,7 @@ Frontend-only; no injection sinks, secrets or destructive operations. No finding
 #### 2. Correctness — PASS
 Save chain, partial-failure notes, unchanged-product skip, storeOrder reset and mounted guards are correct.
 - minor: `EditPantryItemModal.tsx` window Escape listener may close the modal while the Ingredient Autocomplete popup is open (note: the Step 6 test "Escape with the listbox open" passes against jsdom; confirm in a browser).
-- minor: backdrop `onClick` closes on a drag that starts inside the dialog and releases on the backdrop (accepted in plan as Review pass 2 DD-2, dd-261213-044).
+- minor: backdrop `onClick` closes on a drag that starts inside the dialog and releases on the backdrop (accepted in plan as Review pass 2 DD-2, dd-261213-044) — fixed after review (dd-044 overturned)
 - minor: a Product whose `ingredient_id` is missing from `ingredients` falls back to "+ New ingredient" with an empty name, so `buildPayload` errors and blocks even a stock-only save (accepted in plan as pass 2 fallback DD with a prose note).
 
 #### 3. Simplicity & Conciseness — PASS

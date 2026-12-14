@@ -227,7 +227,7 @@ None.
 - **[Step 3] Moved comment still names ScanModal's `refDataWarning`** _(Subagent #4)_: Fixed by a descriptive edit.
 - **[Step 8] Manual-check set-up names 'Ragu Sauce', which the seed does not contain** _(Subagent #6)_: Fixed by a descriptive edit (seeded 'Old World Style Traditional Spaghetti Sauce').
 - **[Step 6] Escape while the Ingredient listbox is open** _(Subagent #6)_: Resolved by Review pass 2 DD-1.
-- **[Step 6] A drag from inside the form that ends on the backdrop closes the modal** _(Subagent #6)_: Resolved by Review pass 2 DD-2.
+- **[Step 6] A drag from inside the form that ends on the backdrop closes the modal** _(Subagent #6)_: Resolved by Review pass 2 DD-2 (fixed: press and release must both be on the backdrop).
 - **[Step 6] A product ingredient missing from `ingredients` blocks a qty-only save** _(Subagent #6)_: Resolved by Review pass 2 DD-3.
 - **[Step 6] Copied test helpers ignore the shared `frontend/test-utils/` convention** _(Subagent #4)_: Resolved by Review pass 2 DD-4.
 - **[Step 6] The pencil modal has no dialog semantics, unlike AttachBarcodeModal** _(Subagent #4)_: Resolved by Review pass 2 DD-5.
@@ -268,7 +268,7 @@ Context: ConfirmDialog's `target === currentTarget` check closes the modal for a
 | B | Track the pointer-down target in a ref and close only when both down and click hit the overlay, with a test |
 
 Labels: kind dd, category ux-convention, reversible yes, rework low.
-**Chosen:** A (assumed: dd-policy, dd-261213-044)
+**Chosen:** Track mousedown; close only when press and release are both on the backdrop (overturned at review; was assumed dd-261213-044)
 
 #### Review pass 2 DD-3: A product ingredient missing from `ingredients`
 Context: `useIngredientLink` falls back to '+ New ingredient' for an unknown id, which would block even a qty-only save.
