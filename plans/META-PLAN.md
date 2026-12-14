@@ -772,7 +772,8 @@ deletes lines nor edits their qty (F34 adds both).
   `human gate: pending` at merge)*: one-handed check-off on a real phone (`dev:lan`), the kiosk
   viewport's Generate legibility, switch and Dismiss, and the F12 click-through deferred from
   #49 (second generate adds nothing; the manual-conflict notice; a bought line "Back on the
-  list"). Run them before F14's own gate, after a backup (they write to `M4I.db`).
+  list"). Run them before F14's own gate, after a backup (they write to `M4I.db`). **Done (owner, 2026-12-13);
+  delete this item at F14's fold-back.**
 - **Stale "next major phase" intros**: `CLAUDE.md` (overview) and `README.md` (line 3) still
   call the grocery-list engine the next major phase; reword both at F14's fold-back, when
   the grocery chain closes.

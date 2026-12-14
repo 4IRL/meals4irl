@@ -662,6 +662,7 @@ verification brief.
   before switching to this branch: run the F13 human-gate items deferred to before F14's gate
   (META-PLAN *Deferred follow-ups*, "F13 human gate not recorded"). After F14 a checked-off
   product line is restocked, so the F12 "Back on the list" item no longer reproduces for it.
+  **Done (owner, 2026-12-13).**
 - Stop any backend running from the main checkout. Online-backup the live database into the
   worktree (both paths are absolute, so the command is safe from any directory):
   `/home/rmila/Code/meals4irl-wt-grocery-restock/backend/.venv/bin/python -c "import sqlite3; s=sqlite3.connect('/home/rmila/Code/meals4irl/backend/M4I.db'); d=sqlite3.connect('/home/rmila/Code/meals4irl-wt-grocery-restock/backend/M4I.db'); s.backup(d); d.close(); s.close()"`.
