@@ -14,6 +14,12 @@ type ProductPickerProps = {
     // The product list failed to load, so an empty list says nothing about
     // whether products exist.
     loadFailed?: boolean;
+    // Products for which this returns true are listed first (each group by
+    // name), e.g. the ones linked to a grocery line's ingredient. Omitted, the
+    // list is by name alone.
+    isPreferred?: (product: Product) => boolean;
+    // Locks every button while the parent's write is pending.
+    disabled?: boolean;
     onPick: (product: Product) => void;
     onNew: () => void;
 };
@@ -24,12 +30,21 @@ const matchesSearch = (product: Product, search: string): boolean =>
         field?.toLowerCase().includes(search)
     );
 
-const ProductPicker = ({ products, loadFailed = false, onPick, onNew }: ProductPickerProps) => {
+const ProductPicker = ({
+    products,
+    loadFailed = false,
+    isPreferred,
+    disabled = false,
+    onPick,
+    onNew
+}: ProductPickerProps) => {
     const [search, setSearch] = useState<string>('');
     const normalizedSearch = search.trim().toLowerCase();
+    // Preferred-first rank: 0 for preferred, 1 otherwise (all 0 when absent).
+    const rank = (product: Product): number => (isPreferred?.(product) ? 0 : 1);
     const shown = products
         .filter(product => matchesSearch(product, normalizedSearch))
-        .sort((first, second) => first.name.localeCompare(second.name));
+        .sort((first, second) => rank(first) - rank(second) || first.name.localeCompare(second.name));
 
     return (
         <div className="bg-gray-800 rounded-lg p-4 border border-gray-700">
@@ -58,7 +73,8 @@ const ProductPicker = ({ products, loadFailed = false, onPick, onNew }: ProductP
                         <li key={product.id}>
                             <button
                                 type="button"
-                                className="w-full text-left py-2 px-1 hover:bg-gray-700 rounded"
+                                className="w-full min-h-12 text-left py-2 px-1 hover:bg-gray-700 rounded disabled:opacity-50"
+                                disabled={disabled}
                                 onClick={() => onPick(product)}
                             >
                                 {productLabel(product)}
@@ -69,7 +85,8 @@ const ProductPicker = ({ products, loadFailed = false, onPick, onNew }: ProductP
             )}
             <button
                 type="button"
-                className="w-full mt-4 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center"
+                className="w-full min-h-12 mt-4 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center disabled:opacity-50"
+                disabled={disabled}
                 onClick={onNew}
             >
                 <Plus size={16} className="mr-2" />

@@ -427,7 +427,7 @@ Mirror the new PUT fields.
 Let the scan modal's picker and create form serve the check-off dialog.
 
 **To-do:**
-- [ ] Red: add two new test files in `frontend/components/Pantry/ScanModal/__tests__/`:
+- [x] Red: add two new test files in `frontend/components/Pantry/ScanModal/__tests__/`:
   (a) `ProductPicker.test.tsx`: `ProductPicker` with `isPreferred={p => p.ingredient_id === 41}`
   lists the preferred Products first, each group by name, while search still filters both
   groups. The fixture's name order differs from its preferred order: a preferred 'Zeta Flour'
@@ -447,12 +447,12 @@ Let the scan modal's picker and create form serve the check-off dialog.
   Save is).
   (c) The defaults are unchanged: the existing `ScanModal.test.tsx` stays green.
   Run `npx vitest run frontend/components/Pantry/ScanModal` and confirm (a) and (b) fail.
-- [ ] Green: in `ProductPicker.tsx`, add an optional `isPreferred?: (product: Product) =>
+- [x] Green (COMPLETE 2026-12-13): in `ProductPicker.tsx`, add an optional `isPreferred?: (product: Product) =>
   boolean` prop. Sort preferred first, then by name. With it absent, the order is unchanged.
   Add an optional `disabled?: boolean` prop (default `false`) and set it on the product-row
   buttons and the "New product" button; the scan modal passes none, so it behaves as today.
   Add `min-h-12` to the product-row buttons and the "New product" button.
-- [ ] Green: in `ProductCreateForm.tsx`, add optional `fixedIngredient?: Ingredient` and
+- [x] Green: in `ProductCreateForm.tsx`, add optional `fixedIngredient?: Ingredient` and
   `includePantryEntry?: boolean` (default `true`) props. With `fixedIngredient`, skip rendering
   `<IngredientLinkFields>` and use `{kind: 'existing', id: fixedIngredient.id}` as the link
   instead of `buildLink()`. With `includePantryEntry={false}`, skip the "Pantry Entry" section
@@ -461,7 +461,7 @@ Let the scan modal's picker and create form serve the check-off dialog.
   buttons. Set `disabled={saving}` on the Cancel button and on the same-name `Use …` buttons
   as well as Save. In the scan modal this also locks the create form's Cancel and "Use" while a
   save is in flight.
-- [ ] Run `npx vitest run frontend/components/Pantry && npm run typecheck && npm run lint`.
+- [x] Run `npx vitest run frontend/components/Pantry && npm run typecheck && npm run lint`.
 
 ### 7. Frontend: check-off restock dialog and status text
 Open a picker for ingredient lines, and say when stock was added.

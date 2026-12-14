@@ -17,6 +17,9 @@ import IngredientLinkFields from './IngredientLinkFields';
 // matches an existing product.
 // The parent owns the POST sequence ([ingredient →] product → pantry item,
 // each awaited in order).
+// The grocery check-off dialog reuses it with `fixedIngredient` (no link
+// fields; the product links to that ingredient) and `includePantryEntry={false}`
+// (no pantry fields; the dialog stocks through the check-off PUT instead).
 
 export interface ProductCreatePayload {
     name: string;
@@ -28,6 +31,9 @@ export interface ProductCreatePayload {
     ingredient: IngredientLink | null;
     // null: "No store".
     store_id: number | null;
+    // The first pantry instance. With includePantryEntry={false} these are the
+    // placeholders qty 1, room_id null and lastStocked today, which the caller
+    // ignores.
     qty: number;
     room_id: number | null;
     lastStocked: string;
@@ -45,6 +51,11 @@ type ProductCreateFormProps = {
         products: Product[];
         onUse: (product: Product) => void;
     };
+    // Set: hide the ingredient-link fields and link the new product to this
+    // ingredient.
+    fixedIngredient?: Ingredient;
+    // false: hide the "Pantry Entry" section and skip its validation.
+    includePantryEntry?: boolean;
     saving: boolean;
     onSubmit: (payload: ProductCreatePayload) => void;
     onCancel: () => void;
@@ -55,6 +66,8 @@ const ProductCreateForm = ({
     ingredients,
     stores = [],
     sameNameMatch,
+    fixedIngredient,
+    includePantryEntry = true,
     saving,
     onSubmit,
     onCancel
@@ -91,16 +104,19 @@ const ProductCreateForm = ({
             setFormError('Container size must be greater than 0.');
             return;
         }
-        const result = buildLink();
+        const result: ReturnType<typeof buildLink> = fixedIngredient
+            ? { link: { kind: 'existing', id: fixedIngredient.id } }
+            : buildLink();
         if ('error' in result) {
             setFormError(result.error);
             return;
         }
-        if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+        if (includePantryEntry && (!Number.isFinite(parsedQty) || parsedQty <= 0)) {
             setFormError('Quantity must be greater than 0.');
             return;
         }
         setFormError(null);
+        const today = dayjs().format('YYYY-MM-DD');
 
         onSubmit({
             name: name.trim(),
@@ -110,10 +126,14 @@ const ProductCreateForm = ({
             containerUnit,
             ingredient: result.link,
             store_id: storeId === '' ? null : Number(storeId),
-            qty: parsedQty,
-            room_id: roomId === '' ? null : Number(roomId),
-            // A cleared date input submits '' which the backend 422s — fall back to today.
-            lastStocked: lastStocked || dayjs().format('YYYY-MM-DD')
+            ...(includePantryEntry
+                ? {
+                      qty: parsedQty,
+                      room_id: roomId === '' ? null : Number(roomId),
+                      // A cleared date input submits '' which the backend 422s — fall back to today.
+                      lastStocked: lastStocked || today
+                  }
+                : { qty: 1, room_id: null, lastStocked: today })
         });
     };
 
@@ -150,7 +170,8 @@ const ProductCreateForm = ({
                                 <button
                                     key={product.id}
                                     type="button"
-                                    className="bg-yellow-700 text-white px-3 py-1 rounded-lg hover:bg-yellow-600 transition-colors"
+                                    className="bg-yellow-700 text-white px-3 py-1 rounded-lg hover:bg-yellow-600 transition-colors disabled:opacity-50"
+                                    disabled={saving}
                                     onClick={() => sameNameMatch?.onUse(product)}
                                 >
                                     Use {productLabel(product)}
@@ -242,72 +263,75 @@ const ProductCreateForm = ({
                 </div>
             </div>
 
-            <IngredientLinkFields {...fieldsProps} />
+            {!fixedIngredient && <IngredientLinkFields {...fieldsProps} />}
 
             {/* First pantry instance */}
-            <div className="bg-gray-800 rounded-lg p-4 mb-4 border border-gray-700">
-                <h3 className="font-bold mb-3">Pantry Entry</h3>
-                <div className="flex flex-wrap gap-4">
-                    <div>
-                        <label htmlFor="instance-qty" className={labelClasses}>
-                            Quantity
-                        </label>
-                        <input
-                            id="instance-qty"
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            className="w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                            value={qty}
-                            onChange={event => setQty(event.target.value)}
-                        />
-                    </div>
-                    <div>
-                        <label htmlFor="instance-room" className={labelClasses}>
-                            Room
-                        </label>
-                        <select
-                            id="instance-room"
-                            className="w-40 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                            value={roomId}
-                            onChange={event => setRoomId(event.target.value)}
-                        >
-                            <option value="">No room</option>
-                            {rooms.map(room => (
-                                <option key={room.id} value={room.id}>
-                                    {room.name}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                    <div>
-                        <label htmlFor="instance-stocked" className={labelClasses}>
-                            Stocked on
-                        </label>
-                        <input
-                            id="instance-stocked"
-                            type="date"
-                            className="p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                            value={lastStocked}
-                            onChange={event => setLastStocked(event.target.value)}
-                        />
+            {includePantryEntry && (
+                <div className="bg-gray-800 rounded-lg p-4 mb-4 border border-gray-700">
+                    <h3 className="font-bold mb-3">Pantry Entry</h3>
+                    <div className="flex flex-wrap gap-4">
+                        <div>
+                            <label htmlFor="instance-qty" className={labelClasses}>
+                                Quantity
+                            </label>
+                            <input
+                                id="instance-qty"
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                className="w-24 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                                value={qty}
+                                onChange={event => setQty(event.target.value)}
+                            />
+                        </div>
+                        <div>
+                            <label htmlFor="instance-room" className={labelClasses}>
+                                Room
+                            </label>
+                            <select
+                                id="instance-room"
+                                className="w-40 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                                value={roomId}
+                                onChange={event => setRoomId(event.target.value)}
+                            >
+                                <option value="">No room</option>
+                                {rooms.map(room => (
+                                    <option key={room.id} value={room.id}>
+                                        {room.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label htmlFor="instance-stocked" className={labelClasses}>
+                                Stocked on
+                            </label>
+                            <input
+                                id="instance-stocked"
+                                type="date"
+                                className="p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                                value={lastStocked}
+                                onChange={event => setLastStocked(event.target.value)}
+                            />
+                        </div>
                     </div>
                 </div>
-            </div>
+            )}
 
             {formError && <p className="text-red-500 text-sm mb-4">{formError}</p>}
 
             <div className="flex justify-end">
                 <button
                     type="button"
-                    className="bg-gray-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-gray-500 transition-colors"
+                    className="min-h-12 bg-gray-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-50"
+                    disabled={saving}
                     onClick={onCancel}
                 >
                     Cancel
                 </button>
                 <button
                     type="submit"
-                    className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                    className="min-h-12 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
                     disabled={saving}
                 >
                     {saving ? 'Saving…' : 'Save'}
