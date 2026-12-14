@@ -1,4 +1,5 @@
 import { useState } from "react";
+import dayjs from 'dayjs';
 
 
 import MealPlanCell from './MealPlanCell';
@@ -6,6 +7,7 @@ import { HiddenColumnsState } from '@/types/UITypes';
 import { daysOfWeek, mealsOfDay } from '@/assets/constants';
 import { MealPlan, Recipe } from "@/types/MealPlanTypes";
 import MealPlanHeader from "./MealPlanHeaders";
+import { addDays } from '@/lib/weeks';
 
 type MealPlanGridProps = {
     getRecipeFromId: (recipe_id: number) => Recipe | null;
@@ -72,10 +74,11 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                             <div className={`${getColumnWidth('Days')} transition-all duration-300 ease-in-out`}>
                                 {!hiddenColumns.Days && (
                                     <div
-                                        className="h-full cursor-pointer bg-gray-800 rounded-lg flex items-center justify-center border border-gray-700"
+                                        className="h-full cursor-pointer bg-gray-800 rounded-lg flex flex-col items-center justify-center border border-gray-700"
                                     // onClick={}
                                     >
                                         <p className="font-medium">{dayOfWeek}</p>
+                                        <p className="text-sm text-gray-400">{dayjs(addDays(dateWeekStartsWith, dayIndex)).format('M/D')}</p>
                                     </div>
                                 )}
                             </div>

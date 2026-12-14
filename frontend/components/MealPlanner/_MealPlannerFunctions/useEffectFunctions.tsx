@@ -1,7 +1,7 @@
 import { Dispatch, SetStateAction, useEffect } from "react";
-import { MealPlan, Recipe } from "@/types/MealPlanTypes";
+import { Recipe } from "@/types/MealPlanTypes";
 
-import { fetchMealPlans, fetchRecipes } from "./APIFunctions";
+import { fetchRecipes } from "./APIFunctions";
 import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
 type ApplyHooksProps = {
@@ -12,9 +12,8 @@ type ApplyHooksProps = {
     // Setters for data fetching
     setRecipes: Dispatch<SetStateAction<Recipe[]>>;
     setRecipesError: Dispatch<SetStateAction<string | null>>;
-    setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
-    setMealPlansLoading: Dispatch<SetStateAction<boolean>>;
-    setMealPlansError: Dispatch<SetStateAction<string | null>>;
+    // The planner's sequence-guarded meal-plan loader; the caller memoises it.
+    loadMealPlans: (args: { weekStart: Date; showLoading: boolean }) => Promise<unknown>;
     dateWeekStartsWith: Date;
     // Setters for closing panels; callers memoise the object so its identity is stable
     panelSetters: PanelSetters;
@@ -27,14 +26,12 @@ export const useApplyHooks = ({
     showCreateRecipeModal,
     setRecipes,
     setRecipesError,
-    setMealPlans,
-    setMealPlansLoading,
-    setMealPlansError,
+    loadMealPlans,
     dateWeekStartsWith,
     panelSetters,
 }: ApplyHooksProps) => {
-    // panelSetters must be identity-stable (the caller memoises it); the other
-    // setters are useState setters, which React keeps stable.
+    // panelSetters and loadMealPlans must be identity-stable (the caller memoises
+    // them); the other setters are useState setters, which React keeps stable.
     useEffect(() => {
         const handleEsc = (event: { key: string }): void => {
             if (event.key === 'Escape') {
@@ -68,13 +65,8 @@ export const useApplyHooks = ({
     // to refetch them -- previously this ran only on mount and the grid kept showing
     // the first week's plans.
     useEffect(() => {
-        fetchMealPlans({
-            setMealPlans,
-            setLoading: setMealPlansLoading,
-            setError: setMealPlansError,
-            dateWeekStartsWith,
-        });
-    }, [setMealPlans, setMealPlansLoading, setMealPlansError, dateWeekStartsWith]);
+        loadMealPlans({ weekStart: dateWeekStartsWith, showLoading: true });
+    }, [loadMealPlans, dateWeekStartsWith]);
 
     useEffect(() => {
         setCellClickBool(!(showRecipePanel || showMealSelectionPanel || showCreateRecipeModal));

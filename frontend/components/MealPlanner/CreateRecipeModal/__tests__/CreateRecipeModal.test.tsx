@@ -96,6 +96,15 @@ describe('CreateRecipeModal submit spinner', () => {
     });
 });
 
+describe('CreateRecipeModal dialog semantics', () => {
+    // The planner's idle reset skips while an aria-modal dialog is open.
+    it('is a modal dialog named by its create heading', () => {
+        renderModal();
+
+        expect(screen.getByRole('dialog', { name: 'Add New Recipe' })).toHaveAttribute('aria-modal', 'true');
+    });
+});
+
 describe('CreateRecipeModal dismiss controls', () => {
     // Regression: Cancel and the header X carried no type attribute, so inside
     // the <form> they defaulted to type="submit".
@@ -270,6 +279,12 @@ describe('CreateRecipeModal edit mode', () => {
         expect(await screen.findByText('Recipe already exists.')).toBeInTheDocument();
         expect(setShowCreateRecipeModal).not.toHaveBeenCalledWith(false);
         expect(fetchRecipes).not.toHaveBeenCalled();
+    });
+
+    it('is a modal dialog named by its edit heading', () => {
+        renderModal({ recipeToEdit: RECIPE });
+
+        expect(screen.getByRole('dialog', { name: 'Edit Recipe' })).toHaveAttribute('aria-modal', 'true');
     });
 
     it('shows the create heading and button without a recipe to edit', () => {

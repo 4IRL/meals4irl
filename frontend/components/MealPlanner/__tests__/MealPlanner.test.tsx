@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import dayjs from 'dayjs';
+import type { ComponentProps } from 'react';
 
 import MealPlanner from '@/components/MealPlanner/_MealPlanner';
 import { GroceryGenerateResult, MealPlan, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
@@ -9,6 +10,8 @@ import { groceryAPI } from '@/api/groceryAPI';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import { LEFTOVER_LUNCH_FAILURE_MESSAGE } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+import { usePlannerWeek } from '@/hooks/usePlannerWeek';
+import { addWeeks, formatWeekRange, startOfWeek } from '@/lib/weeks';
 
 vi.mock('@/api/mealPlanAPI', () => ({
     mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn() },
@@ -53,12 +56,26 @@ const CREATED_MEAL_PLAN: MealPlan = {
     leftover: false,
 };
 
+// The planner takes its week from M4I; the harness supplies the real hook so
+// the week controls work end to end.
+const PlannerHarness = (props: Omit<ComponentProps<typeof MealPlanner>, 'week'>) => {
+    const week = usePlannerWeek();
+    return <MealPlanner {...props} week={week} />;
+};
+
+function createDeferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+}
+
 function renderPlanner(
     onGroceryListGenerated?: (result: GroceryGenerateResult) => void,
     recipeKinds: RecipeKind[] = [],
 ) {
     return render(
-        <MealPlanner users={USERS} recipeKinds={recipeKinds} onGroceryListGenerated={onGroceryListGenerated} />
+        <PlannerHarness users={USERS} recipeKinds={recipeKinds} onGroceryListGenerated={onGroceryListGenerated} />
     );
 }
 
@@ -68,6 +85,10 @@ beforeEach(() => {
     // one generate test must be reset here before the next.
     generateGroceryList.mockReset();
     generateGroceryList.mockResolvedValue(EMPTY_GENERATE_RESULT);
+    // Reset drops queues leaked from an earlier test; the default covers the
+    // extra fetch each week change makes. Per-test ...Once queues still win.
+    getMealPlansDateBounded.mockReset();
+    getMealPlansDateBounded.mockResolvedValue([]);
     getRecipes.mockResolvedValue([]);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -162,7 +183,7 @@ describe('MealPlanner leftover offer dialog', () => {
     async function pickSundayDinner(lookup: MealPlan[] = []) {
         getMealPlansDateBounded.mockResolvedValueOnce([]).mockResolvedValueOnce(lookup).mockResolvedValue([]);
         createMealPlan.mockResolvedValue(CREATED_MEAL_PLAN);
-        render(<MealPlanner users={TWO_USERS} recipeKinds={[]} />);
+        render(<PlannerHarness users={TWO_USERS} recipeKinds={[]} />);
         const cells = await screen.findAllByText('Add Meal');
         // Row order is Breakfast, Lunch, Dinner, so index 2 is Sunday's Dinner.
         await userEvent.click(cells[2]);
@@ -465,5 +486,247 @@ describe('MealPlanner recipe edit wiring', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
         expect(await screen.findByRole('heading', { level: 2, name: 'Cod Bake' })).toBeInTheDocument();
+    });
+});
+
+describe('week selector', () => {
+    const thisSunday = () => startOfWeek(new Date());
+    const sundayKey = (date: Date) => date.toLocaleDateString('en-CA');
+    const lastFetchedWeek = () => {
+        const calls = getMealPlansDateBounded.mock.calls;
+        return sundayKey(calls[calls.length - 1][0]);
+    };
+    const weekLabel = () => {
+        const label = document.querySelector('[aria-live="polite"]');
+        if (!label) throw new Error('No aria-live week label');
+        return label;
+    };
+    const nextWeekButton = () => screen.getByRole('button', { name: 'Next week' });
+
+    it('shows the arrows and the live week label, with no "This week" button on the current week', async () => {
+        renderPlanner();
+        await screen.findAllByText('Add Meal');
+
+        expect(screen.getByRole('button', { name: 'Previous week' })).toBeInTheDocument();
+        expect(nextWeekButton()).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'This week' })).not.toBeInTheDocument();
+        expect(weekLabel()).toHaveTextContent(formatWeekRange(thisSunday(), new Date()));
+    });
+
+    it('"Next week" fetches next week and shows "This week", which returns and focuses "Next week"', async () => {
+        renderPlanner();
+        await screen.findAllByText('Add Meal');
+        const nextSunday = addWeeks(thisSunday(), 1);
+
+        await userEvent.click(nextWeekButton());
+
+        await waitFor(() => expect(lastFetchedWeek()).toBe(sundayKey(nextSunday)));
+        expect(weekLabel()).toHaveTextContent(formatWeekRange(nextSunday, new Date()));
+        await userEvent.click(screen.getByRole('button', { name: 'This week' }));
+
+        await waitFor(() => expect(lastFetchedWeek()).toBe(sundayKey(thisSunday())));
+        expect(weekLabel()).toHaveTextContent(formatWeekRange(thisSunday(), new Date()));
+        expect(screen.queryByRole('button', { name: 'This week' })).not.toBeInTheDocument();
+        expect(document.activeElement).toBe(nextWeekButton());
+    });
+
+    it('moves focus to "Next week" when a focused "This week" hides without a click (idle reset, Sunday rollover)', async () => {
+        const weekAt = (offset: number) => {
+            const start = addWeeks(thisSunday(), offset);
+            return {
+                start, offset, isCurrent: offset === 0, label: formatWeekRange(start, new Date()),
+                previous: vi.fn(), next: vi.fn(), reset: vi.fn(),
+            };
+        };
+        const { rerender } = render(<MealPlanner users={USERS} recipeKinds={[]} week={weekAt(1)} />);
+        await screen.findAllByText('Add Meal');
+        act(() => screen.getByRole('button', { name: 'This week' }).focus());
+
+        rerender(<MealPlanner users={USERS} recipeKinds={[]} week={weekAt(0)} />);
+
+        expect(screen.queryByRole('button', { name: 'This week' })).not.toBeInTheDocument();
+        expect(document.activeElement).toBe(nextWeekButton());
+        await screen.findAllByText('Add Meal');
+    });
+
+    it('gives every week control a 48 px tap target', async () => {
+        renderPlanner();
+        await screen.findAllByText('Add Meal');
+        await userEvent.click(nextWeekButton());
+
+        for (const name of ['Previous week', 'Next week', 'This week']) {
+            const control = screen.getByRole('button', { name });
+            expect(control).toHaveClass('min-h-12');
+            expect(control).toHaveClass('min-w-12');
+        }
+    });
+
+    it('"Previous week" fetches and labels last week and shows "This week"', async () => {
+        renderPlanner();
+        await screen.findAllByText('Add Meal');
+        const lastSunday = addWeeks(thisSunday(), -1);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Previous week' }));
+
+        await waitFor(() => expect(lastFetchedWeek()).toBe(sundayKey(lastSunday)));
+        expect(weekLabel()).toHaveTextContent(formatWeekRange(lastSunday, new Date()));
+        expect(screen.getByRole('button', { name: 'This week' })).toBeInTheDocument();
+    });
+
+    it('drops a late response for a week the planner has left', async () => {
+        const RECIPE = { id: 7, title: 'Stale Shakshuka', abbreviation: 'SS', recipe_kind_id: 1, lastAssigned: '2026-09-01' } as Recipe;
+        getRecipes.mockResolvedValue([RECIPE]);
+        const current = createDeferred<MealPlan[]>();
+        const next = createDeferred<MealPlan[]>();
+        getMealPlansDateBounded
+            .mockImplementationOnce(() => current.promise)
+            .mockImplementationOnce(() => next.promise);
+        const staleRow = {
+            id: 9, date: sundayKey(thisSunday()), mealOfDay: 'Breakfast', recipe_id: 7, user_id: 1, leftover: false,
+        } as unknown as MealPlan;
+
+        renderPlanner();
+        await userEvent.click(nextWeekButton());
+        await act(async () => { next.resolve([]); await next.promise; });
+        await act(async () => { current.resolve([staleRow]); await current.promise; });
+
+        expect(screen.queryByText('Stale Shakshuka')).not.toBeInTheDocument();
+        expect(screen.getAllByText('Add Meal')).toHaveLength(21);
+    });
+
+    it('reloads the selected week after a meal pick on another week', async () => {
+        createMealPlan.mockResolvedValue(CREATED_MEAL_PLAN);
+        renderPlanner();
+        await screen.findAllByText('Add Meal');
+        await userEvent.click(nextWeekButton());
+        const nextSunday = addWeeks(thisSunday(), 1);
+        await waitFor(() => expect(lastFetchedWeek()).toBe(sundayKey(nextSunday)));
+        const cells = await screen.findAllByText('Add Meal');
+
+        await userEvent.click(cells[0]);
+        await userEvent.click(screen.getByRole('button', { name: 'Pick recipe' }));
+
+        await waitFor(() => expect(createMealPlan).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(getMealPlansDateBounded).toHaveBeenCalledTimes(3));
+        expect(lastFetchedWeek()).toBe(sundayKey(nextSunday));
+    });
+
+    it('a silent reload that is the latest request clears a placeholder left by the week fetch it superseded', async () => {
+        renderPlanner();
+        const cells = await screen.findAllByText('Add Meal');
+        const create = createDeferred<MealPlan>();
+        createMealPlan.mockImplementationOnce(() => create.promise);
+        await userEvent.click(cells[0]);
+        await userEvent.click(screen.getByRole('button', { name: 'Pick recipe' }));
+        const week = createDeferred<MealPlan[]>();
+        getMealPlansDateBounded.mockImplementationOnce(() => week.promise);
+
+        await userEvent.click(nextWeekButton());
+        expect(screen.getByText('Loading meal plans...')).toBeInTheDocument();
+        await act(async () => { create.resolve(CREATED_MEAL_PLAN); await create.promise; });
+
+        await waitFor(() => expect(screen.queryByText('Loading meal plans...')).not.toBeInTheDocument());
+        expect(screen.getAllByText('Add Meal')).toHaveLength(21);
+        await act(async () => { week.resolve([]); await week.promise; });
+        expect(screen.getAllByText('Add Meal')).toHaveLength(21);
+    });
+
+    it('a meal pick still saving when the week changes opens no offer and leaves panels opened since', async () => {
+        renderPlanner();
+        const cells = await screen.findAllByText('Add Meal');
+        const create = createDeferred<MealPlan>();
+        createMealPlan.mockImplementationOnce(() => create.promise);
+        // Row order is Breakfast, Lunch, Dinner, so index 2 is Sunday's Dinner.
+        await userEvent.click(cells[2]);
+        await userEvent.click(screen.getByRole('button', { name: 'Pick recipe' }));
+
+        await userEvent.click(nextWeekButton());
+        await userEvent.click((await screen.findAllByText('Add Meal'))[0]);
+        expect(screen.getByRole('button', { name: 'Pick recipe' })).toBeInTheDocument();
+        await act(async () => { create.resolve(CREATED_MEAL_PLAN); await create.promise; });
+
+        // Initial load, next week, the leftover lookup, the reload.
+        await waitFor(() => expect(getMealPlansDateBounded).toHaveBeenCalledTimes(4));
+        await act(async () => {});
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Pick recipe' })).toBeInTheDocument();
+    });
+
+    it('closes an open meal-selection panel on a week change', async () => {
+        renderPlanner();
+        const cells = await screen.findAllByText('Add Meal');
+        await userEvent.click(cells[0]);
+        expect(screen.getByRole('button', { name: 'Pick recipe' })).toBeInTheDocument();
+
+        await userEvent.click(nextWeekButton());
+
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Pick recipe' })).not.toBeInTheDocument());
+    });
+
+    it('leaves the create-recipe modal open on a week change', async () => {
+        renderPlanner();
+        const cells = await screen.findAllByText('Add Meal');
+        await userEvent.click(cells[0]);
+        await userEvent.click(screen.getByRole('button', { name: 'New recipe' }));
+        expect(screen.getByRole('dialog', { name: 'Add New Recipe' })).toBeInTheDocument();
+
+        await userEvent.click(nextWeekButton());
+
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Pick recipe' })).not.toBeInTheDocument());
+        expect(screen.getByRole('heading', { name: 'Add New Recipe' })).toBeInTheDocument();
+    });
+
+    it('clears the leftover notice on a week change', async () => {
+        getMealPlansDateBounded
+            .mockResolvedValueOnce([])
+            .mockRejectedValueOnce(new Error('lookup down'))
+            .mockResolvedValueOnce([]);
+        createMealPlan.mockResolvedValue(CREATED_MEAL_PLAN);
+        renderPlanner();
+        const cells = await screen.findAllByText('Add Meal');
+        await userEvent.click(cells[2]);
+        await userEvent.click(screen.getByRole('button', { name: 'Pick recipe' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent(LEFTOVER_LUNCH_FAILURE_MESSAGE);
+
+        await userEvent.click(nextWeekButton());
+
+        await waitFor(() => expect(screen.queryByText(LEFTOVER_LUNCH_FAILURE_MESSAGE)).not.toBeInTheDocument());
+    });
+
+    it('clears the Generate error on a week change', async () => {
+        generateGroceryList.mockRejectedValueOnce(new Error('Backend down'));
+        renderPlanner();
+        await screen.findAllByText('Add Meal');
+        await userEvent.click(screen.getByRole('button', { name: 'Generate grocery list' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't generate the grocery list: Backend down");
+
+        await userEvent.click(nextWeekButton());
+
+        await waitFor(() => expect(screen.queryByText("Couldn't generate the grocery list: Backend down")).not.toBeInTheDocument());
+    });
+
+    it('generates the selected week, named by the live week label', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            // A Wednesday: this week starts on Sunday 2026-12-06, next week on 2026-12-13.
+            vi.setSystemTime(new Date(2026, 11, 9, 12));
+            const onGenerated = vi.fn();
+            renderPlanner(onGenerated);
+            await screen.findAllByText('Add Meal');
+
+            await userEvent.click(nextWeekButton());
+            const generate = screen.getByRole('button', { name: 'Generate grocery list' });
+            await userEvent.click(generate);
+
+            await waitFor(() => expect(onGenerated).toHaveBeenCalledWith(EMPTY_GENERATE_RESULT));
+            expect(generateGroceryList).toHaveBeenCalledTimes(1);
+            expect(sundayKey(generateGroceryList.mock.calls[0][0])).toBe('2026-12-13');
+            const label = weekLabel();
+            expect(label.id).not.toBe('');
+            expect(generate.getAttribute('aria-describedby')).toBe(label.id);
+            expect(label).toHaveTextContent(formatWeekRange(new Date(2026, 11, 13), new Date()));
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

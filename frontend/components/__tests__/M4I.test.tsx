@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import Meals4IRL from '@/components/M4I';
 import { fetchRecipeKinds, fetchUsers } from '@/components/_M4IFunctions/APIFunctions';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import type { PlannerWeek } from '@/hooks/usePlannerWeek';
 import { GroceryGenerateResult, IngredientCreate } from '@/types/MealPlanTypes';
 
 vi.mock('@/components/_M4IFunctions/APIFunctions', () => ({
@@ -12,12 +13,20 @@ vi.mock('@/components/_M4IFunctions/APIFunctions', () => ({
 }));
 
 // The default tab mounts the meal planner, which has its own data loading and
-// its own suite; the stub only captures its generate callback.
-const plannerProps: { onGroceryListGenerated?: (result: GroceryGenerateResult) => void } = {};
+// its own suite; the stub captures its generate callback and week, and exposes
+// the week's next arrow and offset so the week's lifetime can be checked.
+type PlannerStubProps = { onGroceryListGenerated?: (result: GroceryGenerateResult) => void; week: PlannerWeek };
+const plannerProps: Partial<PlannerStubProps> = {};
 vi.mock('@/components/MealPlanner/_MealPlanner', () => ({
-    default: (props: typeof plannerProps) => {
+    default: (props: PlannerStubProps) => {
         plannerProps.onGroceryListGenerated = props.onGroceryListGenerated;
-        return null;
+        plannerProps.week = props.week;
+        return (
+            <>
+                <button type="button" onClick={props.week.next}>stub next</button>
+                <span>{`offset ${props.week.offset}`}</span>
+            </>
+        );
     },
 }));
 
@@ -53,6 +62,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     pantryProps.checkDBForIngredient = undefined;
     plannerProps.onGroceryListGenerated = undefined;
+    plannerProps.week = undefined;
     groceriesProps = undefined;
 });
 
@@ -169,5 +179,33 @@ describe('Meals4IRL generate result', () => {
         if (!dismiss) throw new Error('Groceries did not receive onDismissGenerateResult');
         act(() => dismiss());
         expect(groceriesProps?.generateResult).toBeNull();
+    });
+});
+
+describe('Meals4IRL planner week', () => {
+    const fixture: GroceryGenerateResult = {
+        lines: [], manualConflicts: [], unresolved: [], sufficient: true, reset: []
+    };
+
+    // The planner unmounts on every tab switch, so the week lives in M4I.
+    it('keeps the selected week across tab switches and the generate jump to Groceries', () => {
+        render(<Meals4IRL />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'stub next' }));
+        fireEvent.click(screen.getByRole('button', { name: 'stub next' }));
+        expect(screen.getByText('offset 2')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /Pantry/i }));
+        expect(screen.queryByText('offset 2')).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Meal/i }));
+        expect(screen.getByText('offset 2')).toBeInTheDocument();
+
+        const onGenerated = plannerProps.onGroceryListGenerated;
+        if (!onGenerated) throw new Error('MealPlanner did not receive onGroceryListGenerated');
+        act(() => onGenerated(fixture));
+        expect(screen.getByText('Groceries stub')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Meal/i }));
+        expect(screen.getByText('offset 2')).toBeInTheDocument();
+        expect(plannerProps.week?.offset).toBe(2);
     });
 });
