@@ -659,32 +659,34 @@ Pin that the renderer and the parser agree, and that the three real recipes pars
 Fill `ingredientId` on an exact unique match and give the route a session.
 
 **To-do:**
-- [ ] **Red:** in `backend/tests/test_recipe_draft.py` add, using the `session` + `client` fixtures: seed `Ingredient(name="flour", qualifiers=["whole wheat"])`,
+- [x] **Red:** in `backend/tests/test_recipe_draft.py` add, using the `session` + `client` fixtures: seed `Ingredient(name="flour", qualifiers=["whole wheat"])`,
   `Ingredient(name=" Water ", qualifiers=None)`, two `Ingredient(name="salt", qualifiers=["kosher"])` rows and `Ingredient(name="stray comment")`; post
   `SOURDOUGH_CANONICAL_TEXT.replace("7g yeast, active dry\n", "7g yeast, active dry\nstray comment\n", 1)` (an unparseable line under Ingredients);
   assert line 0 `ingredientId` is the flour id, line 2 (`water`, qualifiers `[]`) gets the `Water` id (case-insensitive and trimmed on both sides, `None` ≡ `[]`),
   line 3 (`salt`, two matches) is `None`, line 1 (`flour, all-purpose`, no match) is `None`; line 5 (`stray comment`, `parsed: False`, its `name` equal to the seeded
   Ingredient's) has `ingredientId` `None` (an unparsed line never gets an id).
   Also a direct unit test of `match_ingredients` with qualifiers in a different order and case (qualifiers `["Whole Wheat", "Organic"]` on the line vs stored `["organic", "whole wheat"]`) → matched.
-- [ ] **Green:** add `match_ingredients(draft: RecipeDraftResponse, session: Session) -> None` to `services/recipe_draft.py`: for each `parsed`
+- [x] **Green:** add `match_ingredients(draft: RecipeDraftResponse, session: Session) -> None` to `services/recipe_draft.py`: for each `parsed`
   line, `session.exec(select(Ingredient).where(func.lower(func.trim(Ingredient.name)) == line.name.strip().lower())).all()`, then filter in Python on
   `{q.strip().lower() for q in (row.qualifiers or [])} == {q.strip().lower() for q in line.qualifiers}` (CLAUDE.md: match qualifiers in Python,
   never `IS NULL`); exactly one row → `line.ingredientId = row.id`. Cache lookups by lowercased name within one call. Imports,
   merged into the module's three groups (stdlib, third-party, project, each alphabetized): `from sqlalchemy import func` and
   `from sqlmodel import Session, select` after `from pydantic import …`; `from models.ingredient import Ingredient` (the submodule
   path, as `services/canonical_recipe.py` does) between `from enums import …` and `from models.recipe_instruction_segments import …`.
-- [ ] In `backend/routers/recipes.py`, change `draft_recipe` to
+- [x] In `backend/routers/recipes.py`, change `draft_recipe` to
   `def draft_recipe(*, session: Session = Depends(get_session), request: RecipeDraftRequest) -> RecipeDraftResponse:` (keyword-only
   session first, the router's convention, R2-DD-10) →
   `draft = parse_recipe_draft(request.rawText); match_ingredients(draft, session); return draft`; import `match_ingredients`. Keep the route above
   `POST /recipe` and its registration-order comment; update the docstring ("deterministic parser + catalog match; read-only DB access, no writes").
-- [ ] Fill the spec's worked examples (`docs/recipe-format.md` §8): generate the sourdough and Chicken Marsala draft JSON with
+- [x] Fill the spec's worked examples (`docs/recipe-format.md` §8): generate the sourdough and Chicken Marsala draft JSON with
   `cd backend && .venv/bin/python -c "import json; from services.recipe_draft import parse_recipe_draft; from services.sourdough_fixture import SOURDOUGH_CANONICAL_TEXT; print(json.dumps(parse_recipe_draft(SOURDOUGH_CANONICAL_TEXT).model_dump(), indent=2, ensure_ascii=False))"`
   (and the same with `tests.recipe_ingest_samples.CHICKEN_MARSALA_TEXT`), paste them in place of the `<!-- filled in Step 6 -->` marker, and
   overwrite every §8 per-recipe table written in Step 2 (all three owner recipes) from the actual parser output, so no hand-derived row remains. Note that `ingredientId` is shown as `null`
   (no catalog in the example).
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft.py tests/test_recipes_router.py -q` passes, and, from the repo root,
-  `test -f docs/recipe-format.md && ! grep -q "filled in Step 6" docs/recipe-format.md` exits 0.
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft.py tests/test_recipes_router.py -q` passes, and, from the repo root,
+  `test -f docs/recipe-format.md && ! grep -q "filled in Step 6" docs/recipe-format.md` exits 0. - COMPLETE (2026-12-14): 141 passed (the two files); marker check exits 0; full suite 932 passed, 5 expected skips
+  - Files written: `backend/services/recipe_draft.py` (`match_ingredients`, `_qualifier_set`, `_TRIM_CHARS`), `backend/routers/recipes.py` (`draft_recipe` takes the session, parses then matches), `backend/tests/test_recipe_draft.py` (route matching test + three `match_ingredients` unit tests; Red confirmed as an ImportError before Green), `docs/recipe-format.md` §8 (both JSON blocks and all three owner-recipe tables generated from `parse_recipe_draft` output, every ingredient line and step listed; intro sentence updated).
+  - Step review fixes (all minor): stored non-string qualifier elements are skipped instead of raising (JSON column enforces nothing); the SQL name trim uses SQLite's two-argument `trim(name, ' \t\r\n\f\v')` so it strips the same ASCII whitespace as Python `.strip()` (Unicode whitespace such as NBSP is still only stripped on the Python side, accepted); a 122-char test line wrapped.
 
 ### 7. Frontend mirror type
 Add the TS contract so F24 builds against it.

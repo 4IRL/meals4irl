@@ -14,14 +14,17 @@ warning messages only, and `_MAX_WARNINGS` caps the warnings list.
 
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from enum import Enum
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlmodel import Session, select
 
 from enums import IngredientLineUnit, massUnitsEnum, unit_value
+from models.ingredient import Ingredient
 from models.recipe_instruction_segments import TextSegment
 
 # Header-shaped line: one capitalized word of two or more letters. Rule 4 flags
@@ -1006,3 +1009,43 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
         instructions=instructions,
         warnings=warnings.items,
     )
+
+
+# --- Catalog matching (rule 12) -------------------------------------------------
+
+# SQLite's one-argument trim() strips only spaces; trim the whitespace Python's
+# str.strip() does for names, so both sides of the comparison agree.
+_TRIM_CHARS = " \t\r\n\f\v"
+
+
+def _qualifier_set(qualifiers: Sequence[object] | None) -> frozenset[str]:
+    # The JSON column enforces nothing, so a stored element may not be a string: skip it.
+    return frozenset(
+        qualifier.strip().lower() for qualifier in qualifiers or [] if isinstance(qualifier, str)
+    )
+
+
+def match_ingredients(draft: RecipeDraftResponse, session: Session) -> None:
+    """Fill `ingredientId` on each parsed line with exactly one catalog match (DD-2).
+
+    A match is an `Ingredient` with the same name (trimmed, case-insensitive) and
+    the same qualifier set (case-insensitive, order-free; `None` equals `[]`).
+    Qualifiers are compared in Python, never in SQL: a stored `None` is the JSON
+    string "null", which `IS NULL` misses. No match, or more than one, leaves
+    `ingredientId` null; an unparsed line is never matched. Reads only.
+    """
+    rows_by_name: dict[str, list[Ingredient]] = {}
+    for line in draft.recipeIngredients:
+        if not line.parsed:
+            continue
+        name_key = line.name.strip().lower()
+        if name_key not in rows_by_name:
+            rows_by_name[name_key] = list(
+                session.exec(
+                    select(Ingredient).where(func.lower(func.trim(Ingredient.name, _TRIM_CHARS)) == name_key)
+                ).all()
+            )
+        line_qualifiers = _qualifier_set(line.qualifiers)
+        matches = [row for row in rows_by_name[name_key] if _qualifier_set(row.qualifiers) == line_qualifiers]
+        if len(matches) == 1:
+            line.ingredientId = matches[0].id

@@ -28,7 +28,12 @@ from models.recipe_instruction import RecipeInstruction, RecipeInstructionPublic
 from models.recipe_instruction_segments import RefSegmentCreate
 from routers._utils import apply_update, is_fk_violation
 from services.canonical_recipe import render_canonical
-from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, parse_recipe_draft
+from services.recipe_draft import (
+    RecipeDraftRequest,
+    RecipeDraftResponse,
+    match_ingredients,
+    parse_recipe_draft,
+)
 
 logger = logging.getLogger("uvicorn")
 
@@ -143,13 +148,17 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
 # FastAPI matches routes in registration order, so the fixed `/recipe/draft` path
 # must come first or a parametrized sibling could swallow it as `recipe_id="draft"`.
 @router.post("/recipe/draft", response_model=RecipeDraftResponse)
-def draft_recipe(request: RecipeDraftRequest) -> RecipeDraftResponse:
+def draft_recipe(*, session: Session = Depends(get_session), request: RecipeDraftRequest) -> RecipeDraftResponse:
     """Parse a free-form recipe text into an F23 recipe draft.
 
-    Runs the deterministic parser in `services.recipe_draft`; the draft format
-    is specified in `docs/recipe-format.md`. No DB writes.
+    Deterministic parser + catalog match: `services.recipe_draft` parses the
+    text, then fills `ingredientId` on an exact unique catalog match (DD-2). The
+    draft format is specified in `docs/recipe-format.md`. Read-only DB access,
+    no writes.
     """
-    return parse_recipe_draft(request.rawText)
+    draft = parse_recipe_draft(request.rawText)
+    match_ingredients(draft, session)
+    return draft
 
 
 @router.post("/recipe", response_model=RecipePublicFull)

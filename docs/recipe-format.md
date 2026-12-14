@@ -414,8 +414,10 @@ links steps the way a pasted one does. F24's seam exposes the parser's line-gram
 
 ## 8. Worked examples
 
-The per-recipe tables below were derived by hand from the rules; Step 6 of the F23 plan overwrites them, and fills the
-JSON, from the implemented parser's actual output. `ingredientId` is shown as `null` (no catalog in the examples).
+The per-recipe tables and the JSON below are the implemented parser's actual output (`parse_recipe_draft`), with every
+ingredient line and every step listed. In the tables, a long step or text segment is cut with `…`, and a ref is written
+`ref <ingredientIndex>`, with its own `qty`/`unit` only when it carries them. `ingredientId` is `null` throughout: the
+examples have no catalog, and matching (rule 12) runs in the route, not the parser.
 
 ### (a) Sourdough canonical text
 
@@ -452,7 +454,225 @@ It parses with no warnings: `title` `null`, `notes` the three notes lines, 5 ing
 
 Draft JSON:
 
-<!-- filled in Step 6 -->
+~~~json
+{
+  "title": null,
+  "notes": "Yields 2x loaves\nFull process 7 hrs. 2 hr active time\n50 min bake each + 20 min rest",
+  "recipeKindId": null,
+  "recipeYield": null,
+  "times": null,
+  "sources": [],
+  "recipeIngredients": [
+    {
+      "raw": "750g flour, whole wheat",
+      "parsed": true,
+      "qty": 750.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "g",
+      "unitRaw": "g",
+      "alt": null,
+      "name": "flour",
+      "qualifiers": [
+        "whole wheat"
+      ],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "raw": "250g flour, all-purpose",
+      "parsed": true,
+      "qty": 250.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "g",
+      "unitRaw": "g",
+      "alt": null,
+      "name": "flour",
+      "qualifiers": [
+        "all-purpose"
+      ],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "raw": "800g water",
+      "parsed": true,
+      "qty": 800.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "g",
+      "unitRaw": "g",
+      "alt": null,
+      "name": "water",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "raw": "30g salt, kosher",
+      "parsed": true,
+      "qty": 30.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "g",
+      "unitRaw": "g",
+      "alt": null,
+      "name": "salt",
+      "qualifiers": [
+        "kosher"
+      ],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "raw": "7g yeast, active dry",
+      "parsed": true,
+      "qty": 7.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "g",
+      "unitRaw": "g",
+      "alt": null,
+      "name": "yeast",
+      "qualifiers": [
+        "active dry"
+      ],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    }
+  ],
+  "instructions": [
+    {
+      "order": 0,
+      "content": [
+        {
+          "t": "text",
+          "v": "Autolyse "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 0,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ", "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 1,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ", and "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 2,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ". Rest 20-30 min."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 1,
+      "content": [
+        {
+          "t": "text",
+          "v": "Mix in "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 3,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ". Rest 15 min."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 2,
+      "content": [
+        {
+          "t": "text",
+          "v": "Add "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 4,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ". Mix gently. Rest 30 min (bulk fermentation begins)."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 3,
+      "content": [
+        {
+          "t": "text",
+          "v": "Stretch and fold at 30, 60, 90 min marks."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 4,
+      "content": [
+        {
+          "t": "text",
+          "v": "Final proof 2 hrs at room temp until 50% size increase."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 5,
+      "content": [
+        {
+          "t": "text",
+          "v": "Score and bake at 450°F for 50 min covered, 20 min uncovered. Rest 20 min."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    }
+  ],
+  "warnings": []
+}
+~~~
 
 ### (b) Owner recipes
 
@@ -500,23 +720,29 @@ Reduce by half. Remove from heat. Pad with margarine.
 
 | Input | Parses as |
 |---|---|
-| `Chicken Marsala ` | `title` `"Chicken Marsala"` |
-| `-If you need couple of batches …` / `-Needs more sauce ` | `notes`, verbatim |
-| `1 lb chicken ` | line 0: `qty` 1, `unit` `lbm`, `name` `chicken`, group 0 |
-| `6 tbsp flour` / `2 tsp salt ` | lines 1, 2: `tbsp`, `tsp`, group 0 |
-| `To taste black pepper, freshly-ground` | line 3: `qty` `null`, `qtyText` `to taste`, `name` `black pepper`, `modifiers` `freshly-ground` |
-| `8 oz mushrooms` | line 4: `qty` 8, `unit` `ozm`, `unitRaw` `oz`; one `AMBIGUOUS_UNIT` at `recipeIngredients[4]`; group 1 |
-| `1x shallot` | line 6: `qty` 1, `unit` `ea`, `unitRaw` `x` |
-| `2x garlic cloves, minced ` | line 7: `unit` `ea`, `name` `garlic cloves`, `modifiers` `minced` |
-| `2 cup chicken broth` | line 9: `qty` 2, `unit` `cup`, group 2 |
-| `1 tbsp margarine` (twice) | lines 5 (group 1) and 11 (group 2), both kept |
-| `Whisk 6 tbsp flour, 2 tsp salt, few turns of pepper. …` | step 1: refs to lines 1 and 2 |
-| `Millard 1 lb chicken, both sides. …` | step 2: ref to line 0 |
-| `Melt 1 tbsp margarine. … 1 cup marsala wine and 2 cups chicken broth. Add thyme` | step 4: refs to line 5 (the first margarine), 8 and 9 |
-| `Reduce by half. Remove from heat. Pad with margarine.` | step 5: one text segment (bare name) |
-| the Instructions blocks | 6 steps, all `groupIndex` 0 (collapse rule) |
+| title line | `title` `"Chicken Marsala"` |
+| Notes | `notes` `"-If you need couple of batches of chicken, sear, deglaze, save sauce, wipe clean, then next batch\n-Needs more sauce"` |
+| URLs | `sources`: `[]` |
+| `1 lb chicken` | line 0: `qty` 1, `unit` `lbm`, `unitRaw` `lb`, `name` `chicken`, group 0 |
+| `6 tbsp flour` | line 1: `qty` 6, `unit` `tbsp`, `unitRaw` `tbsp`, `name` `flour`, group 0 |
+| `2 tsp salt` | line 2: `qty` 2, `unit` `tsp`, `unitRaw` `tsp`, `name` `salt`, group 0 |
+| `To taste black pepper, freshly-ground` | line 3: `qtyText` `to taste`, `name` `black pepper`, `modifiers` `freshly-ground`, group 0 |
+| `8 oz mushrooms` | line 4: `qty` 8, `unit` `ozm`, `unitRaw` `oz`, `name` `mushrooms`, group 1 |
+| `1 tbsp margarine` | line 5: `qty` 1, `unit` `tbsp`, `unitRaw` `tbsp`, `name` `margarine`, group 1 |
+| `1x shallot` | line 6: `qty` 1, `unit` `ea`, `unitRaw` `x`, `name` `shallot`, group 1 |
+| `2x garlic cloves, minced` | line 7: `qty` 2, `unit` `ea`, `unitRaw` `x`, `name` `garlic cloves`, `modifiers` `minced`, group 1 |
+| `1 cup marsala wine` | line 8: `qty` 1, `unit` `cup`, `unitRaw` `cup`, `name` `marsala wine`, group 2 |
+| `2 cup chicken broth` | line 9: `qty` 2, `unit` `cup`, `unitRaw` `cup`, `name` `chicken broth`, group 2 |
+| `2x fresh thyme sprigs` | line 10: `qty` 2, `unit` `ea`, `unitRaw` `x`, `name` `fresh thyme sprigs`, group 2 |
+| `1 tbsp margarine` | line 11: `qty` 1, `unit` `tbsp`, `unitRaw` `tbsp`, `name` `margarine`, group 2 |
+| `170F oven, aluminum foil lined sheet pan, rack s …` | step 0, group 0: text `"170F oven, aluminum foil lined s …"` |
+| `Whisk 6 tbsp flour, 2 tsp salt, few turns of pep …` | step 1, group 0: text `"Whisk "`, ref 1, text `", "`, ref 2, text `", few turns of pepper. Dredge ch …"` |
+| `Millard 1 lb chicken, both sides. Keep warm in o …` | step 2, group 0: text `"Millard "`, ref 0, text `", both sides. Keep warm in oven."` |
+| `Millard 8 oz mushrooms. Set aside.` | step 3, group 0: text `"Millard "`, ref 4, text `". Set aside."` |
+| `Melt 1 tbsp margarine. Add shallot and garlic, s …` | step 4, group 0: text `"Melt "`, ref 5, text `". Add shallot and garlic, sauté …"`, ref 8, text `" and "`, ref 9, text `". Add thyme"` |
+| `Reduce by half. Remove from heat. Pad with marga …` | step 5, group 0: text `"Reduce by half. Remove from heat …"` |
 
-12 ingredient lines, all parsed (groups 0, 1, 2 of 4 lines each); `sources` `[]`; the only warning is the `AMBIGUOUS_UNIT`.
+12 ingredient lines (12 parsed); 6 steps; warnings: `AMBIGUOUS_UNIT` at `recipeIngredients[4]`.
 
 #### Roasted Butternut Squash & Spinach Quiche (`QUICHE_TEXT`)
 
@@ -571,25 +797,38 @@ Fill crust. Bake for 45 min
 | Input | Parses as |
 |---|---|
 | title line | `title` `"Roasted Butternut Squash & Spinach Quiche (a la Natasha)"` |
-| the two `kingarthurbaking.com` lines | 2 `url` sources, in order |
-| Notes lines | `notes` `"20 min caramelization\nDouble crust next time"` |
-| `Crust` / `Filling` | `groupTitle` of group 0 (lines 0–4) and group 1 (lines 5–16) |
-| `1 1/2 cups (180g) flour, AP, King Arthur Unbleached ` | line 0: `qty` 180, `unit` `g`, `alt` `{qty 1.5, unit cup}`, `qualifiers` `["AP", "King Arthur Unbleached"]` |
-| `1/2 teaspoon salt, kosher ` | line 1: `qty` 0.5, `unit` `tsp`, `qualifiers` `["kosher"]` |
-| `5 tablespoons (71g) butter, unsalted, cold` | line 3: `qty` 71, `unit` `g`, `alt` `{qty 5, unit tbsp}`, `qualifiers` `["unsalted"]`, `modifiers` `cold` |
-| `3 to 5 tablespoons (43g to 71g) water, ice-cold ` | line 4: `qty` 43, `qtyMax` 71, `unit` `g`, `alt` `{qty 3, qtyMax 5, unit tbsp}`, `modifiers` `ice-cold` |
-| `1 medium-large (227g) onion, yellow, diced ` | line 5: `qty` 227, `unit` `g`, `alt` `{qty 1, unit ea}`, `qualifiers` `["medium-large", "yellow"]`, `modifiers` `diced` |
-| `2 tablespoons (25g) olive oil, divided` | line 6: `qty` 25, `unit` `g`, `alt` `{qty 2, unit tbsp}`, `modifiers` `divided` |
-| `1 cup (227g) milk, whole` | line 9: `qty` 227, `unit` `g`, `alt` `{qty 1, unit cup}`, `qualifiers` `["whole"]` |
-| `5 large eggs` | line 10: `qty` 5, `unit` `ea`, `name` `eggs`, `qualifiers` `["large"]` |
-| `1 cup (113g) cheddar, grated, Garlic & Herb, Cabot ` | line 15: `qty` 113, `unit` `g`, `alt` `{qty 1, unit cup}`, `qualifiers` `["Garlic & Herb", "Cabot"]`, `modifiers` `grated` |
-| `Whisk 180g flour with 0.5 tsp salt` | step 0: `[text "Whisk ", ref 0, text " with ", ref 1]`, both exact (`qty`/`unit` `null`) |
-| `Fold with 43g to 71g ice water` | step 3: text (`ice water` is not the line's name) |
-| `Preheat oven to 375°F` | step 5, alone in group 1 |
-| `Caramelize 227g onions. Add 14g balsamic vinegar towards end. ` | step 8: `227g onions` stays text; ref to line 7 |
-| `Whisk 227g milk, 5 eggs, rosemary, thyme. Fold salt, pepper, 113g cheddar, …` | step 9: refs to lines 9, 10 and 15, in order (bare names stay text) |
+| Notes | `notes` `"20 min caramelization\nDouble crust next time"` |
+| URLs | `sources`: url `https://www.kingarthurbaking.com/recipes/classic-single-pie-crust-recipe`, url `https://www.kingarthurbaking.com/recipes/roasted-butternut-squash-spinach-quiche-recipe` |
+| `1 1/2 cups (180g) flour, AP, King Arthur Unbleached` | line 0: `qty` 180, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1.5, unit cup, unitRaw cups}`, `name` `flour`, `qualifiers` `["AP", "King Arthur Unbleached"]`, group 0 (`Crust`) |
+| `1/2 teaspoon salt, kosher` | line 1: `qty` 0.5, `unit` `tsp`, `unitRaw` `teaspoon`, `name` `salt`, `qualifiers` `["kosher"]`, group 0 (`Crust`) |
+| `4 tablespoons (46g) vegetable shortening` | line 2: `qty` 46, `unit` `g`, `unitRaw` `g`, `alt` `{qty 4, unit tbsp, unitRaw tablespoons}`, `name` `vegetable shortening`, group 0 (`Crust`) |
+| `5 tablespoons (71g) butter, unsalted, cold` | line 3: `qty` 71, `unit` `g`, `unitRaw` `g`, `alt` `{qty 5, unit tbsp, unitRaw tablespoons}`, `name` `butter`, `qualifiers` `["unsalted"]`, `modifiers` `cold`, group 0 (`Crust`) |
+| `3 to 5 tablespoons (43g to 71g) water, ice-cold` | line 4: `qty` 43, `qtyMax` 71, `unit` `g`, `unitRaw` `g`, `alt` `{qty 3, qtyMax 5, unit tbsp, unitRaw tablespoons}`, `name` `water`, `modifiers` `ice-cold`, group 0 (`Crust`) |
+| `1 medium-large (227g) onion, yellow, diced` | line 5: `qty` 227, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1, unit ea}`, `name` `onion`, `qualifiers` `["medium-large", "yellow"]`, `modifiers` `diced`, group 1 (`Filling`) |
+| `2 tablespoons (25g) olive oil, divided` | line 6: `qty` 25, `unit` `g`, `unitRaw` `g`, `alt` `{qty 2, unit tbsp, unitRaw tablespoons}`, `name` `olive oil`, `modifiers` `divided`, group 1 (`Filling`) |
+| `1 tablespoon (14g) balsamic vinegar` | line 7: `qty` 14, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1, unit tbsp, unitRaw tablespoon}`, `name` `balsamic vinegar`, group 1 (`Filling`) |
+| `1 1/2 cups (213g) butternut squash, diced` | line 8: `qty` 213, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1.5, unit cup, unitRaw cups}`, `name` `butternut squash`, `modifiers` `diced`, group 1 (`Filling`) |
+| `1 cup (227g) milk, whole` | line 9: `qty` 227, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1, unit cup, unitRaw cup}`, `name` `milk`, `qualifiers` `["whole"]`, group 1 (`Filling`) |
+| `5 large eggs` | line 10: `qty` 5, `unit` `ea`, `name` `eggs`, `qualifiers` `["large"]`, group 1 (`Filling`) |
+| `1 tablespoon fresh rosemary, chopped` | line 11: `qty` 1, `unit` `tbsp`, `unitRaw` `tablespoon`, `name` `fresh rosemary`, `modifiers` `chopped`, group 1 (`Filling`) |
+| `1/2 teaspoon fresh thyme` | line 12: `qty` 0.5, `unit` `tsp`, `unitRaw` `teaspoon`, `name` `fresh thyme`, group 1 (`Filling`) |
+| `1/2 teaspoon table salt` | line 13: `qty` 0.5, `unit` `tsp`, `unitRaw` `teaspoon`, `name` `table salt`, group 1 (`Filling`) |
+| `1/2 teaspoon black pepper` | line 14: `qty` 0.5, `unit` `tsp`, `unitRaw` `teaspoon`, `name` `black pepper`, group 1 (`Filling`) |
+| `1 cup (113g) cheddar, grated, Garlic & Herb, Cabot` | line 15: `qty` 113, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1, unit cup, unitRaw cup}`, `name` `cheddar`, `qualifiers` `["Garlic & Herb", "Cabot"]`, `modifiers` `grated`, group 1 (`Filling`) |
+| `1 cup (28g) spinach, baby, chopped` | line 16: `qty` 28, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1, unit cup, unitRaw cup}`, `name` `spinach`, `qualifiers` `["baby"]`, `modifiers` `chopped`, group 1 (`Filling`) |
+| `Whisk 180g flour with 0.5 tsp salt` | step 0, group 0: text `"Whisk "`, ref 0, text `" with "`, ref 1 |
+| `Work in 46g shortening` | step 1, group 0: text `"Work in 46g shortening"` |
+| `Distribute 71g butter, cold` | step 2, group 0: text `"Distribute "`, ref 3, text `", cold"` |
+| `Fold with 43g to 71g ice water` | step 3, group 0: text `"Fold with 43g to 71g ice water"` |
+| `Refrigerate 1" thick disk for minimum 30 min` | step 4, group 0: text `"Refrigerate 1\" thick disk for mi …"` |
+| `Preheat oven to 375°F` | step 5, group 1: text `"Preheat oven to 375°F"` |
+| `Blind bake crust 10 min.` | step 6, group 2: text `"Blind bake crust 10 min."` |
+| `Roast 213g cubed butternut squash with salt, pep …` | step 7, group 2: text `"Roast 213g cubed butternut squas …"` |
+| `Caramelize 227g onions. Add 14g balsamic vinegar …` | step 8, group 2: text `"Caramelize 227g onions. Add "`, ref 7, text `" towards end."` |
+| `Whisk 227g milk, 5 eggs, rosemary, thyme. Fold s …` | step 9, group 2: text `"Whisk "`, ref 9, text `", "`, ref 10, text `", rosemary, thyme. Fold salt, pe …"`, ref 15, text `", spinach, onions and squash."` |
+| `Fill crust. Bake for 45 min` | step 10, group 2: text `"Fill crust. Bake for 45 min"` |
 
-17 ingredient lines, all parsed; 11 steps in groups 0 (steps 0–4), 1 (step 5) and 2 (steps 6–10); no warnings.
+17 ingredient lines (17 parsed); 11 steps; warnings: none.
 
 #### Cinnamon rolls (`CINNAMON_ROLLS_TEXT`)
 
@@ -647,25 +886,382 @@ Preheat 375F. Sit out for 1-1.5hr ahead of bake
 
 | Input | Parses as |
 |---|---|
-| `Cinnamon rolls ` | `title` `"Cinnamon rolls"` |
-| `Notes ` | the Notes header (trailing space tolerated) |
-| `Pumpkin spice version` | stays in `notes` |
-| `https://youtu.be/QsMNoGvPAJ4Mis en place ` | stays in `notes`; one `video` source `https://youtu.be/QsMNoGvPAJ4Mis` |
-| `Mis en place 70g butter, cubed; let rise to room temperature` | line 0: `parsed: false`, group 0, one `UNPARSED_INGREDIENT` at `recipeIngredients[0]` |
-| `Mis en place in big glass bowl ` | `groupTitle` of group 1 (lines 1–4) |
-| `-450g AP flour ` | line 1: `qty` 450, `unit` `g`, `name` `AP flour` |
+| title line | `title` `"Cinnamon rolls"` |
+| Notes | `notes`: 8 lines, verbatim |
+| URLs | `sources`: video `https://youtu.be/QsMNoGvPAJ4Mis` |
+| `Mis en place 70g butter, cubed; let rise to room temperature` | line 0: `parsed: false`, `name` `Mis en place 70g butter, cubed; let rise to room temperature`, group 0 |
+| `-450g AP flour` | line 1: `qty` 450, `unit` `g`, `unitRaw` `g`, `name` `AP flour`, group 1 (`Mis en place in big glass bowl`) |
+| `-50g sugar` | line 2: `qty` 50, `unit` `g`, `unitRaw` `g`, `name` `sugar`, group 1 (`Mis en place in big glass bowl`) |
+| `-7g yeast` | line 3: `qty` 7, `unit` `g`, `unitRaw` `g`, `name` `yeast`, group 1 (`Mis en place in big glass bowl`) |
+| `-2 tsp salt` | line 4: `qty` 2, `unit` `tsp`, `unitRaw` `tsp`, `name` `salt`, group 1 (`Mis en place in big glass bowl`) |
 | `-2 eggs, beaten in smaller glsss bowl` | line 5: `qty` 2, `unit` `ea`, `name` `eggs`, `modifiers` `beaten in smaller glsss bowl`, group 2 |
-| `-165mL buttermilk, in measuring glass` | line 6: `qty` 165, `unit` `mL`, `modifiers` `in measuring glass` |
-| `Make Tangzhong. Cook 150mL(g) water with 30g AP flour until …` | step 0: one ref, to line 1 with `qty` 30, `unit` `g` (partial usage) |
-| `Add Tangzhong directly … Drizzle in 165mL buttermilk …` | step 1: one ref, to line 6 (`qty`/`unit` `null`) |
-| `Add 70g butter, 1 cube at a time. …` | step 2: text (the butter line is unparsed, so not a candidate) |
-| the Instructions blocks | 12 steps, all `groupIndex` 0 (collapse rule) |
+| `-165mL buttermilk, in measuring glass` | line 6: `qty` 165, `unit` `mL`, `unitRaw` `mL`, `name` `buttermilk`, `modifiers` `in measuring glass`, group 2 |
+| `Make Tangzhong. Cook 150mL(g) water with 30g AP …` | step 0, group 0: text `"Make Tangzhong. Cook 150mL(g) wa …"`, ref 1 (qty 30, unit g), text `" until mixture reaches 175F. Con …"` |
+| `Add Tangzhong directly to stand mixer bowl. Driz …` | step 1, group 0: text `"Add Tangzhong directly to stand …"`, ref 6, text `" and mix with whisk attachment u …"` |
+| `Add 70g butter, 1 cube at a time. Allow to mix f …` | step 2, group 0: text `"Add 70g butter, 1 cube at a time …"` |
+| `Knead on medium speed for 6 min. Dough will be q …` | step 3, group 0: text `"Knead on medium speed for 6 min. …"` |
+| `Proof 1-2 hrs til doubled.` | step 4, group 0: text `"Proof 1-2 hrs til doubled."` |
+| `Oil working surface, hands, and rolling pin. Rol …` | step 5, group 0: text `"Oil working surface, hands, and …"` |
+| `Sieve sugar mix onto dough.` | step 6, group 0: text `"Sieve sugar mix onto dough."` |
+| `Roll tightly, pinch seam. Seam down. Cut off end …` | step 7, group 0: text `"Roll tightly, pinch seam. Seam d …"` |
+| `Place rolls into a 9x13 sprayed with non-stick, …` | step 8, group 0: text `"Place rolls into a 9x13 sprayed …"` |
+| `Cover tightly with well oiled plastic wrap, frid …` | step 9, group 0: text `"Cover tightly with well oiled pl …"` |
+| `Preheat 375F. Sit out for 1-1.5hr ahead of bake` | step 10, group 0: text `"Preheat 375F. Sit out for 1-1.5h …"` |
+| `25 min, rotate halfway` | step 11, group 0: text `"25 min, rotate halfway"` |
 
-7 ingredient lines; the only warning is the `UNPARSED_INGREDIENT`.
+7 ingredient lines (6 parsed); 12 steps; warnings: `UNPARSED_INGREDIENT` at `recipeIngredients[0]`.
 
 ### (c) Chicken Marsala draft JSON
 
-<!-- filled in Step 6 -->
+~~~json
+{
+  "title": "Chicken Marsala",
+  "notes": "-If you need couple of batches of chicken, sear, deglaze, save sauce, wipe clean, then next batch\n-Needs more sauce",
+  "recipeKindId": null,
+  "recipeYield": null,
+  "times": null,
+  "sources": [],
+  "recipeIngredients": [
+    {
+      "raw": "1 lb chicken",
+      "parsed": true,
+      "qty": 1.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "lbm",
+      "unitRaw": "lb",
+      "alt": null,
+      "name": "chicken",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "raw": "6 tbsp flour",
+      "parsed": true,
+      "qty": 6.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "tbsp",
+      "unitRaw": "tbsp",
+      "alt": null,
+      "name": "flour",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "raw": "2 tsp salt",
+      "parsed": true,
+      "qty": 2.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "tsp",
+      "unitRaw": "tsp",
+      "alt": null,
+      "name": "salt",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "raw": "To taste black pepper, freshly-ground",
+      "parsed": true,
+      "qty": null,
+      "qtyMax": null,
+      "qtyText": "to taste",
+      "unit": null,
+      "unitRaw": null,
+      "alt": null,
+      "name": "black pepper",
+      "qualifiers": [],
+      "modifiers": "freshly-ground",
+      "ingredientId": null,
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "raw": "8 oz mushrooms",
+      "parsed": true,
+      "qty": 8.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "ozm",
+      "unitRaw": "oz",
+      "alt": null,
+      "name": "mushrooms",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 1,
+      "groupTitle": null
+    },
+    {
+      "raw": "1 tbsp margarine",
+      "parsed": true,
+      "qty": 1.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "tbsp",
+      "unitRaw": "tbsp",
+      "alt": null,
+      "name": "margarine",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 1,
+      "groupTitle": null
+    },
+    {
+      "raw": "1x shallot",
+      "parsed": true,
+      "qty": 1.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "ea",
+      "unitRaw": "x",
+      "alt": null,
+      "name": "shallot",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 1,
+      "groupTitle": null
+    },
+    {
+      "raw": "2x garlic cloves, minced",
+      "parsed": true,
+      "qty": 2.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "ea",
+      "unitRaw": "x",
+      "alt": null,
+      "name": "garlic cloves",
+      "qualifiers": [],
+      "modifiers": "minced",
+      "ingredientId": null,
+      "groupIndex": 1,
+      "groupTitle": null
+    },
+    {
+      "raw": "1 cup marsala wine",
+      "parsed": true,
+      "qty": 1.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "cup",
+      "unitRaw": "cup",
+      "alt": null,
+      "name": "marsala wine",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 2,
+      "groupTitle": null
+    },
+    {
+      "raw": "2 cup chicken broth",
+      "parsed": true,
+      "qty": 2.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "cup",
+      "unitRaw": "cup",
+      "alt": null,
+      "name": "chicken broth",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 2,
+      "groupTitle": null
+    },
+    {
+      "raw": "2x fresh thyme sprigs",
+      "parsed": true,
+      "qty": 2.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "ea",
+      "unitRaw": "x",
+      "alt": null,
+      "name": "fresh thyme sprigs",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 2,
+      "groupTitle": null
+    },
+    {
+      "raw": "1 tbsp margarine",
+      "parsed": true,
+      "qty": 1.0,
+      "qtyMax": null,
+      "qtyText": null,
+      "unit": "tbsp",
+      "unitRaw": "tbsp",
+      "alt": null,
+      "name": "margarine",
+      "qualifiers": [],
+      "modifiers": null,
+      "ingredientId": null,
+      "groupIndex": 2,
+      "groupTitle": null
+    }
+  ],
+  "instructions": [
+    {
+      "order": 0,
+      "content": [
+        {
+          "t": "text",
+          "v": "170F oven, aluminum foil lined sheet pan, rack set on top."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 1,
+      "content": [
+        {
+          "t": "text",
+          "v": "Whisk "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 1,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ", "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 2,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ", few turns of pepper. Dredge chicken."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 2,
+      "content": [
+        {
+          "t": "text",
+          "v": "Millard "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 0,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ", both sides. Keep warm in oven."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 3,
+      "content": [
+        {
+          "t": "text",
+          "v": "Millard "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 4,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ". Set aside."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 4,
+      "content": [
+        {
+          "t": "text",
+          "v": "Melt "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 5,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ". Add shallot and garlic, sauté til fragrant. Deglaze with "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 8,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": " and "
+        },
+        {
+          "t": "ref",
+          "ingredientIndex": 9,
+          "qty": null,
+          "unit": null
+        },
+        {
+          "t": "text",
+          "v": ". Add thyme"
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    },
+    {
+      "order": 5,
+      "content": [
+        {
+          "t": "text",
+          "v": "Reduce by half. Remove from heat. Pad with margarine."
+        }
+      ],
+      "groupIndex": 0,
+      "groupTitle": null
+    }
+  ],
+  "warnings": [
+    {
+      "code": "AMBIGUOUS_UNIT",
+      "message": "Read 'oz' as weight (ozm) in: '8 oz mushrooms'",
+      "path": "recipeIngredients[4]"
+    }
+  ]
+}
+~~~
 
 ## 9. Changing the contract
 

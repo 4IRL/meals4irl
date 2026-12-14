@@ -10,7 +10,9 @@ import re
 from typing import Any
 
 import pytest
+from sqlmodel import Session
 
+from models.ingredient import Ingredient
 from services.recipe_draft import (
     _MAX_RAW_TEXT_LEN,
     _MAX_WARNING_LINE_LEN,
@@ -19,6 +21,7 @@ from services.recipe_draft import (
     DraftSegment,
     RecipeDraftResponse,
     _parse_ingredient_line,
+    match_ingredients,
     parse_recipe_draft,
 )
 from services.sourdough_fixture import SOURDOUGH_CANONICAL_TEXT
@@ -721,3 +724,90 @@ def test_never_drops_content(text: str):
     for step, source_line in zip(draft.instructions, step_lines):
         pattern = _step_pattern(draft, step.content)
         assert re.fullmatch(pattern, _clean_step(source_line), re.IGNORECASE) is not None, source_line
+
+
+# --- Catalog matching (rule 12, DD-2) -------------------------------------------
+
+
+def test_draft_route_matches_catalog_ingredients(client, session: Session):
+    whole_wheat = Ingredient(name="flour", qualifiers=["whole wheat"])
+    water = Ingredient(name=" Water ", qualifiers=None)
+    stray = Ingredient(name="stray comment")
+    session.add_all(
+        [
+            whole_wheat,
+            water,
+            Ingredient(name="salt", qualifiers=["kosher"]),
+            Ingredient(name="salt", qualifiers=["kosher"]),
+            stray,
+        ]
+    )
+    session.commit()
+    raw_text = SOURDOUGH_CANONICAL_TEXT.replace(
+        "7g yeast, active dry\n", "7g yeast, active dry\nstray comment\n", 1
+    )
+
+    response = client.post("/recipe/draft", json={"rawText": raw_text})
+
+    assert response.status_code == 200
+    lines = response.json()["recipeIngredients"]
+    assert lines[0]["ingredientId"] == whole_wheat.id
+    assert lines[1]["ingredientId"] is None  # flour, all-purpose: no catalog row
+    assert lines[2]["ingredientId"] == water.id  # trimmed + case-insensitive, None == []
+    assert lines[3]["ingredientId"] is None  # two salt, kosher rows: ambiguous
+    assert lines[5]["parsed"] is False
+    assert lines[5]["name"] == stray.name
+    assert lines[5]["ingredientId"] is None  # an unparsed line never gets an id
+
+
+def test_match_ingredients_ignores_qualifier_order_and_case(session: Session):
+    flour = Ingredient(name="Flour", qualifiers=["organic", "whole wheat"])
+    session.add(flour)
+    session.commit()
+    draft = RecipeDraftResponse(
+        recipeIngredients=[
+            DraftIngredientLine(
+                raw="1 cup flour",
+                qty=1,
+                unit="cup",
+                name="flour",
+                qualifiers=["Whole Wheat", "Organic"],
+            )
+        ]
+    )
+
+    match_ingredients(draft, session)
+
+    assert draft.recipeIngredients[0].ingredientId == flour.id
+
+
+def test_match_ingredients_skips_non_string_stored_qualifiers(session: Session):
+    flour = Ingredient(name="flour", qualifiers=["whole wheat"])
+    flour.qualifiers = ["whole wheat", 1]  # the JSON column enforces nothing
+    session.add(flour)
+    session.commit()
+    draft = RecipeDraftResponse(
+        recipeIngredients=[
+            DraftIngredientLine(
+                raw="1 cup flour", qty=1, unit="cup", name="flour", qualifiers=["whole wheat"]
+            )
+        ]
+    )
+
+    match_ingredients(draft, session)  # must not raise
+
+    # The non-string element is skipped, so the stored set is {"whole wheat"}.
+    assert draft.recipeIngredients[0].ingredientId == flour.id
+
+
+def test_match_ingredients_trims_all_whitespace_from_catalog_names(session: Session):
+    cumin = Ingredient(name="cumin\t")
+    session.add(cumin)
+    session.commit()
+    draft = RecipeDraftResponse(
+        recipeIngredients=[DraftIngredientLine(raw="1 tsp cumin", qty=1, unit="tsp", name="cumin")]
+    )
+
+    match_ingredients(draft, session)
+
+    assert draft.recipeIngredients[0].ingredientId == cumin.id
