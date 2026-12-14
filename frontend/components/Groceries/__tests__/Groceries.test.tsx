@@ -29,7 +29,7 @@ vi.mock('@/api/groceryAPI', () => ({
 }));
 vi.mock('@/api/storesAPI', () => ({ storesAPI: { getStores: vi.fn() } }));
 vi.mock('@/api/productsAPI', () => ({
-    productsAPI: { getProducts: vi.fn(), updateProduct: vi.fn() }
+    productsAPI: { getProducts: vi.fn(), updateProduct: vi.fn(), createProduct: vi.fn() }
 }));
 vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { getIngredients: vi.fn() }
@@ -140,6 +140,7 @@ beforeEach(() => {
     mockedGrocery.updateGroceryItem.mockResolvedValue({ ...milkLine, checked: true });
     mockedGrocery.createGroceryItem.mockResolvedValue(milkLine);
     mockedProducts.updateProduct.mockResolvedValue(milk);
+    mockedProducts.createProduct.mockResolvedValue(milk);
 });
 
 describe('Groceries tab: list, store pills, filter chips, states', () => {
@@ -300,7 +301,7 @@ describe('Groceries tab: check-off with Undo, and reorder', () => {
         await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
         await waitFor(() => expect(screen.queryByText(milkName)).not.toBeInTheDocument());
         const status = screen.getByRole('status');
-        expect(within(status).getByText(`Checked off ${milkName}`)).toBeInTheDocument();
+        expect(within(status).getByText(`Checked off ${milkName} · added to pantry`)).toBeInTheDocument();
         expect(within(status).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
     });
 
@@ -349,8 +350,8 @@ describe('Groceries tab: check-off with Undo, and reorder', () => {
         await user.click(button(`Check off ${breadName}`));
 
         const status = screen.getByRole('status');
-        await waitFor(() => expect(within(status).getByText(`Checked off ${breadName}`)).toBeInTheDocument());
-        expect(within(status).queryByText(`Checked off ${milkName}`)).not.toBeInTheDocument();
+        await waitFor(() => expect(within(status).getByText(`Checked off ${breadName} · added to pantry`)).toBeInTheDocument());
+        expect(within(status).queryByText(`Checked off ${milkName} · added to pantry`)).not.toBeInTheDocument();
         expect(within(status).getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
     });
 
@@ -663,6 +664,308 @@ describe('Groceries tab: check-off with Undo, and reorder', () => {
         screen.getAllByRole('button', { name: /^Move / }).forEach(move => expect(move).toBeDisabled());
         expect(await rowFor('Bread')).toBeInTheDocument();
         expect(await rowFor('Candle')).toBeInTheDocument();
+    });
+});
+
+describe('Groceries tab: ingredient-line restock dialog', () => {
+    const zetaFlour: Product = {
+        id: 51, name: 'Zeta Flour', containerSize: 5, containerUnit: 'lbm', ingredient_id: 41,
+        store_id: null, storeOrder: null
+    };
+    const alphaFlour: Product = {
+        id: 52, name: 'Alpha Flour', containerSize: 2, containerUnit: 'lbm', ingredient_id: 41,
+        store_id: null, storeOrder: null
+    };
+    const ryeFlour: Product = {
+        id: 53, name: 'Rye Flour', containerSize: 1, containerUnit: 'ea', ingredient_id: 41,
+        store_id: null, storeOrder: null
+    };
+    const restockCatalog: Product[] = [...catalogFixture, zetaFlour, alphaFlour];
+    const flourName = groceryLineName(flourLine);
+    const dialogName = `Stock ${flourName}`;
+    const countError = 'Containers bought must be greater than 0.';
+
+    beforeEach(() => {
+        mockedProducts.getProducts.mockResolvedValue(restockCatalog);
+    });
+
+    const dialog = () => screen.getByRole('dialog', { name: dialogName });
+
+    // Opens the flour line's dialog; with `waitForProducts`, also waits until
+    // the picker lists the catalog.
+    const openDialog = async (user: ReturnType<typeof userEvent.setup>, waitForProducts = true) => {
+        renderGroceries();
+        await rowFor('flour');
+        await user.click(button(`Check off ${flourName}`));
+        if (waitForProducts) {
+            await within(dialog()).findByRole('button', { name: productLabel(zetaFlour) });
+        }
+        return dialog();
+    };
+
+    const setCount = async (user: ReturnType<typeof userEvent.setup>, value: string) => {
+        const input = within(dialog()).getByLabelText('Containers bought');
+        await user.clear(input);
+        if (value) await user.type(input, value);
+    };
+
+    const openCreateForm = async (user: ReturnType<typeof userEvent.setup>) => {
+        await user.click(within(dialog()).getByRole('button', { name: 'New product' }));
+        const form = dialog().querySelector('form');
+        if (!form) throw new Error('No create form');
+        return form;
+    };
+
+    it('opens a dialog named after the line and sends no PUT', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        expect(opened).toHaveAttribute('aria-modal', 'true');
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('lists the Products linked to the line\'s ingredient first', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        const names = within(opened).getAllByRole('listitem').map(item => item.textContent);
+        expect(names.slice(0, 2)).toEqual([productLabel(alphaFlour), productLabel(zetaFlour)]);
+        expect(names.indexOf(productLabel(zetaFlour))).toBeLessThan(names.indexOf(productLabel(bread)));
+    });
+
+    it('stocks a picked Product with the container count, closes, refetches and says so', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+        mockedGrocery.getGroceryItems.mockResolvedValue(fixtureList.filter(line => line.id !== flourLine.id));
+
+        await setCount(user, '2');
+        await user.click(within(opened).getByRole('button', { name: productLabel(zetaFlour) }));
+
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledWith(
+            flourLine.id, { checked: true, restock_product_id: zetaFlour.id, restockQty: 2 }
+        );
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        const status = screen.getByRole('status');
+        expect(await within(status).findByText(`Checked off ${flourName} · added to pantry`)).toBeInTheDocument();
+    });
+
+    it('"Check off only" checks the line off with no restock and plain status text', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        await user.click(within(opened).getByRole('button', { name: 'Check off only' }));
+
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledWith(flourLine.id, { checked: true });
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        const status = screen.getByRole('status');
+        expect(await within(status).findByText(`Checked off ${flourName}`)).toBeInTheDocument();
+        expect(within(status).queryByText(/added to pantry/)).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['Cancel', async (user: ReturnType<typeof userEvent.setup>) => {
+            await user.click(within(dialog()).getByRole('button', { name: 'Cancel' }));
+        }],
+        ['Escape', async (user: ReturnType<typeof userEvent.setup>) => {
+            await user.keyboard('{Escape}');
+        }],
+        ['a backdrop click', async (user: ReturnType<typeof userEvent.setup>) => {
+            await user.click(screen.getByTestId('restock-dialog-backdrop'));
+        }]
+    ])('%s closes the dialog with no PUT and returns focus to the check-off button', async (_name, close) => {
+        const user = userEvent.setup();
+        await openDialog(user);
+
+        await close(user);
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+        expect(button(`Check off ${flourName}`)).toHaveFocus();
+    });
+
+    it('a click inside the panel does not close it', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        await user.click(within(opened).getByRole('heading', { name: dialogName }));
+
+        expect(dialog()).toBeInTheDocument();
+    });
+
+    it.each([['blank', ''], ['zero', '0']])('a %s count shows an error and sends nothing on a product tap', async (_name, value) => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        await setCount(user, value);
+        await user.click(within(opened).getByRole('button', { name: productLabel(zetaFlour) }));
+
+        expect(within(opened).getByText(countError)).toBeInTheDocument();
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('a blank count shows an error and sends nothing on the create form\'s Save', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        await setCount(user, '');
+        const form = await openCreateForm(user);
+        await user.type(within(form).getByLabelText('Product Name'), 'Rye Flour');
+        await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+        expect(within(opened).getByText(countError)).toBeInTheDocument();
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('disables every button in the dialog and ignores Escape while the PUT is in flight', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.updateGroceryItem.mockReturnValueOnce(pending.promise);
+
+        await user.click(within(opened).getByRole('button', { name: productLabel(zetaFlour) }));
+
+        const dialogButtons = within(opened).getAllByRole('button');
+        expect(dialogButtons.length).toBeGreaterThan(3);
+        dialogButtons.forEach(dialogButton => expect(dialogButton).toBeDisabled());
+        await user.keyboard('{Escape}');
+        expect(dialog()).toBeInTheDocument();
+
+        await act(async () => { pending.resolve({ ...flourLine, checked: true }); });
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('a failed PUT keeps the dialog open with the error inside it', async () => {
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new Error('cannot stock'));
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        await user.click(within(opened).getByRole('button', { name: productLabel(zetaFlour) }));
+
+        expect(await within(opened).findByText(/cannot stock/)).toBeInTheDocument();
+        expect(dialog()).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    });
+
+    it('shows "Loading products…" while the catalog loads, and "Check off only" still works', async () => {
+        const pending = createDeferred<Product[]>();
+        mockedProducts.getProducts.mockReturnValueOnce(pending.promise);
+        const user = userEvent.setup();
+        const opened = await openDialog(user, false);
+
+        expect(within(opened).getByText('Loading products…')).toBeInTheDocument();
+        await user.click(within(opened).getByRole('button', { name: 'Check off only' }));
+
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledWith(flourLine.id, { checked: true });
+        await act(async () => { pending.resolve(restockCatalog); });
+    });
+
+    it('shows "Couldn\'t load products." with a Retry that reloads and then lists them', async () => {
+        mockedProducts.getProducts.mockRejectedValueOnce(new Error('catalog down'));
+        const user = userEvent.setup();
+        renderGroceries();
+        expect(await screen.findByText("Couldn't load products and ingredients.")).toBeInTheDocument();
+        await user.click(button(`Check off ${flourName}`));
+        const opened = dialog();
+
+        expect(within(opened).getByText("Couldn't load products.")).toBeInTheDocument();
+        const retry = within(opened).getByRole('button', { name: 'Retry' });
+        expect(retry).toHaveClass('min-h-12');
+        await user.click(retry);
+
+        expect(mockedProducts.getProducts).toHaveBeenCalledTimes(2);
+        expect(await within(opened).findByRole('button', { name: productLabel(zetaFlour) })).toBeInTheDocument();
+    });
+
+    it('gives "Check off only" and Cancel a 48px touch target', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        expect(within(opened).getByRole('button', { name: 'Check off only' })).toHaveClass('min-h-12');
+        expect(within(opened).getByRole('button', { name: 'Cancel' })).toHaveClass('min-h-12');
+    });
+
+    it('"New product" creates a Product linked to the ingredient, reloads the catalog and stocks it', async () => {
+        mockedProducts.createProduct.mockResolvedValueOnce(ryeFlour);
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        const form = await openCreateForm(user);
+        expect(within(opened).queryByText('Pantry Entry')).not.toBeInTheDocument();
+        expect(opened.querySelector('#ingredient-choice')).toBeNull();
+        await user.type(within(form).getByLabelText('Product Name'), 'Rye Flour');
+        await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+        await waitFor(() => expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledWith(
+            flourLine.id, { checked: true, restock_product_id: ryeFlour.id, restockQty: 1 }
+        ));
+        expect(mockedProducts.createProduct).toHaveBeenCalledWith({
+            name: 'Rye Flour', containerSize: 1, containerUnit: 'ea', ingredient_id: flour.id
+        });
+        expect(mockedProducts.getProducts).toHaveBeenCalledTimes(2);
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('the create form\'s own Cancel returns to the picker with no PUT', async () => {
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        const form = await openCreateForm(user);
+        await user.click(within(form).getByRole('button', { name: 'Cancel' }));
+
+        expect(dialog()).toBeInTheDocument();
+        expect(opened.querySelector('form')).toBeNull();
+        expect(within(opened).getByRole('button', { name: 'New product' })).toBeInTheDocument();
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('the create form\'s same-name "Use" stocks that Product with the default count', async () => {
+        const user = userEvent.setup();
+        await openDialog(user);
+
+        const form = await openCreateForm(user);
+        await user.type(within(form).getByLabelText('Product Name'), 'Alpha Flour');
+        await user.click(within(form).getByRole('button', { name: `Use ${productLabel(alphaFlour)}` }));
+
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledWith(
+            flourLine.id, { checked: true, restock_product_id: alphaFlour.id, restockQty: 1 }
+        );
+        expect(mockedProducts.createProduct).not.toHaveBeenCalled();
+    });
+
+    it('a failed product POST shows the error and stays on the form', async () => {
+        mockedProducts.createProduct.mockRejectedValueOnce(new Error('name taken'));
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        const form = await openCreateForm(user);
+        await user.type(within(form).getByLabelText('Product Name'), 'Rye Flour');
+        await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+        expect(await within(opened).findByText('Could not create product: name taken')).toBeInTheDocument();
+        expect(opened.querySelector('form')).not.toBeNull();
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('a failed PUT after a created Product says so and returns to the picker listing it', async () => {
+        mockedProducts.getProducts
+            .mockResolvedValueOnce(restockCatalog)
+            .mockResolvedValueOnce([...restockCatalog, ryeFlour]);
+        mockedProducts.createProduct.mockResolvedValueOnce(ryeFlour);
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new Error('cannot stock'));
+        const user = userEvent.setup();
+        const opened = await openDialog(user);
+
+        const form = await openCreateForm(user);
+        await user.type(within(form).getByLabelText('Product Name'), 'Rye Flour');
+        await user.click(within(form).getByRole('button', { name: 'Save' }));
+
+        expect(
+            await within(opened).findByText('Product was created; check-off failed: cannot stock')
+        ).toBeInTheDocument();
+        expect(opened.querySelector('form')).toBeNull();
+        expect(within(opened).getByRole('button', { name: productLabel(ryeFlour) })).toBeInTheDocument();
     });
 });
 

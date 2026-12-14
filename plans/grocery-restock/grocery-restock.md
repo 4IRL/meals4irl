@@ -467,7 +467,7 @@ Let the scan modal's picker and create form serve the check-off dialog.
 Open a picker for ingredient lines, and say when stock was added.
 
 **To-do:**
-- [ ] Red: in `frontend/components/Groceries/__tests__/Groceries.test.tsx`:
+- [x] Red: in `frontend/components/Groceries/__tests__/Groceries.test.tsx`:
   - update every existing product-line status assertion, positive and negative, to
     `Checked off ${name} · added to pantry` (DD-8): in 'checks a line off, refetches, hides it
     and offers Undo' (`Checked off ${milkName}`), and in 'a second check-off replaces the first
@@ -515,7 +515,7 @@ Open a picker for ingredient lines, and say when stock was added.
     resolves the describe's list once for the mount, then that list plus the created Product for
     the post-create reload, so the reloaded picker lists it).
   Run `npx vitest run frontend/components/Groceries` and confirm the new and updated tests fail.
-- [ ] Green: create `frontend/components/Groceries/RestockDialog.tsx`. Build it like
+- [x] Green (COMPLETE 2026-12-13): create `frontend/components/Groceries/RestockDialog.tsx`. Build it like
   `frontend/components/shared/ConfirmDialog.tsx`: an outer `fixed inset-0 z-30` backdrop with
   `data-testid="restock-dialog-backdrop"`, whose click calls `onCancel` only when
   `event.target === event.currentTarget` and not `pending`, around a `role="dialog"`
@@ -562,7 +562,7 @@ Open a picker for ingredient lines, and say when stock was added.
   disabled while `pending`. With Step 6's `ProductPicker` `disabled` prop and
   `ProductCreateForm`'s `saving` lock, every button inside the dialog is then disabled while
   the PUT is pending.
-- [ ] Green: in `_Groceries.tsx`:
+- [x] Green: in `_Groceries.tsx`:
   - change the undo state to `{ lineId: number; name: string; restocked: boolean }` and render
     `Checked off {undo.name}{undo.restocked ? ' · added to pantry' : ''}`;
   - generalise `handleCheckOff(line, restock?: { productId: number; qty: number })` to PUT
@@ -597,7 +597,7 @@ Open a picker for ingredient lines, and say when stock was added.
     `error={dialogError}` and `onCancel={() => setRestockLine(null)}`;
   - a newer check-off still replaces the Undo offer (U3), and the dialog hides nothing of the
     status region.
-- [ ] Run `npx vitest run frontend/components/Groceries && npm run typecheck && npm run lint`.
+- [x] Run `npx vitest run frontend/components/Groceries && npm run typecheck && npm run lint`.
 
 ### 8. Frontend: Pantry "No room (N)"
 Make room-less purchases easy to find.
