@@ -620,12 +620,12 @@ gets its tests first, then its code.
 Pin that the renderer and the parser agree, and that the three real recipes parse as workshopped.
 
 **To-do:**
-- [ ] `backend/tests/test_recipe_draft_roundtrip.py::test_sourdough_canonical_round_trips`: `draft = parse_recipe_draft(SOURDOUGH_CANONICAL_TEXT)`;
+- [x] `backend/tests/test_recipe_draft_roundtrip.py::test_sourdough_canonical_round_trips`: `draft = parse_recipe_draft(SOURDOUGH_CANONICAL_TEXT)`;
   assert `draft.warnings == []`, `draft.title is None`, `draft.notes == SOURDOUGH_DATA["notes"]`; for each `i`,
   `(line.qty, line.unit, line.name, line.qualifiers, line.modifiers) == (data["qty"], data["unit"], data["name"], data.get("qualifiers") or [], None)` against
   `data = SOURDOUGH_DATA["ingredients"][i]` (a dict); and every `draft.instructions[k].content`, dumped, equals `SOURDOUGH_DATA["instructions"][k]["content"]` with
   `ingredient_index` renamed `ingredientIndex` and missing `qty`/`unit` filled with `None`. Existing `test_sourdough_seed.py` stays the render half.
-- [ ] `backend/tests/test_recipe_draft_roundtrip.py::test_sample_recipes_round_trip`: call `_seed_all(session)` once, then for each recipe in `SAMPLE_RECIPES` (`services/sample_recipes_fixture.py`, a list of dicts)
+- [x] `backend/tests/test_recipe_draft_roundtrip.py::test_sample_recipes_round_trip`: call `_seed_all(session)` once, then for each recipe in `SAMPLE_RECIPES` (`services/sample_recipes_fixture.py`, a list of dicts)
   select its `Recipe` row by `title` (as `test_all_sample_recipes_seed_with_expected_counts` does) and render it with
   `_render(session, recipe)`, both helpers imported from `tests.test_sample_recipes_seed` (R2-DD-11: reuse, no
   copy; `pytest.ini`'s `pythonpath = .` resolves the import), `parse_recipe_draft` the text, and assert per ingredient line:
@@ -634,7 +634,7 @@ Pin that the renderer and the parser agree, and that the three real recipes pars
   prep word may land in modifiers; the identity words must all survive). A fixture line with `qty` None renders without a quantity, so it
   comes back `parsed: False` with `name` equal to its rendered text: assert exactly that for those lines, and no `UNPARSED_INGREDIENT`
   warning for any other line.
-- [ ] In `backend/tests/test_recipe_draft_roundtrip.py`, `test_owner_recipes_parse_as_workshopped_chicken_marsala`, `_quiche` and
+- [x] In `backend/tests/test_recipe_draft_roundtrip.py`, `test_owner_recipes_parse_as_workshopped_chicken_marsala`, `_quiche` and
   `_cinnamon_rolls` (one test per recipe) using `tests/recipe_ingest_samples.py`:
   - Chicken Marsala: title `"Chicken Marsala"`; notes starts with `"-If you need couple of batches"`; 12 ingredient lines, all `parsed`;
     line 3 `qtyText "to taste"`; line 4 (`8 oz mushrooms`) `unit "ozm"` with exactly one `AMBIGUOUS_UNIT` warning at `recipeIngredients[4]`;
@@ -651,7 +651,9 @@ Pin that the renderer and the parser agree, and that the three real recipes pars
   rules and the expectation genuinely disagree (not an arithmetic slip), leave this box unticked, write directly under it
   `UNRESOLVED — requires user decision/action: owner-recipe expectation <which> disagrees with parsing rule <n>: <evidence>`, end your final report
   with that same line, and stop. On a later run where the gate passes, delete that marker line before ticking the box.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft_roundtrip.py tests/test_sourdough_seed.py tests/test_sample_recipes_seed.py -q` passes.
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft_roundtrip.py tests/test_sourdough_seed.py tests/test_sample_recipes_seed.py -q` passes. - COMPLETE (2026-12-14): 11 passed; full suite 928 passed, 5 expected skips; every owner-recipe expectation matched the parser as implemented (no gate marker needed); parser untouched
+  - Files written: `backend/tests/test_recipe_draft_roundtrip.py` (new). The sample round trip checks the `UNPARSED_INGREDIENT` paths as a set equality: exactly the qty-less fixture lines (Steak and Potatoes' rosemary, salt, pepper) are flagged.
+  - Step review fixes (all minor): `zip(..., strict=True)`; a `_leading_text` helper asserts a step starts with a text segment instead of indexing a dump; docstrings and `dict[str, Any]` hints on the helpers.
 
 ### 6. Catalog matching in the route (DD-2), spec examples filled in
 Fill `ingredientId` on an exact unique match and give the route a session.
