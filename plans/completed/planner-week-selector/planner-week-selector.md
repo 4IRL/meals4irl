@@ -1,3 +1,6 @@
+> **STATUS: Merged** `93e3b11` (#69). Frozen — historical record, do not edit.
+> **Outcome:** Shipped F33: M4I owns the planner's week (`usePlannerWeek`), with arrows, "This week", a midnight clock, a 5-minute idle reset and a stale-fetch guard; Generate uses the selected week. Frontend only.
+
 # Planner week selector (F33)
 
 ## Summary

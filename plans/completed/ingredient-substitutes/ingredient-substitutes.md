@@ -1,3 +1,6 @@
+> **STATUS: Merged** `dbd30de` (#60). Frozen — historical record, do not edit.
+> **Outcome:** Shipped F8's table and API: per-recipe-line substitutes (`recipeingredientsubstitute`, composite PK, both FKs `ON DELETE CASCADE`), the line substitute routes and nested substitutes on `POST /recipe`. No UI yet (F37), and generation ignores substitutes (F41).
+
 # Per-Recipe Ingredient Substitutes Link Table (F8)
 
 ## Summary

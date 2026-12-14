@@ -1,3 +1,6 @@
+> **STATUS: Merged** `169fb58` (#66). Frozen — historical record, do not edit.
+> **Outcome:** Shipped F40: `DELETE /ingredient/{id}` is a 409 naming the recipes while any line uses the ingredient as its main ingredient; a substitute-only ingredient still deletes (META-PLAN invariant 15).
+
 # Ingredient delete guard (F40)
 
 ## Summary

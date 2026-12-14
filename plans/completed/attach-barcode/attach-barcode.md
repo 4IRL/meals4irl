@@ -1,3 +1,6 @@
+> **STATUS: Merged** `06fd9f0` (#61). Frozen — historical record, do not edit.
+> **Outcome:** Shipped F10: an unarchived pantry row whose Product has no barcode gets "Attach barcode" (scan, then `PUT /product/{id}`); a code another Product owns offers "Move barcode to …" (`productsAPI.moveBarcode`). The revised flow's real-phone check is unrecorded (META-PLAN Deferred follow-ups).
+
 # Attach a Barcode to an Existing Product (F10)
 
 ## Summary
