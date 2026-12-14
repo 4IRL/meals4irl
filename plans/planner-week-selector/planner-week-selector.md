@@ -342,7 +342,7 @@ Make every meal-plan fetch safe against late responses before the week can chang
 the planner's internal week (the prop arrives in step 6).
 
 **To-do:**
-- [ ] Red (`frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/APIFunctions.test.tsx`):
+- [x] Red (`frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/APIFunctions.test.tsx`):
   add `fetchMealPlans` cases
   with a new optional `isLatest` arg: when `isLatest` returns false at resolve time, neither
   `setMealPlans` nor `setLoading(false)` is called; when it returns false at reject time,
@@ -379,7 +379,7 @@ the planner's internal week (the prop arrives in step 6).
   (`mockRejectedValueOnce(new Error('lookup down'))`), `setLeftoverError` is still called with
   `LEFTOVER_LUNCH_FAILURE_MESSAGE` and `setShowMealSelectionPanel` is not called. Confirm
   the new cases fail and the rewritten ones fail on the type/arg change.
-- [ ] Green (`frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx`): in
+- [x] Green (`frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx`): in
   `PlannerStatusSetters` change `setLoading?: LoadingSetter;` to
   `setLoading?: (loading: boolean) => void;` with a comment that callers pass only booleans, and
   `useState` setters and `Mock<Dispatch<SetStateAction<boolean>>>` still assign (DD-10; the
@@ -408,7 +408,7 @@ the planner's internal week (the prop arrives in step 6).
   ``` Update the
   file's header comment about `setLoading` staying optional to say the post-save refetches go
   through the planner's `reloadMealPlans`.
-- [ ] Red (`frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/useApplyHooks.test.tsx`):
+- [x] Red (`frontend/components/MealPlanner/_MealPlannerFunctions/__tests__/useApplyHooks.test.tsx`):
   declare a module-level
   `let loadMealPlans: Mock<(args: { weekStart: Date; showLoading: boolean }) => Promise<unknown>>;`
   beside the other setter mocks, assign `loadMealPlans = vi.fn().mockResolvedValue(undefined);`
@@ -426,14 +426,14 @@ the planner's internal week (the prop arrives in step 6).
   'gives fetchMealPlans the setters it needs to report loading and failure' test with the
   `{ weekStart, showLoading: true }` assertion (`showLoading: true` is what lets the week
   fetch report loading and failure now). Keep the `fetchRecipes` tests. Confirm it fails.
-- [ ] Green (`useEffectFunctions.tsx`): in `ApplyHooksProps` replace `setMealPlans`,
+- [x] Green (`useEffectFunctions.tsx`): in `ApplyHooksProps` replace `setMealPlans`,
   `setMealPlansLoading`, `setMealPlansError` with
   `loadMealPlans: (args: { weekStart: Date; showLoading: boolean }) => Promise<unknown>;`
   (comment: the caller memoises it); the meal-plan effect becomes
   `useEffect(() => { loadMealPlans({ weekStart: dateWeekStartsWith, showLoading: true }); }, [loadMealPlans, dateWeekStartsWith]);`
   Remove `fetchMealPlans` from the import (dead import) and `MealPlan` from the types import if
   nothing else uses it (grep the file).
-- [ ] Green (`_MealPlanner.tsx`): add `useLayoutEffect`, `useRef` to the React import
+- [x] Green (`_MealPlanner.tsx`): add `useLayoutEffect`, `useRef` to the React import
   (`useEffect` arrives in step 6, with its first use). After the `MealPlannerStates()` destructuring add:
   ```ts
   // Every meal-plan fetch reports failure; only the `showLoading: true` calls
@@ -476,9 +476,10 @@ the planner's internal week (the prop arrives in step 6).
   `confirmLeftovers` passes `{ offer: leftoverOffer, userIds, setLeftoverOffer, setLeftoverError, reloadMealPlans }`.
   Rewrite the two comments above them (`// No setLoading on this path…` and `// No setLoading here either…`) to say the reload is silent
   (no placeholder). `fetchMealPlans` stays imported (used by `loadMealPlans`).
-- [ ] Run `npx vitest run frontend/components/MealPlanner` — all green, including the
+- [x] Run `npx vitest run frontend/components/MealPlanner` — all green, including the
   `MealPlanner.test.tsx` leftover suite's exact `getMealPlansDateBounded` call counts (the
-  reload still issues one fetch per save). `npm run typecheck && npm run lint` clean.
+  reload still issues one fetch per save). `npm run typecheck && npm run lint` clean. - COMPLETE (2026-12-13)
+  Review triage: DD-26's week-key check lets an A→B→A round trip during a saving pick through; kept as specified (asked, user's choice, dd-261213-095).
 
 ### 6. Lift the week into M4I and add the header controls
 The planner takes the week from `usePlannerWeek` via M4I and shows the arrows, label and "This

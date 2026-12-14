@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ShoppingCart } from 'lucide-react';
 import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
+import { toDateKey } from '@/lib/weeks';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
 import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
@@ -42,6 +43,27 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         dateWeekStartsWith,
     } = MealPlannerStates();
 
+    // Every meal-plan fetch reports failure; only the `showLoading: true` calls
+    // (initial load, week change, Retry) drive the loading placeholder. Each call
+    // takes a ticket, and only the latest ticket may write plans, error or loading,
+    // so a late response for a week the user has left never overwrites the newer one.
+    const fetchSeqRef = useRef(0);
+    const loadMealPlans = useCallback(({ weekStart, showLoading }: { weekStart: Date; showLoading: boolean }) => {
+        const seq = ++fetchSeqRef.current;
+        return fetchMealPlans({
+            setMealPlans,
+            setError: setMealPlansError,
+            // A silent refetch never shows the placeholder, but as the latest
+            // request it still clears one left by a superseded week fetch.
+            setLoading: (loading: boolean) => { if (showLoading || !loading) setMealPlansLoading(loading); },
+            dateWeekStartsWith: weekStart,
+            isLatest: () => seq === fetchSeqRef.current,
+        });
+    }, [setMealPlans, setMealPlansError, setMealPlansLoading]);
+    const weekRef = useRef(dateWeekStartsWith);
+    useLayoutEffect(() => { weekRef.current = dateWeekStartsWith; }, [dateWeekStartsWith]);
+    const reloadMealPlans = useCallback(() => loadMealPlans({ weekStart: weekRef.current, showLoading: false }), [loadMealPlans]);
+
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
 
@@ -66,17 +88,10 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         showCreateRecipeModal,
         setRecipes,
         setRecipesError,
-        setMealPlans,
-        setMealPlansLoading,
-        setMealPlansError,
+        loadMealPlans,
         dateWeekStartsWith,
         panelSetters,
     });
-
-    // Every meal-plan fetch reports failure; only the paths that replace the cells
-    // (initial load, week change, Retry) also drive the loading placeholder.
-    const mealPlanFetchSetters = { setMealPlans, setError: setMealPlansError, dateWeekStartsWith };
-    const mealPlanFetchWithLoading = { ...mealPlanFetchSetters, setLoading: setMealPlansLoading };
 
     const boundGetRecipeFromId = (recipe_id: number) => getRecipeFromId(recipes, recipe_id);
     const boundGetMealPlan = (dayOfWeek: string, mealOfDay: string) => getMealPlan(mealPlans, dayOfWeek, mealOfDay);
@@ -85,7 +100,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
     const boundHandleChangeMeal = () => handleChangeMeal(panelSetters);
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
-    const boundRetryFetchMealPlans = () => fetchMealPlans(mealPlanFetchWithLoading);
+    const boundRetryFetchMealPlans = () => loadMealPlans({ weekStart: dateWeekStartsWith, showLoading: true });
     // Opens the modal over the still-open RecipePanel.
     const openRecipeEditor = () => {
         if (!selectedRecipe) return;
@@ -95,23 +110,27 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
-    // No setLoading on this path: the post-create refetch must not swap the cells
-    // for the loading placeholder on every meal pick. A failed refetch still
-    // surfaces through setError, since the cells really are stale at that point.
-    const boundSelectMeal = (recipe_id: number, user_id?: number) =>
-        handleMealSelect(
-            { selectedCell, users, ...mealPlanFetchSetters, setLeftoverError, setLeftoverOffer, panelSetters },
+    // The post-save reload is silent: it must not swap the cells for the loading
+    // placeholder on every meal pick. A failed reload still surfaces through the
+    // meal-plan error, since the cells really are stale at that point. The week is
+    // captured at tap time so a pick that finishes after a week change opens no
+    // offer and closes no panel on the new week.
+    const boundSelectMeal = (recipe_id: number, user_id?: number) => {
+        const weekKeyAtTap = toDateKey(weekRef.current);
+        return handleMealSelect(
+            { selectedCell, users, reloadMealPlans, isWeekCurrent: () => toDateKey(weekRef.current) === weekKeyAtTap, setLeftoverError, setLeftoverOffer, panelSetters },
             recipe_id,
             user_id
         );
+    };
 
-    // No setLoading here either: the grid stays up behind the dialog while the
-    // lunches save, and the refetch only adds them.
+    // The reload here is silent too: the grid stays up behind the dialog while the
+    // lunches save, and the reload only adds them.
     const confirmLeftovers = async (userIds: number[]) => {
         if (!leftoverOffer) return;
         setLeftoverSaving(true);
         try {
-            await addLeftoverLunches({ offer: leftoverOffer, userIds, setLeftoverOffer, setLeftoverError, ...mealPlanFetchSetters });
+            await addLeftoverLunches({ offer: leftoverOffer, userIds, setLeftoverOffer, setLeftoverError, reloadMealPlans });
         } finally {
             setLeftoverSaving(false);
         }

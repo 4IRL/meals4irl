@@ -3,15 +3,19 @@ import dayjs from "dayjs";
 import { recipesAPI } from "@/api/recipesAPI";
 import { mealPlanAPI } from "@/api/mealPlanAPI";
 import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
-import type { ErrorSetter, LoadingSetter } from "@/types/SetterTypes";
+import type { ErrorSetter } from "@/types/SetterTypes";
 import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
 // setError is required: the planner renders both recipe and meal-plan failures,
-// so every caller must report them. setLoading stays optional because some
-// refetches (the post-create recipe reload, the meal-select refetch) deliberately
-// leave the current content in place rather than swapping in a placeholder.
+// so every caller must report them. setLoading stays optional because the
+// post-create recipe reload deliberately leaves the current content in place
+// rather than swapping in a placeholder; the post-save meal-plan refetches go
+// through the planner's reloadMealPlans, which is silent the same way.
 type PlannerStatusSetters = {
-    setLoading?: LoadingSetter;
+    // Callers pass only booleans; useState setters and
+    // Mock<Dispatch<SetStateAction<boolean>>> still assign to this, and so does the
+    // planner's plain loadMealPlans wrapper.
+    setLoading?: (loading: boolean) => void;
     setError: ErrorSetter;
 };
 
@@ -19,16 +23,23 @@ type FetchRecipesSetters = PlannerStatusSetters & { setRecipes: Dispatch<SetStat
 type FetchMealPlansSetters = PlannerStatusSetters & {
     setMealPlans: Dispatch<SetStateAction<MealPlan[]>>;
     dateWeekStartsWith: Date;
+    // False once a newer fetch has started: a late response then writes nothing.
+    // Omitted, every response writes.
+    isLatest?: () => boolean;
 };
-type HandleMealSelectArgs = FetchMealPlansSetters & {
+// The planner's silent refetch of whichever week is selected when it runs.
+type ReloadMealPlans = () => Promise<unknown>;
+type HandleMealSelectArgs = {
     panelSetters: PanelSetters;
-    // A non-blocking notice shown above the grid, separate from setError (whose
-    // load-failure message replaces the grid): a leftover failure keeps the grid up.
+    // A non-blocking notice shown above the grid: a leftover failure keeps the grid up.
     setLeftoverError: ErrorSetter;
     // Receives the leftover-lunch offer after a dinner; the planner shows it as a dialog.
     setLeftoverOffer: Dispatch<SetStateAction<LeftoverOffer | null>>;
     selectedCell: MealPlan | MealPlanCellSelection | null;
     users: User[];
+    reloadMealPlans: ReloadMealPlans;
+    // False once the planner has moved to another week since the tap.
+    isWeekCurrent: () => boolean;
 };
 
 export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRecipesSetters) => {
@@ -54,7 +65,8 @@ export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRe
     }
 };
 
-export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateWeekStartsWith }: FetchMealPlansSetters) => {
+export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateWeekStartsWith, isLatest }: FetchMealPlansSetters) => {
+    const latest = isLatest ?? (() => true);
     // Every fetch flips loading, not just the first: mealPlans still holds the
     // previously-loaded week, so without this the grid would keep rendering that
     // week's cells under the new week's dates for as long as the request is in flight.
@@ -62,16 +74,16 @@ export const fetchMealPlans = async ({ setMealPlans, setLoading, setError, dateW
     setError(null);
     try {
         const mealPlans = await mealPlanAPI.getMealPlansDateBounded(dateWeekStartsWith);
-        setMealPlans(mealPlans);
+        if (latest()) setMealPlans(mealPlans);
     } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load meal plan');
+        if (latest()) setError(err instanceof Error ? err.message : 'Failed to load meal plan');
         // DEV-only for the same reason as in fetchRecipes.
         if (import.meta.env.DEV) {
             console.error('Load meal plan error:', err);
         }
         return null;
     } finally {
-        setLoading?.(false);
+        if (latest()) setLoading?.(false);
     }
 };
 
@@ -117,18 +129,19 @@ const findLeftoverOffer = async (
     return { date: target, recipe_id, toFill, skipped };
 };
 
-type AddLeftoverLunchesArgs = FetchMealPlansSetters & {
+type AddLeftoverLunchesArgs = {
     offer: LeftoverOffer;
     userIds: number[];
     setLeftoverOffer: Dispatch<SetStateAction<LeftoverOffer | null>>;
     setLeftoverError: ErrorSetter;
+    reloadMealPlans: ReloadMealPlans;
 };
 
 // The dialog's confirm: creates a leftover Lunch for each checked user, closes
 // the dialog, refetches, and shows the notice when any POST failed (each
 // failure is logged with its user and date).
 export const addLeftoverLunches = async (
-    { offer, userIds, setLeftoverOffer, setLeftoverError, setMealPlans, setLoading, setError, dateWeekStartsWith }: AddLeftoverLunchesArgs,
+    { offer, userIds, setLeftoverOffer, setLeftoverError, reloadMealPlans }: AddLeftoverLunchesArgs,
 ): Promise<void> => {
     const targetKey = dayjs(offer.date).format('YYYY-MM-DD');
     // allSettled, not all: the refetch must wait for every POST, so a lunch
@@ -142,13 +155,13 @@ export const addLeftoverLunches = async (
         }
     });
     setLeftoverOffer(null);
-    await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
+    await reloadMealPlans();
     // After the refetch, so the grid already shows what did save next to the notice.
     if (!results.every((result) => result.status === 'fulfilled')) setLeftoverError(LEFTOVER_LUNCH_FAILURE_MESSAGE);
 };
 
 export const handleMealSelect = async (
-    { selectedCell, users, setMealPlans, setLoading, setError, setLeftoverError, setLeftoverOffer, dateWeekStartsWith, panelSetters }: HandleMealSelectArgs,
+    { selectedCell, users, reloadMealPlans, isWeekCurrent, setLeftoverError, setLeftoverOffer, panelSetters }: HandleMealSelectArgs,
     recipe_id: number,
     user_id?: number
 ): Promise<void> => {
@@ -189,9 +202,13 @@ export const handleMealSelect = async (
                 leftoverFailed = true;
             }
         }
-        await fetchMealPlans({ setMealPlans, setLoading, setError, dateWeekStartsWith });
+        await reloadMealPlans();
         // After the refetch, so the grid already shows the dinner behind the notice or dialog.
         if (leftoverFailed) setLeftoverError(LEFTOVER_LUNCH_FAILURE_MESSAGE);
+        // The user moved to another week while this pick saved: the reload above already
+        // showed that week, and a real failure still shows, but the offer and the panel close
+        // belong to the week that was tapped, so they would land on panels opened since.
+        if (!isWeekCurrent()) return;
         if (offer) setLeftoverOffer(offer);
         closeAllPanels(panelSetters);
     } catch (error) {

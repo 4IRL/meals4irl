@@ -3,15 +3,14 @@ import type { Mock } from 'vitest';
 import type { Dispatch, SetStateAction } from 'react';
 import { renderHook } from '@testing-library/react';
 
-import type { MealPlan, Recipe } from '@/types/MealPlanTypes';
+import type { Recipe } from '@/types/MealPlanTypes';
 import { useApplyHooks } from '@/components/MealPlanner/_MealPlannerFunctions/useEffectFunctions';
-import { fetchMealPlans, fetchRecipes } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+import { fetchRecipes } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 import type { PanelSetters } from '@/components/MealPlanner/_MealPlannerFunctions/UIFunctions';
 
-// Mock the fetchers so the effects are observable without touching the network.
+// Mock the recipe fetcher so the effect is observable without touching the network.
 vi.mock('@/components/MealPlanner/_MealPlannerFunctions/APIFunctions', () => ({
     fetchRecipes: vi.fn(),
-    fetchMealPlans: vi.fn(),
 }));
 
 const WEEK_ONE = new Date('2026-09-07T00:00:00Z');
@@ -27,9 +26,7 @@ function makeProps(dateWeekStartsWith: Date) {
         showCreateRecipeModal: false,
         setRecipes: setRecipes,
         setRecipesError: setRecipesError,
-        setMealPlans: setMealPlans,
-        setMealPlansLoading: setMealPlansLoading,
-        setMealPlansError: setMealPlansError,
+        loadMealPlans: loadMealPlans,
         dateWeekStartsWith,
         panelSetters: panelSetters,
     };
@@ -38,9 +35,7 @@ function makeProps(dateWeekStartsWith: Date) {
 let setCellClickBool: Mock<Dispatch<SetStateAction<boolean>>>;
 let setRecipes: Mock<Dispatch<SetStateAction<Recipe[]>>>;
 let setRecipesError: Mock<Dispatch<SetStateAction<string | null>>>;
-let setMealPlans: Mock<Dispatch<SetStateAction<MealPlan[]>>>;
-let setMealPlansLoading: Mock<Dispatch<SetStateAction<boolean>>>;
-let setMealPlansError: Mock<Dispatch<SetStateAction<string | null>>>;
+let loadMealPlans: Mock<(args: { weekStart: Date; showLoading: boolean }) => Promise<unknown>>;
 let setShowMealSelectionPanel: Mock<Dispatch<SetStateAction<boolean>>>;
 let setShowRecipePanel: Mock<Dispatch<SetStateAction<boolean>>>;
 let setShowCreateRecipeModal: Mock<Dispatch<SetStateAction<boolean>>>;
@@ -51,9 +46,7 @@ beforeEach(() => {
     setCellClickBool = vi.fn();
     setRecipes = vi.fn();
     setRecipesError = vi.fn();
-    setMealPlans = vi.fn();
-    setMealPlansLoading = vi.fn();
-    setMealPlansError = vi.fn();
+    loadMealPlans = vi.fn().mockResolvedValue(undefined);
     setShowMealSelectionPanel = vi.fn();
     setShowRecipePanel = vi.fn();
     setShowCreateRecipeModal = vi.fn();
@@ -68,10 +61,8 @@ describe('useApplyHooks data loading', () => {
     it('fetches meal plans for the initial week on mount', () => {
         renderHook((props) => useApplyHooks(props), { initialProps: makeProps(WEEK_ONE) });
 
-        expect(fetchMealPlans).toHaveBeenCalledTimes(1);
-        expect(fetchMealPlans).toHaveBeenCalledWith(
-            expect.objectContaining({ dateWeekStartsWith: WEEK_ONE }),
-        );
+        expect(loadMealPlans).toHaveBeenCalledTimes(1);
+        expect(loadMealPlans).toHaveBeenCalledWith({ weekStart: WEEK_ONE, showLoading: true });
     });
 
     // Regression: meal plans are date-bounded, but the fetch used to sit in a
@@ -83,10 +74,8 @@ describe('useApplyHooks data loading', () => {
 
         rerender(makeProps(WEEK_TWO));
 
-        expect(fetchMealPlans).toHaveBeenCalledTimes(2);
-        expect(fetchMealPlans).toHaveBeenLastCalledWith(
-            expect.objectContaining({ dateWeekStartsWith: WEEK_TWO }),
-        );
+        expect(loadMealPlans).toHaveBeenCalledTimes(2);
+        expect(loadMealPlans).toHaveBeenLastCalledWith({ weekStart: WEEK_TWO, showLoading: true });
     });
 
     it('does not refetch recipes when the week changes, since they are not date-bounded', () => {
@@ -106,21 +95,16 @@ describe('useApplyHooks data loading', () => {
 
         rerender(makeProps(WEEK_ONE));
 
-        expect(fetchMealPlans).toHaveBeenCalledTimes(1);
+        expect(loadMealPlans).toHaveBeenCalledTimes(1);
     });
 
-    // Regression: without these setters fetchMealPlans reports failures only to
-    // console.error, so a failed week-change refetch would silently leave the
-    // previous week's plans rendered under the new week's dates.
-    it('gives fetchMealPlans the setters it needs to report loading and failure', () => {
+    // Regression: a week fetch that reported no loading or failure would silently
+    // leave the previous week's plans rendered under the new week's dates;
+    // showLoading: true is what lets the week fetch report both.
+    it('asks loadMealPlans to report loading and failure for the week fetch', () => {
         renderHook((props) => useApplyHooks(props), { initialProps: makeProps(WEEK_ONE) });
 
-        expect(fetchMealPlans).toHaveBeenCalledWith(
-            expect.objectContaining({
-                setLoading: setMealPlansLoading,
-                setError: setMealPlansError,
-            }),
-        );
+        expect(loadMealPlans).toHaveBeenCalledWith({ weekStart: WEEK_ONE, showLoading: true });
     });
 
     // Regression: the on-mount recipe load used to pass only setRecipes, so a
