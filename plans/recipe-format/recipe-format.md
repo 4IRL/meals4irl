@@ -414,7 +414,7 @@ Write the format spec first, so the code and tests are written against it.
 Replace the old nested models with the spec's, and pin the JSON schema.
 
 **To-do:**
-- [ ] **Red:** create `backend/tests/test_recipe_draft_contract.py` with:
+- [x] **Red:** create `backend/tests/test_recipe_draft_contract.py` with:
   - `test_response_schema_is_pinned`: `json.loads(Path(__file__).parent.joinpath("snapshots", "recipe_draft_schema.json").read_text())
     == {"request": RecipeDraftRequest.model_json_schema(), "response": RecipeDraftResponse.model_json_schema()}`; on mismatch
     the assertion message names the regenerate command (below).
@@ -430,8 +430,8 @@ Replace the old nested models with the spec's, and pin the JSON schema.
     lowercase); and for every value in `services.recipe_draft._UNIT_ALIASES`, `services.unit_conversion.unit_family(value)`
     does not raise.
   - `test_warning_codes`: `{c.value for c in draftWarningCodeEnum} == {"UNPARSED_INGREDIENT", "AMBIGUOUS_UNIT", "PRE_HEADER_TEXT", "UNKNOWN_SECTION", "WARNINGS_TRUNCATED"}`.
-  Run it and confirm it fails (import errors / missing snapshot).
-- [ ] **Green:** in `backend/services/recipe_draft.py`, delete `RecipeIngredientDraft` and `RecipeInstructionDraft` and add the models
+  Run it and confirm it fails (import errors / missing snapshot). - COMPLETE (2026-12-14): failed at collection (`ImportError: _UNIT_ALIASES`)
+- [x] **Green:** in `backend/services/recipe_draft.py`, delete `RecipeIngredientDraft` and `RecipeInstructionDraft` and add the models
   from *The format* (`DraftMeasure`, `DraftIngredientLine`, `DraftRefSegment`, `DraftSegment`, `DraftInstruction`, `DraftYield`,
   `DraftTimes`, `DraftSource`, `draftWarningCodeEnum`, `DraftWarning`), rewrite `RecipeDraftRequest` (`rawText`) and
   `RecipeDraftResponse` (the table's keys, `Field(default_factory=list)` for lists). Import `TextSegment` from
@@ -444,20 +444,21 @@ Replace the old nested models with the spec's, and pin the JSON schema.
   (scalar qualifiers, `content: list[dict]`, "mixed fractions not recognized", the `plans/backend/…` pointer) are removed.
   In `plans/PUSH-REVIEW-FINDINGS.md`, note on the **Repoint stale plan paths in backend comments** item that
   `backend/services/recipe_draft.py` is done (F23).
-- [ ] Keep `parse_recipe_draft` compiling against the new models for now: a minimal body that returns
+- [x] Keep `parse_recipe_draft` compiling against the new models for now: a minimal body that returns
   `RecipeDraftResponse()` is enough; Step 4 replaces it. In `routers/recipes.py`, change only the call to
   `parse_recipe_draft(request.rawText)`. Accepted (R1-DD-10): between this step's commit and Step 4's, `POST /recipe/draft`
-  returns an empty draft for every input; nothing calls it yet (no frontend caller) and the branch merges as one PR.
-- [ ] Keep the suite green between steps: in `backend/tests/test_recipe_draft.py`, switch every request body to `{"rawText": …}`, keep and
+  returns an empty draft for every input; nothing calls it yet (no frontend caller) and the branch merges as one PR. - COMPLETE (2026-12-14)
+- [x] Keep the suite green between steps: in `backend/tests/test_recipe_draft.py`, switch every request body to `{"rawText": …}`, keep and
   adapt only `test_empty_raw_text_returns_empty_collections` (new keys: `recipeIngredients`, `instructions`, `warnings` all `[]`, `title`/`notes`
   `None`) and `test_raw_text_over_max_length_is_rejected` (now `rawText`; also assert a body with only `raw_text` is a 422), and delete the
   other six tests. Drop the now-unused `_MAX_WARNING_LINE_LEN`, `_MAX_WARNINGS` and `SOURDOUGH_CANONICAL_TEXT` imports, and cut the module docstring down
-  to one line saying the file tests `POST /recipe/draft` (Step 4 rewrites it). Step 4 re-adds their intent in the new shape.
-- [ ] Generate the snapshot: create `backend/tests/snapshots/recipe_draft_schema.json` with
+  to one line saying the file tests `POST /recipe/draft` (Step 4 rewrites it). Step 4 re-adds their intent in the new shape. - COMPLETE (2026-12-14)
+- [x] Generate the snapshot: create `backend/tests/snapshots/recipe_draft_schema.json` with
   `cd backend && mkdir -p tests/snapshots && .venv/bin/python -c "import json; from services.recipe_draft import RecipeDraftRequest as Q, RecipeDraftResponse as R; print(json.dumps({'request': Q.model_json_schema(), 'response': R.model_json_schema()}, indent=2, sort_keys=True, ensure_ascii=False))" > tests/snapshots/recipe_draft_schema.json`.
   Read it once against the spec's tables (every key, type and default present) before relying on it. Put the same command in
-  the test's assertion message and in the spec's *Changing the contract* section.
-- [ ] Verify: `cd backend && .venv/bin/pytest -q` passes (5 expected skips).
+  the test's assertion message and in the spec's *Changing the contract* section. - COMPLETE (2026-12-14): read against the spec tables (all keys, types, defaults present; `$defs` = 8 Draft models, `TextSegment`, 4 enums); the spec §9 already carried the command
+- [x] Verify: `cd backend && .venv/bin/pytest -q` passes (5 expected skips). - COMPLETE (2026-12-14): 829 passed, 5 expected skips
+  - Files written: `backend/services/recipe_draft.py` (models, constants, docstring, stub parser), `backend/routers/recipes.py` (call only), `backend/tests/test_recipe_draft.py` (two adapted tests), `backend/tests/test_recipe_draft_contract.py` (5 tests), `backend/tests/snapshots/recipe_draft_schema.json`, `plans/PUSH-REVIEW-FINDINGS.md` (note). Step review: 3/3 PASS. Left for Step 4/6: the `draft_recipe` docstring still says "header-split parser" (the plan limits this step to the call).
 
 ### 4. Parser rewrite, one rule at a time (Red → Green per rule)
 Rewrite `parse_recipe_draft` to the *Parsing rules*. Rewrite `backend/tests/test_recipe_draft.py` around the new shape: each rule

@@ -1,44 +1,31 @@
-"""Deterministic header-split parser for the future `POST /recipe/draft` AI
-ingestion endpoint. The parser splits an incoming free-form text body on the
-three case-sensitive section headers ("Notes", "Ingredients", "Instructions")
-and emits a structured draft response.
+"""The F23 recipe draft format: the `POST /recipe/draft` wire contract and its
+deterministic parser.
 
-The parser is intentionally simple — its replacement with an LLM call is
-tracked as a future plan (see `plans/backend/recipe-canonical-format-and-seeding.md`
-"Out of scope"). The wire contract (request + response Pydantic models) is the
-load-bearing part of this stub; the regex/header split is just enough to make
-the canonical sourdough text round-trip cleanly through seeder → renderer → parser.
+`docs/recipe-format.md` is the spec. Every ingestion source (pasted text, URL,
+video, image) returns a `RecipeDraftResponse`, and the review flow saves it
+through `POST /recipe`. Draft keys are camelCase throughout; the schema of the
+request and response models is pinned by
+`tests/snapshots/recipe_draft_schema.json` (`tests/test_recipe_draft_contract.py`).
 
-Input bounds: the only intentional size guard on parsed content is the
-`_MAX_RAW_TEXT_LEN` (50k) cap on the whole request body, enforced at the
-request-model boundary. Individual instruction-segment lines are stored verbatim
-with no per-line length cap (the `_MAX_WARNING_LINE_LEN` cap applies only to
-reflected input in *warning* strings, not to persisted content). A per-line cap
-is deferred to the LLM-replacement plan, which will own real ingestion limits.
+Input bounds: `_MAX_RAW_TEXT_LEN` (50k) caps the whole request body at the
+request-model boundary (a 422). `_MAX_WARNING_LINE_LEN` caps reflected input in
+warning messages only, and `_MAX_WARNINGS` caps the warnings list.
 """
 
 import re
+from enum import Enum
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
-# Known case-sensitive section headers.
-_KNOWN_HEADERS: tuple[str, ...] = ("Notes", "Ingredients", "Instructions")
+from enums import IngredientLineUnit
+from models.recipe_instruction_segments import TextSegment
 
-# Pattern that identifies *any* header-shaped line (capitalized single word).
-# Lines that match this but are NOT in _KNOWN_HEADERS produce an "unknown header"
-# warning and the following lines (until the next header) are skipped.
-# The `+` quantifier requires >= 2 characters, so a single-letter capital line
-# ("A", "I") is intentionally NOT treated as a header — it falls through to the
-# active section as content. Real section headers are multi-character words; the
-# two-char minimum avoids misclassifying a stray capital as an unknown header.
+# Header-shaped line: one capitalized word of two or more letters. Rule 4 flags
+# such a line inside Notes as UNKNOWN_SECTION, and rule 6 reads it as a group
+# heading when it opens a block with more lines after it. A single capital
+# ("A", "I") is not header-shaped.
 _HEADER_RE = re.compile(r"^[A-Z][a-zA-Z]+$")
-
-# Ingredient line: `<qty>[<unit>] <name>[, <qualifiers>]`.
-# Limitation: this regex only handles whole or decimal quantities (`750`,
-# `2.5`). Mixed fractions like `1 1/2 cups` are NOT recognized and will
-# produce a warning. The LLM replacement (out of scope) is expected to
-# handle the full range.
-_INGREDIENT_RE = re.compile(r"^([\d.]+)\s*([a-zA-Z]+)?\s+(.+?)(?:,\s*(.+))?$")
 
 # Cap on how much raw user input is reflected back in warning strings, so a
 # pathologically long line can't bloat the response body or logs.
@@ -53,6 +40,108 @@ _MAX_RAW_TEXT_LEN = 50_000
 # can't grow the warnings list (and response) unboundedly.
 _MAX_WARNINGS = 50
 
+# The free-text parsing table (rule 8): lowercase keys, matched
+# case-insensitively, each mapping to an `enums.py` unit value. Every enum value
+# is itself a key, because the canonical renderer prints stored values
+# (`1lbm chicken`). Stored-unit aliasing stays `unit_conversion.UNIT_ALIASES` /
+# `normalize_unit`.
+_UNIT_ALIASES: dict[str, str] = {
+    "g": "g",
+    "gram": "g",
+    "grams": "g",
+    "gr": "g",
+    "kg": "kg",
+    "kilogram": "kg",
+    "kilograms": "kg",
+    "lb": "lbm",
+    "lbs": "lbm",
+    "lbm": "lbm",
+    "pound": "lbm",
+    "pounds": "lbm",
+    # Bare ounces read as weight and raise AMBIGUOUS_UNIT; `ozm` is explicit.
+    "oz": "ozm",
+    "ounce": "ozm",
+    "ounces": "ozm",
+    "ozm": "ozm",
+    "fl oz": "fl oz",
+    "fl. oz": "fl oz",
+    "fluid ounce": "fl oz",
+    "fluid ounces": "fl oz",
+    "ml": "mL",
+    "milliliter": "mL",
+    "milliliters": "mL",
+    "millilitre": "mL",
+    "millilitres": "mL",
+    "l": "L",
+    "liter": "L",
+    "liters": "L",
+    "litre": "L",
+    "litres": "L",
+    "cc": "cm³",
+    "cm3": "cm³",
+    "cm³": "cm³",
+    "cup": "cup",
+    "cups": "cup",
+    "c": "cup",
+    "tbsp": "tbsp",
+    "tbs": "tbsp",
+    "tbl": "tbsp",
+    "tablespoon": "tbsp",
+    "tablespoons": "tbsp",
+    "tsp": "tsp",
+    "teaspoon": "tsp",
+    "teaspoons": "tsp",
+    "qt": "qt",
+    "quart": "qt",
+    "quarts": "qt",
+    "pt": "pt",
+    "pint": "pt",
+    "pints": "pt",
+    "gal": "gal",
+    "gallon": "gal",
+    "gallons": "gal",
+    "x": "ea",
+    "ea": "ea",
+    "each": "ea",
+}
+
+# A comma part with any of these words is a per-recipe modifier (rule 7).
+_PREP_WORDS: frozenset[str] = frozenset(
+    {
+        "minced",
+        "diced",
+        "chopped",
+        "sliced",
+        "grated",
+        "shredded",
+        "cubed",
+        "beaten",
+        "divided",
+        "melted",
+        "softened",
+        "cold",
+        "peeled",
+        "crushed",
+        "julienned",
+        "zested",
+        "juiced",
+        "sifted",
+        "packed",
+        "toasted",
+        "rinsed",
+        "drained",
+        "trimmed",
+        "halved",
+        "quartered",
+        "freshly",
+    }
+)
+
+# A comma part whose first word is one of these is a modifier (rule 7).
+_PREP_PREPOSITIONS: frozenset[str] = frozenset(
+    {"in", "into", "for", "at", "to", "until", "from", "with"}
+)
+
 
 def _truncate_for_warning(line: str) -> str:
     """Cap reflected user input embedded in warning messages."""
@@ -62,123 +151,108 @@ def _truncate_for_warning(line: str) -> str:
 
 
 class RecipeDraftRequest(BaseModel):
-    raw_text: str = Field(max_length=_MAX_RAW_TEXT_LEN)
+    rawText: str = Field(max_length=_MAX_RAW_TEXT_LEN)
 
 
-class RecipeIngredientDraft(BaseModel):
+class DraftMeasure(BaseModel):
+    """A second measure written on an ingredient line (the `alt`, DD-11)."""
+
     qty: float | None = None
-    unit: str | None = None
+    qtyMax: float | None = None
+    unit: IngredientLineUnit | None = None
+    unitRaw: str | None = None
+
+
+class DraftIngredientLine(BaseModel):
+    raw: str
+    parsed: bool = True
+    qty: float | None = None
+    qtyMax: float | None = None
+    qtyText: str | None = None
+    unit: IngredientLineUnit | None = None
+    unitRaw: str | None = None
+    alt: DraftMeasure | None = None
     name: str
-    # Scalar (str) here — this is parser output, not the persisted Ingredient
-    # row. The regex captures a single trailing post-comma group; consumers
-    # decide how to merge into a real Ingredient row (which carries the
-    # DD-18 `list[str] | None` shape) in a future plan.
-    qualifiers: str | None = None
+    qualifiers: list[str] = Field(default_factory=list)
+    modifiers: str | None = None
+    ingredientId: int | None = None
+    groupIndex: int = 0
+    groupTitle: str | None = None
 
 
-class RecipeInstructionDraft(BaseModel):
+class DraftRefSegment(BaseModel):
+    """A step's mention of ingredient line `ingredientIndex`. `qty`/`unit` are
+    `None` when the step wrote the line's primary measure; otherwise they hold
+    the amount the step wrote (the `alt`, a partial amount or a range end)."""
+
+    t: Literal["ref"] = "ref"
+    ingredientIndex: int
+    qty: float | None = None
+    unit: IngredientLineUnit | None = None
+
+
+DraftSegment = Annotated[TextSegment | DraftRefSegment, Field(discriminator="t")]
+
+
+class DraftInstruction(BaseModel):
     order: int
-    # Stored raw here (list[dict] of segments); downstream validation against
-    # the InstructionSegment discriminated union happens when these are
-    # actually inserted into a real Recipe via POST /recipe.
-    content: list[dict]
+    content: list[DraftSegment]
+    groupIndex: int = 0
+    groupTitle: str | None = None
+
+
+class DraftYield(BaseModel):
+    qty: float | None = None
+    qtyMax: float | None = None
+    # Free text (`loaves`, `servings`), not the unit vocabulary.
+    unit: str | None = None
+    raw: str
+
+
+class DraftTimes(BaseModel):
+    prepMin: int | None = None
+    cookMin: int | None = None
+    activeMin: int | None = None
+    totalMin: int | None = None
+    raw: str | None = None
+
+
+class DraftSource(BaseModel):
+    kind: Literal["text", "url", "video", "image"]
+    url: str | None = None
+    label: str | None = None
+
+
+class draftWarningCodeEnum(str, Enum):
+    UNPARSED_INGREDIENT = "UNPARSED_INGREDIENT"
+    AMBIGUOUS_UNIT = "AMBIGUOUS_UNIT"
+    PRE_HEADER_TEXT = "PRE_HEADER_TEXT"
+    UNKNOWN_SECTION = "UNKNOWN_SECTION"
+    WARNINGS_TRUNCATED = "WARNINGS_TRUNCATED"
+
+
+class DraftWarning(BaseModel):
+    code: draftWarningCodeEnum
+    message: str
+    # JSON-pointer-like location: "recipeIngredients[3]", "notes", or None.
+    path: str | None = None
 
 
 class RecipeDraftResponse(BaseModel):
     title: str | None = None
     notes: str | None = None
-    recipe_kind_id: int | None = None
-    recipe_ingredients: list[RecipeIngredientDraft] = Field(default_factory=list)
-    recipe_instructions: list[RecipeInstructionDraft] = Field(default_factory=list)
-    warnings: list[str] = Field(default_factory=list)
+    recipeKindId: int | None = None
+    recipeYield: DraftYield | None = None
+    times: DraftTimes | None = None
+    sources: list[DraftSource] = Field(default_factory=list)
+    recipeIngredients: list[DraftIngredientLine] = Field(default_factory=list)
+    instructions: list[DraftInstruction] = Field(default_factory=list)
+    warnings: list[DraftWarning] = Field(default_factory=list)
 
 
 def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
-    """Parse a free-form recipe text into a structured draft response.
+    """Parse a free-form recipe text into a draft (`docs/recipe-format.md`).
 
-    The parser case-sensitively splits on the three known headers ("Notes",
-    "Ingredients", "Instructions") and dispatches each section's body to a
-    section-specific handler. Lines under unknown headers (anything matching
-    `^[A-Z][a-zA-Z]+$` that is not a known header) are skipped with a
-    warning.
+    Placeholder until the parser rewrite: returns an empty draft for every input.
     """
-    notes_lines: list[str] = []
-    recipe_ingredients: list[RecipeIngredientDraft] = []
-    recipe_instructions: list[RecipeInstructionDraft] = []
-    warnings: list[str] = []
-
-    # `current_section` tracks which known-header bucket we're currently
-    # appending into. None before any header (or while inside an unknown
-    # header) — any non-header lines in those states are silently dropped.
-    current_section: str | None = None
-    instruction_idx = 0
-
-    def add_warning(message: str) -> None:
-        """Append a warning only while under the cap, then emit a single
-        terminal note so a body full of unparseable lines can't grow the
-        list unboundedly."""
-        if len(warnings) < _MAX_WARNINGS:
-            warnings.append(message)
-        elif len(warnings) == _MAX_WARNINGS:
-            warnings.append(
-                f"Additional warnings suppressed (cap {_MAX_WARNINGS} reached)."
-            )
-
-    for raw_line in raw_text.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-
-        # Header detection: case-sensitive exact match for known headers,
-        # otherwise warn-and-skip for any line that *looks* like a header.
-        if line in _KNOWN_HEADERS:
-            current_section = line
-            continue
-        if _HEADER_RE.match(line):
-            add_warning(f"Unknown section header: {_truncate_for_warning(line)!r}")
-            current_section = None
-            continue
-
-        # Dispatch on the active section.
-        if current_section == "Notes":
-            notes_lines.append(line)
-        elif current_section == "Ingredients":
-            match = _INGREDIENT_RE.match(line)
-            if match is None:
-                add_warning(
-                    f"Could not parse ingredient line: {_truncate_for_warning(line)!r}"
-                )
-                continue
-            qty_str, unit, name, qualifiers = match.groups()
-            try:
-                qty = float(qty_str)
-            except ValueError:
-                add_warning(
-                    f"Could not parse ingredient line: {_truncate_for_warning(line)!r}"
-                )
-                continue
-            recipe_ingredients.append(
-                RecipeIngredientDraft(
-                    qty=qty,
-                    unit=unit,
-                    name=name.strip(),
-                    qualifiers=qualifiers.strip() if qualifiers else None,
-                )
-            )
-        elif current_section == "Instructions":
-            recipe_instructions.append(
-                RecipeInstructionDraft(
-                    order=instruction_idx,
-                    content=[{"t": "text", "v": line}],
-                )
-            )
-            instruction_idx += 1
-        # current_section is None (pre-first-header or inside unknown
-        # section) — drop the line silently.
-
-    return RecipeDraftResponse(
-        notes="\n".join(notes_lines) if notes_lines else None,
-        recipe_ingredients=recipe_ingredients,
-        recipe_instructions=recipe_instructions,
-        warnings=warnings,
-    )
+    return RecipeDraftResponse()

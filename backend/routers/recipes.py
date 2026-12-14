@@ -150,7 +150,7 @@ def draft_recipe(request: RecipeDraftRequest) -> RecipeDraftResponse:
     deterministic header-split parser (see `services.recipe_draft`). Pure
     parse, no DB writes.
     """
-    return parse_recipe_draft(request.raw_text)
+    return parse_recipe_draft(request.rawText)
 
 
 @router.post("/recipe", response_model=RecipePublicFull)
