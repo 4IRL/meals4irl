@@ -1,6 +1,6 @@
 # Meals4IRL
 
-A household food-management web app: recipes with structured, ingredient-linked instructions; a weekly meal planner; and a barcode-scanned pantry with kitchen rooms. The grocery-list engine that ties them together (collate the week's ingredients, subtract pantry stock, round up to store products) is the next major phase.
+A household food-management web app: recipes with structured, ingredient-linked instructions; a weekly meal planner; and a barcode-scanned pantry with kitchen rooms. A grocery-list engine ties them together: it collates the week's ingredients, subtracts pantry stock, rounds up to store products and restocks the pantry on check-off.
 
 `plans/ROADMAP.md` holds the intent: the end state, the capabilities that define "done", and the phases and their order. `plans/META-PLAN.md` is the execution manifest: the feature backlog (F-IDs), the ★FOCUS feature that is up next, the code-level baseline and the standing invariants. Individual plan files and their push-review records live under `plans/`.
 

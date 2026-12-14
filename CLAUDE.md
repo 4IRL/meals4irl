@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Meals4IRL is a household food-management app: recipes with ingredient-linked instructions, a weekly meal planner, and a barcode-scanned pantry organized into rooms. The next major phase is the grocery-list engine, which collates the week's ingredients, subtracts pantry stock and rounds up to store products. `plans/ROADMAP.md` holds the intent (end state, capabilities, phases and their order) and `plans/META-PLAN.md` the execution manifest (feature backlog, ★FOCUS, Baseline, Standing invariants). Read both before starting feature work.
+Meals4IRL is a household food-management app: recipes with ingredient-linked instructions, a weekly meal planner, and a barcode-scanned pantry organized into rooms. A grocery-list engine ties them together: it collates the week's ingredients, subtracts pantry stock, rounds up to store products and restocks the pantry on check-off. Recipe ingestion (paste a recipe, review the draft, save it) is the current focus. `plans/ROADMAP.md` holds the intent (end state, capabilities, phases and their order) and `plans/META-PLAN.md` the execution manifest (feature backlog, ★FOCUS, Baseline, Standing invariants). Read both before starting feature work.
 
 ## Commands
 
