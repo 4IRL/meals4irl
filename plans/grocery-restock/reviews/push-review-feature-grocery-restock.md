@@ -57,3 +57,43 @@ The restock and reversal logic, the flush ordering and the client check-off flow
 - [ ] **Add a stale-record-on-another-line test** — `backend/tests/test_grocery_items_router.py` — Check off two lines that restock the same Product, Undo one, and assert that only its qty is reversed.
 - [ ] **Consider tightening `RestockPlan`** — `backend/services/pantry_restock.py` — Use a discriminated union (create vs update) so an update always carries a `pantry_item_id`.
 - [ ] **Consider simplifying the dialog callbacks** — `frontend/components/Groceries/_Groceries.tsx`, `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx` — Consolidate the check-off callbacks, and drop the placeholder pantry fields when `includePantryEntry` is false.
+
+## Review 2
+Generated: 2026-12-13 20:11
+Comparison: origin/feature/grocery-restock 8b90cbbd0afb7bd1184be4b55c29d55feebbf3ec..d4c643c6439c7823a67b0a60ec9c9acf0ac769f1
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+The conditional UPDATE is parameterized and adds no new input surface.
+
+#### 2. Correctness — PASS
+The claim runs before `apply_update` and autoflush, is part of the single commit, and rolls back with it. `rowcount == 1` gates the restock correctly.
+
+#### 3. Simplicity & Conciseness — PASS
+- minor: the claim comment cites the ledger id and the overturn history.
+
+#### 4. Test Coverage — PASS
+- minor: the race tests use a product line only. A lost race on an ingredient line with restock fields is untested.
+- minor: the `set_committed_value` seam depends on the router's use of `session.get`.
+
+#### 5. Completeness & Cleanup — PASS
+- minor: the same process-history comment as #3.
+
+#### 6. Consistency & Style — PASS
+The `== False  # noqa: E712` comparison matches existing code.
+
+#### 7. Integration Risk — PASS
+- minor: with SQLite's deferred transactions, a truly concurrent loser may get a "database is locked" 500 instead of a clean 200. That outcome is data-safe: the pantry is never restocked twice.
+
+#### 8. Error Handling & Silent Failures — PASS
+The losing request is a documented, tested no-op.
+
+### To-Do: Required Changes
+
+- [ ] **Trim the claim comment** — `backend/routers/grocery_items.py` (`update_grocery_item`) — Drop the dd-ledger id and the overturn history. Keep the explanations of "before apply_update dirties the instance" and rowcount.
+- [ ] **Add a lost-race test for an ingredient line** — `backend/tests/test_grocery_items_router.py` — Repeat the race test on an ingredient line with `restock_product_id` and `restockQty`, and assert 200 with no second restock.
+- [ ] **Consider `BEGIN IMMEDIATE` or a busy timeout for the check-off** — `backend/database.py` — If true concurrent writers ever surface "database is locked" 500s, set a SQLite busy timeout so the loser waits and matches 0 rows.
+
+6b: 0 misses (Review 1's findings covered other code; this commit is new)
