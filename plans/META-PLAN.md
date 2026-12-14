@@ -835,31 +835,31 @@ carries `restocked`, and `RestockDialog.tsx` shares `rowWritePending` and the ro
 - **Oversized path ids return 500** *(F8 Step 2 review)*: an integer path id above SQLite's
   int64 range (e.g. `2**63`) raises `OverflowError` on the ingredient and substitute routes; fix
   across routers, e.g. with a shared bounded path-id type. S.
-- **Open push-review minors from #60** *(`plans/ingredient-substitutes/reviews/push-review-feature-ingredient-substitutes.md`)*:
+- **Open push-review minors from #60** *(`plans/completed/ingredient-substitutes/reviews/push-review-feature-ingredient-substitutes.md`)*:
   reject a non-finite `qty` and bound `unit` on recipe lines and substitutes together; test the
   recipe rebuild's no-merge path with substitute rows present; tighten the nested-substitute
   tests; tidy `create_line_substitute` and its detail constants; optionally name the offending
   line in nested 422s and assert the `line_id` description. Promote through `/new-feature`. S.
-- **F10 real-phone check not recorded** *(plan `plans/attach-barcode/attach-barcode.md` *Status*:
+- **F10 real-phone check not recorded** *(plan `plans/completed/attach-barcode/attach-barcode.md` *Status*:
   `real-phone scan check: pending` at merge)*: the owner's first phone test (2026-12-09) led to
   the scan-time conflict and Move; that revised flow has no recorded phone check. Steps are in
   the plan's *Human verification*. Its worktree and throwaway database are gone, and Move writes
   to the database, so back up `M4I.db` first.
-- **Open push-review minors from #66** *(`plans/ingredient-delete-guard/reviews/push-review-feature-ingredient-delete-guard.md`)*:
+- **Open push-review minors from #66** *(`plans/completed/ingredient-delete-guard/reviews/push-review-feature-ingredient-delete-guard.md`)*:
   move `test_ingredients_router.py`'s recipe helpers above the first test, optionally share the
   expected 409 detail, and revisit the 409's "Replace it on those recipes" wording when F38
   ships (until then no route changes a line's ingredient). S.
-- **Open push-review minors from #67** *(`plans/pantry-row-product-edit/reviews/push-review-feature-pantry-row-product-edit.md`,
+- **Open push-review minors from #67** *(`plans/completed/pantry-row-product-edit/reviews/push-review-feature-pantry-row-product-edit.md`,
   Reviews 1–2)*: tests for a product change whose pantry PUT fails, Save after the stores load
   failed, and a bare backdrop click; give `ConfirmDialog` and `AttachBarcodeModal` the same
   backdrop-drag fix; tidy comments; optionally inline `_ScanModal.tsx`'s `resolveIngredient`
   wrapper, move `ProductEditFields.tsx` out of `ScanModal/` and rename
   `SaveProgress.failedStep`. Accepted as is: a reverse drag still closes, and a Product whose
   ingredient is missing from the list shows an empty "+ New ingredient" that blocks Save. S.
-- **F32 merge-gate checks not recorded** *(plan `plans/pantry-row-product-edit/pantry-row-product-edit.md`,
+- **F32 merge-gate checks not recorded** *(plan `plans/completed/pantry-row-product-edit/pantry-row-product-edit.md`,
   *Human verification*)*: in a real browser, Escape with the Ingredient list open closes only
   the list, and a screen reader reaches the portaled Ingredient listbox from the modal.
-- **Open push-review minors from #69** *(`plans/planner-week-selector/reviews/push-review-feature-planner-week-selector.md`)*:
+- **Open push-review minors from #69** *(`plans/completed/planner-week-selector/reviews/push-review-feature-planner-week-selector.md`)*:
   drop the duplicate focus path in "This week"'s `onClick`; test a leftover confirm across a
   week change and the grid's day labels across 1 January; move the `M/D` format into
   `lib/weeks.ts`; decide whether `PlannerWeek.offset` stays public; optionally extract the
@@ -868,7 +868,7 @@ carries `restocked`, and `RestockDialog.tsx` shares `rowWritePending` and the ro
   `CreateUserModal` and Pantry's `ScanModal` lack `aria-modal`, so the 5-minute week reset can fire while one is open (it changes only
   the planner's week). Add `aria-modal` to them when next touched. The Groceries tab's
   "Nothing to buy for this week." copy does not say which week was generated. S.
-- **Open push-review minors from #68** *(`plans/grocery-restock/reviews/push-review-feature-grocery-restock.md`,
+- **Open push-review minors from #68** *(`plans/completed/grocery-restock/reviews/push-review-feature-grocery-restock.md`,
   Reviews 1–2)*: drop the unused `room_id` from `StockRowState`/`RestockPlan`; unify the
   `PantryRestock` lookup; replace the bare `assert`s on pantry-row lookups; name the restock
   Product in the 409; consider signalling restock fields ignored on an already-checked line;
@@ -885,7 +885,7 @@ carries `restocked`, and `RestockDialog.tsx` shares `rowWritePending` and the ro
   validate the link or warn in the dialog. S.
 - **Back up before the first backend start after #68** *(F14 plan, Human checks)*: `create_all`
   adds `pantryrestock` then; take the README's online backup of `M4I.db` first.
-- **Open push-review minors from #61** *(`plans/attach-barcode/reviews/push-review-feature-attach-barcode.md`,
+- **Open push-review minors from #61** *(`plans/completed/attach-barcode/reviews/push-review-feature-attach-barcode.md`,
   Reviews 1–2)*: tests for `move_barcode`'s rollback, a target that already holds a barcode and
   an omitted `format`; a Move 409 test and unmount-mid-save tests (`AttachBarcodeModal`,
   `_Pantry.tsx`); drop the restating JSX comments and plan IDs from `AttachBarcodeModal.tsx`;
