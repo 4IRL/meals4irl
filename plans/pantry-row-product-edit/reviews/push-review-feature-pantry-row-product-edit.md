@@ -51,3 +51,43 @@ Every save step names the failed operation and what already persisted; catches a
 - [ ] **Inline the `resolveIngredient` wrapper (optional)** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — call `resolveIngredientLink(link, progress, ingredientDeps)` directly and delete the wrapper.
 - [ ] **Consider moving `ProductEditFields.tsx` (optional)** — out of `Pantry/ScanModal/` to `components/Pantry/` now that two modals share it.
 - [ ] **Consider renaming `SaveProgress.failedStep` → `failedMessage` (optional)** — `frontend/lib/productSave.ts` and its callers.
+
+## Review 2
+Generated: 2026-12-13 19:18
+Comparison: origin/feature/pantry-row-product-edit a5f52faf77180769a9db8f1f276b90684d8fef8a..49a6d01ddf18adda8443fd048af3c99d60965c41
+Verdict: **PUSHED WITH MINOR FINDINGS**
+
+Incremental push: dd-261213-044 overturned at the merge gate (backdrop closes only when press and release both land on it).
+
+### Results by Reviewer
+
+#### 1. Safety & Security — PASS
+No findings.
+
+#### 2. Correctness — PASS
+- minor: a reverse drag (mousedown on backdrop, release inside the dialog) still closes; rare and low-harm (no in-form edits being dragged). No change needed.
+
+#### 3. Simplicity & Conciseness — PASS
+- minor: `event.target === event.currentTarget` in onClick is nearly redundant next to the mousedown ref; keep as a cheap guard or drop.
+
+#### 4. Test Coverage — PASS
+- minor: no test for a bare backdrop click with no preceding mousedown (should stay open).
+
+#### 5. Completeness & Cleanup — PASS
+No findings.
+
+#### 6. Consistency & Style — PASS
+- minor: backdrop behaviour now differs from ConfirmDialog/AttachBarcodeModal, which still close on a drag-release; candidate app-wide follow-up.
+
+#### 7. Integration Risk — PASS
+No findings.
+
+#### 8. Error Handling & Silent Failures — PASS
+No findings.
+
+### To-Do: Required Changes
+
+- [ ] **Add bare-click backdrop test (optional)** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — fire `click` on the backdrop with no `mouseDown`; assert the modal stays open.
+- [ ] **Consider the same drag fix for ConfirmDialog and AttachBarcodeModal (follow-up)** — `frontend/components/ConfirmDialog.tsx`, `frontend/components/Pantry/AttachBarcodeModal.tsx`.
+
+6b: 0 misses
