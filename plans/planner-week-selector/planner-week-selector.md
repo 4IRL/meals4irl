@@ -228,17 +228,17 @@ one date rule.
 The 5-minute idle reset, ported from chores4irl, plus the DOM probe it skips on (DD-1).
 
 **To-do:**
-- [ ] Red: create `frontend/lib/__tests__/openDialog.test.ts`: `isModalDialogOpen()` is false on
+- [x] Red: create `frontend/lib/__tests__/openDialog.test.ts`: `isModalDialogOpen()` is false on
   an empty body, true with a `role="dialog" aria-modal="true"` node, true with a
   `role="alertdialog" aria-modal="true"` node, false with `role="dialog"` and no `aria-modal`;
   `afterEach` runs `document.body.replaceChildren()`. Confirm it fails.
-- [ ] Green: create `frontend/lib/openDialog.ts`:
+- [x] Green: create `frontend/lib/openDialog.ts`:
   `export const isModalDialogOpen = (): boolean => document.querySelector('[aria-modal="true"]') !== null;`
   with a comment that a modal pauses the planner's idle reset only if it carries
   `aria-modal="true"` (ConfirmDialog, AttachBarcodeModal and CreateRecipeModal do; the Utils and
   Pantry form modals don't, which only lets the planner's week reset behind them). Confirm it
   passes.
-- [ ] Red: create `frontend/hooks/__tests__/useIdleReset.test.ts`, porting chores4irl's cases
+- [x] Red: create `frontend/hooks/__tests__/useIdleReset.test.ts`, porting chores4irl's cases
   (helpers `advance(ms)` = `act(() => vi.advanceTimersByTime(ms))`, `dispatchOnWindow(type)`,
   `setVisibility(state)` defining `document.visibilityState`/`hidden` via
   `Object.defineProperty(document, …, { configurable: true, value })` then dispatching
@@ -260,7 +260,7 @@ The 5-minute idle reset, ported from chores4irl, plus the DOM probe it skips on 
   and never the old one (rerender at 600, not at 0, so an `[onIdle]` effect dependency, which
   would re-arm to 1600, fails it); unmount leaves `vi.getTimerCount() === 0` and later events do nothing. Confirm it
   fails.
-- [ ] Green: create `frontend/hooks/useIdleReset.ts` as a port of chores4irl's
+- [x] Green: create `frontend/hooks/useIdleReset.ts` as a port of chores4irl's
   `useIdleReset.ts` (read-only reference:
   /home/rmila/Code/chores4irl/frontend/src/hooks/useIdleReset.ts): `export const IDLE_RESET_MS = 5 * 60_000;`,
   `ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart', 'input'] as const`,
@@ -273,18 +273,18 @@ The 5-minute idle reset, ported from chores4irl, plus the DOM probe it skips on 
   frontend/src/hooks/useIdleReset.ts.", minus the clause that window focus is live refresh's
   trigger (meals4irl has no live refresh; keep "focus is not user input"). Use the repo's
   4-space indentation (the reference uses 2). Confirm the test passes.
-- [ ] Red: in `frontend/components/MealPlanner/CreateRecipeModal/__tests__/CreateRecipeModal.test.tsx`
+- [x] Red: in `frontend/components/MealPlanner/CreateRecipeModal/__tests__/CreateRecipeModal.test.tsx`
   add a test that the rendered modal has `getByRole('dialog', { name: 'Add New Recipe' })` with
   `aria-modal="true"`, and one with name 'Edit Recipe' via `renderModal({ recipeToEdit: RECIPE })`
   inside `describe('CreateRecipeModal edit mode')` (its `RECIPE` fixture is scoped to that
   describe). Confirm they fail.
-- [ ] Green: in `_CreateRecipeModal.tsx`, add `useId` to the React import and
+- [x] Green: in `_CreateRecipeModal.tsx`, add `useId` to the React import and
   `const titleId = useId();` in the component body (as `shared/ConfirmDialog.tsx` does; DD-12);
   add `role="dialog" aria-modal="true" aria-labelledby={titleId}` to the `<form>` (the dialog
   box inside the `fixed inset-0` overlay) and `id={titleId}` to the header `<h3>`. Run
   `npx vitest run frontend/components/MealPlanner` and confirm the whole
   planner folder stays green (no existing query relied on the modal having no role).
-  `npm run typecheck && npm run lint` stay clean.
+  `npm run typecheck && npm run lint` stay clean. - COMPLETE (2026-12-13)
 
 ### 4. `usePlannerWeek` hook (`frontend/hooks/usePlannerWeek.ts`)
 One hook owning the week offset, today and the idle reset; M4I will call it in step 6.

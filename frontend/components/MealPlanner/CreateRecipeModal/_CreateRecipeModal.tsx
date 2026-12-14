@@ -1,4 +1,4 @@
-import { ChangeEvent, useState } from 'react';
+import { ChangeEvent, useId, useState } from 'react';
 import { X } from 'lucide-react';
 import dayjs from 'dayjs';
 
@@ -51,6 +51,7 @@ const CreateRecipeModal = ({
     const [color, setColor] = useState<string | undefined>(initialColor);
     const [loading, setLoading] = useState<boolean>(false);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const titleId = useId();
 
     // Annoying that this doesn't work for some reason...
     // const updateFormDataStreamlined = (e: ChangeEvent) => {
@@ -172,6 +173,9 @@ const CreateRecipeModal = ({
     return (
         <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-20">
             <form
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
                 className="bg-gray-800 rounded-lg p-6 w-full max-w-md border border-gray-700"
                 onSubmit={handleSubmit}
                 noValidate
@@ -179,7 +183,7 @@ const CreateRecipeModal = ({
 
                 {/* Header */}
                 <div className="flex justify-between items-center mb-6">
-                    <h3 className="text-xl font-bold">{recipeToEdit ? 'Edit Recipe' : 'Add New Recipe'}</h3>
+                    <h3 id={titleId} className="text-xl font-bold">{recipeToEdit ? 'Edit Recipe' : 'Add New Recipe'}</h3>
                     <button
                         type="button"
                         aria-label="Close"
