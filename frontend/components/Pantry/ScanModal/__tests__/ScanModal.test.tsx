@@ -11,6 +11,7 @@ import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { Ingredient, PantryItem, Product, Store } from '@/types/MealPlanTypes';
 import { containerUnitOptions } from '@/assets/constants';
+import { chooseIngredient, inputDensity, typeIngredientSearch } from '@/test-utils/ingredientLinkQueries';
 
 // The camera/scan-loop hooks are device-bound; tests drive the modal's modes by
 // controlling what useScanLoop reports as detected (modeled on barcode-scanner's
@@ -89,33 +90,6 @@ function renderModal(mode?: PantryItemModalMode) {
     };
     const { unmount } = render(<ScanModal mode={mode} {...props} />);
     return { ...props, unmount };
-}
-
-// Type into the searchable Ingredient combobox, then pick the matching option
-// (options load asynchronously with the reference data, hence findByRole).
-// Focus first, as a real user typing would: MUI resyncs an unfocused input's
-// text to the selected option's label on re-render.
-function typeIngredientSearch(search: string) {
-    const input = screen.getByLabelText(/^Ingredient$/i);
-    act(() => input.focus());
-    fireEvent.change(input, { target: { value: search } });
-}
-
-async function chooseIngredient(search: string, optionName: string) {
-    typeIngredientSearch(search);
-    fireEvent.click(await screen.findByRole('option', { name: optionName }));
-}
-
-// Simulate typing into the Density number input. jsdom never sets
-// validity.badInput, so stub it: unparseable text (e.g. "1e") reads as value ''
-// with badInput true in a real browser.
-function inputDensity(value: string, { badInput = false }: { badInput?: boolean } = {}) {
-    const input = screen.getByLabelText(/^Density$/i);
-    Object.defineProperty(input, 'validity', {
-        configurable: true,
-        value: { badInput }
-    });
-    fireEvent.input(input, { target: { value } });
 }
 
 // Fill the create form's product name and new-ingredient name.
@@ -2166,6 +2140,24 @@ describe('ScanModal edit product', () => {
             expect(mockedProducts.updateProduct).toHaveBeenCalledWith(raguEdit.id, {
                 ingredient_id: null,
                 store_id: 3
+            })
+        );
+    });
+
+    it('clears an existing store and resets storeOrder', async () => {
+        mockedProducts.getProductByBarcode.mockResolvedValue({ ...raguEdit, store_id: 3 });
+        await openEditForm();
+
+        expect(storeSelect()).toHaveValue('3');
+        chooseStore('');
+        saveEditForm();
+
+        // A store change (here to none) always resets storeOrder.
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(raguEdit.id, {
+                ingredient_id: 5,
+                store_id: null,
+                storeOrder: null
             })
         );
     });

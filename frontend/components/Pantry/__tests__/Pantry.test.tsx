@@ -8,7 +8,9 @@ import { roomsAPI } from '@/api/roomsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { groceryAPI } from '@/api/groceryAPI';
 import { productsAPI } from '@/api/productsAPI';
-import { GroceryListItem, PantryItem, Product } from '@/types/MealPlanTypes';
+import { APIError } from '@/api/baseAPI';
+import { GroceryListItem, PantryItem, Product, Store } from '@/types/MealPlanTypes';
+import { chooseIngredient, inputDensity, typeIngredientSearch } from '@/test-utils/ingredientLinkQueries';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
 // detector lib kicks off a ponyfill import at module load) — mock them out.
@@ -33,7 +35,7 @@ vi.mock('@/api/pantryAPI', () => ({
     pantryAPI: { getPantryItems: vi.fn(), updatePantry: vi.fn(), createPantryItem: vi.fn() }
 }));
 vi.mock('@/api/ingredientsAPI', () => ({
-    ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() }
+    ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn(), updateIngredient: vi.fn() }
 }));
 vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: { getRooms: vi.fn() }
@@ -133,6 +135,8 @@ const archivedItem: PantryItem = {
     product: beansProduct
 };
 
+const costco: Store = { id: 3, name: 'Costco', color: '#2e7d32' };
+
 // An unchecked manual line for the given Product (one container).
 function productLine(product: Product): GroceryListItem {
     return {
@@ -148,14 +152,28 @@ function productLine(product: Product): GroceryListItem {
     };
 }
 
+// A manually resolvable promise, so the test controls exactly when each
+// overlapping getPantryItems call settles (independent of trigger order).
+function createDeferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(res => { resolve = res; });
+    return { promise, resolve };
+}
+
 beforeEach(() => {
     scanState.detected = null;
     // afterEach's clearAllMocks keeps implementations (Vitest 4), so reset the
     // grocery mocks explicitly; resetAllMocks would also wipe the productsAPI
-    // factory default.
+    // factory default. updatePantry and createIngredient are reset for the same
+    // reason: the 'keeps the modal open … when the PUT fails' test leaves
+    // updatePantry rejecting, and clearAllMocks keeps that implementation.
     mockedGrocery.getGroceryItems.mockReset();
     mockedGrocery.createGroceryItem.mockReset();
     mockedProducts.updateProduct.mockReset();
+    mockedPantry.updatePantry.mockReset();
+    mockedPantry.updatePantry.mockResolvedValue(sauceItem);
+    mockedIngredients.createIngredient.mockReset();
+    mockedIngredients.updateIngredient.mockReset();
     // AttachBarcodeModal looks up every detected code; default to "no owner".
     mockedProducts.getProductByBarcode.mockReset();
     mockedProducts.getProductByBarcode.mockResolvedValue(null);
@@ -184,10 +202,11 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-async function renderPantry() {
-    render(<Pantry checkDBForIngredient={vi.fn().mockResolvedValue(0)} />);
+async function renderPantry(checkDBForIngredient = vi.fn().mockResolvedValue(0)) {
+    const result = render(<Pantry checkDBForIngredient={checkDBForIngredient} />);
     // Wait past the initial-load fetch (Loading... early return).
     await screen.findByText('Ragu Sauce');
+    return { checkDBForIngredient, ...result };
 }
 
 describe('Pantry Scan Item / Add Item', () => {
@@ -543,17 +562,27 @@ describe('Pantry row actions', () => {
         // The add itself succeeded: no action error.
         expect(screen.queryByText('refetch down')).not.toBeInTheDocument();
     });
+
+    it('skips the grocery reload when the add settles after unmount', async () => {
+        const { unmount } = await renderPantry();
+        const deferred = createDeferred<GroceryListItem>();
+        mockedGrocery.createGroceryItem.mockReturnValueOnce(deferred.promise);
+
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        );
+        expect(mockedGrocery.createGroceryItem).toHaveBeenCalledWith({ product_id: 1, qty: 1 });
+        unmount();
+        await act(async () => {
+            deferred.resolve(productLine(sauceProduct));
+        });
+
+        // Only the initial load: _Pantry's mountedRef guard skips the reload.
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('fetchPantry race guard', () => {
-    // A manually resolvable promise, so the test controls exactly when each
-    // overlapping getPantryItems call settles (independent of trigger order).
-    function createDeferred<T>() {
-        let resolve!: (value: T) => void;
-        const promise = new Promise<T>(res => { resolve = res; });
-        return { promise, resolve };
-    }
-
     it('discards a stale response that resolves after a newer, later-triggered fetch', async () => {
         await renderPantry();
 
@@ -676,7 +705,6 @@ describe('Edit modal validation and failure paths', () => {
         expect(modal.getByText('Ragu · 24 fl oz')).toBeInTheDocument();
         expect(modal.queryByLabelText('Container Size')).not.toBeInTheDocument();
         expect(modal.queryByLabelText('Brand')).not.toBeInTheDocument();
-        expect(modal.queryByLabelText('Store')).not.toBeInTheDocument();
     });
 
     it("shows an 'ea' product's size as x in the edit modal summary", async () => {
@@ -698,14 +726,403 @@ describe('Edit modal validation and failure paths', () => {
 
         fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
 
-        expect(await screen.findByText('Server exploded')).toBeInTheDocument();
+        expect(
+            await screen.findByText('Could not update pantry item: Server exploded.')
+        ).toBeInTheDocument();
         expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
             qty: 0.5,
             room_id: 2,
             lastStocked: '2026-07-01',
             expiryDate: null
         });
+        expect(mockedProducts.updateProduct).not.toHaveBeenCalled();
         expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+    });
+});
+
+describe('Edit modal product store and ingredient', () => {
+    beforeEach(() => {
+        mockedStores.getStores.mockResolvedValue([costco]);
+        mockedProducts.updateProduct.mockImplementation(async (id, body) => ({
+            ...sauceProduct,
+            ...body,
+            id
+        }));
+    });
+
+    async function openEditModal() {
+        const rendered = await renderPantry();
+        fireEvent.click(screen.getAllByLabelText('Edit item')[0]);
+        expect(await screen.findByText('Edit Ragu Sauce')).toBeInTheDocument();
+        return rendered;
+    }
+
+    it("shows the product's current store and ingredient", async () => {
+        await openEditModal();
+
+        expect(await screen.findByLabelText(/^Store$/)).toHaveValue('');
+        expect(screen.getByLabelText(/^Ingredient$/i)).toHaveValue('marinara (pasta)');
+    });
+
+    it('notes that the product fields apply to every pantry row of the product', async () => {
+        await openEditModal();
+
+        await screen.findByLabelText(/^Store$/);
+        expect(screen.getByText(/changes apply to every pantry row of/)).toBeInTheDocument();
+    });
+
+    it('lists the stores sorted by name', async () => {
+        mockedStores.getStores.mockResolvedValue([
+            { id: 4, name: 'Walmart', color: '#1565c0' },
+            costco
+        ]);
+        await openEditModal();
+
+        const storeSelect = await screen.findByLabelText(/^Store$/);
+        const optionNames = within(storeSelect)
+            .getAllByRole('option')
+            .map(option => option.textContent);
+        expect(optionNames).toEqual(['No store', 'Costco', 'Walmart']);
+    });
+
+    it('shows a stores-load failure with Retry and keeps the stock fields editable', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        mockedStores.getStores.mockRejectedValueOnce(new Error('down'));
+        await openEditModal();
+
+        expect(await screen.findByText('Could not load stores: down.')).toBeInTheDocument();
+        const retryButton = screen.getByRole('button', { name: 'Retry' });
+        expect(screen.queryByLabelText(/^Store$/)).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Quantity')).toBeEnabled();
+        expect(consoleError).toHaveBeenCalledWith('Failed to load stores:', expect.any(Error));
+
+        const retry = createDeferred<Store[]>();
+        mockedStores.getStores.mockReturnValueOnce(retry.promise);
+        fireEvent.click(retryButton);
+        const pendingButton = screen.getByRole('button', { name: 'Retrying…' });
+        expect(pendingButton).toBeDisabled();
+
+        await act(async () => {
+            retry.resolve([costco]);
+        });
+        expect(await screen.findByLabelText(/^Store$/)).toBeInTheDocument();
+    });
+
+    function saveChanges() {
+        fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+    }
+
+    async function waitForModalClose() {
+        await waitFor(() => expect(screen.queryByText('Edit Ragu Sauce')).not.toBeInTheDocument());
+    }
+
+    async function chooseNewIngredient(name: string) {
+        await chooseIngredient('new', '+ New ingredient');
+        fireEvent.change(screen.getByLabelText(/Ingredient Name/i), { target: { value: name } });
+    }
+
+    it('saves a store change: the pantry PUT, then the product PUT with storeOrder reset', async () => {
+        await openEditModal();
+        const storeSelect = await screen.findByLabelText(/^Store$/);
+        const fetchesBefore = mockedPantry.getPantryItems.mock.calls.length;
+
+        fireEvent.change(storeSelect, { target: { value: '3' } });
+        saveChanges();
+
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {
+                ingredient_id: 7,
+                store_id: 3,
+                storeOrder: null
+            })
+        );
+        expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
+            qty: 0.5,
+            room_id: 2,
+            lastStocked: '2026-07-01',
+            expiryDate: null
+        });
+        expect(mockedPantry.updatePantry.mock.invocationCallOrder[0]).toBeLessThan(
+            mockedProducts.updateProduct.mock.invocationCallOrder[0]
+        );
+        await waitForModalClose();
+        expect(mockedPantry.getPantryItems.mock.calls.length).toBeGreaterThan(fetchesBefore);
+    });
+
+    it('clears an existing store and resets storeOrder', async () => {
+        mockedPantry.getPantryItems.mockResolvedValue([
+            { ...sauceItem, product: { ...sauceProduct, store_id: 3 } }
+        ]);
+        await openEditModal();
+        const storeSelect = await screen.findByLabelText(/^Store$/);
+        expect(storeSelect).toHaveValue('3');
+
+        fireEvent.change(storeSelect, { target: { value: '' } });
+        saveChanges();
+
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {
+                ingredient_id: 7,
+                store_id: null,
+                storeOrder: null
+            })
+        );
+    });
+
+    it('clears the ingredient without resetting storeOrder', async () => {
+        await openEditModal();
+        await screen.findByLabelText(/^Store$/);
+
+        await chooseIngredient('no ing', 'No ingredient');
+        saveChanges();
+
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {
+                ingredient_id: null,
+                store_id: null
+            })
+        );
+        expect(mockedProducts.updateProduct.mock.calls[0][1]).not.toHaveProperty('storeOrder');
+    });
+
+    it('creates a new ingredient inline, then links it to the product', async () => {
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 20, name: 'tomato sauce' });
+        const { checkDBForIngredient } = await openEditModal();
+        await screen.findByLabelText(/^Store$/);
+
+        await chooseNewIngredient('tomato sauce');
+        saveChanges();
+
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {
+                ingredient_id: 20,
+                store_id: null
+            })
+        );
+        expect(checkDBForIngredient).toHaveBeenCalledWith(
+            expect.objectContaining({ name: 'tomato sauce' })
+        );
+        expect(checkDBForIngredient.mock.invocationCallOrder[0]).toBeLessThan(
+            mockedIngredients.createIngredient.mock.invocationCallOrder[0]
+        );
+    });
+
+    it('saves a quantity-only edit without touching the product', async () => {
+        await openEditModal();
+        await screen.findByLabelText(/^Store$/);
+
+        fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '3' } });
+        saveChanges();
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(11, {
+                qty: 3,
+                room_id: 2,
+                lastStocked: '2026-07-01',
+                expiryDate: null
+            })
+        );
+        await waitForModalClose();
+        expect(mockedProducts.updateProduct).not.toHaveBeenCalled();
+        expect(mockedIngredients.updateIngredient).not.toHaveBeenCalled();
+    });
+
+    it('names the failed product step, says the stock saved and keeps the modal open (U7)', async () => {
+        mockedProducts.updateProduct.mockRejectedValue(
+            new APIError('Referenced ingredient or store does not exist.', 409)
+        );
+        await openEditModal();
+        const storeSelect = await screen.findByLabelText(/^Store$/);
+        const fetchesBefore = mockedPantry.getPantryItems.mock.calls.length;
+
+        fireEvent.change(storeSelect, { target: { value: '3' } });
+        saveChanges();
+
+        expect(
+            await screen.findByText(
+                'Could not update product: Referenced ingredient or store does not exist. Stock changes were saved.'
+            )
+        ).toBeInTheDocument();
+        expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+        expect(screen.getByLabelText(/^Store$/)).toHaveValue('3');
+        // The pantry write landed, so the rows reload.
+        expect(mockedPantry.getPantryItems.mock.calls.length).toBeGreaterThan(fetchesBefore);
+    });
+
+    it('says the ingredient was created when the product PUT fails after an inline create', async () => {
+        mockedIngredients.createIngredient.mockResolvedValue({ id: 20, name: 'tomato sauce' });
+        mockedProducts.updateProduct.mockRejectedValueOnce(new Error('boom'));
+        await openEditModal();
+        await screen.findByLabelText(/^Store$/);
+
+        await chooseNewIngredient('tomato sauce');
+        saveChanges();
+
+        expect(
+            await screen.findByText(
+                'Could not update product: boom. Stock changes were saved. Ingredient was created.'
+            )
+        ).toBeInTheDocument();
+    });
+
+    it("saves an edit to the existing ingredient's density between the two PUTs", async () => {
+        mockedIngredients.updateIngredient.mockResolvedValueOnce({
+            id: 7,
+            name: 'marinara',
+            qualifiers: ['pasta'],
+            density: 2
+        });
+        await openEditModal();
+        await screen.findByLabelText(/^Store$/);
+
+        inputDensity('2');
+        saveChanges();
+
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {
+                ingredient_id: 7,
+                store_id: null
+            })
+        );
+        expect(mockedProducts.updateProduct.mock.calls[0][1]).not.toHaveProperty('storeOrder');
+        expect(mockedIngredients.updateIngredient).toHaveBeenCalledWith(7, { density: 2 });
+        const pantryOrder = mockedPantry.updatePantry.mock.invocationCallOrder[0];
+        const ingredientOrder = mockedIngredients.updateIngredient.mock.invocationCallOrder[0];
+        const productOrder = mockedProducts.updateProduct.mock.invocationCallOrder[0];
+        expect(pantryOrder).toBeLessThan(ingredientOrder);
+        expect(ingredientOrder).toBeLessThan(productOrder);
+    });
+
+    it('blocks both writes on an unparseable density', async () => {
+        await openEditModal();
+        await screen.findByLabelText(/^Store$/);
+
+        await chooseIngredient('mari', 'marinara (pasta)');
+        inputDensity('', { badInput: true });
+        saveChanges();
+
+        expect(await screen.findByText('Ingredient density must be a number.')).toBeInTheDocument();
+        expect(mockedPantry.updatePantry).not.toHaveBeenCalled();
+        expect(mockedProducts.updateProduct).not.toHaveBeenCalled();
+    });
+
+    it('disables the controls and ignores Escape and backdrop clicks while saving (U6)', async () => {
+        mockedPantry.updatePantry.mockReturnValueOnce(createDeferred<PantryItem>().promise);
+        await openEditModal();
+        await screen.findByLabelText(/^Store$/);
+
+        saveChanges();
+
+        expect(await screen.findByRole('button', { name: 'Saving…' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+        expect(screen.getByRole('button', { name: 'Close edit modal' })).toBeDisabled();
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+        const backdrop = screen.getByTestId('edit-pantry-item-backdrop');
+        fireEvent.mouseDown(backdrop);
+        fireEvent.click(backdrop);
+        expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+    });
+
+    it('closes on Escape when idle (U9)', async () => {
+        await openEditModal();
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+
+        await waitForModalClose();
+    });
+
+    it('closes only the Ingredient listbox on Escape while it is open (U9)', async () => {
+        await openEditModal();
+        await screen.findByLabelText(/^Store$/);
+
+        typeIngredientSearch('mari');
+        await screen.findByRole('option', { name: 'marinara (pasta)' });
+        fireEvent.keyDown(screen.getByLabelText(/^Ingredient$/i), { key: 'Escape' });
+
+        await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+        expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+    });
+
+    it('closes on a backdrop click when idle, but not on a click inside the form (U9)', async () => {
+        await openEditModal();
+
+        fireEvent.click(screen.getByLabelText('Quantity'));
+        expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+
+        // A real click fires mousedown then click on the same target.
+        const backdrop = screen.getByTestId('edit-pantry-item-backdrop');
+        fireEvent.mouseDown(backdrop);
+        fireEvent.click(backdrop);
+        await waitForModalClose();
+    });
+
+    it('stays open when a press starts inside the dialog and is released on the backdrop (U9)', async () => {
+        await openEditModal();
+
+        // The browser fires click on the common ancestor, i.e. the backdrop.
+        fireEvent.mouseDown(screen.getByLabelText('Quantity'));
+        fireEvent.click(screen.getByTestId('edit-pantry-item-backdrop'));
+
+        expect(screen.getByText('Edit Ragu Sauce')).toBeInTheDocument();
+    });
+
+    it("returns focus to the row's Edit item button on close (U9)", async () => {
+        await renderPantry();
+        const opener = screen.getAllByLabelText('Edit item')[0];
+        // jsdom's fireEvent.click moves no focus; focus the opener first.
+        opener.focus();
+        fireEvent.click(opener);
+        await screen.findByText('Edit Ragu Sauce');
+
+        // Focus Cancel first so the assertion proves the modal returns focus.
+        const cancel = screen.getByRole('button', { name: 'Cancel' });
+        cancel.focus();
+        fireEvent.click(cancel);
+
+        await waitForModalClose();
+        expect(opener).toHaveFocus();
+    });
+
+    it('is a labelled dialog panel that contains the form (U13)', async () => {
+        await openEditModal();
+
+        const heading = screen.getByRole('heading', { name: 'Edit Ragu Sauce' });
+        const dialog = screen.getByRole('dialog', { name: 'Edit Ragu Sauce' });
+        expect(dialog.tagName).toBe('DIV');
+        expect(dialog).toContainElement(heading.closest('form'));
+    });
+
+    it('row actions still work after a product edit', async () => {
+        await openEditModal();
+        const storeSelect = await screen.findByLabelText(/^Store$/);
+
+        fireEvent.change(storeSelect, { target: { value: '3' } });
+        saveChanges();
+
+        await waitFor(() =>
+            expect(mockedProducts.updateProduct).toHaveBeenCalledWith(1, {
+                ingredient_id: 7,
+                store_id: 3,
+                storeOrder: null
+            })
+        );
+        await waitForModalClose();
+
+        fireEvent.click(
+            await screen.findByRole('button', { name: 'Add to Grocery List: Ragu Sauce' })
+        );
+        await waitFor(() =>
+            expect(mockedGrocery.createGroceryItem).toHaveBeenCalledWith({ product_id: 1, qty: 1 })
+        );
+        // The initial load plus the post-add refetch; the edit save reloads no grocery list.
+        await waitFor(() => expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2));
+        // sauceProduct has no barcode, so the attach action stays on its row, enabled once busy clears.
+        await waitFor(() =>
+            expect(
+                screen.getByRole('button', { name: 'Attach barcode: Ragu Sauce' })
+            ).toBeEnabled()
+        );
     });
 });
 

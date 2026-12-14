@@ -5,7 +5,7 @@ import ScannerView from './ScannerView';
 import BarcodeResult from './BarcodeResult';
 import InstanceList, { AddInstancePayload } from './InstanceList';
 import ProductCreateForm, { ProductCreatePayload } from './ProductCreateForm';
-import ProductEditForm, { ProductEditPayload } from './ProductEditForm';
+import ProductEditForm from './ProductEditForm';
 import ProductPicker from './ProductPicker';
 import { useCamera } from '@/hooks/useCamera';
 import { IngredientLink, ingredientOptionLabel } from '@/hooks/useIngredientLink';
@@ -17,6 +17,16 @@ import { roomsAPI } from '@/api/roomsAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { restorePantryItem } from '@/lib/pantry';
+import {
+    asSentence,
+    errorReason,
+    resolveIngredientLink,
+    saveProductLinks,
+    withSavedNote,
+    type IngredientResolveDeps,
+    type ProductEditPayload,
+    type SaveProgress
+} from '@/lib/productSave';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import {
     Ingredient,
@@ -51,23 +61,6 @@ type ScanModalProps = {
     checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
     refreshPantry: () => void;
 };
-
-// Error text for messages and logs; a blank reason (e.g. an empty server
-// detail) would otherwise leave "Could not …: ." with nothing after it.
-const errorReason = (err: unknown): string =>
-    (err instanceof Error ? err.message : String(err)).trim() || 'Unknown error';
-
-// End a message with a full stop so a follow-on sentence can be appended.
-const asSentence = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
-
-// Every save error names the step that failed ("Could not <step>: …") and
-// says what an earlier step already wrote, so a failure after the ingredient
-// write doesn't read as "nothing was saved". Each step overwrites failedStep
-// before its first await.
-type SaveProgress = { failedStep: string; savedNote: string | null };
-
-const withSavedNote = (progress: SaveProgress, message: string): string =>
-    progress.savedNote ? `${message} ${progress.savedNote}` : message;
 
 // The In Pantry line's halves. An unknown or unset store or ingredient (absent,
 // null, or not in the loaded list) reads as none, never as "unknown".
@@ -411,44 +404,27 @@ const ScanModal = ({
         }
     };
 
+    // Keeps `ingredients` current with what the save chain wrote.
+    const ingredientDeps: IngredientResolveDeps = {
+        checkDBForIngredient,
+        onIngredientSaved: updatedIngredient =>
+            setIngredients(previous =>
+                previous.map(ingredient =>
+                    ingredient.id === updatedIngredient.id ? updatedIngredient : ingredient
+                )
+            ),
+        // Keep the picker current: a later "Scan another" create form should
+        // offer ingredients created during this session.
+        onIngredientCreated: createdIngredient => setIngredients(previous => [...previous, createdIngredient])
+    };
+
     // Resolve the create form's ingredient link to an id: an existing
     // ingredient (saving any density/unit edits first), or a new one, reused
     // when it already exists by (name, qualifiers). A null link ("No
     // ingredient") resolves to null without any call. Records the step in
     // flight and what it already wrote in `progress`.
-    const resolveIngredient = async (
-        link: IngredientLink | null,
-        progress: SaveProgress
-    ): Promise<number | null> => {
-        if (link === null) return null;
-        if (link.kind === 'existing') {
-            // Save edited density/units before the product POST; if this
-            // fails, nothing else has been created and the user can retry.
-            if (link.update) {
-                progress.failedStep = 'Could not update ingredient';
-                const updatedIngredient = await ingredientsAPI.updateIngredient(link.id, link.update);
-                progress.savedNote = 'Ingredient changes were saved.';
-                setIngredients(previous =>
-                    previous.map(ingredient =>
-                        ingredient.id === updatedIngredient.id ? updatedIngredient : ingredient
-                    )
-                );
-            }
-            return link.id;
-        }
-        progress.failedStep = 'Could not look up ingredient';
-        const existingId = await checkDBForIngredient(link.ingredient);
-        if (existingId) return existingId;
-        progress.failedStep = 'Could not create ingredient';
-        const createdIngredient = await ingredientsAPI.createIngredient(link.ingredient);
-        // A retry finds this ingredient by (name, qualifiers) and reuses it,
-        // so say it exists rather than implying a redo.
-        progress.savedNote = 'Ingredient was created.';
-        // Keep the picker current: a later "Scan another" create form should
-        // offer ingredients created during this session.
-        setIngredients(previous => [...previous, createdIngredient]);
-        return createdIngredient.id;
-    };
+    const resolveIngredient = (link: IngredientLink | null, progress: SaveProgress): Promise<number | null> =>
+        resolveIngredientLink(link, progress, ingredientDeps);
 
     // Unknown product: resolve/create the ingredient (none for "No
     // ingredient"), then the product, then the first instance — each id
@@ -556,15 +532,7 @@ const ScanModal = ({
         setApiError(null);
         const progress: SaveProgress = { failedStep: 'Could not update product', savedNote: null };
         try {
-            const ingredientId = await resolveIngredient(payload.ingredient, progress);
-            progress.failedStep = 'Could not update product';
-            // The frontend type allows store_id to be absent.
-            const storeChanged = payload.store_id !== (product.store_id ?? null);
-            const updated = await productsAPI.updateProduct(product.id, {
-                ingredient_id: ingredientId,
-                store_id: payload.store_id,
-                ...(storeChanged && { storeOrder: null })
-            });
+            const updated = await saveProductLinks(product, payload, progress, ingredientDeps);
             setProduct(updated);
             // Manual mode re-picks from this list, so keep it current.
             setProducts(previous => previous.map(item => (item.id === updated.id ? updated : item)));

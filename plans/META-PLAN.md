@@ -185,7 +185,7 @@ not on every reconcile.
 | **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
 | **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
-| **F32 — Product edit from the pantry row** | pending | `feature/pantry-row-product-edit` | — |
+| **F32 — Product edit from the pantry row** | in-review | `feature/pantry-row-product-edit` | [#67](https://github.com/4IRL/meals4irl/pull/67) |
 | **F33 — Planner week selector** | pending | `feature/planner-week-selector` | — |
 | **F34 — Grocery line delete + qty edit** | pending | `feature/grocery-line-edit` | — |
 | **F35 — Per-user meals (split slot)** | pending | `feature/planner-meal-split` | — |
