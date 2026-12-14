@@ -279,8 +279,7 @@ reverses that restock (true→false). A `unit` on a product line is a 422; a UNI
 whose detail says to retry. `POST /grocery_items/generate?start_date=YYYY-MM-DD` writes the
 week's shortfall (needs − listed pantry stock − unchecked lines) as `generated` lines, never
 touching an unchecked `manual` line, and returns `{lines, manualConflicts, unresolved,
-sufficient, reset}`. The F11, F12 and F14 entries under Completed-feature contracts hold the
-finer rules while a remaining feature targets them. CORS allows only the four
+sufficient, reset}`. CORS allows only the four
 `localhost` origins (invariant 10).
 
 **Key modules / UI.**
@@ -349,8 +348,8 @@ finer rules while a remaining feature targets them. CORS allows only the four
   `rebuild_pantryitem_table.py` and `rebuild_recipe_mealplan_tables.py`; all idempotent and
   no-ops on the live DB. `app.py`'s `instantiate_db_users` seeds Emily and Rehan.
 
-**Tests & CI.** Backend 773 passed / 5 skipped (the deferred DailyNote contracts in
-`backend/tests/test_deferred_features.py`); frontend 44 files / 623 tests; typecheck and
+**Tests & CI.** Backend 829 passed / 5 skipped (the deferred DailyNote contracts in
+`backend/tests/test_deferred_features.py`); frontend 53 files / 803 tests; typecheck and
 lint at zero. No CI workflow and no `.github/`; `main` is protected and changes land by PR.
 
 **Deployment.** None. Dev only: uvicorn on `localhost:8000`, Vite on `localhost:5173`
@@ -810,7 +809,9 @@ around the rollback decision); the workflow itself is checked by its first PR ru
 automatically or stops and alerts (restoring loses writes made since the backup).
 (b) `/healthz` returns 503 when the DB probe fails (since 2026-10-19), so the deploy
 check can poll its status code. (c) Where the migration list comes from
-(run every script in order versus a manifest), since scripts must be idempotent.
+(run every script in order versus a manifest), since scripts must be idempotent; the
+required order is CLAUDE.md's live-database section (`migrate_unit_strings` →
+`rebuild_product_table` → `rebuild_pantryitem_table` → `rebuild_recipe_mealplan_tables`).
 (d) The script's contract with the poller (arguments, exit codes, log location) is
 `homelab`'s to define; match it, don't fork it.
 
@@ -1202,8 +1203,8 @@ Undo's `restocked` flag, `RestockDialog`); delete and qty edit share its `rowWri
 splits the selected slot; a split cell renders one sub-cell per user (name or initial plus
 recipe, in its kind colour), and an unsplit cell keeps today's single shared view. Toggling
 back to shared asks which recipe to keep (in-app, invariant 14) and collapses the slot to that
-recipe for every user. It also retires the Baseline's mixed-slot limitation (a slot with one
-user's leftover and another's fresh meal shows only its first row). Owner decision,
+recipe for every user. It also retires the Baseline's first-row-only slot display (`getMealPlan`
+shows a slot's first row, so one user's leftover beside another's fresh meal hides one of them). Owner decision,
 2026-12-09: grocery generation counts each distinct recipe in a slot once, as the F12
 engine already does (`grocery_generation.py` keys on `(date, mealOfDay, recipe_id)`), never
 once per user eating it; per-person serving scaling stays out of scope (ROADMAP).
