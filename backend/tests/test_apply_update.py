@@ -37,3 +37,13 @@ def test_apply_update_explicit_null_clears_optional_field():
     assert ingredient.qualifiers is None
     assert ingredient.name == "nut"
     assert ingredient.density == 0.5
+
+
+def test_apply_update_skips_excluded_fields():
+    ingredient = Ingredient(name="butter", qualifiers=["unsalted"], density=14.125, massUnit="g", volumeUnit="tbsp")
+    update = IngredientUpdate(name="margarine", qualifiers=["salted"])
+
+    apply_update(ingredient, update, exclude=frozenset({"qualifiers"}))
+
+    assert ingredient.name == "margarine"
+    assert ingredient.qualifiers == ["unsalted"]

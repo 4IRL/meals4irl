@@ -145,12 +145,27 @@ class GroceryListItemUpdate(SQLModel):
     qty: float | None = Field(default=None, gt=0)
     unit: IngredientLineUnit | None = None
     checked: bool | None = None
+    # Request-only (F14): the Product an ingredient line's check-off restocks, and
+    # how many containers were bought. The router never sets them on the row.
+    restock_product_id: int | None = None
+    restockQty: float | None = Field(default=None, gt=0)
 
     reject_non_finite_qty = field_validator("qty")(reject_non_finite)
+    reject_non_finite_restock_qty = field_validator("restockQty")(reject_non_finite)
 
-    @field_validator("qty", "unit", "checked", mode="before")
+    @field_validator("qty", "unit", "checked", "restock_product_id", "restockQty", mode="before")
     @classmethod
     def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
         if raw_value is None:
             raise ValueError(f"{info.field_name} cannot be null")
         return raw_value
+
+    @model_validator(mode="after")
+    def check_restock_fields(self) -> Self:
+        has_product = self.restock_product_id is not None
+        has_qty = self.restockQty is not None
+        if has_product != has_qty:
+            raise ValueError("restock_product_id and restockQty go together.")
+        if has_product and self.checked is not True:
+            raise ValueError("Restock fields need checked: true.")
+        return self

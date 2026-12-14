@@ -84,6 +84,17 @@ describe('groceryAPI requests', () => {
         );
     });
 
+    it('updateGroceryItem sends the check-off restock fields in the PUT body', async () => {
+        const update = { checked: true, restock_product_id: 3, restockQty: 2 };
+
+        await groceryAPI.updateGroceryItem(5, update);
+
+        const [url, options] = fetchMock.mock.calls[0];
+        expect(url).toBe('/api/grocery_item/5');
+        expect(options?.method).toBe('PUT');
+        expect(JSON.parse(options?.body as string)).toEqual(update);
+    });
+
     it('deleteGroceryItem sends DELETE to /grocery_item/{id} with no body', async () => {
         await groceryAPI.deleteGroceryItem(5);
 

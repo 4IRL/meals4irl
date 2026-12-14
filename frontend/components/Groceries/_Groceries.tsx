@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronUp, Circle, X } from 'lucide-react';
 
 import { groceryAPI } from '@/api/groceryAPI';
@@ -6,6 +6,8 @@ import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import GroceryAddForm from '@/components/Groceries/GroceryAddForm';
+import RestockDialog, { CreateAndStockResult } from '@/components/Groceries/RestockDialog';
+import { ProductCreatePayload } from '@/components/Pantry/ScanModal/ProductCreateForm';
 import { formatQty, formatQtyUnit } from '@/lib/format';
 import {
     canMove,
@@ -83,8 +85,13 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     // The line whose check-off is in flight, for its icon.
     const [checkingLineId, setCheckingLineId] = useState<number | null>(null);
     const [rowError, setRowError] = useState<{ lineId: number; message: string } | null>(null);
-    const [undo, setUndo] = useState<{ lineId: number; name: string } | null>(null);
+    // restocked: the check-off added stock to the pantry (DD-8).
+    const [undo, setUndo] = useState<{ lineId: number; name: string; restocked: boolean } | null>(null);
     const [undoError, setUndoError] = useState<string | null>(null);
+    // The ingredient line whose check-off dialog is open (DD-1), and the
+    // error of its last action.
+    const [restockLine, setRestockLine] = useState<GroceryListItem | null>(null);
+    const [dialogError, setDialogError] = useState<string | null>(null);
 
     // Only the latest in-flight load may write state (as _Pantry's fetchSeqRef).
     const fetchSeqRef = useRef(0);
@@ -175,18 +182,32 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         };
     }, []);
 
-    const handleCheckOff = async (line: GroceryListItem) => {
+    // Checks a line off; a product line restocks its own Product, an ingredient
+    // line the one in `restock` (F14). Returns the error message, or null on
+    // success; the caller shows it beside the row or in the dialog.
+    const handleCheckOff = async (
+        line: GroceryListItem,
+        restock?: { productId: number; qty: number }
+    ): Promise<string | null> => {
         setRowError(null);
         setUndoError(null);
         setRowWritePending(true);
         setCheckingLineId(line.id);
+        let failure: string | null = null;
         try {
             try {
-                await groceryAPI.updateGroceryItem(line.id, { checked: true });
+                await groceryAPI.updateGroceryItem(line.id, {
+                    checked: true,
+                    ...(restock && { restock_product_id: restock.productId, restockQty: restock.qty })
+                });
                 // A newer check-off replaces the previous offer and its timer (U3).
                 clearUndoTimer();
                 if (mountedRef.current) {
-                    setUndo({ lineId: line.id, name: groceryLineName(line) });
+                    setUndo({
+                        lineId: line.id,
+                        name: groceryLineName(line),
+                        restocked: line.product_id !== null || restock !== undefined
+                    });
                     undoTimerRef.current = setTimeout(() => {
                         undoTimerRef.current = null;
                         setUndo(null);
@@ -194,7 +215,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 }
             } catch (err) {
                 console.error('Check off grocery item error:', err);
-                setRowError({ lineId: line.id, message: errorMessage(err, 'Failed to check off the item') });
+                failure = errorMessage(err, 'Failed to check off the item');
             }
             // Reloaded on failure too, so the row reflects the server (DD-33).
             await loadList();
@@ -202,7 +223,76 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
             setCheckingLineId(null);
             setRowWritePending(false);
         }
+        return failure;
     };
+
+    // A product line checks off at once; an ingredient line opens the dialog,
+    // whatever the catalog state.
+    const handleRowCheckOff = async (line: GroceryListItem) => {
+        if (line.product_id === null) {
+            setDialogError(null);
+            setRestockLine(line);
+            return;
+        }
+        const message = await handleCheckOff(line);
+        if (message) setRowError({ lineId: line.id, message });
+    };
+
+    // A dialog action's check-off: an error keeps the dialog open with it.
+    const checkOffFromDialog = async (
+        line: GroceryListItem,
+        restock?: { productId: number; qty: number }
+    ): Promise<void> => {
+        setDialogError(null);
+        const message = await handleCheckOff(line, restock);
+        if (message) setDialogError(message);
+        else setRestockLine(null);
+    };
+
+    const createAndStock = async (
+        line: GroceryListItem,
+        payload: ProductCreatePayload,
+        qty: number
+    ): Promise<CreateAndStockResult> => {
+        setDialogError(null);
+        setRowWritePending(true);
+        try {
+            let created: Product;
+            try {
+                created = await productsAPI.createProduct({
+                    name: payload.name,
+                    brand: payload.brand || undefined,
+                    description: payload.description || undefined,
+                    containerSize: payload.containerSize,
+                    containerUnit: payload.containerUnit,
+                    ingredient_id: line.ingredient_id,
+                    ...(payload.store_id !== null && { store_id: payload.store_id })
+                });
+            } catch (err) {
+                console.error('Create product error:', err);
+                setDialogError(`Could not create product: ${errorMessage(err, 'unknown error')}`);
+                return 'create-failed';
+            }
+            await loadCatalog();
+            const message = await handleCheckOff(line, { productId: created.id, qty });
+            if (message) {
+                setDialogError(`Product was created; check-off failed: ${message}`);
+                return 'created-failed';
+            }
+            setRestockLine(null);
+            return 'ok';
+        } finally {
+            setRowWritePending(false);
+        }
+    };
+
+    // Stable, so the dialog's Escape listener is not re-bound on every render.
+    const closeRestockDialog = useCallback(() => setRestockLine(null), []);
+    // The create form's store select lists stores by name (as _ScanModal's).
+    const storesByName = useMemo(
+        () => [...stores].sort((first, second) => first.name.localeCompare(second.name)),
+        [stores]
+    );
 
     const handleUndo = async () => {
         if (!undo) return;
@@ -399,7 +489,9 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 {undoError && <p className="text-red-400">Couldn't undo: {undoError}</p>}
                 {undo && (
                     <div className="flex items-center gap-2">
-                        <span className="flex-grow min-w-0 [overflow-wrap:anywhere]">Checked off {undo.name}</span>
+                        <span className="flex-grow min-w-0 [overflow-wrap:anywhere]">
+                            Checked off {undo.name}{undo.restocked ? ' · added to pantry' : ''}
+                        </span>
                         <button
                             type="button"
                             disabled={rowWritePending}
@@ -458,7 +550,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                                             aria-label={`Check off ${name}`}
                                             disabled={rowWritePending}
                                             className={`${TAP_TARGET} flex items-center justify-center rounded-lg hover:bg-gray-700 disabled:opacity-40 disabled:hover:bg-transparent`}
-                                            onClick={() => handleCheckOff(line)}
+                                            onClick={() => handleRowCheckOff(line)}
                                         >
                                             <CheckIcon size={20} />
                                         </button>
@@ -487,6 +579,23 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                     </ul>
                 )}
             </div>
+
+            {restockLine !== null && (
+                <RestockDialog
+                    line={restockLine}
+                    products={catalog?.products ?? []}
+                    stores={storesByName}
+                    catalogLoading={catalog === null && catalogError === null}
+                    catalogFailed={catalogError !== null}
+                    onRetryCatalog={loadCatalog}
+                    pending={rowWritePending}
+                    error={dialogError}
+                    onStock={(productId, qty) => checkOffFromDialog(restockLine, { productId, qty })}
+                    onCreateAndStock={(payload, qty) => createAndStock(restockLine, payload, qty)}
+                    onCheckOffOnly={() => checkOffFromDialog(restockLine)}
+                    onCancel={closeRestockDialog}
+                />
+            )}
         </div>
     );
 };

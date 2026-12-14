@@ -19,7 +19,8 @@ type PantryProps = {
     checkDBForIngredient: (ingredientFormData: IngredientCreate) => Promise<number>;
 }
 
-// Room filter: 'all', 'unassigned' (room_id null), or a room id as a string.
+// Room filter: 'all', 'unassigned' (room_id null; labelled "No room (N)"), or a
+// room id as a string.
 const ALL_ROOMS = 'all';
 const UNASSIGNED = 'unassigned';
 
@@ -71,6 +72,10 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             mountedRef.current = false;
         };
     }, []);
+
+    // Listed rows with no room (e.g. a grocery restock with no prior room); the
+    // count shown on the "No room" filter option.
+    const noRoomCount = pantry.filter(item => item.listed && item.room_id == null).length;
 
     // Filters pantry by archived state, room, stock, and the user's substring search
     const filteredPantryItems: PantryItem[] = pantry.filter(item => {
@@ -255,7 +260,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                     onChange={event => setRoomFilter(event.target.value)}
                 >
                     <option value={ALL_ROOMS}>All rooms</option>
-                    <option value={UNASSIGNED}>(unassigned)</option>
+                    <option value={UNASSIGNED}>No room ({noRoomCount})</option>
                     {buildRoomOptions(rooms).map(option => (
                         <option key={option.id} value={option.id}>
                             {getRoomPath(rooms, option.id) ?? option.name}

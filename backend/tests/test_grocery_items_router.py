@@ -1,11 +1,21 @@
+from datetime import date
+
 import pytest
 from httpx import Response
 from sqlalchemy import event
-from sqlmodel import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.attributes import set_committed_value
+from sqlmodel import Session, select
 
 from enums import grocerySourceEnum
 from models.grocery_list_item import GroceryListItem
+from models.pantry import PantryItem
+from models.pantry_restock import PantryRestock
+from models.room import Room
 from models.store import Store
+
+# A pantry row's lastStocked before the check-offs under test.
+STOCKED = date(2026, 11, 1)
 
 
 def _seed_ingredient(client, name: str = "lemons") -> Response:
@@ -47,6 +57,51 @@ def _seed_generated_line(session: Session, **fields: object) -> int:
     session.refresh(line)
     assert line.id is not None
     return line.id
+
+
+def _seed_pantry(
+    session: Session,
+    product_id: int,
+    qty: float,
+    lastStocked: date,
+    listed: bool = True,
+    room_id: int | None = None,
+) -> int:
+    item = PantryItem(product_id=product_id, qty=qty, lastStocked=lastStocked, listed=listed, room_id=room_id)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    assert item.id is not None
+    return item.id
+
+
+def _seed_room(session: Session) -> int:
+    room = Room(name="Pantry")
+    session.add(room)
+    session.commit()
+    session.refresh(room)
+    assert room.id is not None
+    return room.id
+
+
+def _pantry_rows(session: Session, product_id: int) -> list[PantryItem]:
+    # The router committed through the same session; expire so reads see the database.
+    session.expire_all()
+    return list(
+        session.exec(select(PantryItem).where(PantryItem.product_id == product_id).order_by(PantryItem.id)).all()
+    )
+
+
+def _restock_records(session: Session) -> list[PantryRestock]:
+    session.expire_all()
+    return list(session.exec(select(PantryRestock)).all())
+
+
+@pytest.fixture
+def today(monkeypatch: pytest.MonkeyPatch) -> date:
+    fixed_today = date(2026, 12, 13)
+    monkeypatch.setattr("routers.grocery_items._today", lambda: fixed_today)
+    return fixed_today
 
 
 def test_get_grocery_items_url_is_plural(client):
@@ -367,6 +422,293 @@ def test_put_grocery_item_explicit_null_unit_returns_422(client):
     response = client.put("/grocery_item/1", json={"unit": None})
     assert response.status_code == 422
     assert "unit cannot be null" in response.text
+
+
+def test_put_grocery_item_restock_fields_on_ingredient_line_return_200(client):
+    _seed_ingredient(client, "flour")
+    _seed_product(client)
+    line = client.post("/grocery_item", json={"ingredient_id": 1, "qty": 2, "unit": "ea"}).json()
+    response = client.put(
+        f"/grocery_item/{line['id']}", json={"checked": True, "restock_product_id": 1, "restockQty": 1}
+    )
+    assert response.status_code == 200
+    assert response.json()["checked"] is True
+
+
+def _product_line(client, qty: float = 2) -> dict:
+    """Seed Product 1 and an unchecked line for it."""
+    _seed_product(client)
+    response = client.post("/grocery_item", json={"product_id": 1, "qty": qty})
+    assert response.status_code == 200
+    return response.json()
+
+
+def _ingredient_line_and_product(client) -> dict:
+    """Seed ingredient 1, Product 1 and an unchecked ingredient line."""
+    _seed_ingredient(client, "flour")
+    _seed_product(client)
+    response = client.post("/grocery_item", json={"ingredient_id": 1, "qty": 2, "unit": "ea"})
+    assert response.status_code == 200
+    return response.json()
+
+
+def _put(client, line_id: int, body: dict) -> Response:
+    response = client.put(f"/grocery_item/{line_id}", json=body)
+    assert response.status_code == 200, response.text
+    return response
+
+
+def test_put_grocery_item_check_off_never_stocked_product_creates_row(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    assert _put(client, line["id"], {"checked": True}).json()["checked"] is True
+    rows = _pantry_rows(session, 1)
+    assert len(rows) == 1
+    assert rows[0].qty == 2
+    assert rows[0].listed is True
+    assert rows[0].room_id is None
+    assert rows[0].lastStocked == today
+
+
+def test_put_grocery_item_check_off_stocked_product_adds_in_place(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    room_id = _seed_room(session)
+    pantry_id = _seed_pantry(session, 1, 1, STOCKED, room_id=room_id)
+    _put(client, line["id"], {"checked": True})
+    rows = _pantry_rows(session, 1)
+    assert [row.id for row in rows] == [pantry_id]
+    assert rows[0].qty == 3
+    assert rows[0].room_id == room_id
+    assert rows[0].lastStocked == today
+    assert rows[0].listed is True
+
+
+def test_put_grocery_item_check_off_restores_archived_row(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    pantry_id = _seed_pantry(session, 1, 0.5, STOCKED, listed=False)
+    _put(client, line["id"], {"checked": True})
+    rows = _pantry_rows(session, 1)
+    assert [row.id for row in rows] == [pantry_id]
+    assert rows[0].qty == 2
+    assert rows[0].listed is True
+    assert rows[0].lastStocked == today
+
+
+def test_put_grocery_item_check_off_changes_only_most_recent_row(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    newer = date(2026, 11, 15)
+    _seed_pantry(session, 1, 1, STOCKED)
+    _seed_pantry(session, 1, 4, newer)
+    target_id = _seed_pantry(session, 1, 1, newer)  # same date, higher id: the tiebreak winner
+    _put(client, line["id"], {"checked": True})
+    rows = _pantry_rows(session, 1)
+    assert [(row.qty, row.lastStocked) for row in rows] == [(1, STOCKED), (4, newer), (3, today)]
+    assert rows[2].id == target_id
+
+
+def test_put_grocery_item_check_off_uses_post_update_qty(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    _put(client, line["id"], {"qty": 3, "checked": True})
+    rows = _pantry_rows(session, 1)
+    assert [row.qty for row in rows] == [3]
+
+
+def test_put_grocery_item_check_off_repeated_leaves_pantry_unchanged(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    _put(client, line["id"], {"checked": True})
+    _put(client, line["id"], {"checked": True})
+    rows = _pantry_rows(session, 1)
+    assert [row.qty for row in rows] == [2]
+    assert len(_restock_records(session)) == 1
+
+
+def test_put_grocery_item_check_off_race_restocks_once(client, session: Session, today: date):
+    # Two devices check the same line off: the second request read
+    # checked=False before the first committed. Simulate that by checking the
+    # line off for real, then making the identity-mapped instance (which the
+    # router's session.get returns) believe it is still unchecked.
+    line = _product_line(client, qty=2)
+    _put(client, line["id"], {"checked": True})
+    first_record = _restock_records(session)[0]
+    first_record_id, first_pantry_id = first_record.id, first_record.pantry_item_id
+    stale = session.get(GroceryListItem, line["id"])
+    assert stale is not None and stale.checked is True
+    set_committed_value(stale, "checked", False)
+
+    response = _put(client, line["id"], {"checked": True})
+
+    assert response.json()["checked"] is True
+    assert [row.qty for row in _pantry_rows(session, 1)] == [2]
+    records = _restock_records(session)
+    assert [(record.id, record.pantry_item_id) for record in records] == [(first_record_id, first_pantry_id)]
+
+
+def test_put_grocery_item_check_off_race_still_applies_other_fields(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    _put(client, line["id"], {"checked": True})
+    stale = session.get(GroceryListItem, line["id"])
+    assert stale is not None
+    set_committed_value(stale, "checked", False)
+
+    response = _put(client, line["id"], {"checked": True, "qty": 5})
+
+    assert response.json()["qty"] == 5
+    assert response.json()["checked"] is True
+    assert [row.qty for row in _pantry_rows(session, 1)] == [2]
+    assert len(_restock_records(session)) == 1
+
+
+def test_put_grocery_item_check_off_ingredient_line_alone_writes_no_pantry(client, session: Session, today: date):
+    line = _ingredient_line_and_product(client)
+    assert _put(client, line["id"], {"checked": True}).json()["checked"] is True
+    session.expire_all()
+    assert session.exec(select(PantryItem)).all() == []
+    assert _restock_records(session) == []
+
+
+def test_put_grocery_item_check_off_ingredient_line_stocks_chosen_product(client, session: Session, today: date):
+    line = _ingredient_line_and_product(client)
+    _seed_pantry(session, 1, 1, STOCKED)
+    _put(client, line["id"], {"checked": True, "restock_product_id": 1, "restockQty": 2})
+    rows = _pantry_rows(session, 1)
+    assert [(row.qty, row.lastStocked) for row in rows] == [(3, today)]
+
+
+def test_put_grocery_item_check_off_restock_fields_on_product_line_returns_422(
+    client, session: Session, today: date
+):
+    line = _product_line(client, qty=2)
+    response = client.put(
+        f"/grocery_item/{line['id']}", json={"checked": True, "restock_product_id": 1, "restockQty": 1}
+    )
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Product lines restock their own Product."}
+    assert client.get("/grocery_items/").json() == [line]
+    assert _pantry_rows(session, 1) == []
+
+
+def test_put_grocery_item_check_off_restock_fields_on_checked_line_are_ignored(
+    client, session: Session, today: date
+):
+    line = _ingredient_line_and_product(client)
+    body = {"checked": True, "restock_product_id": 1, "restockQty": 2}
+    _put(client, line["id"], body)
+    assert [row.qty for row in _pantry_rows(session, 1)] == [2]
+    _put(client, line["id"], body)
+    assert [row.qty for row in _pantry_rows(session, 1)] == [2]
+    _put(client, line["id"], {"checked": True, "restock_product_id": 999, "restockQty": 2})
+    assert [row.qty for row in _pantry_rows(session, 1)] == [2]
+    assert len(_restock_records(session)) == 1
+
+
+def test_put_grocery_item_check_off_unknown_restock_product_returns_409(client, session: Session, today: date):
+    line = _ingredient_line_and_product(client)
+    response = client.put(
+        f"/grocery_item/{line['id']}", json={"checked": True, "restock_product_id": 999, "restockQty": 2}
+    )
+    assert response.status_code == 409
+    assert response.json() == {"detail": "Referenced product or ingredient does not exist."}
+    assert client.get("/grocery_items/").json() == [line]
+    session.expire_all()
+    assert session.exec(select(PantryItem)).all() == []
+    assert _restock_records(session) == []
+
+
+def test_put_grocery_item_uncheck_reverses_created_row(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    _put(client, line["id"], {"checked": True})
+    rows = _pantry_rows(session, 1)
+    assert [(row.qty, row.listed, row.lastStocked) for row in rows] == [(2, True, today)]
+    assert len(_restock_records(session)) == 1
+    assert _put(client, line["id"], {"checked": False}).json()["checked"] is False
+    rows = _pantry_rows(session, 1)
+    # Archived, never deleted (invariant 5); lastStocked stays.
+    assert [(row.qty, row.listed, row.lastStocked) for row in rows] == [(0, False, today)]
+    assert _restock_records(session) == []
+
+
+def test_put_grocery_item_uncheck_reverses_listed_row(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    room_id = _seed_room(session)
+    _seed_pantry(session, 1, 1, STOCKED, room_id=room_id)
+    _put(client, line["id"], {"checked": True})
+    rows = _pantry_rows(session, 1)
+    assert [(row.qty, row.listed, row.lastStocked) for row in rows] == [(3, True, today)]
+    assert len(_restock_records(session)) == 1
+    _put(client, line["id"], {"checked": False})
+    rows = _pantry_rows(session, 1)
+    assert [(row.qty, row.listed, row.lastStocked, row.room_id) for row in rows] == [(1, True, STOCKED, room_id)]
+    assert _restock_records(session) == []
+
+
+def test_put_grocery_item_uncheck_reverses_archived_row(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    _seed_pantry(session, 1, 0.5, STOCKED, listed=False)
+    _put(client, line["id"], {"checked": True})
+    rows = _pantry_rows(session, 1)
+    assert [(row.qty, row.listed, row.lastStocked) for row in rows] == [(2, True, today)]
+    assert len(_restock_records(session)) == 1
+    _put(client, line["id"], {"checked": False})
+    rows = _pantry_rows(session, 1)
+    assert [(row.qty, row.listed, row.lastStocked) for row in rows] == [(0.5, False, STOCKED)]
+    assert _restock_records(session) == []
+
+
+def test_put_grocery_item_uncheck_without_record_leaves_pantry(client, session: Session, today: date):
+    _seed_product(client)
+    _seed_pantry(session, 1, 1, STOCKED)
+    line_id = _seed_generated_line(session, product_id=1, qty=2, checked=True)
+    assert _put(client, line_id, {"checked": False}).json()["checked"] is False
+    rows = _pantry_rows(session, 1)
+    assert [(row.qty, row.listed, row.lastStocked) for row in rows] == [(1, True, STOCKED)]
+
+
+def test_put_grocery_item_uncheck_after_manual_readd_leaves_pantry(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    _put(client, line["id"], {"checked": True})
+    readded = client.post("/grocery_item", json={"product_id": 1, "qty": 2})
+    assert readded.status_code == 200
+    assert readded.json()["checked"] is False
+    assert [(row.qty, row.listed) for row in _pantry_rows(session, 1)] == [(2, True)]
+    _put(client, line["id"], {"checked": False})
+    assert [(row.qty, row.listed) for row in _pantry_rows(session, 1)] == [(2, True)]
+
+
+def test_put_grocery_item_uncheck_after_stale_record_is_dropped(client, session: Session, today: date):
+    line = _ingredient_line_and_product(client)
+    _put(client, line["id"], {"checked": True, "restock_product_id": 1, "restockQty": 2})
+    assert [row.qty for row in _pantry_rows(session, 1)] == [2]
+    readded = client.post("/grocery_item", json={"ingredient_id": 1, "qty": 2, "unit": "ea"})
+    assert readded.status_code == 200
+    assert readded.json()["checked"] is False
+    _put(client, line["id"], {"checked": True})  # "Check off only"
+    _put(client, line["id"], {"checked": False})
+    assert [(row.qty, row.listed) for row in _pantry_rows(session, 1)] == [(2, True)]
+    assert _restock_records(session) == []
+
+
+def test_put_grocery_item_check_off_rolls_back_restock_on_commit_failure(
+    client, session: Session, monkeypatch: pytest.MonkeyPatch, today: date
+):
+    line = _product_line(client, qty=2)
+    original_commit = session.commit
+    calls = {"count": 0}
+
+    def failing_commit() -> None:
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise IntegrityError("stmt", {}, Exception("UNIQUE constraint failed"))
+        original_commit()
+
+    monkeypatch.setattr(session, "commit", failing_commit)
+    response = client.put(f"/grocery_item/{line['id']}", json={"checked": True})
+    assert response.status_code == 409
+    session.rollback()
+    session.expire_all()
+    stored = session.get(GroceryListItem, line["id"])
+    assert stored is not None
+    assert stored.checked is False
+    assert session.exec(select(PantryItem)).all() == []
+    assert _restock_records(session) == []
 
 
 def test_put_grocery_item_missing_id_returns_404(client):

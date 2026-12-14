@@ -235,6 +235,59 @@ def test_update_rejects_non_finite_qty():
     assert any(err["loc"] == ("qty",) for err in exc_info.value.errors())
 
 
+def test_update_accepts_restock_fields_with_checked_true():
+    update = GroceryListItemUpdate(checked=True, restock_product_id=3, restockQty=2)
+    assert update.restock_product_id == 3
+    assert update.restockQty == 2
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{"checked": True, "restock_product_id": 3}, {"checked": True, "restockQty": 2}],
+    ids=["product_without_qty", "qty_without_product"],
+)
+def test_update_restock_fields_must_come_together(payload: dict):
+    with pytest.raises(ValidationError) as exc_info:
+        GroceryListItemUpdate.model_validate(payload)
+    assert "restock_product_id and restockQty go together." in str(exc_info.value)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"restock_product_id": 3, "restockQty": 2},
+        {"checked": False, "restock_product_id": 3, "restockQty": 2},
+    ],
+    ids=["checked_absent", "checked_false"],
+)
+def test_update_restock_fields_need_checked_true(payload: dict):
+    with pytest.raises(ValidationError) as exc_info:
+        GroceryListItemUpdate.model_validate(payload)
+    assert "Restock fields need checked: true." in str(exc_info.value)
+
+
+@pytest.mark.parametrize("bad_qty", [0, -1], ids=["zero", "negative"])
+def test_update_rejects_non_positive_restock_qty(bad_qty: float):
+    with pytest.raises(ValidationError) as exc_info:
+        GroceryListItemUpdate.model_validate({"checked": True, "restock_product_id": 3, "restockQty": bad_qty})
+    assert any(err["loc"] == ("restockQty",) for err in exc_info.value.errors())
+
+
+@pytest.mark.parametrize("bad_qty", [float("inf"), float("nan")], ids=["inf", "nan"])
+def test_update_rejects_non_finite_restock_qty(bad_qty: float):
+    with pytest.raises(ValidationError) as exc_info:
+        GroceryListItemUpdate.model_validate({"checked": True, "restock_product_id": 3, "restockQty": bad_qty})
+    assert any(err["loc"] == ("restockQty",) for err in exc_info.value.errors())
+
+
+@pytest.mark.parametrize("field_name", ["restock_product_id", "restockQty"])
+def test_update_explicit_null_restock_field_raises(field_name: str):
+    payload = {"checked": True, "restock_product_id": 3, "restockQty": 2, field_name: None}
+    with pytest.raises(ValidationError) as exc_info:
+        GroceryListItemUpdate.model_validate(payload)
+    assert f"{field_name} cannot be null" in str(exc_info.value)
+
+
 @pytest.mark.parametrize("immutable_field", ["source", "product_id", "ingredient_id"])
 def test_update_model_has_no_immutable_fields(immutable_field: str):
     assert immutable_field not in GroceryListItemUpdate.model_fields
