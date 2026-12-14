@@ -54,10 +54,9 @@ Product-only pantry (#32). F11's list model and API (#39) and F29's recipe/meal-
 generation engine (#49), F19's store manager (#52), F20's product form with store assignment
 (#54), F13's Groceries tab (#56), F30's abbreviation + leftover UI (#58), F8's per-recipe
 ingredient substitutes (table and API, #60), F10's scan-to-attach barcode (#61) and F40's
-ingredient delete guard (#66) have landed; F14 remains, with F32 (product edit from the pantry
-row) building on F20, F33 (planner
-week selector) on F13, F34 (grocery line delete + qty edit) after F14, and F36 (clear a
-planned meal, replace on swap) alongside.
+ingredient delete guard (#66) have landed; F14 remains, with F32 (product edit from the
+pantry row) building on F20, F33 (planner week selector) on F13, F34 (grocery line delete +
+qty edit) after F14, and F36 (clear a planned meal, replace on swap) alongside.
 Phase 3 also holds the recipe-editing track: F38 (ingredient-line editor) → F37 (substitute
 swap UI) and F39 (instruction editor), with F41 (grocery substitute suggestions) after F37;
 deployment does not wait for it. Phase 4's household deployment is F16 (go-live at
@@ -302,8 +301,8 @@ does not carry substitutes, and `PUT /recipe/{id}` never touches ingredient line
 `DELETE /ingredient/{id}` is a 409 while any recipe line uses the ingredient as its main
 ingredient (checked before any write; the detail names the recipes, sorted by title, and
 nothing changes) or while a Product references it. An ingredient used only as a line's
-substitute still deletes, its substitute rows and grocery lines cascading. Recipe and meal-plan responses carry
-`abbreviation` and `leftover`; `PUT /recipe/{id}` returns 422 for an explicit null `title` or `recipe_kind_id`
+substitute still deletes, its substitute rows and grocery lines cascading. Recipe and
+meal-plan responses carry `abbreviation` and `leftover`; `PUT /recipe/{id}` returns 422 for an explicit null `title` or `recipe_kind_id`
 (null `abbreviation` clears it), and `PUT /meal_plan/{id}` returns 422 for an explicit null
 `leftover`. The grocery list has `GET /grocery_items/` (unchecked
 only unless `include_checked=true`), `POST /grocery_item` (an upsert: an existing line for
