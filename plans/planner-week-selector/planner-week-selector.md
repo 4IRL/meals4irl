@@ -188,7 +188,7 @@ one date rule.
 "Today" that re-renders at each local midnight, ported from chores-reaper without date-fns.
 
 **To-do:**
-- [ ] Red: create `frontend/hooks/__tests__/useMidnightClock.test.ts` (pattern:
+- [x] Red: create `frontend/hooks/__tests__/useMidnightClock.test.ts` (pattern:
   `useScanLoop.test.ts`'s setup, full `vi.useFakeTimers()` in `beforeEach`, `vi.useRealTimers()` in
   `afterEach`, `renderHook`). Cases: the initial value is the faked now
   (`vi.setSystemTime(new Date(2026, 11, 12, 14, 30))`); in its own test, call
@@ -204,7 +204,7 @@ one date rule.
   `pageshow` on `window` after moving the system time to the next day catches up too; unmount
   removes the listeners (spy on `document.removeEventListener` and see it called with
   `'visibilitychange'`; a `pageshow` after unmount changes nothing). Confirm it fails.
-- [ ] Green: `export const useMidnightClock = (): Date => { const [now, setNow] = useState(() => new Date()); useEffect(() => { const nowMs = Date.now(); const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime(); const timer = setTimeout(() => setNow(new Date()), Math.max(next - nowMs, 0)); return () => clearTimeout(timer); }, [now]); return now; };`
+- [x] Green: `export const useMidnightClock = (): Date => { const [now, setNow] = useState(() => new Date()); useEffect(() => { const nowMs = Date.now(); const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime(); const timer = setTimeout(() => setNow(new Date()), Math.max(next - nowMs, 0)); return () => clearTimeout(timer); }, [now]); return now; };`
   plus a second effect (DD-17), before the `return now;`:
   ```ts
   // A timer does not fire on time while the device sleeps, so re-read the date when the
@@ -222,6 +222,7 @@ one date rule.
   ```
   importing `toDateKey` from `@/lib/weeks` (step 1). Note in a comment that it is ported from
   chores-reaper's hook, plus the catch-up. Confirm the test passes. `npm run typecheck && npm run lint` stay clean.
+  Review triage: early timer fire under clock drift accepted (self-corrects; usePlannerWeek keys on the date string) (assumed: dd-policy, dd-261213-094)
 
 ### 3. Modal probe, idle-reset hook and CreateRecipeModal ARIA
 The 5-minute idle reset, ported from chores4irl, plus the DOM probe it skips on (DD-1).
