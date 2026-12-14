@@ -641,13 +641,13 @@ Keep the repo's own guidance current.
 Run the full suites to confirm nothing is broken:
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all tests pass (5 expected DailyNote skips)
-- [ ] Run `npm run test` and confirm all Vitest tests pass
-- [ ] Run `npm run typecheck && npm run lint` and confirm zero errors
-- [ ] Check these grep facts: `grep -n "checked: true"
+- [x] (COMPLETE 2026-12-13: 824 passed, 5 skipped) Run `cd backend && .venv/bin/pytest` and confirm all tests pass (5 expected DailyNote skips)
+- [x] (COMPLETE 2026-12-13: 46 files, 658 tests passed) Run `npm run test` and confirm all Vitest tests pass
+- [x] (COMPLETE 2026-12-13: 0 errors, 0 warnings; build clean apart from the chunk-size warning) Run `npm run typecheck && npm run lint` and confirm zero errors
+- [x] (COMPLETE 2026-12-13: _Groceries.tsx:200; models/pantry_restock.py, models/__init__.py, routers/grocery_items.py) Check these grep facts: `grep -n "checked: true"
   frontend/components/Groceries/_Groceries.tsx` still hits the check-off, and `grep -rn
   "pantryrestock\|PantryRestock" backend/models backend/routers` hits the model and the router
-- [ ] Investigate and fix any failures before marking the plan finished
+- [x] (COMPLETE 2026-12-13: no failures) Investigate and fix any failures before marking the plan finished
 
 ## Human checks (owner, at the merge gate; not executor boxes)
 `/run-feature`'s orchestrator quotes this section under 'Still needs you' in the Phase B
@@ -693,4 +693,4 @@ verification brief.
   container unit does not convert to the line's unit.
 
 ## Status
-finished: false
+finished: true
