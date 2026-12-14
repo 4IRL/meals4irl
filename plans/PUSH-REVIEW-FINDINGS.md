@@ -2,7 +2,7 @@
 
 The canonical list of deferred push-review findings, harvested by /compact-plans on 2026-10-18 from frozen plans in `completed/`.
 
-**Legend.** Each item carries a theme tag (`tests`, `types`, `cleanup`, `correctness`, `error-handling`, `security`, `docs`, `planning-docs`, `deps`, `ux`, `consistency`) and a severity tag (`major`, `minor`, `nit`; the review's own wording where it gives one, "(Optional)" → `nit`). Every item was verified against `main` on 2026-10-18. A ticked `- [x]` item is *resolved* (main already does it) or *obsolete* (the code or text it targets was removed or superseded), with the evidence inline; it is kept as a record, not as work. An unticked item is still open: *partly done* says what remains, *now decidable* means it waited on a feature that has since merged, and *repeat of above* marks a finding repeated across review rounds. Open at verification: 78 open + 8 partly done; 37 ticked (27 resolved, 10 obsolete). The sections for #35–#46 were harvested on 2026-11-17, and those for #48–#58 on 2026-12-09, from their frozen review records as they stood, without re-verifying them against `main` (items the 2026-12-09 sweep could settle from the plans alone are ticked with evidence).
+**Legend.** Each item carries a theme tag (`tests`, `types`, `cleanup`, `correctness`, `error-handling`, `security`, `docs`, `planning-docs`, `deps`, `ux`, `consistency`) and a severity tag (`major`, `minor`, `nit`; the review's own wording where it gives one, "(Optional)" → `nit`). Every item was verified against `main` on 2026-10-18. A ticked `- [x]` item is *resolved* (main already does it) or *obsolete* (the code or text it targets was removed or superseded), with the evidence inline; it is kept as a record, not as work. An unticked item is still open: *partly done* says what remains, *now decidable* means it waited on a feature that has since merged, and *repeat of above* marks a finding repeated across review rounds. Open at verification: 78 open + 8 partly done; 37 ticked (27 resolved, 10 obsolete). The sections for #35–#46 were harvested on 2026-11-17, those for #48–#58 on 2026-12-09, and those for #60–#69 on 2026-12-13, from their frozen review records as they stood, without re-verifying them against `main` (items the 2026-12-09 sweep could settle from the plans alone are ticked with evidence).
 
 ## Canonical recipe format + seeding — [#6](https://github.com/4IRL/meals4irl/pull/6) `95650f3`
 
@@ -389,7 +389,7 @@ Source: [push-review-feature-meal-leftovers-ui.md](completed/meal-leftovers-ui/r
 - [ ] `cleanup` `minor` **Compute the leftover target date once** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` (`offerLeftoverLunch`) — Build `const target = dayjs(dinnerDate).add(LEFTOVER_LUNCH_DAYS_AFTER_DINNER, 'day')` once and reuse it for the key, the lookup and the prompt text.
 - [ ] `cleanup` `minor` **Share the close-and-refetch tail in handleSubmit** — `frontend/components/MealPlanner/CreateRecipeModal/_CreateRecipeModal.tsx` — Branch only on the API call (update vs create) and run `setShowCreateRecipeModal(false)` + `await fetchRecipes()` once, keeping `onRecipeSaved` on the edit path and the pre-check on the create path.
 - [ ] `types` `nit` **(Optional) Make MealPlanCell's `leftover` prop required** — `frontend/components/MealPlanner/MealPlanGrid/MealPlanCell.tsx` — Drop the `?`/default since the grid always passes it; update `MealPlanCell.test.tsx` calls that omit it.
-- [ ] `ux` `minor` **Clear the leftover notice on week change** — `frontend/components/MealPlanner/_MealPlanner.tsx` — Call `setLeftoverError(null)` wherever the displayed week changes, once F33's week selector exists. Today `dateWeekStartsWith` has no setter in use, so this is moot until then. — *future: waits on F33 (week selector)*
+- [x] `ux` `minor` **Clear the leftover notice on week change** — `frontend/components/MealPlanner/_MealPlanner.tsx` — Call `setLeftoverError(null)` wherever the displayed week changes, once F33's week selector exists. Today `dateWeekStartsWith` has no setter in use, so this is moot until then. — *future: waits on F33 (week selector)* — *resolved in F33 (#69): `_MealPlanner.tsx`'s week-change effect calls `setLeftoverError(null)`*
 - [ ] `ux` `nit` **Name the users whose lunch failed (optional)** — `APIFunctions.tsx` — Have `offerLeftoverLunch` return the failed user ids, and name them in the notice via `nameOf`.
 - [x] `planning-docs` `minor` **Update F30's Expected end state at fold-back**: `plans/META-PLAN.md`. Replace "through window.confirm" with the in-app `LeftoverOfferDialog` (per-user checkboxes) and note the shared `ConfirmDialog`. — *resolved in the F30 fold-back (c719687): the Baseline describes LeftoverOfferDialog and ConfirmDialog, invariant 14*
 - [ ] `tests` `minor` **Add loading and double-submit integration tests**: `__tests__/MealPlanner.test.tsx`, `Pantry/__tests__/Pantry.test.tsx`, `ScanModal/__tests__/ScanModal.test.tsx`. With a pending PUT or POST, assert that confirm, cancel and the checkboxes are disabled and that a second click doesn't send a second write.
@@ -398,3 +398,102 @@ Source: [push-review-feature-meal-leftovers-ui.md](completed/meal-leftovers-ui/r
 - [ ] `types` `nit` **Tighten the leftover types (optional)**: `APIFunctions.tsx`, `_MealPlannerStates.tsx`.
 - [ ] `cleanup` `minor` **Trim LeftoverOfferDialog**: `LeftoverOfferDialog.tsx`, `_MealPlanner.tsx`.
 - [ ] `consistency` `nit` **Share the primary-button style (optional)**: `shared/ConfirmDialog.tsx`, `shared/SubmitButton.tsx`, `shared/formStyles.ts`. Give `SubmitButton` a `type` prop, or put the class string in a shared constant.
+
+## F8 Ingredient substitutes — [#60](https://github.com/4IRL/meals4irl/pull/60) `dbd30de`
+
+Source: [push-review-feature-ingredient-substitutes.md](completed/ingredient-substitutes/reviews/push-review-feature-ingredient-substitutes.md)
+
+- [ ] `tests` `minor` **Pin the integrity-detail fallback text** — `backend/tests/test_ingredient_substitutes_router.py` — Add a unit test that calls `routers.ingredients._substitute_integrity_detail` with an `IntegrityError` whose `orig` reads like a CHECK violation (e.g. `sqlite3.IntegrityError("CHECK constraint failed: ck_ingredientsubstitute_not_self")`) and asserts it returns "Database integrity constraint violated." Optional, defensive branch.
+- [ ] `tests` `minor` **Test the no-merge path with the substitute table present** — `backend/tests/test_rebuild_recipe_mealplan_tables.py` — Create `recipeingredientsubstitute` with rows, run the rebuild on a database without duplicate titles, and assert the rows are unchanged and no "deleted … substitute rows" line is printed.
+- [ ] `cleanup` `nit` **Extract `table_exists` only when a second script needs it** — `backend/scripts/rebuild_recipe_mealplan_tables.py` — No change now; tick when confirmed.
+- [ ] `correctness` `minor` **Reject non-finite qty and bound unit** — `backend/models/recipe_ingredient_substitute.py`, `backend/models/recipe_ingredient.py` — Add `allow_inf_nan=False` on `qty` and a `max_length` on `unit` for both the substitute and the recipe line together, in a follow-up so the two stay consistent. (follow-up, with recipe lines)
+- [ ] `tests` `minor` **Tighten nested-substitute tests** — `backend/tests/test_recipe_nested_substitutes.py` — Add a POST /recipe case with substitutes plus an instruction `ref` to the same line (assert `ri_id` and substitute rows); add a parametrized wrong-typed nested `qty`/`unit` → 422 with nothing written; put the invalid substitute on the second line in one 422 test.
+- [ ] `cleanup` `minor` **Tidy create_line_substitute and constants** — `backend/routers/recipes.py` — Use `amount = RecipeIngredientSubstituteCreate() if amount is None else amount`; reword the "here only" comment to name both routes; move `SELF_SUBSTITUTE_DETAIL` and `DUPLICATE_NESTED_SUBSTITUTE_DETAIL` under `router = ...`.
+- [ ] `ux` `nit` **Name the offending line in nested 422s (optional)** — `backend/routers/recipes.py` (`_validate_nested_substitutes`) — Append the line's index or `ingredient_id` to the detail; revisit the 409 text if dd-261209-061 is overturned.
+- [ ] `tests` `nit` **Assert the line_id description (optional)** — `backend/tests/test_recipe_ingredient_substitutes_router.py` — Read `/openapi.json` and check that the `line_id` parameter has a description on the three substitute routes.
+
+## F10 Attach barcode — [#61](https://github.com/4IRL/meals4irl/pull/61) `06fd9f0`
+
+Source: [push-review-feature-attach-barcode.md](completed/attach-barcode/reviews/push-review-feature-attach-barcode.md)
+
+- [ ] `cleanup` `nit` **Remove the restating JSX comments** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — delete `{/* Header */}` and `{/* Body */}`, which only restate the markup.
+- [ ] `tests` `minor` **Add an unmount-mid-save test for the modal** — `frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx` — unmount while `updateProduct` (and, separately, the 409 owner lookup) is pending, then resolve or reject it; assert `onClose` and `refreshPantry` are not called and no error is logged.
+- [x] `tests` `minor` **Add an unmount-mid-add test for Pantry** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — unmount while `addToGroceryList`'s request is pending, then reject it; assert no further grocery calls happen. — *resolved in F32 (#67): `Pantry.test.tsx` "skips the grocery reload when the add settles after unmount"*
+- [ ] `cleanup` `nit` **Consider simplifying `attach()` control flow** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — e.g. put the success path inside `try` after the await, so the catch needs no early `return`. Keep the `finally` that releases `saving`.
+- [ ] `cleanup` `nit` **Consider dropping the `mountedRef` guards** — `frontend/components/Pantry/AttachBarcodeModal.tsx`, `frontend/components/Pantry/_Pantry.tsx` — React 18+ makes a setState after unmount a no-op. Keep them if consistency with `_Groceries.tsx` matters more (the plan chose that pattern on purpose).
+- [ ] `cleanup` `nit` **Leave `groceryLoading` as is, or reconsider it** — `frontend/components/Pantry/_Pantry.tsx` — it was folded in from #56's findings on purpose. No action unless the Retry UX changes.
+- [ ] `tests` `minor` **Add a rollback test for `move_barcode`** — `backend/tests/test_products_router.py` — Make the target's commit raise `IntegrityError` (monkeypatch `session.commit`). Assert a 409, and assert that the previous owner still has its barcode.
+- [ ] `tests` `minor` **Add move edge-case tests** — `backend/tests/test_products_router.py` — Move barcode B onto a target that holds barcode A, and assert the final barcode and format. Move with `format` omitted, and assert the format is null.
+- [ ] `tests` `minor` **Add a Move 409 test** — `frontend/components/Pantry/__tests__/AttachBarcodeModal.test.tsx` — Reject `moveBarcode` with `APIError` 409. Assert that the "Could not move barcode" text shows and the modal stays open.
+- [ ] `planning-docs` `nit` **Drop plan IDs from code comments** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — Remove the `U14`/`DD-18` references, keeping only the "why".
+- [ ] `cleanup` `nit` **Consider a shared owner-lookup helper** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — Optional: have the scan-time effect and the 409 branch share `lookupOwner(code)`.
+- [ ] `ux` `nit` **Consider a soft warning when the scan-time lookup fails** — `frontend/components/Pantry/AttachBarcodeModal.tsx` — Optional. Attach's 409 path already covers it.
+- [ ] `cleanup` `nit` **Leave `move_barcode`'s scaffolding duplication as is** — `backend/routers/products.py` — No action unless a third endpoint needs it.
+
+## META-PLAN reconcile 2026-12-10 — [#64](https://github.com/4IRL/meals4irl/pull/64) `5bbcb56`
+
+Source: [push-review-docs-reconcile-meta-plan-261210.md](completed/reconcile-meta-plan-261210/reviews/push-review-docs-reconcile-meta-plan-261210.md)
+
+- [ ] `planning-docs` `minor` **Name the save F37's failure test covers** — `plans/META-PLAN.md` F37 — settle at F37's planning, with its risk (b).
+
+## Sandbox settings, gitignore, vitest pin — [#65](https://github.com/4IRL/meals4irl/pull/65) `d7ed1b4`
+
+Source: [push-review-chore-sandbox-gitignore-npm.md](completed/sandbox-gitignore-npm/reviews/push-review-chore-sandbox-gitignore-npm.md)
+
+- [ ] `security` `minor` **Decide whether `/tmp` is needed in `allowWrite`** — `.claude/settings.json` — drop it if `$TMPDIR` covers worktree commits.
+- [ ] `docs` `nit` **Note the machine-specific `.git` path** — `CLAUDE.md` — one line saying `allowWrite` names this checkout's absolute path and must change if the repo moves (or accept as is: single-owner repo).
+- [ ] `planning-docs` `minor` **Reword the sandbox item in META-PLAN's *Assumptions to revisit*** — `plans/META-PLAN.md` — say the block is now tracked, at the next fold-back.
+- [ ] `cleanup` `nit` **Remove any pre-existing `.claude/settings.json` in other checkouts before they pull this** — none today; applies to worktrees cut before the merge.
+
+## F40 Ingredient delete guard — [#66](https://github.com/4IRL/meals4irl/pull/66) `169fb58`
+
+Source: [push-review-feature-ingredient-delete-guard.md](completed/ingredient-delete-guard/reviews/push-review-feature-ingredient-delete-guard.md)
+
+- [ ] `cleanup` `nit` **Move test helpers to the top** — `backend/tests/test_ingredients_router.py` — Move `_create_recipe_kind` and `_post_recipe` above the first test, next to the imports.
+- [ ] `tests` `nit` **Optionally share the expected 409 detail** — `backend/tests/test_ingredients_router.py` — A small helper building the expected detail from titles; keep literals if preferred.
+- [ ] `ux` `minor` **Revisit the 409 wording when F38 ships** — `backend/routers/ingredients.py` `delete_ingredient` — "Replace it on those recipes" becomes actionable only with F38; consider "Remove it from those recipes" until then.
+
+## F32 Pantry-row product edit — [#67](https://github.com/4IRL/meals4irl/pull/67) `22074b6`
+
+Source: [push-review-feature-pantry-row-product-edit.md](completed/pantry-row-product-edit/reviews/push-review-feature-pantry-row-product-edit.md)
+
+- [ ] `ux` `minor` **Verify Escape with the Ingredient popup open** — `frontend/components/Pantry/EditPantryItemModal.tsx` — in a browser, open the Ingredient list and press Escape; if the modal closes, skip the window handler when `event.defaultPrevented` or the target is an expanded combobox.
+- [ ] `tests` `minor` **Add pantry-PUT-failure-with-product-change test** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — change the store, make `updatePantry` reject, assert "Could not update pantry item: …", `updateProduct` not called, no "saved" note.
+- [ ] `tests` `minor` **Add Save-while-stores-failed test** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — with `getStores` rejecting, edit qty, Save; assert `updatePantry` called and `updateProduct` not.
+- [ ] `cleanup` `nit` **Tidy comments** — `EditPantryItemModal.tsx` (drop "(U6/U9)", re-wrap header comment), `_ScanModal.tsx` (shorten the comment above `resolveIngredient` to a pointer to `resolveIngredientLink`).
+- [ ] `cleanup` `nit` **Inline the `resolveIngredient` wrapper (optional)** — `frontend/components/Pantry/ScanModal/_ScanModal.tsx` — call `resolveIngredientLink(link, progress, ingredientDeps)` directly and delete the wrapper.
+- [ ] `consistency` `nit` **Consider moving `ProductEditFields.tsx` (optional)** — out of `Pantry/ScanModal/` to `components/Pantry/` now that two modals share it.
+- [ ] `types` `nit` **Consider renaming `SaveProgress.failedStep` → `failedMessage` (optional)** — `frontend/lib/productSave.ts` and its callers.
+- [ ] `tests` `nit` **Add bare-click backdrop test (optional)** — `frontend/components/Pantry/__tests__/Pantry.test.tsx` — fire `click` on the backdrop with no `mouseDown`; assert the modal stays open.
+- [ ] `ux` `minor` **Consider the same drag fix for ConfirmDialog and AttachBarcodeModal (follow-up)** — `frontend/components/ConfirmDialog.tsx`, `frontend/components/Pantry/AttachBarcodeModal.tsx`.
+
+## F14 Restock on check-off — [#68](https://github.com/4IRL/meals4irl/pull/68) `05e91d9`
+
+Source: [push-review-feature-grocery-restock.md](completed/grocery-restock/reviews/push-review-feature-grocery-restock.md)
+
+- [ ] `cleanup` `minor` **Drop the unused `room_id` from `StockRowState` and `RestockPlan`** — `backend/services/pantry_restock.py`, `backend/tests/test_pantry_restock.py` — Remove the field, or have the router's create branch read `plan.room_id`.
+- [ ] `cleanup` `minor` **Unify the PantryRestock lookup** — `backend/routers/grocery_items.py` — Use one helper that returns `.first()` for the UNIQUE `grocery_item_id` in both `_drop_restock_record` and `_reverse_restock`.
+- [ ] `docs` `nit` **Rewrap `plan_reversal`'s docstring** — `backend/services/pantry_restock.py` — Hard-wrap the overlong "A created row is archived…" line.
+- [ ] `error-handling` `minor` **Replace the bare asserts on pantry-row lookups** — `backend/routers/grocery_items.py` (`_restock`, `_reverse_restock`) — Raise an HTTPException or a clear RuntimeError that names the ids, instead of `assert`.
+- [ ] `error-handling` `minor` **Name the restock product in the 409 detail** — `backend/routers/grocery_items.py` — Return something like "Restock product does not exist." for an unknown `restock_product_id`.
+- [ ] `correctness` `minor` **Decide whether to check the restock Product against the line's ingredient** — `backend/routers/grocery_items.py` — Either reject a Product whose `ingredient_id` differs from the line's, or document that any Product is allowed (the dialog lets you search all Products).
+- [ ] `ux` `nit` **Consider signalling ignored restock fields** — `backend/routers/grocery_items.py` — Restock fields sent on an already-checked line currently return a 200 with no effect (by spec). Optionally log the case, or document it in the API comment.
+- [ ] `planning-docs` `nit` **Drop the plan-ID references from the DD-2 comments** — `backend/routers/grocery_items.py` (`create_grocery_item`, `_apply_plan`) — Reword the comments without "DD-2".
+- [ ] `tests` `minor` **Add a stale-record-on-another-line test** — `backend/tests/test_grocery_items_router.py` — Check off two lines that restock the same Product, Undo one, and assert that only its qty is reversed.
+- [ ] `types` `nit` **Consider tightening `RestockPlan`** — `backend/services/pantry_restock.py` — Use a discriminated union (create vs update) so an update always carries a `pantry_item_id`.
+- [ ] `cleanup` `nit` **Consider simplifying the dialog callbacks** — `frontend/components/Groceries/_Groceries.tsx`, `frontend/components/Pantry/ScanModal/ProductCreateForm.tsx` — Consolidate the check-off callbacks, and drop the placeholder pantry fields when `includePantryEntry` is false.
+- [ ] `planning-docs` `nit` **Trim the claim comment** — `backend/routers/grocery_items.py` (`update_grocery_item`) — Drop the dd-ledger id and the overturn history. Keep the explanations of "before apply_update dirties the instance" and rowcount.
+- [ ] `tests` `minor` **Add a lost-race test for an ingredient line** — `backend/tests/test_grocery_items_router.py` — Repeat the race test on an ingredient line with `restock_product_id` and `restockQty`, and assert 200 with no second restock.
+- [ ] `correctness` `minor` **Consider `BEGIN IMMEDIATE` or a busy timeout for the check-off** — `backend/database.py` — If true concurrent writers ever surface "database is locked" 500s, set a SQLite busy timeout so the loser waits and matches 0 rows.
+
+## F33 Planner week selector — [#69](https://github.com/4IRL/meals4irl/pull/69) `93e3b11`
+
+Source: [push-review-feature-planner-week-selector.md](completed/planner-week-selector/reviews/push-review-feature-planner-week-selector.md)
+
+- [ ] `cleanup` `minor` **Remove the duplicate focus path on "This week"** — `frontend/components/MealPlanner/_MealPlanner.tsx` — Drop the explicit `nextWeekButtonRef.current?.focus()` from the "This week" `onClick`, and its comment, so the ref callback and layout effect are the only handoff. If a browser where a click doesn't focus the button (Safari) needs it, keep it with a one-line note instead. Keep the existing "This week … focus" tests green.
+- [ ] `tests` `minor` **Add a planner test for leftover confirm across a week change** — `frontend/components/MealPlanner/__tests__/MealPlanner.test.tsx` — Open a leftover offer, change week, confirm, and assert the reload fetches the selected week.
+- [ ] `tests` `minor` **Add a grid day-label case across 1 January** — `frontend/components/MealPlanner/MealPlanGrid/__tests__/MealPlanGrid.test.tsx` — Render a week starting 27 Dec 2026 (local) and assert the labels 12/27 … 1/2.
+- [ ] `consistency` `nit` **Move the short-date format into `lib/weeks.ts`** — `frontend/lib/weeks.ts`, `frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx` — Add `formatShortDate(date)` (`M/D`) with a unit test and use it in the grid instead of the inline dayjs call.
+- [ ] `types` `nit` **Decide whether `PlannerWeek.offset` stays public** — `frontend/hooks/usePlannerWeek.ts` and its tests — Either drop `offset` from the type and assert on `start`/`isCurrent` in the tests, or keep it as a test-observable value (the M4I test stub renders it).
+- [ ] `cleanup` `nit` **Optionally extract the loader and focus handoff into hooks** — `frontend/components/MealPlanner/_MealPlanner.tsx` — Move the sequence-guarded loader (`fetchSeqRef`, `loadMealPlans`, `weekRef`, `reloadMealPlans`) and the This-week focus handoff into small hooks to shrink the component.
+- [ ] `ux` `nit` **Consider naming the week in the leftover-failure notice** — `frontend/components/MealPlanner/_MealPlannerFunctions/APIFunctions.tsx` — When `!isWeekCurrent()`, the notice for the old week's leftover lunches still shows (by design). Optionally include that week's date range in the message.

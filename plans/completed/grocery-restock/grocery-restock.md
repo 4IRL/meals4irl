@@ -1,3 +1,6 @@
+> **STATUS: Merged** `05e91d9` (#68). Frozen — historical record, do not edit.
+> **Outcome:** Shipped F14: check-off restocks the pantry and its Undo reverses it exactly through `pantryrestock`; ingredient lines ask through `RestockDialog`; a conditional UPDATE guards the two-device race (overturned at the merge gate). The contract later features rely on is META-PLAN's F14 entry.
+
 # Restock on check-off (F14)
 
 ## Summary

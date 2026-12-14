@@ -1,3 +1,6 @@
+> **STATUS: Merged** `22074b6` (#67). Frozen — historical record, do not edit.
+> **Outcome:** Shipped F32: the pantry row's Edit modal also edits the Product's store and ingredient, with one Save (pantry PUT, then `saveProductLinks`), through the shared `useProductEditFields`, `ProductEditFields` and `lib/productSave.ts`.
+
 # Pantry row product edit (F32)
 
 ## Summary
