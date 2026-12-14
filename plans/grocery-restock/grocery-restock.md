@@ -624,16 +624,16 @@ Make room-less purchases easy to find.
 Keep the repo's own guidance current.
 
 **To-do:**
-- [ ] In `CLAUDE.md` § Backend architecture, add one bullet: **Restock on check-off:** a
+- [x] (COMPLETE 2026-12-13) In `CLAUDE.md` § Backend architecture, add one bullet: **Restock on check-off:** a
   false→true `checked` PUT restocks the pantry in the same commit (`services/pantry_restock.py`,
   the most recently stocked row, an archived row restored with the bought qty, else a new
   room-less row). An ingredient line restocks only with `restock_product_id` + `restockQty`. The
   `pantryrestock` record lets a true→false PUT reverse it exactly. A generate reset and a manual
   re-add uncheck without reversing.
-- [ ] In `CLAUDE.md` § Backend architecture's **Layout** bullet, add `pantry restock
+- [x] In `CLAUDE.md` § Backend architecture's **Layout** bullet, add `pantry restock
   (`pantry_restock.py`, check-off restock and Undo reversal)` to the `services/` list, after
   grocery generation.
-- [ ] In `CLAUDE.md` § Frontend architecture, extend the Groceries tab sentence with the
+- [x] In `CLAUDE.md` § Frontend architecture, extend the Groceries tab sentence with the
   ingredient-line restock dialog (`Groceries/RestockDialog.tsx`).
 
 ### 10. Verify All Tests Pass
