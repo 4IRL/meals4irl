@@ -603,7 +603,7 @@ Open a picker for ingredient lines, and say when stock was added.
 Make room-less purchases easy to find.
 
 **To-do:**
-- [ ] Red: in `frontend/components/Pantry/__tests__/Pantry.test.tsx` ("Pantry room column and
+- [x] Red: in `frontend/components/Pantry/__tests__/Pantry.test.tsx` ("Pantry room column and
   filter"), change the `(unassigned)` test to assert an option named `No room (1)` and select it
   (the default mock lists `sauceItem` in room 2 and `beansItem` with `room_id: null`). Add a test
   that overrides `getPantryItems` so `include_unlisted` also returns
@@ -614,11 +614,11 @@ Make room-less purchases easy to find.
   `updatePantry` resolving `{ ...beansItem, listed: false }` and the next `getPantryItems`
   resolving `[sauceItem]`, then assert the option reads `No room (0)`. Run
   `npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx` and confirm they fail.
-- [ ] Green: in `_Pantry.tsx`, compute `const noRoomCount = pantry.filter(item =>
+- [x] Green (COMPLETE 2026-12-13): in `_Pantry.tsx`, compute `const noRoomCount = pantry.filter(item =>
   item.listed && item.room_id == null).length` and render the option as
   `<option value={UNASSIGNED}>No room ({noRoomCount})</option>`. Update the comment above
   `UNASSIGNED`. The value stays `'unassigned'` and the filter logic is unchanged.
-- [ ] Run `npx vitest run frontend/components/Pantry && npm run typecheck && npm run lint`.
+- [x] Run `npx vitest run frontend/components/Pantry && npm run typecheck && npm run lint`.
 
 ### 9. Docs
 Keep the repo's own guidance current.

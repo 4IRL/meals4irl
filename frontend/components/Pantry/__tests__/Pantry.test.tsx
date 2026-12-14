@@ -244,15 +244,47 @@ describe('Pantry room column and filter', () => {
         expect(screen.getByText('—')).toBeInTheDocument();
     });
 
-    it('filters to unassigned items via the (unassigned) option', async () => {
+    it('filters to room-less items via the No room (N) option', async () => {
         await renderPantry();
 
+        const noRoomOption = screen.getByRole('option', { name: 'No room (1)' }) as HTMLOptionElement;
         fireEvent.change(screen.getByLabelText('Filter by room'), {
-            target: { value: 'unassigned' }
+            target: { value: noRoomOption.value }
         });
 
         expect(screen.getByText('Black Beans')).toBeInTheDocument();
         expect(screen.queryByText('Ragu Sauce')).not.toBeInTheDocument();
+    });
+
+    it('counts only listed room-less rows when archived rows are shown', async () => {
+        const archivedNoRoomItem: PantryItem = { ...archivedItem, id: 16, room_id: null };
+        mockedPantry.getPantryItems.mockImplementation(async filters =>
+            filters?.include_unlisted
+                ? [sauceItem, beansItem, archivedNoRoomItem]
+                : [sauceItem, beansItem]
+        );
+        await renderPantry();
+
+        fireEvent.click(screen.getByRole('button', { name: /Show archived/i }));
+        await screen.findByRole('button', { name: /Restore/i });
+
+        expect(screen.getByRole('option', { name: 'No room (1)' })).toBeInTheDocument();
+    });
+
+    it('updates the No room count after a refetch drops a room-less row', async () => {
+        mockedPantry.updatePantry.mockResolvedValue({ ...beansItem, listed: false });
+        await renderPantry();
+        expect(screen.getByRole('option', { name: 'No room (1)' })).toBeInTheDocument();
+
+        mockedPantry.getPantryItems.mockResolvedValue([sauceItem]);
+        const beansRow = screen.getByText('Black Beans').parentElement as HTMLElement;
+        fireEvent.click(within(beansRow).getByLabelText('Archive item'));
+        fireEvent.click(screen.getByRole('button', { name: 'Archive' }));
+
+        await waitFor(() =>
+            expect(mockedPantry.updatePantry).toHaveBeenCalledWith(12, { listed: false })
+        );
+        expect(await screen.findByRole('option', { name: 'No room (0)' })).toBeInTheDocument();
     });
 
     it('filters to a specific room by id', async () => {
