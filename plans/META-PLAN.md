@@ -51,7 +51,8 @@ ROADMAP Phase 3 is active, and its grocery chain is closed: F11's list model (#3
 generation engine (#49), F13's Groceries tab (#56) and F14's restock on check-off (#68), on
 the catalog reshape (F18 #30, F7 #32, F19 #52, F20 #54), with F29 (#42), F31 (#46), F30
 (#58), F8 (#60), F10 (#61), F40 (#66), F32 (#67) and F33 (#69) alongside. Phase 3 still
-holds F34 (grocery line delete + qty edit) and F36 (clear a planned meal, replace on swap),
+holds F34 (grocery line delete + qty edit), F36 (clear a planned meal, replace on swap)
+and F43 (a distinct default store color),
 and the recipe-editing track: F38 (ingredient-line editor) → F37 (substitute swap UI) and F39
 (instruction editor), with F41 (grocery substitute suggestions) after F37. Phase 4's household
 deployment is F16 (go-live at `meals.milarachi.app`) → F42 (login, public access) and F17
@@ -95,7 +96,7 @@ fold-back.
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F43`
+**Next F-ID:** `F44`
 
 **Superseded, never built:** F2–F5 (the per-week grocery chain, added 2026-10-10) were
 superseded on 2026-10-13 by the owner's grocery v3 redesign and are replaced by F11–F14
@@ -123,6 +124,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F39** (added 2026-12-10): Recipe instruction editor, split from F38's intake: add, change, reorder and remove a recipe's instruction steps, with their ingredient references, in create and edit.
 - [ ] **F41** (added 2026-12-10): Grocery generation uses substitutes. (intake decisions 2026-12-10: suggest only: generation still adds the main ingredient, and a notice says when the pantry holds a substitute for that recipe line; the user decides whether to skip buying. Phase 3, after the recipe editing features.)
 - [ ] **F42** (added 2026-12-10): Capture the need to add login. Likely we can implement a similar Cloudflare methodology as `chores4irl`, serving only to authorized users. (intake decisions 2026-12-10: meals.milarachi.app becomes reachable from any browser through a Cloudflare Tunnel, with Cloudflare Access sign-in in front, and the app stays on the household server; sign-in is a gate only, not linked to the app's users; Phase 4, after F16. Login does not fix the Vite dev server serving the database files, since `dev:lan` traffic never passes through Cloudflare; F16 ends that.)
+- [ ] **F43** (added 2026-12-13): default selected color should update to one that does not match an already-existing store color after the user adds a store. No two stores should have the same color unless the user explicitly re-assigns it to the same color. (intake decisions 2026-12-13: the default comes from a fixed palette of visually distinct colors, the first one no store uses, with a generated distinct hue once the palette runs out; it applies on load and after every add or delete, not only after an add; a color the user explicitly picks that another store already uses is allowed, with a non-blocking hint naming that store; no backend uniqueness rule. Phase 3, effort S.)
 
 ---
 
@@ -139,18 +141,19 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | 7 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
 | 8 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
 | 9 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
-| 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 11 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
-| 12 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 13 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
-| 14 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 15 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 16 | **F22** — Permanent founding user | M | — | 6 |
-| 17 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 18 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 19 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 10 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
+| 11 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 12 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
+| 13 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 14 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
+| 15 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 16 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 17 | **F22** — Permanent founding user | M | — | 6 |
+| 18 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 19 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 20 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
 
-**Effort tally (remaining).** 39 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 40 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -189,6 +192,7 @@ not on every reconcile.
 | **F39 — Recipe instruction editor** | pending | `feature/recipe-instruction-editor` | — |
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
+| **F43 — Distinct default store color** | pending | `feature/store-color-default` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -1828,6 +1832,62 @@ cookie, so check that another site cannot trigger writes.
 
 ---
 
+## F43 — Distinct default store color · Phase 3 · Effort S · (added 2026-12-13)
+
+**Goal.** The Utils tab's store manager pre-selects a color no existing store uses, so two
+stores share a color only when the user picks it on purpose
+([Feature list](#feature-list-intake-record)). Today `StoreManager.tsx` starts the create
+row at the fixed `DEFAULT_STORE_COLOR` (`#2e7d32`) and keeps the last color after an add
+("so several stores can be added in one shade"), so a second store added without touching
+the picker gets the same green. Owner decisions, 2026-12-13: the default is the first color
+of a fixed palette of visually distinct colors that no store uses, falling back to a
+generated distinct hue once the palette runs out; it is recomputed on load and after every
+add or delete; an explicitly picked duplicate (create or edit) is allowed with a
+non-blocking hint naming the store that already uses it; no backend rule.
+
+**Rank rationale.** Phase 3 catalog polish: store colors tag stores wherever they are shown
+(the Groceries tab's store filter and order read stores from F19). Small, frontend-only and
+free-floating, so it runs in a worktree beside anything that does not edit
+`Utils/StoreManager.tsx`, without moving ★FOCUS.
+
+**Dependencies.** None.
+
+**Sizing.** unscored (intake estimate S); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -n "DEFAULT_STORE_COLOR\|Keep the color" frontend/components/Utils/StoreManager.tsx`
+  hits the constant, both `useState` initialisers and the keep-the-color comment in
+  `handleCreate`.
+- `backend/models/store.py` validates `color` as `#rrggbb` (either case) with no uniqueness
+  rule; the live `store` table may hold colors in either case (Deferred follow-ups: color case
+  is not normalized).
+
+**Expected end state** (repo-checkable):
+- A pure helper (in `frontend/lib/`, or beside the component) takes the existing store
+  colors and returns the first palette color none of them uses, comparing case-insensitively;
+  past the palette it returns a generated color distinct from every existing one. Vitest
+  covers empty input, a used first entry, mixed-case matches and an exhausted palette.
+- The create row's color is that helper's answer once stores load, after each successful add
+  and after each delete; a color the user has picked in the create row is not overwritten
+  while they are still typing the name (only a completed add or a delete resets it).
+- Picking, in the create row or an edit row, a color another store uses (case-insensitively;
+  in edit, a store other than the one being edited) shows a non-blocking hint naming that
+  store; saving still works, and the hint clears when the color changes to an unused one.
+- No backend, model or schema change; `StoreManager` Vitest covers the post-add default,
+  the on-load default with an existing store on the first palette color, and the duplicate
+  hint in create and edit. All suites green.
+
+**Test-suite deltas.** Helper unit tests; `StoreManager.test.tsx` cases for the default
+after load/add/delete and the duplicate hint.
+
+**Open risks / decisions.** (a) The palette itself: about 8–12 colors that read on the dark
+Utils surface and stay distinguishable as small swatches; whether `#2e7d32` stays first.
+(b) Whether the hint is inline text under the picker or a tooltip (it must be readable on a
+phone). (c) Whether a delete should reset a create-row color the user picked by hand
+(the expected end state says yes; revisit if it feels wrong in use).
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
@@ -1839,6 +1899,7 @@ Recipes:        F38 ──┬─► F37 ··► F41                (Phase 3, aft
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
 Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
 Users:          F22                                  (independent; Phase 6, runnable anytime)
+Stores:         F43                                  (independent; Phase 3, runnable anytime; F19 #52 merged)
 Deployment:     F16 ──► F17                          (Phase 4; ext. gate: homelab step 1 live; F14 merged, #68)
                 F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
                 F16 ──► F42                          (login; cond: public-tier hosting decision + Cloudflare Tunnel)
@@ -1851,7 +1912,7 @@ Ingestion:    ★ F23 ──► F24 ──┬─► F25 (text; cond: Anthropic A
 
 - **Hard chains:** F16 → {F17, F42}; F38 → {F37, F39};
   F23 → F24 → {F25, F26, F27, F28}.
-- **Soft preferences:** F15, F21, F22, F36 and F38 are free-floating and can run in a
+- **Soft preferences:** F15, F21, F22, F36, F38 and F43 are free-floating and can run in a
   worktree beside the ingestion chain. F41 prefers F37 first (recipes need substitutes), and
   F24 prefers F38 and F39 first (their editors). F23 has no prerequisites and is ★FOCUS
   ahead of Phase 4 (owner, 2026-12-13); F26–F28 prefer F25 first, for its Claude client. F35
