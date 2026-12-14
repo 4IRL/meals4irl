@@ -128,7 +128,9 @@ From the same review file, pass 2:
 - **P2-DD-7 (dd-261213-082):** `min-h-12` tap targets get class assertions.
 - **P2-DD-8 (user, dd-261213-083):** every *Human checks* command that names the worktree's
   database uses its absolute path.
-- **P2-DD-9 (dd-261213-084):** a two-device check-off race is accepted with no guard (C12).
+- **P2-DD-9 (user, overturned at review; was assumed dd-261213-084):** the two-device check-off
+  race is guarded: the false→true transition is a conditional `UPDATE … WHERE checked=0`, and
+  only the request whose UPDATE matches the row (rowcount 1) restocks.
 - **P2-DD-10 (user, dd-261213-085):** `/run-feature`'s orchestrator quotes *Human checks* in the
   merge-gate verification brief.
 
@@ -174,9 +176,12 @@ From the same review file, pass 3:
 - A pantry edit made between check-off and Undo is kept where the formula allows (the subtraction
   applies to the current qty). This is a same-user edge inside the 15 s window and is accepted
   as a prose note: no guard.
-- Two devices checking off the same line within the same instant may both restock, and the
-  second's check-off replaces the first's Undo record. This is accepted with no guard (C12): a
-  manual pantry edit recovers.
+- Two devices checking off the same line within the same instant restock once. The PUT claims
+  the false→true transition with a conditional `UPDATE grocerylistitem SET checked=1 WHERE id=:id
+  AND checked=0` inside its single commit, and restocks (dropping any stale record first) only
+  when that UPDATE matches the row (rowcount 1). A request whose UPDATE matches 0 rows lost the
+  race: it is no transition, so it neither restocks nor replaces the first request's Undo
+  record, still applies the PUT's other fields and returns 200.
 
 ## Steps
 

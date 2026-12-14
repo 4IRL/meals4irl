@@ -390,7 +390,7 @@ Recounted from the pass-2 JSON: the counts match. Anchor lint on the snapshot: 0
 | 2 | Conditional `UPDATE … WHERE checked=0`, restock only on rowcount 1 | more router code for a sub-second race |
 
 **Labels:** kind=dd category=approach reversible=yes rework=low · Recommended: 1
-**Chosen:** Accept as a prose note (assumed: dd-policy, dd-261213-084; via rule C12)
+**Chosen:** Make the transition conditional (UPDATE … WHERE checked=0; restock only on rowcount 1) (overturned at review; was assumed dd-261213-084)
 
 #### P2 DD-10: [Step 10] Carrying *Human checks* to the owner
 | # | Option | Trade-off |

@@ -4,6 +4,7 @@ import pytest
 from httpx import Response
 from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlmodel import Session, select
 
 from enums import grocerySourceEnum
@@ -517,6 +518,42 @@ def test_put_grocery_item_check_off_repeated_leaves_pantry_unchanged(client, ses
     _put(client, line["id"], {"checked": True})
     rows = _pantry_rows(session, 1)
     assert [row.qty for row in rows] == [2]
+    assert len(_restock_records(session)) == 1
+
+
+def test_put_grocery_item_check_off_race_restocks_once(client, session: Session, today: date):
+    # Two devices check the same line off: the second request read
+    # checked=False before the first committed. Simulate that by checking the
+    # line off for real, then making the identity-mapped instance (which the
+    # router's session.get returns) believe it is still unchecked.
+    line = _product_line(client, qty=2)
+    _put(client, line["id"], {"checked": True})
+    first_record = _restock_records(session)[0]
+    first_record_id, first_pantry_id = first_record.id, first_record.pantry_item_id
+    stale = session.get(GroceryListItem, line["id"])
+    assert stale is not None and stale.checked is True
+    set_committed_value(stale, "checked", False)
+
+    response = _put(client, line["id"], {"checked": True})
+
+    assert response.json()["checked"] is True
+    assert [row.qty for row in _pantry_rows(session, 1)] == [2]
+    records = _restock_records(session)
+    assert [(record.id, record.pantry_item_id) for record in records] == [(first_record_id, first_pantry_id)]
+
+
+def test_put_grocery_item_check_off_race_still_applies_other_fields(client, session: Session, today: date):
+    line = _product_line(client, qty=2)
+    _put(client, line["id"], {"checked": True})
+    stale = session.get(GroceryListItem, line["id"])
+    assert stale is not None
+    set_committed_value(stale, "checked", False)
+
+    response = _put(client, line["id"], {"checked": True, "qty": 5})
+
+    assert response.json()["qty"] == 5
+    assert response.json()["checked"] is True
+    assert [row.qty for row in _pantry_rows(session, 1)] == [2]
     assert len(_restock_records(session)) == 1
 
 

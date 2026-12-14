@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func
+from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
@@ -357,6 +357,21 @@ def update_grocery_item(
         and session.get(Product, changes["restock_product_id"]) is None
     ):
         raise HTTPException(status_code=409, detail="Referenced product or ingredient does not exist.")
+    if checking_off:
+        # Claim the false->true transition in the database (dd-261213-084,
+        # overturned): when two devices check the line off at once, only the
+        # request whose conditional UPDATE matches the row restocks. It runs
+        # before apply_update dirties the instance, so autoflush cannot set
+        # checked=1 first; it joins this request's single commit.
+        claimed = session.execute(
+            update(GroceryListItem)
+            .where(GroceryListItem.id == db_item.id)
+            .where(GroceryListItem.checked == False)  # noqa: E712 — SQLAlchemy expression
+            .values(checked=True)
+            .execution_options(synchronize_session=False)
+        )
+        # 0 rows: another request already checked it off, so this is no transition.
+        checking_off = claimed.rowcount == 1
     apply_update(db_item, grocery_item_data, exclude=RESTOCK_FIELDS)
     if changes.keys() & {"qty", "unit"}:
         # A quantity the user touched is user-owned, so generation (F12) never
