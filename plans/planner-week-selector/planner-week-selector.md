@@ -486,7 +486,7 @@ The planner takes the week from `usePlannerWeek` via M4I and shows the arrows, l
 week"; Generate, the fetch and the grid follow it.
 
 **To-do:**
-- [ ] Red (`MealPlanner/__tests__/MealPlanner.test.tsx`): add a harness at the top
+- [x] Red (`MealPlanner/__tests__/MealPlanner.test.tsx`): add a harness at the top
   `const PlannerHarness = (props: Omit<ComponentProps<typeof MealPlanner>, 'week'>) => { const week = usePlannerWeek(); return <MealPlanner {...props} week={week} />; };`
   and make `renderPlanner` and `pickSundayDinner`'s direct `render(<MealPlanner …/>)` render `<PlannerHarness …/>`.
   Add the imports the harness and the new tests use: `act` to the existing
@@ -565,7 +565,7 @@ week"; Generate, the fetch and the grid follow it.
     `aria-live="polite"` week-label element (compare the two attributes; the id comes from
     `useId`, DD-12), and the label shows that week (DD-5).
   Confirm the new tests fail.
-- [ ] Green (`_MealPlanner.tsx`): add `week: PlannerWeek` to `MealPlannerProps` (import the type
+- [x] Green (`_MealPlanner.tsx`): add `week: PlannerWeek` to `MealPlannerProps` (import the type
   from `@/hooks/usePlannerWeek`) and destructure it; replace every `dateWeekStartsWith` read
   (`useApplyHooks` arg, `weekRef`, Retry, `generateGroceryList(...)`, `<MealPlanGrid
   dateWeekStartsWith={...}>`) with `week.start`. Import `ChevronLeft`, `ChevronRight`
@@ -600,11 +600,11 @@ week"; Generate, the fetch and the grid follow it.
   Add `aria-describedby={weekLabelId}` to the Generate button. Update the
   `// Generates the visible week's grocery list.` comment to say it is the selected week.
   (`toDateKey` is already imported from `@/lib/weeks` since step 5.)
-- [ ] Green (`_MealPlannerStates.tsx`): delete `findDateWeekStartsWith`, the `TODO` line and
+- [x] Green (`_MealPlannerStates.tsx`): delete `findDateWeekStartsWith`, the `TODO` line and
   the `dateWeekStartsWith` state and their entries in the hook's return object; the `useState` import
   stays (other state uses it). Remove `dateWeekStartsWith` from `_MealPlanner.tsx`'s
   destructuring.
-- [ ] Red (`frontend/components/__tests__/M4I.test.tsx`): extend the MealPlanner stub:
+- [x] Red (`frontend/components/__tests__/M4I.test.tsx`): extend the MealPlanner stub:
   type its props as
   `{ onGroceryListGenerated?: (result: GroceryGenerateResult) => void; week: PlannerWeek }`
   (import `type PlannerWeek` from `@/hooks/usePlannerWeek`), widen `plannerProps` to also hold
@@ -614,13 +614,14 @@ week"; Generate, the fetch and the grid follow it.
   Meal (`/Meal/i`) → still "offset 2"; call `plannerProps.onGroceryListGenerated(fixture)` in
   `act` (lands on Groceries), switch back to Meal → still "offset 2". Reset the captured
   `week` in `beforeEach`. Confirm it fails.
-- [ ] Green (`M4I.tsx`): `import { usePlannerWeek } from '@/hooks/usePlannerWeek';` then
+- [x] Green (`M4I.tsx`): `import { usePlannerWeek } from '@/hooks/usePlannerWeek';` then
   `const plannerWeek = usePlannerWeek();` beside the other state, with a comment that it is
   held here so the selected week survives tab switches (the planner unmounts on each) and
   resets on reload and after 5 idle minutes; pass `week={plannerWeek}` to **both**
   `<MealPlanner>` render sites (case `'meals'` and `default`).
-- [ ] Run `npx vitest run frontend/components` plus `npm run typecheck && npm run lint`; all
-  green.
+- [x] Run `npx vitest run frontend/components` plus `npm run typecheck && npm run lint`; all
+  green. - COMPLETE (2026-12-13)
+  Review triage: focus moves to Next week when "This week" unmounts while focused (assumed: dd-policy, dd-261213-096); in-flight Generate error after a week change left per DD-20.
 
 ### 7. Day labels follow the selected week (DD-7)
 The grid's Days column shows each day's date under its weekday, and `getMealPlan` puts each

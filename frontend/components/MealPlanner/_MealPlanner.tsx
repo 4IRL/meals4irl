@@ -1,8 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ShoppingCart } from 'lucide-react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, ShoppingCart } from 'lucide-react';
 import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
+import type { PlannerWeek } from '@/hooks/usePlannerWeek';
 import { toDateKey } from '@/lib/weeks';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
@@ -19,11 +20,13 @@ import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 type MealPlannerProps = {
     users: User[];
     recipeKinds: RecipeKind[];
+    // The selected week, owned by M4I so it survives tab switches.
+    week: PlannerWeek;
     // Receives the result of a successful "Generate grocery list".
     onGroceryListGenerated?: (result: GroceryGenerateResult) => void;
 };
 
-const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlannerProps) => {
+const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealPlannerProps) => {
     const {
         recipes, setRecipes,
         recipesError, setRecipesError,
@@ -40,7 +43,6 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         selectedRecipe, setSelectedRecipe,
         recipeToEdit, setRecipeToEdit,
         cellClickBool, setCellClickBool,
-        dateWeekStartsWith,
     } = MealPlannerStates();
 
     // Every meal-plan fetch reports failure; only the `showLoading: true` calls
@@ -60,12 +62,42 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
             isLatest: () => seq === fetchSeqRef.current,
         });
     }, [setMealPlans, setMealPlansError, setMealPlansLoading]);
-    const weekRef = useRef(dateWeekStartsWith);
-    useLayoutEffect(() => { weekRef.current = dateWeekStartsWith; }, [dateWeekStartsWith]);
+    const weekRef = useRef(week.start);
+    useLayoutEffect(() => { weekRef.current = week.start; }, [week.start]);
     const reloadMealPlans = useCallback(() => loadMealPlans({ weekStart: weekRef.current, showLoading: false }), [loadMealPlans]);
 
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
+
+    const nextWeekButtonRef = useRef<HTMLButtonElement>(null);
+    // "This week" can hide without a click (idle reset, Sunday rollover). React
+    // detaches a ref before removing its node, so the ref callback still sees the
+    // button focused; the layout effect then hands focus to the next arrow.
+    const thisWeekButtonRef = useRef<HTMLButtonElement | null>(null);
+    const thisWeekHadFocusRef = useRef(false);
+    const setThisWeekButton = useCallback((node: HTMLButtonElement | null) => {
+        if (node) thisWeekHadFocusRef.current = false;
+        else thisWeekHadFocusRef.current = thisWeekButtonRef.current === document.activeElement;
+        thisWeekButtonRef.current = node;
+    }, []);
+    useLayoutEffect(() => {
+        if (week.isCurrent && thisWeekHadFocusRef.current) {
+            thisWeekHadFocusRef.current = false;
+            nextWeekButtonRef.current?.focus();
+        }
+    }, [week.isCurrent]);
+    const weekLabelId = useId();
+    const weekKey = toDateKey(week.start);
+    // A week change (arrows, This week, idle reset, Sunday rollover) closes the side
+    // panels, which hold the old week's cell, and clears the leftover notice and the
+    // Generate error, which named the old week (DD-2, DD-19).
+    // The create-recipe modal stays: it blocks the idle reset and covers the arrows.
+    useEffect(() => {
+        setShowMealSelectionPanel(false);
+        setShowRecipePanel(false);
+        setLeftoverError(null);
+        setGenerateError(null);
+    }, [weekKey, setShowMealSelectionPanel, setShowRecipePanel, setLeftoverError, setGenerateError]);
 
     // Every close of the recipe modal (X, Cancel, save, Escape, meal select)
     // goes through this wrapper, so closing also leaves edit mode.
@@ -89,7 +121,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         setRecipes,
         setRecipesError,
         loadMealPlans,
-        dateWeekStartsWith,
+        dateWeekStartsWith: week.start,
         panelSetters,
     });
 
@@ -100,7 +132,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
     const boundHandleChangeMeal = () => handleChangeMeal(panelSetters);
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
-    const boundRetryFetchMealPlans = () => loadMealPlans({ weekStart: dateWeekStartsWith, showLoading: true });
+    const boundRetryFetchMealPlans = () => loadMealPlans({ weekStart: week.start, showLoading: true });
     // Opens the modal over the still-open RecipePanel.
     const openRecipeEditor = () => {
         if (!selectedRecipe) return;
@@ -136,12 +168,12 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
         }
     };
 
-    // Generates the visible week's grocery list.
+    // Generates the selected week's grocery list.
     const handleGenerateGroceryList = async () => {
         setGenerateError(null);
         setGenerating(true);
         try {
-            const result = await groceryAPI.generateGroceryList(dateWeekStartsWith);
+            const result = await groceryAPI.generateGroceryList(week.start);
             onGroceryListGenerated?.(result);
         } catch (err) {
             console.error('Generate grocery list error:', err);
@@ -168,9 +200,42 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                 </div>
             )}
             <div className="flex flex-wrap items-center gap-4 mb-4">
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        aria-label="Previous week"
+                        onClick={week.previous}
+                        className="min-h-12 min-w-12 flex items-center justify-center rounded-lg hover:bg-gray-700"
+                    >
+                        <ChevronLeft size={20} aria-hidden="true" />
+                    </button>
+                    {/* Always mounted, so a week change is announced. */}
+                    <p id={weekLabelId} aria-live="polite" className="min-w-32 text-center font-medium">{week.label}</p>
+                    <button
+                        type="button"
+                        aria-label="Next week"
+                        onClick={week.next}
+                        ref={nextWeekButtonRef}
+                        className="min-h-12 min-w-12 flex items-center justify-center rounded-lg hover:bg-gray-700"
+                    >
+                        <ChevronRight size={20} aria-hidden="true" />
+                    </button>
+                    {!week.isCurrent && (
+                        <button
+                            type="button"
+                            ref={setThisWeekButton}
+                            // The button hides once the week resets, so focus moves to the next arrow.
+                            onClick={() => { week.reset(); nextWeekButtonRef.current?.focus(); }}
+                            className="min-h-12 min-w-12 px-4 rounded-lg border border-gray-600 hover:bg-gray-700"
+                        >
+                            This week
+                        </button>
+                    )}
+                </div>
                 <button
                     type="button"
                     disabled={generating}
+                    aria-describedby={weekLabelId}
                     className="min-h-12 flex items-center gap-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600"
                     onClick={handleGenerateGroceryList}
                 >
@@ -189,7 +254,7 @@ const MealPlanner = ({ users, recipeKinds, onGroceryListGenerated }: MealPlanner
                 getMealPlan={boundGetMealPlan}
                 getRecipeKindColor={boundGetRecipeKindColor}
                 handleCellClick={boundHandleCellClick}
-                dateWeekStartsWith={dateWeekStartsWith}
+                dateWeekStartsWith={week.start}
                 mealPlansLoading={mealPlansLoading}
                 mealPlansError={mealPlansError}
                 retryFetchMealPlans={boundRetryFetchMealPlans}

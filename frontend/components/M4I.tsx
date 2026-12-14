@@ -8,6 +8,7 @@ import Pantry from './Pantry/_Pantry';
 import Groceries from './Groceries/_Groceries';
 import Utils from './Utils/_Utils';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { usePlannerWeek } from '@/hooks/usePlannerWeek';
 import { findMatchingIngredient } from '@/lib/ingredients';
 import { fetchRecipeKinds, fetchUsers } from './_M4IFunctions/APIFunctions';
 
@@ -18,6 +19,9 @@ const Meals4IRL: React.FC = () => {
     // The last generate result, held here so it survives tab switches until
     // dismissed or replaced (DD-3, DD-27).
     const [generateResult, setGenerateResult] = useState<GroceryGenerateResult | null>(null);
+    // The planner's selected week, held here so it survives tab switches (the planner
+    // unmounts on each); it resets on reload and after 5 idle minutes.
+    const plannerWeek = usePlannerWeek();
 
     // Stable identities: these are handed to Utils, whose load effect depends on them.
     const boundFetchRecipeKinds = useCallback(() => fetchRecipeKinds({ setRecipeKinds }), []);
@@ -39,6 +43,7 @@ const Meals4IRL: React.FC = () => {
                 return <MealPlanner
                     recipeKinds={recipeKinds}
                     users={users}
+                    week={plannerWeek}
                     onGroceryListGenerated={handleGroceryListGenerated}
                 />;
             case 'pantry':
@@ -59,6 +64,7 @@ const Meals4IRL: React.FC = () => {
                 return <MealPlanner
                     recipeKinds={recipeKinds}
                     users={users}
+                    week={plannerWeek}
                     onGroceryListGenerated={handleGroceryListGenerated}
                 />;
         }
