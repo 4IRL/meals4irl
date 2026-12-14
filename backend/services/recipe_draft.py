@@ -12,13 +12,16 @@ request-model boundary (a 422). `_MAX_WARNING_LINE_LEN` caps reflected input in
 warning messages only, and `_MAX_WARNINGS` caps the warnings list.
 """
 
+import math
 import re
+from collections.abc import Iterator
 from enum import Enum
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
-from enums import IngredientLineUnit
+from enums import IngredientLineUnit, massUnitsEnum, unit_value
 from models.recipe_instruction_segments import TextSegment
 
 # Header-shaped line: one capitalized word of two or more letters. Rule 4 flags
@@ -250,9 +253,756 @@ class RecipeDraftResponse(BaseModel):
     warnings: list[DraftWarning] = Field(default_factory=list)
 
 
+# --- Pattern fragments (rules 5, 7, 8, 9) ---------------------------------------
+#
+# Performance (R1-DD-6): no pattern puts two unbounded quantifiers over the same
+# characters side by side. The unit fragment carries its own leading whitespace,
+# so an optional unit before a name is `(?:\s*<unit>)?\s+<name>`.
+
+_SECTION_NAMES = ("notes", "ingredients", "instructions")
+
+_UNICODE_FRACTIONS: dict[str, float] = {
+    "½": 1 / 2,
+    "⅓": 1 / 3,
+    "⅔": 2 / 3,
+    "¼": 1 / 4,
+    "¾": 3 / 4,
+    "⅛": 1 / 8,
+}
+_FRACTION_CHARS = "".join(_UNICODE_FRACTIONS)
+
+# One quantity (rule 7): a mixed number, a fraction, an integer with a glued
+# unicode fraction, a unicode fraction, a decimal or an integer, tried in that
+# order so the longest form wins.
+_QTY_PATTERN = (
+    rf"(?:[0-9]+[ \t]+[0-9]+/[0-9]+|[0-9]+/[0-9]+|[0-9]+[{_FRACTION_CHARS}]"
+    rf"|[{_FRACTION_CHARS}]|[0-9]+\.[0-9]+|[0-9]+)"
+)
+
+# The separator between the two ends of a range (rule 7).
+_RANGE_SEP_PATTERN = r"(?:[ \t]*[-–][ \t]*|[ \t]+to[ \t]+)"
+
+_UNIT_ALTERNATION = "|".join(
+    re.escape(alias) for alias in sorted(_UNIT_ALIASES, key=len, reverse=True)
+)
+# One unit token (rule 7), with its own leading whitespace: any `_UNIT_ALIASES`
+# key, longest first, as a whole token. It ends at whitespace, `(`, `)`, a
+# trailing `.` followed by whitespace, or the end of the text, so a one-letter
+# alias never matches a word prefix (`2 cloves`, `2 c-shaped pasta`). Group 1 is
+# the alias as written.
+_UNIT_PATTERN = rf"\s*({_UNIT_ALTERNATION})(?:\.(?=\s|$)|(?=[\s()]|$))"
+
+_QTY_RE = re.compile(_QTY_PATTERN)
+_UNIT_RE = re.compile(_UNIT_PATTERN, re.IGNORECASE)
+_RANGE_SEP_RE = re.compile(_RANGE_SEP_PATTERN, re.IGNORECASE)
+
+_BULLET_RE = re.compile(r"^[-•*]\s*")
+_STEP_PREFIX_RE = re.compile(r"^(?:[-•*]\s*|[0-9]+[.)]\s+)")
+_LEADING_QTY_TEXT_RE = re.compile(r"^(to taste|as needed)(?=[\s,]|$)[\s,]*", re.IGNORECASE)
+# The phrase ends the text and starts it or follows whitespace or a comma; the
+# separator run before it is trimmed by `_parse_ingredient_line`. A lookbehind,
+# not a `[\s,]+` prefix, keeps `.search` linear on long comma/space runs.
+_TRAILING_QTY_TEXT_RE = re.compile(r"(?<![^\s,])(to taste|as needed)$", re.IGNORECASE)
+_SIZE_WORD_RE = re.compile(
+    r"\s*(medium-large|extra-large|small|medium|large|jumbo)(?=[\s(]|$)", re.IGNORECASE
+)
+_ALT_OPEN_RE = re.compile(r"\s*\(\s*")
+_ALT_CLOSE_RE = re.compile(r"\s*\)")
+
+_URL_RE = re.compile(r"https?://[^\s<>\"]+")
+_URL_TRAILING_PUNCTUATION = ".,;:!?)"
+_VIDEO_HOSTS = ("youtube.com", "youtu.be", "instagram.com", "tiktok.com")
+
+_BARE_OUNCE_TOKENS = frozenset({"oz", "ounce", "ounces"})
+_MASS_UNITS = frozenset(unit.value for unit in massUnitsEnum)
+
+# Numbers written in a step and on a line are compared within this tolerance.
+_QTY_TOLERANCE = 1e-9
+
+# (qty, qtyMax, unit, unitRaw, end): the one measure reader's result.
+_Measure = tuple[float, float | None, str, str | None, int]
+
+
+class _Warnings:
+    """Collects warnings up to `_MAX_WARNINGS`, then one terminal
+    `WARNINGS_TRUNCATED` warning; later ones are dropped (rule 10)."""
+
+    def __init__(self) -> None:
+        self.items: list[DraftWarning] = []
+
+    def add(self, code: draftWarningCodeEnum, message: str, path: str | None = None) -> None:
+        if len(self.items) < _MAX_WARNINGS:
+            self.items.append(DraftWarning(code=code, message=message, path=path))
+        elif len(self.items) == _MAX_WARNINGS:
+            self.items.append(
+                DraftWarning(
+                    code=draftWarningCodeEnum.WARNINGS_TRUNCATED,
+                    message=f"Additional warnings suppressed (cap {_MAX_WARNINGS} reached).",
+                )
+            )
+
+
+# --- Sections, title, notes, sources (rules 1-5) --------------------------------
+
+
+def _section_of(line: str) -> str | None:
+    """The section a header line switches to (rule 2), or None."""
+    key = line.strip().rstrip(":").strip().lower()
+    return key if key in _SECTION_NAMES else None
+
+
+def _split_sections(lines: list[str]) -> tuple[list[str], dict[str, list[str]]]:
+    """Rules 1-3: the pre-header lines, and each known section's lines in order.
+
+    A repeated header appends to its section; a blank line is inserted first so
+    blank-line grouping restarts at the header.
+    """
+    pre_header: list[str] = []
+    sections: dict[str, list[str]] = {name: [] for name in _SECTION_NAMES}
+    current: str | None = None
+    for line in lines:
+        section = _section_of(line)
+        if section is not None:
+            if sections[section]:
+                sections[section].append("")
+            current = section
+            continue
+        (pre_header if current is None else sections[current]).append(line)
+    return pre_header, sections
+
+
+def _source_kind(url: str) -> Literal["url", "video"]:
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        # An unreadable host (`https://[abc`) is a plain URL (R2-DD-2).
+        return "url"
+    if host and any(host == domain or host.endswith("." + domain) for domain in _VIDEO_HOSTS):
+        return "video"
+    return "url"
+
+
+class _Sources:
+    """The recipe's sources in first-seen order, each URL once (rule 5)."""
+
+    def __init__(self) -> None:
+        self.items: list[DraftSource] = []
+        self._seen: set[str] = set()
+
+    def add(self, token: str) -> None:
+        url = token.rstrip(_URL_TRAILING_PUNCTUATION)
+        if url in self._seen:
+            return
+        self._seen.add(url)
+        self.items.append(DraftSource(kind=_source_kind(url), url=url))
+
+
+def _collect_sources(text: str, sources: _Sources) -> None:
+    """Rule 5: add every URL token in `text` to `sources`, first seen first."""
+    for match in _URL_RE.finditer(text):
+        sources.add(match.group())
+
+
+def _parse_pre_header(
+    lines: list[str], sources: _Sources
+) -> tuple[str | None, list[str]]:
+    """Rule 3: URL-only lines become sources, the first other non-blank line is
+    the title, and the remaining non-blank lines are returned as notes lines."""
+    title: str | None = None
+    notes_lines: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if _URL_RE.fullmatch(stripped):
+            sources.add(stripped)
+        elif title is None:
+            title = stripped
+        else:
+            notes_lines.append(line)
+    return title, notes_lines
+
+
+def _parse_notes(
+    lines: list[str], sources: _Sources, warnings: _Warnings
+) -> list[str]:
+    """Rule 4: keep the non-blank lines verbatim, collect their URL tokens and
+    flag a lone capitalized word as UNKNOWN_SECTION (it stays in notes)."""
+    kept: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        kept.append(line)
+        _collect_sources(line, sources)
+        if _HEADER_RE.match(stripped):
+            warnings.add(
+                draftWarningCodeEnum.UNKNOWN_SECTION,
+                f"Unknown section kept in notes: '{_truncate_for_warning(stripped)}'",
+                "notes",
+            )
+    return kept
+
+
+# --- Groups (rule 6) ------------------------------------------------------------
+
+
+def _is_group_heading(first: str, second: str, *, ingredients: bool) -> bool:
+    stripped = first.strip()
+    if _HEADER_RE.match(stripped) or stripped.endswith(":"):
+        return True
+    return (
+        ingredients
+        and "," not in stripped
+        and _parse_ingredient_line(first) is None
+        and _parse_ingredient_line(second) is not None
+    )
+
+
+def _group_blocks(
+    lines: list[str], *, ingredients: bool
+) -> Iterator[tuple[int, str | None, str]]:
+    """Rule 6: yield `(groupIndex, groupTitle, line)` for each content line.
+
+    Blank lines split blocks. A block's first line is its heading only when
+    another line follows it in the block (R1-DD-1) and it is header-shaped, ends
+    with `:`, or (Ingredients only) fails the line grammar, has no comma and the
+    next line parses (R2-DD-4). When every block holds one line and none has a
+    title, all lines get group 0 (the collapse rule).
+    """
+    blocks: list[list[str]] = []
+    current: list[str] = []
+    for line in lines:
+        if line.strip():
+            current.append(line)
+        elif current:
+            blocks.append(current)
+            current = []
+    if current:
+        blocks.append(current)
+
+    grouped: list[tuple[str | None, list[str]]] = []
+    for block in blocks:
+        if len(block) >= 2 and _is_group_heading(block[0], block[1], ingredients=ingredients):
+            grouped.append((block[0].strip().rstrip(":").strip(), block[1:]))
+        else:
+            grouped.append((None, block))
+
+    collapse = all(title is None and len(members) == 1 for title, members in grouped)
+    for group_index, (title, members) in enumerate(grouped):
+        for line in members:
+            yield (0 if collapse else group_index, title, line)
+
+
+# --- Ingredient line grammar (rules 7-8) ----------------------------------------
+
+
+def _clean_line(line: str) -> str:
+    """Strip, then remove one leading bullet (rule 7)."""
+    return _BULLET_RE.sub("", line.strip(), count=1)
+
+
+def _read_qty(text: str, pos: int) -> tuple[float, int] | None:
+    """One quantity at `pos` as `(value, end)`, or None. A zero denominator or a
+    non-finite number is not a quantity; it never falls back to a shorter form."""
+    match = _QTY_RE.match(text, pos)
+    if match is None:
+        return None
+    written = match.group()
+    if written[-1] in _UNICODE_FRACTIONS:
+        whole = written[:-1]
+        components = [float(whole) if whole else 0.0]
+        value = components[0] + _UNICODE_FRACTIONS[written[-1]]
+    elif "/" in written:
+        *whole_part, fraction = written.split()
+        numerator, denominator = fraction.split("/")
+        components = [float(numerator), float(denominator), *(float(part) for part in whole_part)]
+        if components[1] == 0:
+            return None
+        value = components[0] / components[1] + sum(components[2:])
+    else:
+        components = [float(written)]
+        value = components[0]
+    # An overlong digit run reads as inf; `1/999…9` would otherwise become 0.0.
+    if not all(math.isfinite(component) for component in components) or not math.isfinite(value):
+        return None
+    return value, match.end()
+
+
+def _read_unit(text: str, pos: int) -> tuple[str, str, int] | None:
+    """One unit token at `pos` as `(unit, unitRaw, end)`, or None."""
+    match = _UNIT_RE.match(text, pos)
+    if match is None:
+        return None
+    # IGNORECASE lets `ſ` match `s` and `ı`/`İ` match `i`, so a hit can lower to
+    # no alias (`tbſp`); that is no unit token, never a KeyError.
+    unit = _UNIT_ALIASES.get(match.group(1).lower())
+    if unit is None:
+        return None
+    return unit, text[match.start(1) : match.end()], match.end()
+
+
+def _parse_measure(text: str, pos: int) -> _Measure | None:
+    """The one measure reader (R2-DD-5, R3-DD-1): a quantity or range at `pos`
+    with its unit token, as `(qty, qtyMax, unit, unitRaw, end)`, or None.
+
+    A range carries its unit after the high end (`3 to 5 tablespoons`) or on both
+    ends when both normalize to the same unit (`43g to 71g`). With no unit token
+    the unit is `ea` and `unitRaw` None.
+    """
+    first = _read_qty(text, pos)
+    if first is None:
+        return None
+    qty, end = first
+    unit = _read_unit(text, end)
+    if unit is not None:
+        unit_name, unit_raw, unit_end = unit
+        separator = _RANGE_SEP_RE.match(text, unit_end)
+        if separator is not None:
+            second = _read_qty(text, separator.end())
+            if second is not None:
+                high_unit = _read_unit(text, second[1])
+                if high_unit is not None and high_unit[0] == unit_name:
+                    return qty, second[0], unit_name, unit_raw, high_unit[2]
+        return qty, None, unit_name, unit_raw, unit_end
+    separator = _RANGE_SEP_RE.match(text, end)
+    if separator is not None:
+        second = _read_qty(text, separator.end())
+        if second is not None:
+            qty_max, high_end = second
+            high_unit = _read_unit(text, high_end)
+            if high_unit is not None:
+                return qty, qty_max, high_unit[0], high_unit[1], high_unit[2]
+            return qty, qty_max, "ea", None, high_end
+    return qty, None, "ea", None, end
+
+
+def _read_size_word(text: str, pos: int) -> tuple[str | None, int]:
+    match = _SIZE_WORD_RE.match(text, pos)
+    if match is None:
+        return None, pos
+    return match.group(1), match.end()
+
+
+def _read_alt(text: str, pos: int) -> tuple[DraftMeasure | None, int]:
+    """A parenthesis holding a quantity or range plus a unit token, or nothing."""
+    opening = _ALT_OPEN_RE.match(text, pos)
+    if opening is None:
+        return None, pos
+    measure = _parse_measure(text, opening.end())
+    if measure is None or measure[3] is None:
+        return None, pos
+    closing = _ALT_CLOSE_RE.match(text, measure[4])
+    if closing is None:
+        return None, pos
+    qty, qty_max, unit, unit_raw, _ = measure
+    return DraftMeasure(qty=qty, qtyMax=qty_max, unit=unit, unitRaw=unit_raw), closing.end()
+
+
+def _split_parts(rest: str) -> tuple[str, list[str], str | None]:
+    """Rule 7's name and parts: `(name, qualifiers, modifiers)`."""
+    head, _, tail = rest.partition(";")
+    parts = head.split(",")
+    name = parts[0].strip()
+    qualifiers: list[str] = []
+    modifier_parts: list[str] = []
+    for part in parts[1:]:
+        part = part.strip()
+        if not part:
+            continue
+        words = [word for word in re.split(r"[\s-]+", part.lower()) if word]
+        is_modifier = any(word in _PREP_WORDS for word in words) or (
+            bool(words) and words[0] in _PREP_PREPOSITIONS
+        )
+        (modifier_parts if is_modifier else qualifiers).append(part)
+    modifiers = ", ".join(modifier_parts)
+    tail = tail.strip()
+    if tail:
+        modifiers = f"{modifiers}; {tail}" if modifiers else tail
+    return name, qualifiers, modifiers or None
+
+
+def _parse_ingredient_line(line: str) -> DraftIngredientLine | None:
+    """Rule 7: one ingredient line, or None when it is unparseable."""
+    text = _clean_line(line)
+    qty_text: str | None = None
+    leading = _LEADING_QTY_TEXT_RE.match(text)
+    if leading is not None:
+        qty_text = leading.group(1).lower()
+        text = text[leading.end() :]
+    else:
+        trailing = _TRAILING_QTY_TEXT_RE.search(text)
+        if trailing is not None:
+            qty_text = trailing.group(1).lower()
+            end = trailing.start()
+            while end > 0 and (text[end - 1].isspace() or text[end - 1] == ","):
+                end -= 1
+            text = text[:end]
+
+    measure = _parse_measure(text, 0)
+    if measure is None and qty_text is None:
+        return None
+
+    qty: float | None = None
+    qty_max: float | None = None
+    unit: str | None = None
+    unit_raw: str | None = None
+    alt: DraftMeasure | None = None
+    size: str | None = None
+    pos = 0
+    if measure is not None:
+        qty, qty_max, unit, unit_raw, pos = measure
+        size, pos = _read_size_word(text, pos)
+        alt, pos = _read_alt(text, pos)
+        if size is None:
+            size, pos = _read_size_word(text, pos)
+        # DD-11: a mass alt becomes the primary when the primary is not mass.
+        if alt is not None and unit not in _MASS_UNITS and unit_value(alt.unit) in _MASS_UNITS:
+            primary = DraftMeasure(qty=qty, qtyMax=qty_max, unit=unit, unitRaw=unit_raw)
+            qty, qty_max, unit, unit_raw = alt.qty, alt.qtyMax, unit_value(alt.unit), alt.unitRaw
+            alt = primary
+
+    name, qualifiers, modifiers = _split_parts(text[pos:])
+    if not name:
+        return None
+    if size is not None:
+        qualifiers = [size, *qualifiers]
+    return DraftIngredientLine(
+        raw=line.strip(),
+        qty=qty,
+        qtyMax=qty_max,
+        qtyText=qty_text,
+        unit=unit,
+        unitRaw=unit_raw,
+        alt=alt,
+        name=name,
+        qualifiers=qualifiers,
+        modifiers=modifiers,
+    )
+
+
+def _is_bare_ounce(unit_raw: str | None) -> bool:
+    return unit_raw is not None and unit_raw.lower().rstrip(".") in _BARE_OUNCE_TOKENS
+
+
+# --- Instructions and ref recovery (rule 9) -------------------------------------
+
+
+def _is_candidate(line: DraftIngredientLine) -> bool:
+    return line.parsed and line.qty is not None
+
+
+def _qualified_name(line: DraftIngredientLine) -> str:
+    """The line's name with its qualifier suffix, as the canonical renderer prints it."""
+    if not line.qualifiers:
+        return line.name
+    return f"{line.name}, {', '.join(line.qualifiers)}"
+
+
+def _build_ref_pattern(lines: list[DraftIngredientLine]) -> re.Pattern[str]:
+    """Rule 9: one regex per recipe over the candidate lines' names (R3-DD-3).
+
+    A hit is a quantity or range, an optional unit token, whitespace and the
+    longest candidate name (with or without its qualifier suffix) ending at a
+    word boundary. A mention never starts inside a decimal, fraction or mixed
+    number. The named groups `lo_end` / `hi_start` only mark a range's split
+    points; the numbers come from `_parse_measure`.
+    """
+    names = {
+        name.lower(): name
+        for line in lines
+        if _is_candidate(line)
+        for name in (line.name, _qualified_name(line))
+    }
+    if not names:
+        return re.compile(r"(?!)")
+    alternation = "|".join(re.escape(name) for name in sorted(names.values(), key=len, reverse=True))
+    return re.compile(
+        rf"(?<![\w./])(?<![0-9]\s){_QTY_PATTERN}(?:{_UNIT_PATTERN})?"
+        rf"(?:(?P<lo_end>){_RANGE_SEP_PATTERN}(?P<hi_start>){_QTY_PATTERN}(?:{_UNIT_PATTERN})?)?"
+        rf"\s+(?P<name>{alternation})(?!\w)",
+        re.IGNORECASE,
+    )
+
+
+def _same_measure(
+    first: tuple[float | None, float | None, str | None],
+    second: tuple[float | None, float | None, str | None],
+) -> bool:
+    def same_number(left: float | None, right: float | None) -> bool:
+        if left is None or right is None:
+            return left is None and right is None
+        return abs(left - right) <= _QTY_TOLERANCE
+
+    return (
+        same_number(first[0], second[0])
+        and same_number(first[1], second[1])
+        and first[2] == second[2]
+    )
+
+
+def _line_measures(line: DraftIngredientLine) -> list[tuple[float | None, float | None, str | None]]:
+    """The line's primary measure, then its alt, as `(qty, qtyMax, unit)`."""
+    measures = [(line.qty, line.qtyMax, unit_value(line.unit))]
+    if line.alt is not None:
+        measures.append((line.alt.qty, line.alt.qtyMax, unit_value(line.alt.unit)))
+    return measures
+
+
+class _IndexQueue:
+    """Ascending line indices with a cursor at the lowest one not yet
+    referenced. `referenced` only grows, so the cursor only moves forward and a
+    lookup is amortized O(1)."""
+
+    def __init__(self) -> None:
+        self.indices: list[int] = []
+        self._cursor = 0
+
+    def append(self, index: int) -> None:
+        if not self.indices or self.indices[-1] != index:
+            self.indices.append(index)
+
+    def first_free(self, referenced: set[int]) -> int | None:
+        while self._cursor < len(self.indices) and self.indices[self._cursor] in referenced:
+            self._cursor += 1
+        return self.indices[self._cursor] if self._cursor < len(self.indices) else None
+
+
+class _MeasureGroup:
+    """The candidate lines of one name carrying one measure `(qty, qtyMax)` in
+    one unit, with that measure's position on each line (0 primary, 1 alt)."""
+
+    def __init__(self, qty: float, qty_max: float | None) -> None:
+        self.qty = qty
+        self.qty_max = qty_max
+        self.queue = _IndexQueue()
+        self.positions: dict[int, int] = {}
+
+
+# A measure's bucket key: its numbers on a grid twice the tolerance wide, so two
+# numbers within tolerance land in the same or adjacent cells.
+_BucketKey = tuple[float, float | None]
+
+
+def _cell(value: float) -> float:
+    scaled = value / (2 * _QTY_TOLERANCE)
+    # A number too large to scale has an ulp far above the tolerance: its own
+    # value is its cell, so only an equal number shares it.
+    return math.floor(scaled) if math.isfinite(scaled) else value
+
+
+class _UnitCandidates:
+    """The candidate lines of one name with a measure in one unit (rule 9)."""
+
+    def __init__(self) -> None:
+        self.queue = _IndexQueue()
+        self._buckets: dict[_BucketKey, list[_MeasureGroup]] = {}
+
+    def add(self, index: int, position: int, qty: float, qty_max: float | None) -> None:
+        self.queue.append(index)
+        key = (_cell(qty), None if qty_max is None else _cell(qty_max))
+        bucket = self._buckets.setdefault(key, [])
+        group = next((g for g in bucket if g.qty == qty and g.qty_max == qty_max), None)
+        if group is None:
+            group = _MeasureGroup(qty, qty_max)
+            bucket.append(group)
+        group.queue.append(index)
+        group.positions.setdefault(index, position)
+
+    def matching(self, qty: float, qty_max: float | None) -> list[_MeasureGroup]:
+        """The groups whose measure equals `(qty, qty_max)` within tolerance."""
+        qty_cell = _cell(qty)
+        max_cells: list[float | None] = [None]
+        if qty_max is not None:
+            max_cell = _cell(qty_max)
+            max_cells = [max_cell - 1, max_cell, max_cell + 1]
+        found: list[_MeasureGroup] = []
+        for qty_key in (qty_cell - 1, qty_cell, qty_cell + 1):
+            for max_key in max_cells:
+                found.extend(
+                    group
+                    for group in self._buckets.get((qty_key, max_key), ())
+                    if _same_measure((group.qty, group.qty_max, None), (qty, qty_max, None))
+                )
+        return found
+
+
+# Rule 9's candidates, by lowercased name (with and without the qualifier
+# suffix), then by unit. Built once per recipe so a mention costs no scan of the
+# ingredient lines.
+_RefIndex = dict[str, dict[str, _UnitCandidates]]
+
+
+def _build_ref_index(lines: list[DraftIngredientLine]) -> _RefIndex:
+    index: _RefIndex = {}
+    for line_index, line in enumerate(lines):
+        if not _is_candidate(line):
+            continue
+        for name in {line.name.lower(), _qualified_name(line).lower()}:
+            by_unit = index.setdefault(name, {})
+            for position, (qty, qty_max, unit) in enumerate(_line_measures(line)):
+                if qty is None or unit is None:
+                    continue
+                by_unit.setdefault(unit, _UnitCandidates()).add(line_index, position, qty, qty_max)
+    return index
+
+
+def _resolve_mention(
+    step_text: str,
+    match: re.Match[str],
+    ref_index: _RefIndex,
+    referenced: set[int],
+) -> list[TextSegment | DraftRefSegment] | None:
+    """The segments one regex hit becomes, or None when no line accepts it.
+
+    Ties: a line whose measure equals the written one beats a line that only
+    shares its unit; among the remaining, the lowest index not yet referenced
+    anywhere in the recipe, else the lowest index.
+    """
+    measure = _parse_measure(step_text, match.start())
+    if measure is None:
+        return None
+    qty, qty_max, unit, _, measure_end = measure
+    name_start = match.start("name")
+    if measure_end >= name_start or step_text[measure_end:name_start].strip():
+        return None
+    candidates = ref_index.get(match.group("name").lower(), {}).get(unit)
+    if candidates is None:
+        return None
+
+    exact = candidates.matching(qty, qty_max)
+    matched_group: _MeasureGroup | None = None
+    if exact:
+        free = [index for index in (group.queue.first_free(referenced) for group in exact) if index is not None]
+        chosen = min(free) if free else min(group.queue.indices[0] for group in exact)
+        # The line's first measure equal to the written one.
+        matched_group = min(
+            (group for group in exact if chosen in group.positions),
+            key=lambda group: group.positions[chosen],
+        )
+    elif qty_max is None:
+        free_index = candidates.queue.first_free(referenced)
+        chosen = free_index if free_index is not None else candidates.queue.indices[0]
+    else:
+        return None
+
+    if qty_max is not None:
+        low_end, high_start = match.start("lo_end"), match.start("hi_start")
+        if low_end < 0:
+            return None
+        referenced.add(chosen)
+        return [
+            DraftRefSegment(ingredientIndex=chosen, qty=qty, unit=unit),
+            TextSegment(v=step_text[low_end:high_start]),
+            DraftRefSegment(ingredientIndex=chosen, qty=qty_max, unit=unit),
+        ]
+    referenced.add(chosen)
+    if matched_group is None:
+        return [DraftRefSegment(ingredientIndex=chosen, qty=qty, unit=unit)]
+    if matched_group.positions[chosen] == 0:
+        return [DraftRefSegment(ingredientIndex=chosen)]
+    # Written as the line's alt measure: the ref carries the alt's own numbers.
+    return [DraftRefSegment(ingredientIndex=chosen, qty=matched_group.qty, unit=unit)]
+
+
+def _recover_refs(
+    step_text: str,
+    pattern: re.Pattern[str],
+    ref_index: _RefIndex,
+    referenced: set[int],
+) -> list[DraftSegment]:
+    """Rule 9: split one step into text and ref segments in a single
+    left-to-right pass. A hit that no line accepts stays text, and a shorter
+    mention at the same start is not retried (R2-DD-3)."""
+    segments: list[DraftSegment] = []
+    pending_text = ""
+    position = 0
+    for match in pattern.finditer(step_text):
+        resolved = _resolve_mention(step_text, match, ref_index, referenced)
+        if resolved is None:
+            continue
+        pending_text += step_text[position : match.start()]
+        for segment in resolved:
+            if isinstance(segment, TextSegment):
+                pending_text += segment.v
+                continue
+            if pending_text:
+                segments.append(TextSegment(v=pending_text))
+                pending_text = ""
+            segments.append(segment)
+        position = match.end()
+    pending_text += step_text[position:]
+    if pending_text:
+        segments.append(TextSegment(v=pending_text))
+    return segments
+
+
+# --- The parser -------------------------------------------------------------------
+
+
 def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
     """Parse a free-form recipe text into a draft (`docs/recipe-format.md`).
 
-    Placeholder until the parser rewrite: returns an empty draft for every input.
+    Pure and total: it never raises and never touches the database. Content it
+    cannot normalize is kept and flagged in `warnings`, never dropped (rule 11).
     """
-    return RecipeDraftResponse()
+    lines = [line.rstrip() for line in raw_text.split("\n")]
+    pre_header, sections = _split_sections(lines)
+    warnings = _Warnings()
+    sources = _Sources()
+
+    title, pre_header_notes = _parse_pre_header(pre_header, sources)
+    if pre_header_notes:
+        warnings.add(
+            draftWarningCodeEnum.PRE_HEADER_TEXT,
+            "Text before the first section header was added to notes.",
+            "notes",
+        )
+    notes_lines = _parse_notes(pre_header_notes + sections["notes"], sources, warnings)
+
+    ingredient_lines: list[DraftIngredientLine] = []
+    for group_index, group_title, line in _group_blocks(sections["ingredients"], ingredients=True):
+        index = len(ingredient_lines)
+        path = f"recipeIngredients[{index}]"
+        parsed = _parse_ingredient_line(line)
+        if parsed is None:
+            cleaned = _clean_line(line)
+            parsed = DraftIngredientLine(raw=line.strip(), parsed=False, name=cleaned)
+            warnings.add(
+                draftWarningCodeEnum.UNPARSED_INGREDIENT,
+                f"Could not parse ingredient line: '{_truncate_for_warning(cleaned)}'",
+                path,
+            )
+        elif _is_bare_ounce(parsed.unitRaw) or (parsed.alt is not None and _is_bare_ounce(parsed.alt.unitRaw)):
+            warnings.add(
+                draftWarningCodeEnum.AMBIGUOUS_UNIT,
+                f"Read 'oz' as weight (ozm) in: '{_truncate_for_warning(parsed.raw)}'",
+                path,
+            )
+        parsed.groupIndex = group_index
+        parsed.groupTitle = group_title
+        ingredient_lines.append(parsed)
+
+    pattern = _build_ref_pattern(ingredient_lines)
+    ref_index = _build_ref_index(ingredient_lines)
+    referenced: set[int] = set()
+    instructions: list[DraftInstruction] = []
+    for group_index, group_title, line in _group_blocks(sections["instructions"], ingredients=False):
+        step_text = _STEP_PREFIX_RE.sub("", line.strip(), count=1) or line.strip()
+        instructions.append(
+            DraftInstruction(
+                order=len(instructions),
+                content=_recover_refs(step_text, pattern, ref_index, referenced),
+                groupIndex=group_index,
+                groupTitle=group_title,
+            )
+        )
+
+    return RecipeDraftResponse(
+        title=title,
+        notes="\n".join(notes_lines) if notes_lines else None,
+        sources=sources.items,
+        recipeIngredients=ingredient_lines,
+        instructions=instructions,
+        warnings=warnings.items,
+    )

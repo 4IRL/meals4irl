@@ -465,7 +465,7 @@ Rewrite `parse_recipe_draft` to the *Parsing rules*. Rewrite `backend/tests/test
 gets its tests first, then its code.
 
 **To-do:**
-- [ ] Restructure `parse_recipe_draft(raw_text: str) -> RecipeDraftResponse` into private helpers: `_split_sections(lines)`
+- [x] Restructure `parse_recipe_draft(raw_text: str) -> RecipeDraftResponse` into private helpers: `_split_sections(lines)`
   (rules 1–3: returns pre-header lines and the lines of each known section in order), `_parse_notes`, `_collect_sources`,
   `_group_blocks(lines, *, ingredients: bool)` (rule 6: yields `(groupIndex, groupTitle, line)`), `_parse_measure(text, pos)`
   (R2-DD-5, R3-DD-1; returns `(qty, qtyMax, unit, unitRaw, end)` or `None`: a quantity or range of either rule 7 form with
@@ -492,14 +492,14 @@ gets its tests first, then its code.
   that no line accepts in Python stays text; the pass does not retry shorter names at that start (rule 9 *Scan and ties*,
   R2-DD-3). The pattern's named groups only mark a range's split points (the end of its low end and the start of its high
   number), so `_recover_refs` splits a range mention into its two refs and the separator text at them (R2-DD-1); the numbers
-  come from `_parse_measure`.
-- [ ] Extend `backend/tests/test_recipe_draft.py` (Step 3 left two tests). Every route call posts `json={"rawText": …}`. Re-add, in the
+  come from `_parse_measure`. - COMPLETE (2026-12-14)
+- [x] Extend `backend/tests/test_recipe_draft.py` (Step 3 left two tests). Every route call posts `json={"rawText": …}`. Re-add, in the
   new shape: the warnings cap (75 unparseable ingredient lines → 51 warnings, the last `code == "WARNINGS_TRUNCATED"`), the warning truncation
   (a 201-char unparseable line → its `message` holds `'z' * 200` + `…` and not `'z' * 201`), and the sourdough count check (5 lines, 6 steps,
   no warnings). The old "content before any header is dropped" and "unknown header skips its section" behaviours are reversed by DD-7 and are
   covered by the new cases below. Rewrite the module docstring for the F23 rules (spec: `docs/recipe-format.md`); import
-  `_MAX_WARNINGS` / `_MAX_WARNING_LINE_LEN` and `SOURDOUGH_CANONICAL_TEXT` again where the cap, truncation and sourdough tests use them.
-- [ ] **Sections, title, notes, sources (rules 1–5), Red then Green.** Tests (direct `parse_recipe_draft` calls are fine):
+  `_MAX_WARNINGS` / `_MAX_WARNING_LINE_LEN` and `SOURDOUGH_CANONICAL_TEXT` again where the cap, truncation and sourdough tests use them. - COMPLETE (2026-12-14)
+- [x] **Sections, title, notes, sources (rules 1–5), Red then Green.** Tests (direct `parse_recipe_draft` calls are fine):
   `"Notes:\n\na\n\ningredients  \n1 cup flour\n"` → notes `"a"`, 1 line (case, colon and trailing spaces tolerated);
   `"My Title\nhttps://a.example/x\nstray\n\nNotes\nn1\n"` → title `"My Title"`, `sources == [{kind: "url", url: "https://a.example/x", label: None}]`,
   notes `"stray\nn1"`, one `PRE_HEADER_TEXT` warning with `path == "notes"`; text with no header `"Just a title\nsecond"` → title `"Just a title"`,
@@ -517,8 +517,8 @@ gets its tests first, then its code.
   warning (`path == "notes"`).
   Edge inputs (R1-DD-7):
   `SOURDOUGH_CANONICAL_TEXT.replace("\n", "\r\n")` parses to a draft equal (`model_dump()`) to the `\n` original's;
-  `"  \n\t\n"` gives the empty draft (title/notes `None`, every list `[]`, no warnings).
-- [ ] **Ingredient line grammar (rules 7–8), Red then Green.** A parametrized test `test_ingredient_line(line, expected)` over
+  `"  \n\t\n"` gives the empty draft (title/notes `None`, every list `[]`, no warnings). - COMPLETE (2026-12-14)
+- [x] **Ingredient line grammar (rules 7–8), Red then Green.** A parametrized test `test_ingredient_line(line, expected)` over
   `_parse_ingredient_line`, comparing the listed fields only (`model_dump(include=…)`). At least these rows:
   | line | expected |
   |---|---|
@@ -551,16 +551,16 @@ gets its tests first, then its code.
   | `227g (8 oz) cheddar` | qty 227, unit `g`, alt `{qty 8, unit ozm, unitRaw oz}`, name `cheddar` (both mass: the first-written stays primary); through `parse_recipe_draft` (`"Ingredients\n227g (8 oz) cheddar\n"`) exactly one `AMBIGUOUS_UNIT`, at `recipeIngredients[0]` (from `alt.unitRaw`) |
   | `1 cup (240 mL) milk` | qty 1, unit `cup`, alt `{qty 240, unit mL}`, name `milk` (neither mass: the first-written stays primary) |
   Plus: an unparseable line through `parse_recipe_draft` becomes `parsed: False` with `name` = cleaned text, `raw` = original, and an
-  `UNPARSED_INGREDIENT` warning whose `path` is `recipeIngredients[<i>]`.
-- [ ] **Ingredient groups (rule 6, Ingredients half), Red then Green** (before ref recovery, whose line indexes depend on it;
+  `UNPARSED_INGREDIENT` warning whose `path` is `recipeIngredients[<i>]`. - COMPLETE (2026-12-14)
+- [x] **Ingredient groups (rule 6, Ingredients half), Red then Green** (before ref recovery, whose line indexes depend on it;
   R2-DD-12). Tests: the quiche's Ingredients yield `groupTitle "Crust"` (index 0, 5 lines) and
   `"Filling"` (index 1, 12 lines); Chicken Marsala's Ingredients yield indexes 0/1/2 with titles None (4, 4, 4 lines); Cinnamon rolls'
   Ingredients: line 0 unparsed in group 0, group 1 titled `Mis en place in big glass bowl` (4 lines), group 2 untitled (2 lines).
   Orphan and mid-block headings (R1-DD-1): `"Ingredients\n1 cup flour\n\nSalt\n"` → `Salt` is line 1, `parsed: False`, with an
   `UNPARSED_INGREDIENT` warning; `"Ingredients\n1 cup flour\nCrust\n2 eggs\n"`
   → `Crust` is line 1, `parsed: False`, in group 0 (with `groupTitle` None), and there are 3 lines. Next line only (R2-DD-4):
-  `"Ingredients\nSauce stuff\nzzz\n1 cup broth\n"` → 3 lines, `Sauce stuff` `parsed: False`, no titled group.
-- [ ] **Instructions + ref recovery (rule 9), Red then Green.** (Its quiche and cinnamon-rolls ref indexes rely on the ingredient
+  `"Ingredients\nSauce stuff\nzzz\n1 cup broth\n"` → 3 lines, `Sauce stuff` `parsed: False`, no titled group. - COMPLETE (2026-12-14)
+- [x] **Instructions + ref recovery (rule 9), Red then Green.** (Its quiche and cinnamon-rolls ref indexes rely on the ingredient
   headings of the bullet above.) Tests: steps are one per non-blank line; leading `1.` / `-` removed;
   `parse_recipe_draft(SOURDOUGH_CANONICAL_TEXT).instructions[0].content` equals, as dumps,
   `[{"t":"text","v":"Autolyse "},{"t":"ref","ingredientIndex":0,"qty":None,"unit":None},{"t":"text","v":", "},{"t":"ref","ingredientIndex":1,…},{"t":"text","v":", and "},{"t":"ref","ingredientIndex":2,…},{"t":"text","v":". Rest 20-30 min."}]`;
@@ -590,12 +590,12 @@ gets its tests first, then its code.
   `[text "Add ", ref{1, qty None, unit None}]` (exact beats partial); `"Ingredients\n1 tbsp margarine\n1 tbsp margarine\n\nInstructions\nMelt 1 tbsp margarine.\nAdd 1 tbsp margarine.\n"`
   → step 0 refs line 0 and step 1 refs line 1 (lowest-index line not yet referenced); `"Ingredients\n5 large eggs\n\nInstructions\nAdd 2 eggs\n"` →
   `[text "Add ", ref{0, qty 2, unit "ea"}]` (bare-count partial usage).
-  No step has an empty text segment.
-- [ ] **Instruction groups (rule 6, Instructions half), Red then Green** (R2-DD-12). Tests:
+  No step has an empty text segment. - COMPLETE (2026-12-14)
+- [x] **Instruction groups (rule 6, Instructions half), Red then Green** (R2-DD-12). Tests:
   Chicken Marsala's Instructions collapse to `groupIndex 0` for every step (collapse rule); the quiche's Instructions keep separate
   groups (crust steps 0–4 in group 0, `Preheat oven to 375°F` alone in group 1, the last 5 steps in group 2).
-  Orphan heading (R1-DD-1): `"Instructions\nMix.\n\nServe\n"` → `Serve` is step 1.
-- [ ] **Never drop (rule 11).** `test_never_drops_content` for each of `SOURDOUGH_CANONICAL_TEXT`, `CHICKEN_MARSALA_TEXT`, `QUICHE_TEXT`,
+  Orphan heading (R1-DD-1): `"Instructions\nMix.\n\nServe\n"` → `Serve` is step 1. - COMPLETE (2026-12-14)
+- [x] **Never drop (rule 11).** `test_never_drops_content` for each of `SOURDOUGH_CANONICAL_TEXT`, `CHICKEN_MARSALA_TEXT`, `QUICHE_TEXT`,
   `CINNAMON_ROLLS_TEXT`: every non-blank input line that is not a section header (rule 2: headers are consumed by design), stripped
   and with one leading bullet removed (a URL-only pre-header line also with its trailing `.,;:!?)` removed, rule 11), is found in at least one of `title`,
   `notes`, a source `url`, a `groupTitle`, a line's `raw`, or a step (checked as below).
@@ -610,9 +610,11 @@ gets its tests first, then its code.
   separator, `-`, `–` or ` to ` with optional surrounding whitespace, and then a ref to the same line; rule 9, R2-DD-1), whose
   group is `([0-9½⅓⅔¼¾⅛][^,]*?)`; assert `re.fullmatch(pattern, cleaned_source_line, re.IGNORECASE)` is not None. Do not locate
   text segments with `str.find`: sourdough step 0's `, ` text segment also occurs inside the `750g flour, whole wheat` ref
-  span. A ref span that swallows extra text (another mention, or `, few turns`) then fails.
-- [ ] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft.py tests/test_recipe_draft_contract.py tests/test_recipe_ingest_samples.py -q`
-  passes. Regenerate the schema snapshot only if Step 4 changed a model (it should not).
+  span. A ref span that swallows extra text (another mention, or `, few turns`) then fails. - COMPLETE (2026-12-14)
+- [x] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_draft.py tests/test_recipe_draft_contract.py tests/test_recipe_ingest_samples.py -q`
+  passes. Regenerate the schema snapshot only if Step 4 changed a model (it should not). - COMPLETE (2026-12-14): 99 passed (Red first: 80 of 92 failed against the stub); full suite 923 passed, 5 expected skips; no model changed, snapshot untouched
+  - Files written: `backend/services/recipe_draft.py` (parser), `backend/tests/test_recipe_draft.py` (rewritten), `backend/routers/recipes.py` (`draft_recipe` docstring no longer says "header-split parser"; Step 6 still changes its signature).
+  - Step review fixes: unit lookup tolerates Unicode case-folding look-alikes (`tbſp`, `lıter`, `lİter` raised KeyError); `_TRAILING_QTY_TEXT_RE` made linear (a 50k comma run took ~21 s); rule 9 resolution uses a per-recipe index `_build_ref_index` (name → unit → candidates), so `_recover_refs` takes `ref_index` instead of `lines` (4000 identical lines × 4800 mentions took ~17 s); `_read_qty` rejects a non-finite numerator/denominator; source de-dupe uses a set; regression tests added (no timing test, R1-DD-6).
 
 ### 5. Round trips and owner-recipe expectations
 Pin that the renderer and the parser agree, and that the three real recipes parse as workshopped.

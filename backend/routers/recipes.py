@@ -144,11 +144,10 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
 # must come first or a parametrized sibling could swallow it as `recipe_id="draft"`.
 @router.post("/recipe/draft", response_model=RecipeDraftResponse)
 def draft_recipe(request: RecipeDraftRequest) -> RecipeDraftResponse:
-    """Parse a free-form recipe text into a structured draft response.
+    """Parse a free-form recipe text into an F23 recipe draft.
 
-    Stub for the future AI-normalized recipe ingestion endpoint — currently a
-    deterministic header-split parser (see `services.recipe_draft`). Pure
-    parse, no DB writes.
+    Runs the deterministic parser in `services.recipe_draft`; the draft format
+    is specified in `docs/recipe-format.md`. No DB writes.
     """
     return parse_recipe_draft(request.rawText)
 
