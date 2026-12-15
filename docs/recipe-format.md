@@ -9,9 +9,10 @@ Every recipe source adapter (pasted text, a URL, a video, an image) returns the 
 screen turns a draft into a saved recipe. The deterministic text parser and the later LLM adapters (F25–F28) all emit
 this shape, so review is written once.
 
-- **Implementation:** `backend/services/recipe_draft.py` (the Pydantic models, `parse_recipe_draft`, `match_ingredients`).
+- **Implementation:** `backend/services/recipe_draft.py` (the Pydantic models, `parse_recipe_draft(raw_text, catalog=None)`, `CatalogEntry`, `load_catalog`).
 - **Endpoint:** `POST /recipe/draft` (`backend/routers/recipes.py`): body `RecipeDraftRequest`, response `RecipeDraftResponse`.
-  It runs the deterministic parser, then the catalog match (§3, *Catalog match*). It reads the database and never writes it.
+  It loads the `Ingredient` catalog read-only (`load_catalog`: one select of id, name, qualifiers) and runs the
+  deterministic parser with it, which identifies each line (§3, *Catalog identification*). It never writes the database.
 - **Frontend mirror:** `frontend/types/RecipeDraftTypes.ts`.
 
 Every key in the request and response is camelCase. A few `POST /recipe` keys are snake_case; F24 maps them (§6).
@@ -56,10 +57,10 @@ All are plain `pydantic.BaseModel` classes in `backend/services/recipe_draft.py`
 | `unit` | `IngredientLineUnit \| None` | optional, `None` | Normalized through `_UNIT_ALIASES`; `ea` for a bare count | yes: `RecipeIngredientLink.unit` |
 | `unitRaw` | `str \| None` | optional, `None` | The unit token as written; `None` for a bare count | draft-only |
 | `alt` | `DraftMeasure \| None` | optional, `None` | The second measure (§3 *Two measures*) | draft-only |
-| `name` | `str` | required | First comma part (or the cleaned line when unparsed) | yes: `Ingredient.name` |
-| `qualifiers` | `list[str]` | optional, `[]` | Identity comma parts (§3 *Qualifiers vs modifiers*) | yes: `Ingredient.qualifiers` |
+| `name` | `str` | required | First comma part (or the cleaned line when unparsed); with a catalog, the identified catalog name (§3 *Catalog identification*) | yes: `Ingredient.name` |
+| `qualifiers` | `list[str]` | optional, `[]` | Identity comma parts (§3 *Qualifiers vs modifiers*); with a catalog, the size word, then the name's leftover words, then these | yes: `Ingredient.qualifiers` |
 | `modifiers` | `str \| None` | optional, `None` | Per-line prep comma parts, then any `;` tail | yes: `RecipeIngredientLink.modifiers` |
-| `ingredientId` | `int \| None` | optional, `None` | Exact unique catalog match (§3 *Catalog match*) | yes: `RecipeIngredientLink.ingredient_id` |
+| `ingredientId` | `int \| None` | optional, `None` | Exact unique catalog match (§3 *Catalog identification*) | yes: `RecipeIngredientLink.ingredient_id` |
 | `groupIndex` | `int` | optional, `0` | Block index in the Ingredients section (§3 *Groups*) | draft-only |
 | `groupTitle` | `str \| None` | optional, `None` | The block's heading, trailing `:` removed | draft-only |
 
@@ -290,7 +291,8 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
 
 - **Candidates:** parsed lines that have a `qty`. A **mention** is a written quantity, a unit token that is an alias of
   one of the line's measure units (primary or `alt`; an `ea` line also matches a bare count or `x`), whitespace, and the
-  line's `name`, optionally followed by `, q1, q2` (its qualifiers, as the canonical renderer prints them).
+  line's `name`, optionally followed by `, q1, q2` (its qualifiers, as the canonical renderer prints them), or a **name
+  suffix** of it (see `REF_NAME_PARTIAL` below).
 - **Written quantities** use the same grammar as ingredient lines, and are compared as numbers: `0.5`, `1/2` and `½` are
   equal. A mention never starts inside a decimal, fraction or mixed number (`Add 0.5 tsp salt` is one mention at `0.5`). A zero
   denominator or non-finite number is not a quantity: that step text stays text.
@@ -299,6 +301,12 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
   - the step wrote the line's `alt` measure → the alt's `qty` and `unit`;
   - any other single amount is a **partial usage**: the written `qty` and normalized `unit`. The cinnamon rolls' step
     `Cook 150mL(g) water with 30g AP flour` refs the `450g AP flour` line with `qty` 30, `unit` `g`.
+  - A written **range** equal to one of the line's range measures (the primary included) becomes **two refs**, one per
+    end, each with its own `qty` and the range's unit; the separator stays text. Quiche line
+    `3 to 5 tablespoons (43g to 71g) water, ice-cold`, step `Add 3 to 5 tablespoons water` →
+    `[text "Add ", ref{qty 3, unit tbsp}, text " to ", ref{qty 5, unit tbsp}]`. The canonical renderer writes each ref
+    as `<qty><unit> <name>`, so that step renders back as `Add 3tbsp water to 5tbsp water` (the name twice), which
+    re-parses to the same two refs. A single quantity never equals a range measure, and any other range stays text.
 - **`REF_AMOUNT_RESTATED`:** when a single-amount ref to the line's primary or `alt` measure spells that amount differently
   from the line, the ref is kept the same and a `REF_AMOUNT_RESTATED` warning (path `instructions[i]`) asks review to
   confirm it. The line's side is the measure the step matched (primary or `alt`) as written on the line, which for the
@@ -319,12 +327,6 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
   broth` against `2 cup chicken broth` gives none. A step writing `1.5 cups flour` against the alt `1 1/2 cups` warns.
   Partial-amount refs and range refs carry their own `qty`/`unit`, so review already sees the step's amount; they never
   add `REF_AMOUNT_RESTATED`.
-  - A written **range** equal to one of the line's range measures (the primary included) becomes **two refs**, one per
-    end, each with its own `qty` and the range's unit; the separator stays text. Quiche line
-    `3 to 5 tablespoons (43g to 71g) water, ice-cold`, step `Add 3 to 5 tablespoons water` →
-    `[text "Add ", ref{qty 3, unit tbsp}, text " to ", ref{qty 5, unit tbsp}]`. The canonical renderer writes each ref
-    as `<qty><unit> <name>`, so that step renders back as `Add 3tbsp water to 5tbsp water` (the name twice), which
-    re-parses to the same two refs. A single quantity never equals a range measure, and any other range stays text.
 - **Scan and ties:** the step is scanned left to right, case-insensitively; at each position the longest textual match
   decides, and if no line accepts it the span stays text (no shorter retry; see `REF_UNIT_MISMATCH` below). Only candidate lines' names count toward the
   match: with lines `1 cup chicken` and `chicken broth, to taste`, step `Add 1 cup chicken broth` gives
@@ -342,14 +344,63 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
   line (R2-DD-3: lines `1 cup flour, bread` and `200g flour`, step `Add 200g flour, bread crumbs` names only line 0, so the
   `200g flour` line is never tried). A range in a named line's unit that equals none of its range measures, a bare name
   and a name not written as a line's add no warning. Review reconciles each mismatch to one unit (F24).
+- **Name suffixes and `REF_NAME_PARTIAL`** (owner, 2026-12-14, dd-261214-096): a step often names a line by the
+  trailing word(s) of its name (`0.25 tsp pepper` for `1/4 teaspoon freshly ground pepper`, `1/3 cup oil` for
+  `1/3 cup olive oil`, `2.5 oz almonds` for `2.5 oz sliced almonds`). A line's **name suffixes** are its name's
+  whole-word suffixes (words split on whitespace, rejoined with one space), the full name excluded, of at most four
+  words: `freshly ground pepper` → `ground pepper`, `pepper`. Qualifiers are not part of a suffix. Like full names,
+  suffixes count only after a written amount and only for candidate lines (lines with a `qty`); a bare suffix
+  (`Add pepper`) is no mention. They are extra alternatives in the one prebuilt pattern, so matching costs no extra scan.
+  - **Whole words, exactly as written:** a suffix starts after whitespace and ends at a word boundary, so `oil` never
+    matches `boil` or `soil`; and as for full names there is no plural folding, so `pepper` never matches `peppers`.
+  - **The longest textual match wins** (dd-261214-098), full names and suffixes alike; a full name beats a suffix only
+    on equal text: a text that is any candidate's full name is never read as a suffix (`salt` for lines
+    `1/2 teaspoon salt` and `1/2 teaspoon table salt` names line 0 only, with no warning). With lines `1 cup chicken`
+    and `2 cups low-sodium chicken broth`, `Add 2 cups chicken broth` gives `[text "Add ", ref 1]` and
+    `REF_NAME_PARTIAL` (the longer suffix `chicken broth`), not a ref to the chicken line.
+  - **A suffix naming exactly one line** resolves like a full name (the same unit, exact, partial, range and tie rules):
+    the ref is the one a full-name match would make, and a `REF_NAME_PARTIAL` warning (path `instructions[i]`) asks
+    review to confirm it: `Step names '<written name>' for recipeIngredients[k] '<raw line>'; confirm it.`
+    `REF_AMOUNT_RESTATED` still applies on its own, so `0.25 tsp pepper` against `1/4 teaspoon freshly ground pepper`
+    gives both. If the line has no measure in the written unit, the span stays text with `REF_UNIT_MISMATCH` only.
+  - **A suffix naming more than one line** (`pepper` for `… freshly ground pepper` and `… cayenne pepper`) makes no
+    ref: the span stays text and `REF_NAME_PARTIAL` lists the lines, with the `REF_UNIT_MISMATCH` list cap: `Step names
+    '<written name>', which could be recipeIngredients[a] '<raw>', recipeIngredients[b] '<raw>'; kept as text.`
 - Converting units consistently across a line and every ref to it is a later feature, the recipe-panel unit toggle.
 
-### Catalog match [12]
+### Catalog identification [12]
 
-After parsing, the route calls `match_ingredients(draft, session)`: each parsed line gets `ingredientId` only when
-exactly one catalog `Ingredient` has the same name (case-insensitive, trimmed) and the same qualifier set
-(case-insensitive, order-free; `None` ≡ `[]`). Otherwise, and always for an unparsed line, it stays `null`. The parser
-itself is pure and never touches the database.
+The parser never guesses an ingredient's name (owner, 2026-12-14, dd-261214-098). `parse_recipe_draft(raw_text,
+catalog=None)` takes the catalog as an immutable sequence of `CatalogEntry(id, name, qualifiers)`; the route builds it
+with `load_catalog(session)` (one read-only select of `Ingredient` id, name and qualifiers), so the parser stays pure and
+never touches the database. With `catalog=None` nothing is identified: names stay as parsed, `ingredientId` stays `null`
+and no `UNMATCHED_INGREDIENT` is added (the §8 examples and the canonical round trip run this way). An empty catalog
+(`()`) identifies nothing, so every parsed line warns.
+
+With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed line is untouched) is identified:
+1. **Name words.** The line's `name` as parsed above (the text after the amount, unit and size word, before the first
+   comma), split on whitespace. A catalog name is normalized the same way: trimmed of all whitespace, split into words,
+   compared case-insensitively.
+2. **Longest prefix.** The longest catalog name whose words equal the first words of the line's name, whole words only
+   (`olive oil` beats `olive` for `olive oil`; `broth` does not match `brothy`). Nothing later in the line is searched.
+3. **A prefix matches:** `name` becomes the catalog name's spelling (trimmed; with several rows of one name, the first
+   row's), and each leftover word of the name becomes its own qualifier. Qualifiers keep written order: the size word,
+   then the leftover words, then the comma-part qualifiers. `2 cups broth chicken low-sodium` and `2 cups broth, chicken,
+   low-sodium` both give `name` `broth`, `qualifiers` `["chicken", "low-sodium"]`, the catalog form `2 cups broth,
+   chicken, low-sodium`. `ingredientId` is set only when exactly one row of that name has the same qualifier set
+   (case-insensitive, trimmed, order-free; `None` ≡ `[]`; a non-string stored element is skipped). Qualifiers are
+   compared in Python, never in SQL (a stored `None` is the JSON string `"null"`, which `IS NULL` misses).
+4. **Otherwise `UNMATCHED_INGREDIENT`** (path `recipeIngredients[i]`), `ingredientId` `null`:
+   - no catalog name is a prefix: `name` stays as parsed (`2 cups low-sodium chicken broth`): `No Ingredient named
+     '<name>' in the catalog for: '<raw>'; pick or create one.`
+   - the name is known but no row has the qualifier set: `Ingredient '<name>' is in the catalog but not with qualifiers
+     [<q1, q2>] for: '<raw>'; pick or create one.`
+   - several rows have the name and the qualifier set: `Ingredient '<name>' with qualifiers [<q1, q2>] matches <n>
+     catalog rows for: '<raw>'; pick one.`
+
+Ref recovery (rule 9) matches the line's name **as written**, before identification: the written name, its qualifier
+suffix and its name suffixes. The catalog-form text (`broth` for `2 cups broth chicken low-sodium`) is not an extra
+candidate, so `Add 2 cups broth` stays text there.
 
 ### Not set by the deterministic parser [13]
 
@@ -385,14 +436,18 @@ formatting.
 | `REF_UNIT_MISMATCH` | A step mention names candidate lines but none has a measure in the written unit (incl. a longest match that resolves to no line); the span stays text. Message `No line accepts the unit of '<mention>'; it names recipeIngredients[k] '<raw>', …. Kept as text.` | `"instructions[i]"` |
 | `REF_AMOUNT_RESTATED` | A single-amount ref to a line's primary or `alt` measure whose step amount is spelled differently from the line (quantity spelling, or unit base word with singular and plural equal; §3 *Instructions and refs*); message `Step amount '<amount>' restates recipeIngredients[k] '<raw>' written differently; confirm it.` | `"instructions[i]"` |
 | `SUSPECT_SIZE_WORD` | A parsed line's name starts with a size word glued to more letters (§3 *Size words*); message `Size word glued to more letters kept in the name: '<raw>'` | `"recipeIngredients[i]"` |
+| `UNMATCHED_INGREDIENT` | With a catalog, a parsed line has no unique catalog match: no catalog name is a prefix of its name, the name is known but not with its qualifier set, or several rows match (§3 *Catalog identification*, three message forms) | `"recipeIngredients[i]"` |
+| `REF_NAME_PARTIAL` | A step mention names a line by a name suffix (§3 *Instructions and refs*). One line: the ref is made and the message is `Step names '<written name>' for recipeIngredients[k] '<raw>'; confirm it.` Several lines: the span stays text and the message is `Step names '<written name>', which could be recipeIngredients[a] '<raw>', …; kept as text.` | `"instructions[i]"` |
 | `ALT_MEASURE` | A parsed line has an `alt` (an amount in parentheses restating the base amount; §3 *Two measures*); message `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is stored.` | `"recipeIngredients[i]"` |
 | `WARNINGS_TRUNCATED` | The 50-warning cap was reached; appended once, last | `None` |
 
 **Caps [10].** The request is at most 50 000 characters. Reflected input in every warning `message` (any code) is capped at 200
 characters, with `…` appended. At most 50 warnings are kept, then one terminal `WARNINGS_TRUNCATED`: past the cap, warnings are
 dropped; `parsed: false` still marks unparsed lines, but an `oz` line's AMBIGUOUS_UNIT, and any of the review warnings
-(`REF_UNIT_MISMATCH`, `REF_AMOUNT_RESTATED`, `SUSPECT_SIZE_WORD`, `ALT_MEASURE`), may be lost. A line's own warnings
-come in the order `UNPARSED_INGREDIENT` or `AMBIGUOUS_UNIT`, `ALT_MEASURE`, `SUSPECT_SIZE_WORD`. In `REF_UNIT_MISMATCH` the list of named
+(`REF_UNIT_MISMATCH`, `REF_AMOUNT_RESTATED`, `REF_NAME_PARTIAL`, `SUSPECT_SIZE_WORD`, `ALT_MEASURE`,
+`UNMATCHED_INGREDIENT`), may be lost. A line's own warnings
+come in the order `UNPARSED_INGREDIENT` or `AMBIGUOUS_UNIT`, `ALT_MEASURE`, `SUSPECT_SIZE_WORD`, `UNMATCHED_INGREDIENT`. A step's warnings follow its mentions left to right; one mention
+gives `REF_NAME_PARTIAL` before `REF_AMOUNT_RESTATED`. In `REF_UNIT_MISMATCH` and `REF_NAME_PARTIAL` the list of named
 lines is capped as one reflected string. Warnings follow parse order: pre-header and notes, then ingredient lines (in
 line order), then steps (in step order).
 
@@ -434,6 +489,9 @@ F24 maps a reviewed draft onto the `POST /recipe` body (`RecipeCreateWithNested`
 | `DraftRefSegment.qty` / `unit` | `RefSegmentCreate.qty` / `unit` |
 
 - **Unparsed lines** (`parsed: false`) must be fixed or removed in review before save.
+- **Unmatched lines** (`UNMATCHED_INGREDIENT`, `ingredientId` `null`): review offers a search-as-you-type picker to link
+  the line to an existing `Ingredient`, or creates a new one (name and qualifiers in catalog form); saving is blocked
+  until every such line has an `ingredient_id`.
 - **Authoritative measure (owner, 2026-12-14):** for a line with an `alt` (`ALT_MEASURE`), review prompts the user to
   pick which amount and unit, the primary or the `alt`, is stored as the line's `qty`/`unit`. DD-11's mass-first primary
   only pre-selects the choice. Other units are shown by converting through the ingredient's density (F31); if the
@@ -472,8 +530,10 @@ links steps the way a pasted one does. F24's seam exposes the parser's line-gram
 
 The per-recipe tables and the JSON below are the implemented parser's actual output (`parse_recipe_draft`), with every
 ingredient line and every step listed. In the tables, a long step or text segment is cut with `…`, and a ref is written
-`ref <ingredientIndex>`, with its own `qty`/`unit` only when it carries them. `ingredientId` is `null` throughout: the
-examples have no catalog, and matching (rule 12) runs in the route, not the parser.
+`ref <ingredientIndex>`, with its own `qty`/`unit` only when it carries them. Every example is parsed with `catalog=None`:
+nothing is identified (rule 12), so names are as parsed, `ingredientId` is `null` throughout and there is no
+`UNMATCHED_INGREDIENT`. The route passes the live catalog, so its output for the same text differs by the catalog's
+contents.
 
 ### (a) Sourdough canonical text
 
@@ -875,7 +935,7 @@ Fill crust. Bake for 45 min
 | `1 cup (113g) cheddar, grated, Garlic & Herb, Cabot` | line 15: `qty` 113, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1, unit cup, unitRaw cup}`, `name` `cheddar`, `qualifiers` `["Garlic & Herb", "Cabot"]`, `modifiers` `grated`, group 1 (`Filling`) |
 | `1 cup (28g) spinach, baby, chopped` | line 16: `qty` 28, `unit` `g`, `unitRaw` `g`, `alt` `{qty 1, unit cup, unitRaw cup}`, `name` `spinach`, `qualifiers` `["baby"]`, `modifiers` `chopped`, group 1 (`Filling`) |
 | `Whisk 180g flour with 0.5 tsp salt` | step 0, group 0: text `"Whisk "`, ref 0, text `" with "`, ref 1 |
-| `Work in 46g shortening` | step 1, group 0: text `"Work in 46g shortening"` |
+| `Work in 46g shortening` | step 1, group 0: text `"Work in "`, ref 2 |
 | `Distribute 71g butter, cold` | step 2, group 0: text `"Distribute "`, ref 3, text `", cold"` |
 | `Fold with 43g to 71g ice water` | step 3, group 0: text `"Fold with 43g to 71g ice water"` |
 | `Refrigerate 1" thick disk for minimum 30 min` | step 4, group 0: text `"Refrigerate 1\" thick disk for mi …"` |
@@ -890,7 +950,8 @@ Fill crust. Bake for 45 min
 (i = 0, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16; line 0's message is `Line gives two amounts ('180g' and '1 1/2 cups'); choose which is
 stored.`, line 4's `('43g to 71g' and '3 to 5 tablespoons')`, line 5's `('227g' and '1')`), then `REF_AMOUNT_RESTATED` at
 `instructions[0]` (the step writes `0.5 tsp salt` for the `1/2 teaspoon salt, kosher` line; `180g flour` is written as line 0
-writes it, so it adds none).
+writes it, so it adds none), then `REF_NAME_PARTIAL` at `instructions[1]` (`46g shortening` names the `vegetable shortening`
+line by a suffix of its name).
 
 #### Cinnamon rolls (`CINNAMON_ROLLS_TEXT`)
 
@@ -973,6 +1034,59 @@ Preheat 375F. Sit out for 1-1.5hr ahead of bake
 | `25 min, rotate halfway` | step 11, group 0: text `"25 min, rotate halfway"` |
 
 7 ingredient lines (6 parsed); 12 steps; warnings: `UNPARSED_INGREDIENT` at `recipeIngredients[0]`.
+
+#### Lemon Chicken Almondine (`LEMON_CHICKEN_TEXT`)
+
+Pasted by the owner in a live test (2026-12-14); it is the example for name suffixes (§3 *Instructions and refs*).
+
+~~~text
+Lemon Chicken Almondine
+
+Prep: 20 minutes Marinate: 1 hour Cook: 20 minutes Serves: 6
+
+Ingredients
+6x chicken, breast, skinless, boneless, butterflied, pounded to 1/4-inch thickness
+1/3 cup lemon juice
+3 tablespoons Dijon mustard
+2x garlic cloves, finely chopped
+1/4 teaspoon freshly ground pepper
+1/3 cup olive oil
+2.5 oz sliced almonds
+2 tablespoons margarine
+1 cup chicken broth
+1 teaspoon cornstarch
+1 tablespoon water
+2 tablespoons chopped fresh parsley
+1/4 teaspoon cayenne pepper
+6x lemon slices
+
+Instructions
+1. Place chicken in a large shallow baking dish. Combine 1/3 cup lemon juice, 3 tbsp Dijon mustard, 2x garlic cloves, and 0.25 tsp pepper in a small bowl. Beat in 1/3 cup oil. Pour over chicken. Marinate 1 hour at room temperature.
+
+2. Preheat oven to 350°F. Place 2.5 oz almonds in a small baking pan. Bake until lightly browned, about 10 minutes.
+
+3. Drain chicken, reserving marinade. In a large frying pan, melt margarine over medium heat. Add chicken and cook about 4 minutes a side, until lightly browned. Remove to a dish.
+
+4. Add reserved marinade and chicken broth to pan. Boil over high heat, stirring, until the sauce reduces by half, about 5 minutes. Stir in cornstarch mixture and cook, stirring, until thickened and smooth. Add parsley and cayenne pepper. Reduce heat, return chicken to pan, and heat through. Transfer chicken to a serving platter and pour sauce over all. Sprinkle toasted almonds over chicken and garnish with lemon slices.
+~~~
+
+- `title` `"Lemon Chicken Almondine"`; the `Prep: 20 minutes …` line is a pre-header line, so it is `notes` with
+  `PRE_HEADER_TEXT`; 14 ingredient lines (14 parsed), one group; 4 steps.
+- Line names, in order: `chicken` (qualifiers `["breast", "skinless", "boneless", "butterflied", "pounded to 1/4-inch
+  thickness"]`), `lemon juice`, `Dijon mustard`, `garlic cloves` (modifiers `finely chopped`), `freshly ground pepper`,
+  `olive oil`, `sliced almonds` (`2.5 oz`, read as `ozm`), `margarine`, `chicken broth`, `cornstarch`, `water`,
+  `chopped fresh parsley`, `cayenne pepper`, `lemon slices`.
+- Step 0: text `"Place chicken in a large shallow …"`, ref 1, text `", "`, ref 2, text `", "`, ref 3, text
+  `", and 0.25 tsp pepper in a small bowl. Beat in "`, ref 5, text `". Pour over chicken. …"`. `pepper` is a suffix of
+  lines 4 and 12, so it stays text; `oil` is a suffix of line 5 only.
+- Step 1: text `"Preheat oven to 350°F. Place "`, ref 6 (`almonds`, a suffix of `sliced almonds`), text
+  `" in a small baking pan. …"`. Steps 2 and 3 write no amounts, so they are text only.
+- Warnings, in order: `PRE_HEADER_TEXT` at `notes`; `AMBIGUOUS_UNIT` at `recipeIngredients[6]`; at `instructions[0]`,
+  `REF_AMOUNT_RESTATED` (`3 tbsp` for `3 tablespoons Dijon mustard`), `REF_NAME_PARTIAL` (`Step names 'pepper', which
+  could be recipeIngredients[4] '1/4 teaspoon freshly ground pepper', recipeIngredients[12] '1/4 teaspoon cayenne
+  pepper'; kept as text.`) and `REF_NAME_PARTIAL` (`Step names 'oil' for recipeIngredients[5] '1/3 cup olive oil';
+  confirm it.`); at `instructions[1]`, `REF_NAME_PARTIAL` (`Step names 'almonds' for recipeIngredients[6] '2.5 oz sliced
+  almonds'; confirm it.`).
 
 ### (c) Chicken Marsala draft JSON
 

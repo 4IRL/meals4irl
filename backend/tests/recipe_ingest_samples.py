@@ -138,3 +138,37 @@ CINNAMON_ROLLS_TEXT = (
     "\n"
     "25 min, rotate halfway\n"
 )
+
+
+# Pasted by the owner in a live test (2026-12-14, dd-261214-096): step amounts that name a line by
+# the trailing word(s) of its name (REF_NAME_PARTIAL).
+LEMON_CHICKEN_TEXT = (
+    "Lemon Chicken Almondine\n"
+    "\n"
+    "Prep: 20 minutes Marinate: 1 hour Cook: 20 minutes Serves: 6\n"
+    "\n"
+    "Ingredients\n"
+    "6x chicken, breast, skinless, boneless, butterflied, pounded to 1/4-inch thickness\n"
+    "1/3 cup lemon juice\n"
+    "3 tablespoons Dijon mustard\n"
+    "2x garlic cloves, finely chopped\n"
+    "1/4 teaspoon freshly ground pepper\n"
+    "1/3 cup olive oil\n"
+    "2.5 oz sliced almonds\n"
+    "2 tablespoons margarine\n"
+    "1 cup chicken broth\n"
+    "1 teaspoon cornstarch\n"
+    "1 tablespoon water\n"
+    "2 tablespoons chopped fresh parsley\n"
+    "1/4 teaspoon cayenne pepper\n"
+    "6x lemon slices\n"
+    "\n"
+    "Instructions\n"
+    "1. Place chicken in a large shallow baking dish. Combine 1/3 cup lemon juice, 3 tbsp Dijon mustard, 2x garlic cloves, and 0.25 tsp pepper in a small bowl. Beat in 1/3 cup oil. Pour over chicken. Marinate 1 hour at room temperature.\n"
+    "\n"
+    "2. Preheat oven to 350°F. Place 2.5 oz almonds in a small baking pan. Bake until lightly browned, about 10 minutes.\n"
+    "\n"
+    "3. Drain chicken, reserving marinade. In a large frying pan, melt margarine over medium heat. Add chicken and cook about 4 minutes a side, until lightly browned. Remove to a dish.\n"
+    "\n"
+    "4. Add reserved marinade and chicken broth to pan. Boil over high heat, stirring, until the sauce reduces by half, about 5 minutes. Stir in cornstarch mixture and cook, stirring, until thickened and smooth. Add parsley and cayenne pepper. Reduce heat, return chicken to pan, and heat through. Transfer chicken to a serving platter and pour sauce over all. Sprinkle toasted almonds over chicken and garnish with lemon slices.\n"
+)

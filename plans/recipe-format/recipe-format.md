@@ -132,7 +132,7 @@ Settled in plan-review pass 3 (2026-12-14, `reviews/recipe-format-review.md`, *P
 ### Merge-gate overturns (2026-12-14)
 
 At the merge gate the owner overturned three assumed decisions. Each became a new warning code in `draftWarningCodeEnum`
-(5 → 8 codes, then 9 with item 5); refs, text segments, never-drop and step text are unchanged, and the warnings only add
+(5 → 8 codes, 9 with item 5, 10 with item 6, 11 with item 7); refs, text segments, never-drop and step text are unchanged, and the warnings only add
 information. Spec:
 `docs/recipe-format.md` §3 (*Size words*, *Instructions and refs*) and §4.
 1. **`REF_UNIT_MISMATCH`** overturns R3-DD-4 (ledger `dd-261214-059`). A step mention that names candidate lines none of
@@ -160,6 +160,27 @@ information. Spec:
    review picks which measure is stored as authoritative; other units are shown through the ingredient's density, and with
    no stored density the measure not chosen is dropped on save. This replaces DD-3's fold-into-notes rule for the alt
    only; DD-11's mass-first primary only pre-selects the choice. The quiche gains 11 `ALT_MEASURE` warnings.
+6. **`REF_NAME_PARTIAL`: steps that name a line by a suffix of its name** (owner, live test, ledger `dd-261214-096`;
+   code 10). A pasted recipe (`LEMON_CHICKEN_TEXT`) wrote `0.25 tsp pepper`, `1/3 cup oil` and `2.5 oz almonds` for
+   lines named `freshly ground pepper`, `olive oil` and `sliced almonds`, and they stayed text with no warning. Ref
+   recovery now also matches a candidate line's whole-word name suffixes (full name excluded, at most four words), as
+   extra alternatives in the one prebuilt pattern, after a written amount only. A full name always beats a suffix. A
+   suffix naming one line makes the ref a full name would and adds `REF_NAME_PARTIAL` at `instructions[i]`
+   (`REF_AMOUNT_RESTATED` still applies independently); a suffix naming several lines stays text with
+   `REF_NAME_PARTIAL` listing them; a suffix whose one line lacks the unit stays text with `REF_UNIT_MISMATCH` only. No
+   plural folding (`pepper` ≠ `peppers`). The quiche gains one (`46g shortening` → `vegetable shortening`).
+7. **Catalog identification: the parser never guesses an ingredient's name** (owner, ledger `dd-261214-098`; code 11
+   `UNMATCHED_INGREDIENT`). `parse_recipe_draft(raw_text, catalog=None)` takes the `Ingredient` catalog as immutable
+   `CatalogEntry(id, name, qualifiers)` entries; the route loads it read-only with `load_catalog(session)` (one select)
+   and `match_ingredients` is removed. Each parsed line's name words are checked against the longest catalog name that
+   is a whole-word prefix of them; on a match the line takes catalog form (`2 cups broth chicken low-sodium` → name
+   `broth`, qualifiers `[chicken, low-sodium]`) and gets `ingredientId` only on exactly one row with that qualifier set.
+   No prefix (`2 cups low-sodium chicken broth`), a known name with a new qualifier set, or several matching rows add
+   `UNMATCHED_INGREDIENT` and leave the id null; nothing later in the line is searched. `catalog=None` identifies nothing
+   (the spec's §8 examples and the round trips). The same decision changes rule 9's overlap rule to "the longest textual
+   match wins" (a full name beats a suffix only on equal text), so `Add 2 cups chicken broth` refs the
+   `low-sodium chicken broth` line with `REF_NAME_PARTIAL`, not the `chicken` line. Refs match names as written; the
+   catalog-form text is not added as a ref candidate.
 
 ## The format (the contract this plan implements)
 
@@ -810,8 +831,13 @@ in the fold-back session:
    (`ALT_MEASURE`), review prompts the user to pick which amount and unit (primary or alt) is stored as authoritative; DD-11's
    mass-first default only pre-selects it. Other units are shown by converting through the ingredient's density (F31); if the
    ingredient has no stored density, the amount not chosen is dropped on save. This replaces DD-3's folding of the alt into
-   `notes` (the other draft-only fields still fold per DD-3).
+   `notes` (the other draft-only fields still fold per DD-3). Review also shows every `UNMATCHED_INGREDIENT` line with a
+   search-as-you-type Ingredient picker or a create-new option (name and qualifiers in catalog form), and saving is blocked
+   until each line is resolved to an `ingredient_id` (owner, 2026-12-14, dd-261214-098).
 6. Unit words are pluralized for every quantity except 1 on ingest and display (owner, 2026-12-14); stored units stay singular enum values.
+7. **Prep-word extraction (new feature, ledger `dd-261214-097`):** leading prep words stay in names (`freshly ground pepper`,
+   `chopped fresh parsley`) and comma-part prep lands in qualifiers (`butterflied`, `pounded to 1/4-inch thickness`). This needs a
+   prep vocabulary that moves them to modifiers, per DD-10. Backlog it with `/new-feature` at fold-back.
 
 ## Appendix A: owner recipes (verbatim, DD-13)
 

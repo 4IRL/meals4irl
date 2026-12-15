@@ -20,7 +20,6 @@ from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func
 from sqlmodel import Session, select
 
 from enums import IngredientLineUnit, massUnitsEnum, unit_value
@@ -239,6 +238,8 @@ class draftWarningCodeEnum(str, Enum):
     REF_AMOUNT_RESTATED = "REF_AMOUNT_RESTATED"
     SUSPECT_SIZE_WORD = "SUSPECT_SIZE_WORD"
     ALT_MEASURE = "ALT_MEASURE"
+    REF_NAME_PARTIAL = "REF_NAME_PARTIAL"
+    UNMATCHED_INGREDIENT = "UNMATCHED_INGREDIENT"
 
 
 class DraftWarning(BaseModel):
@@ -618,6 +619,8 @@ class _Written(NamedTuple):
     text: str | None = None
     alt_spelling: str | None = None
     alt_text: str | None = None
+    # The size word read before the name, which leads the line's qualifiers.
+    size: str | None = None
 
 
 def _has_suspect_size_word(name: str) -> bool:
@@ -748,7 +751,7 @@ def _parse_ingredient_line_written(line: str) -> tuple[DraftIngredientLine, _Wri
         name=name,
         qualifiers=qualifiers,
         modifiers=modifiers,
-    ), written
+    ), written._replace(size=size)
 
 
 def _is_bare_ounce(unit_raw: str | None) -> bool:
@@ -769,24 +772,55 @@ def _qualified_name(line: DraftIngredientLine) -> str:
     return f"{line.name}, {', '.join(line.qualifiers)}"
 
 
-def _build_ref_pattern(lines: list[DraftIngredientLine]) -> re.Pattern[str]:
-    """Rule 9: one regex per recipe over the candidate lines' names (R3-DD-3).
+# A name suffix (REF_NAME_PARTIAL) is at most this many trailing words, so the
+# ref pattern stays linear in the ingredient text however long a name is.
+_MAX_SUFFIX_WORDS = 4
 
-    A hit is a quantity or range, an optional unit token, whitespace and the
-    longest candidate name (with or without its qualifier suffix) ending at a
-    word boundary. A mention never starts inside a decimal, fraction or mixed
-    number. The named groups `lo_end` / `hi_start` only mark a range's split
-    points; the numbers come from `_parse_measure`.
-    """
-    names = {
+
+def _name_suffixes(name: str) -> list[str]:
+    """The whole-word suffixes of `name`, the full name excluded, each at most
+    `_MAX_SUFFIX_WORDS` words: `freshly ground pepper` → `ground pepper`, `pepper`."""
+    words = name.split()
+    return [" ".join(words[start:]) for start in range(max(1, len(words) - _MAX_SUFFIX_WORDS), len(words))]
+
+
+def _ref_names(lines: list[DraftIngredientLine]) -> tuple[dict[str, str], dict[str, str]]:
+    """Rule 9's names, lowercased key → as written: the candidate lines' full
+    names (with and without the qualifier suffix), then the name suffixes that
+    are no candidate's full name."""
+    full = {
         name.lower(): name
         for line in lines
         if _is_candidate(line)
         for name in (line.name, _qualified_name(line))
     }
-    if not names:
+    suffixes = {
+        suffix.lower(): suffix
+        for line in lines
+        if _is_candidate(line)
+        for suffix in _name_suffixes(line.name)
+        if suffix.lower() not in full
+    }
+    return full, suffixes
+
+
+def _build_ref_pattern(lines: list[DraftIngredientLine]) -> re.Pattern[str]:
+    """Rule 9: one regex per recipe over the candidate lines' names (R3-DD-3).
+
+    A hit is a quantity or range, an optional unit token, whitespace and a
+    candidate name (with or without its qualifier suffix) or a whole-word
+    suffix of one, ending at a word boundary. The longest textual match wins
+    (dd-261214-098); a full name beats a suffix only on equal text, because a
+    suffix key is never a full name's key. A mention never starts inside a
+    decimal, fraction or mixed number. The named groups `lo_end` / `hi_start`
+    only mark a range's split points; the numbers come from `_parse_measure`.
+    """
+    full, suffixes = _ref_names(lines)
+    if not full:
         return re.compile(r"(?!)")
-    alternation = "|".join(re.escape(name) for name in sorted(names.values(), key=len, reverse=True))
+    alternation = "|".join(
+        re.escape(name) for name in sorted([*full.values(), *suffixes.values()], key=len, reverse=True)
+    )
     return re.compile(
         rf"(?<![\w./])(?<![0-9]\s){_QTY_PATTERN}(?:{_UNIT_PATTERN})?"
         rf"(?:(?P<lo_end>){_RANGE_SEP_PATTERN}(?P<hi_start>){_QTY_PATTERN}(?:{_UNIT_PATTERN})?)?"
@@ -903,24 +937,33 @@ class _UnitCandidates:
 _RefIndex = dict[str, dict[str, _UnitCandidates]]
 
 
-def _build_ref_index(lines: list[DraftIngredientLine]) -> _RefIndex:
+def _build_ref_index(lines: list[DraftIngredientLine]) -> tuple[_RefIndex, _RefIndex]:
+    """The full-name index and the name-suffix index (keys that are no full name)."""
+    full_names, _ = _ref_names(lines)
     index: _RefIndex = {}
+    suffix_index: _RefIndex = {}
     for line_index, line in enumerate(lines):
         if not _is_candidate(line):
             continue
-        for name in {line.name.lower(), _qualified_name(line).lower()}:
-            by_unit = index.setdefault(name, {})
+        keys = [(index, name) for name in {line.name.lower(), _qualified_name(line).lower()}]
+        keys += [
+            (suffix_index, suffix)
+            for suffix in {suffix.lower() for suffix in _name_suffixes(line.name)}
+            if suffix not in full_names
+        ]
+        for target, name in keys:
+            by_unit = target.setdefault(name, {})
             for position, (qty, qty_max, unit) in enumerate(_line_measures(line)):
                 if qty is None or unit is None:
                     continue
                 by_unit.setdefault(unit, _UnitCandidates()).add(line_index, position, qty, qty_max)
-    return index
+    return index, suffix_index
 
 
 class _RefContext:
     """One recipe's ref recovery state (rule 9): the pattern and index built once,
     the lines referenced so far, and the review warnings a mention adds
-    (REF_UNIT_MISMATCH, REF_AMOUNT_RESTATED)."""
+    (REF_UNIT_MISMATCH, REF_AMOUNT_RESTATED, REF_NAME_PARTIAL)."""
 
     def __init__(
         self,
@@ -932,22 +975,28 @@ class _RefContext:
         self.written = written
         self.warnings = warnings
         self.pattern = _build_ref_pattern(lines)
-        self.index = _build_ref_index(lines)
+        self.index, self.suffix_index = _build_ref_index(lines)
         self.referenced: set[int] = set()
-        # The lines a name names, formatted once per name (no rescan per mention).
-        self._named: dict[str, str] = {}
+        # The lines a name names, found and formatted once per name (no rescan per mention).
+        self._named: dict[str, tuple[list[int], str]] = {}
 
-    def named_lines(self, name_key: str) -> str:
+    def _named_entry(self, name_key: str) -> tuple[list[int], str]:
         cached = self._named.get(name_key)
         if cached is None:
-            indices = sorted(
-                {index for candidates in self.index[name_key].values() for index in candidates.queue.indices}
-            )
-            cached = _truncate_for_warning(
+            by_unit = self.index.get(name_key) or self.suffix_index[name_key]
+            indices = sorted({index for candidates in by_unit.values() for index in candidates.queue.indices})
+            text = _truncate_for_warning(
                 ", ".join(f"recipeIngredients[{index}] '{self.lines[index].raw}'" for index in indices)
             )
+            cached = (indices, text)
             self._named[name_key] = cached
         return cached
+
+    def named_indices(self, name_key: str) -> list[int]:
+        return self._named_entry(name_key)[0]
+
+    def named_lines(self, name_key: str) -> str:
+        return self._named_entry(name_key)[1]
 
 
 def _resolve_mention(
@@ -964,7 +1013,10 @@ def _resolve_mention(
 
     A hit whose name names candidate lines none of which has the written unit
     stays text and adds REF_UNIT_MISMATCH; a ref to the line's primary or alt
-    measure written differently from the line adds REF_AMOUNT_RESTATED.
+    measure written differently from the line adds REF_AMOUNT_RESTATED. A hit
+    on a name suffix refs its line as a full name would and adds
+    REF_NAME_PARTIAL, unless the suffix names more than one line: then it stays
+    text and REF_NAME_PARTIAL lists them.
     """
     measure = _parse_measure(step_text, match.start())
     if measure is None:
@@ -973,11 +1025,22 @@ def _resolve_mention(
     name_start = match.start("name")
     if measure_end >= name_start or step_text[measure_end:name_start].strip():
         return None
-    name_key = match.group("name").lower()
+    written_name = match.group("name")
+    name_key = written_name.lower()
     referenced = context.referenced
-    candidates = context.index.get(name_key, {}).get(unit)
+    is_suffix = name_key not in context.index
+    index = context.suffix_index if is_suffix else context.index
+    if is_suffix and len(context.named_indices(name_key)) > 1:
+        context.warnings.add(
+            draftWarningCodeEnum.REF_NAME_PARTIAL,
+            f"Step names '{_truncate_for_warning(written_name)}', which could be "
+            f"{context.named_lines(name_key)}; kept as text.",
+            path,
+        )
+        return None
+    candidates = index.get(name_key, {}).get(unit)
     if candidates is None:
-        if name_key in context.index:
+        if name_key in index:
             mention = _truncate_for_warning(step_text[match.start() : match.end()])
             context.warnings.add(
                 draftWarningCodeEnum.REF_UNIT_MISMATCH,
@@ -1002,10 +1065,17 @@ def _resolve_mention(
     else:
         return None
 
+    low_end, high_start = match.start("lo_end"), match.start("hi_start")
+    if qty_max is not None and low_end < 0:
+        return None
+    if is_suffix:
+        context.warnings.add(
+            draftWarningCodeEnum.REF_NAME_PARTIAL,
+            f"Step names '{_truncate_for_warning(written_name)}' for recipeIngredients[{chosen}] "
+            f"'{_truncate_for_warning(context.lines[chosen].raw)}'; confirm it.",
+            path,
+        )
     if qty_max is not None:
-        low_end, high_start = match.start("lo_end"), match.start("hi_start")
-        if low_end < 0:
-            return None
         referenced.add(chosen)
         return [
             DraftRefSegment(ingredientIndex=chosen, qty=qty, unit=unit),
@@ -1063,15 +1133,115 @@ def _recover_refs(step_text: str, context: _RefContext, path: str) -> list[Draft
     return segments
 
 
+# --- Catalog identification (rule 12, DD-2, dd-261214-098) ---------------------
+
+
+class CatalogEntry(NamedTuple):
+    """One catalog `Ingredient` as the parser sees it: read-only, no session.
+    `qualifiers` holds the stored elements as loaded (the JSON column enforces
+    nothing, so a non-string element is possible and is skipped when matching)."""
+
+    id: int
+    name: str
+    qualifiers: tuple[object, ...] = ()
+
+
+def load_catalog(session: Session) -> tuple[CatalogEntry, ...]:
+    """The whole `Ingredient` catalog, read with one select of id, name and
+    qualifiers. Qualifiers are compared in Python, never in SQL: a stored
+    `None` is the JSON string "null", which `IS NULL` misses."""
+    rows = session.exec(select(Ingredient.id, Ingredient.name, Ingredient.qualifiers)).all()
+    return tuple(
+        CatalogEntry(
+            id=row_id,
+            name=name,
+            qualifiers=tuple(qualifiers) if isinstance(qualifiers, list) else (),
+        )
+        for row_id, name, qualifiers in rows
+        if row_id is not None and isinstance(name, str)
+    )
+
+
+def _qualifier_set(qualifiers: Sequence[object] | None) -> frozenset[str]:
+    # A stored element may not be a string: skip it.
+    return frozenset(
+        qualifier.strip().lower() for qualifier in qualifiers or [] if isinstance(qualifier, str)
+    )
+
+
+def _qualifier_list(qualifiers: Sequence[str]) -> str:
+    return _truncate_for_warning(f"[{', '.join(qualifiers)}]")
+
+
+class _CatalogIndex:
+    """The catalog by name, as a tuple of lowercased whole words, built once per
+    draft so identifying a line costs at most one lookup per word of its name."""
+
+    def __init__(self, catalog: Sequence[CatalogEntry]) -> None:
+        self._by_words: dict[tuple[str, ...], list[CatalogEntry]] = {}
+        for entry in catalog:
+            words = tuple(entry.name.lower().split())
+            if words:
+                self._by_words.setdefault(words, []).append(entry)
+        self._max_words = max((len(words) for words in self._by_words), default=0)
+
+    def identify(self, line: DraftIngredientLine, has_size: bool, warnings: _Warnings, path: str) -> None:
+        """Rule 12: put `line` in catalog form and set `ingredientId` on exactly one
+        match, or add UNMATCHED_INGREDIENT. Never guesses a name: only the longest
+        catalog name that is a whole-word prefix of the line's name counts."""
+        words = line.name.split()
+        lowered = [word.lower() for word in words]
+        entries: list[CatalogEntry] | None = None
+        length = 0
+        for length in range(min(self._max_words, len(words)), 0, -1):
+            entries = self._by_words.get(tuple(lowered[:length]))
+            if entries:
+                break
+        raw = _truncate_for_warning(line.raw)
+        if not entries:
+            warnings.add(
+                draftWarningCodeEnum.UNMATCHED_INGREDIENT,
+                f"No Ingredient named '{_truncate_for_warning(line.name)}' in the catalog for: '{raw}'; "
+                "pick or create one.",
+                path,
+            )
+            return
+        # The size word was written first; the name's leftover words follow it.
+        lead = line.qualifiers[:1] if has_size else []
+        rest = line.qualifiers[1:] if has_size else line.qualifiers
+        line.name = entries[0].name.strip()
+        line.qualifiers = [*lead, *words[length:], *rest]
+        wanted = _qualifier_set(line.qualifiers)
+        matches = [entry for entry in entries if _qualifier_set(entry.qualifiers) == wanted]
+        if len(matches) == 1:
+            line.ingredientId = matches[0].id
+            return
+        name = _truncate_for_warning(line.name)
+        if matches:
+            message = (
+                f"Ingredient '{name}' with qualifiers {_qualifier_list(line.qualifiers)} matches "
+                f"{len(matches)} catalog rows for: '{raw}'; pick one."
+            )
+        else:
+            message = (
+                f"Ingredient '{name}' is in the catalog but not with qualifiers "
+                f"{_qualifier_list(line.qualifiers)} for: '{raw}'; pick or create one."
+            )
+        warnings.add(draftWarningCodeEnum.UNMATCHED_INGREDIENT, message, path)
+
+
 # --- The parser -------------------------------------------------------------------
 
 
-def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
+def parse_recipe_draft(raw_text: str, catalog: Sequence[CatalogEntry] | None = None) -> RecipeDraftResponse:
     """Parse a free-form recipe text into a draft (`docs/recipe-format.md`).
 
     Pure and total: it never raises and never touches the database. Content it
     cannot normalize is kept and flagged in `warnings`, never dropped (rule 11).
+    With a `catalog` (the route passes `load_catalog(session)`), each parsed
+    line is identified against it (rule 12); `None` skips identification.
     """
+    catalog_index = None if catalog is None else _CatalogIndex(catalog)
     lines = [line.rstrip() for line in raw_text.split("\n")]
     pre_header, sections = _split_sections(lines)
     warnings = _Warnings()
@@ -1087,6 +1257,7 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
     notes_lines = _parse_notes(pre_header_notes + sections["notes"], sources, warnings)
 
     ingredient_lines: list[DraftIngredientLine] = []
+    ref_lines: list[DraftIngredientLine] = []
     written_measures: list[_Written] = []
     for group_index, group_title, line in _group_blocks(sections["ingredients"], ingredients=True):
         index = len(ingredient_lines)
@@ -1122,10 +1293,14 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
             )
         parsed.groupIndex = group_index
         parsed.groupTitle = group_title
+        # Ref recovery matches the name as written, so it keeps the line as parsed.
+        ref_lines.append(parsed.model_copy(deep=True) if catalog_index is not None else parsed)
+        if catalog_index is not None and parsed.parsed:
+            catalog_index.identify(parsed, written.size is not None, warnings, path)
         ingredient_lines.append(parsed)
         written_measures.append(written)
 
-    context = _RefContext(ingredient_lines, written_measures, warnings)
+    context = _RefContext(ref_lines, written_measures, warnings)
     instructions: list[DraftInstruction] = []
     for group_index, group_title, line in _group_blocks(sections["instructions"], ingredients=False):
         step_text = _STEP_PREFIX_RE.sub("", line.strip(), count=1) or line.strip()
@@ -1146,43 +1321,3 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
         instructions=instructions,
         warnings=warnings.items,
     )
-
-
-# --- Catalog matching (rule 12) -------------------------------------------------
-
-# SQLite's one-argument trim() strips only spaces; trim the whitespace Python's
-# str.strip() does for names, so both sides of the comparison agree.
-_TRIM_CHARS = " \t\r\n\f\v"
-
-
-def _qualifier_set(qualifiers: Sequence[object] | None) -> frozenset[str]:
-    # The JSON column enforces nothing, so a stored element may not be a string: skip it.
-    return frozenset(
-        qualifier.strip().lower() for qualifier in qualifiers or [] if isinstance(qualifier, str)
-    )
-
-
-def match_ingredients(draft: RecipeDraftResponse, session: Session) -> None:
-    """Fill `ingredientId` on each parsed line with exactly one catalog match (DD-2).
-
-    A match is an `Ingredient` with the same name (trimmed, case-insensitive) and
-    the same qualifier set (case-insensitive, order-free; `None` equals `[]`).
-    Qualifiers are compared in Python, never in SQL: a stored `None` is the JSON
-    string "null", which `IS NULL` misses. No match, or more than one, leaves
-    `ingredientId` null; an unparsed line is never matched. Reads only.
-    """
-    rows_by_name: dict[str, list[Ingredient]] = {}
-    for line in draft.recipeIngredients:
-        if not line.parsed:
-            continue
-        name_key = line.name.strip().lower()
-        if name_key not in rows_by_name:
-            rows_by_name[name_key] = list(
-                session.exec(
-                    select(Ingredient).where(func.lower(func.trim(Ingredient.name, _TRIM_CHARS)) == name_key)
-                ).all()
-            )
-        line_qualifiers = _qualifier_set(line.qualifiers)
-        matches = [row for row in rows_by_name[name_key] if _qualifier_set(row.qualifiers) == line_qualifiers]
-        if len(matches) == 1:
-            line.ingredientId = matches[0].id

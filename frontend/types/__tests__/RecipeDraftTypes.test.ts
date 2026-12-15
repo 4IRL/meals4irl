@@ -107,6 +107,8 @@ const codes = [
     'REF_AMOUNT_RESTATED',
     'SUSPECT_SIZE_WORD',
     'ALT_MEASURE',
+    'REF_NAME_PARTIAL',
+    'UNMATCHED_INGREDIENT',
 ] as const satisfies readonly DraftWarningCode[];
 
 const kinds = ['text', 'url', 'video', 'image'] as const satisfies readonly DraftSourceKind[];
@@ -141,9 +143,9 @@ describe('RecipeDraftTypes', () => {
         }
     });
 
-    it('lists the nine warning codes', () => {
-        expect(codes).toHaveLength(9);
-        expect(new Set(codes).size).toBe(9);
+    it('lists the eleven warning codes', () => {
+        expect(codes).toHaveLength(11);
+        expect(new Set(codes).size).toBe(11);
     });
 
     it('mirrors every model key of the pinned backend schema', () => {

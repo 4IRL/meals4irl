@@ -31,7 +31,7 @@ from services.canonical_recipe import render_canonical
 from services.recipe_draft import (
     RecipeDraftRequest,
     RecipeDraftResponse,
-    match_ingredients,
+    load_catalog,
     parse_recipe_draft,
 )
 
@@ -151,14 +151,13 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
 def draft_recipe(*, session: Session = Depends(get_session), request: RecipeDraftRequest) -> RecipeDraftResponse:
     """Parse a free-form recipe text into an F23 recipe draft.
 
-    Deterministic parser + catalog match: `services.recipe_draft` parses the
-    text, then fills `ingredientId` on an exact unique catalog match (DD-2). The
-    draft format is specified in `docs/recipe-format.md`. Read-only DB access,
-    no writes.
+    Deterministic parser + catalog identification: the `Ingredient` catalog is
+    read once (id, name, qualifiers) and `services.recipe_draft` identifies
+    each line against it, filling `ingredientId` on an exact unique match (rule
+    12, DD-2). The draft format is specified in `docs/recipe-format.md`.
+    Read-only DB access, no writes.
     """
-    draft = parse_recipe_draft(request.rawText)
-    match_ingredients(draft, session)
-    return draft
+    return parse_recipe_draft(request.rawText, load_catalog(session))
 
 
 @router.post("/recipe", response_model=RecipePublicFull)

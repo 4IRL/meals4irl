@@ -23,6 +23,7 @@ from services.unit_conversion import normalize_unit
 from tests.recipe_ingest_samples import (
     CHICKEN_MARSALA_TEXT,
     CINNAMON_ROLLS_TEXT,
+    LEMON_CHICKEN_TEXT,
     QUICHE_TEXT,
 )
 from tests.test_sample_recipes_seed import _render, _seed_all
@@ -171,12 +172,15 @@ def test_owner_recipes_parse_as_workshopped_quiche() -> None:
 
     assert len(draft.instructions) == 11
     # Every line with a parenthesized second amount gives ALT_MEASURE. Step 0 writes `0.5 tsp salt` for the
-    # `1/2 teaspoon salt, kosher` line; `180g flour` matches as written.
+    # `1/2 teaspoon salt, kosher` line; `180g flour` matches as written. Step 1's `46g shortening` names the
+    # `vegetable shortening` line by a suffix of its name.
     alt_lines = [0, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16]
     assert _warning_codes_and_paths(draft) == [
         *(("ALT_MEASURE", f"recipeIngredients[{index}]") for index in alt_lines),
         ("REF_AMOUNT_RESTATED", "instructions[0]"),
+        ("REF_NAME_PARTIAL", "instructions[1]"),
     ]
+    assert [(ref.ingredientIndex, ref.qty, ref.unit) for ref in _refs(draft, 1)] == [(2, None, None)]
 
 
 def test_owner_recipes_parse_as_workshopped_cinnamon_rolls() -> None:
@@ -217,3 +221,44 @@ def test_owner_recipes_parse_as_workshopped_cinnamon_rolls() -> None:
     assert _refs(draft, 2) == []
 
     assert _warning_codes_and_paths(draft) == [("UNPARSED_INGREDIENT", "recipeIngredients[0]")]
+
+
+def test_owner_recipes_parse_as_workshopped_lemon_chicken() -> None:
+    draft = parse_recipe_draft(LEMON_CHICKEN_TEXT)
+
+    assert draft.title == "Lemon Chicken Almondine"
+    assert draft.notes == "Prep: 20 minutes Marinate: 1 hour Cook: 20 minutes Serves: 6"
+    lines = draft.recipeIngredients
+    assert len(lines) == 14
+    assert [line.name for line in lines[4:7]] == ["freshly ground pepper", "olive oil", "sliced almonds"]
+    assert lines[12].name == "cayenne pepper"
+    assert len(draft.instructions) == 4
+
+    # Step 0: full names for lemon juice, Dijon mustard and garlic cloves; `oil` is a suffix of `olive oil`.
+    # `0.25 tsp pepper` names both `freshly ground pepper` and `cayenne pepper`, so it stays text.
+    assert [(ref.ingredientIndex, ref.qty, ref.unit) for ref in _refs(draft, 0)] == [
+        (1, None, None),
+        (2, None, None),
+        (3, None, None),
+        (5, None, None),
+    ]
+    assert ", and 0.25 tsp pepper in a small bowl. Beat in " in [
+        segment.v for segment in draft.instructions[0].content if isinstance(segment, TextSegment)
+    ]
+    # Step 1: `almonds` is a suffix of `sliced almonds`.
+    assert [(ref.ingredientIndex, ref.qty, ref.unit) for ref in _refs(draft, 1)] == [(6, None, None)]
+
+    assert _warning_codes_and_paths(draft) == [
+        ("PRE_HEADER_TEXT", "notes"),
+        ("AMBIGUOUS_UNIT", "recipeIngredients[6]"),
+        ("REF_AMOUNT_RESTATED", "instructions[0]"),
+        ("REF_NAME_PARTIAL", "instructions[0]"),
+        ("REF_NAME_PARTIAL", "instructions[0]"),
+        ("REF_NAME_PARTIAL", "instructions[1]"),
+    ]
+    messages = [warning.message for warning in draft.warnings]
+    assert "Step amount '3 tbsp' restates recipeIngredients[2] '3 tablespoons Dijon mustard'" in messages[2]
+    assert messages[3].startswith("Step names 'pepper', which could be recipeIngredients[4]")
+    assert "recipeIngredients[12] '1/4 teaspoon cayenne pepper'" in messages[3]
+    assert messages[4] == "Step names 'oil' for recipeIngredients[5] '1/3 cup olive oil'; confirm it."
+    assert messages[5] == "Step names 'almonds' for recipeIngredients[6] '2.5 oz sliced almonds'; confirm it."

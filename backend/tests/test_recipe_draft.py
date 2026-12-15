@@ -17,17 +17,18 @@ from services.recipe_draft import (
     _MAX_RAW_TEXT_LEN,
     _MAX_WARNING_LINE_LEN,
     _MAX_WARNINGS,
+    CatalogEntry,
     DraftIngredientLine,
     DraftSegment,
     RecipeDraftResponse,
     _parse_ingredient_line,
-    match_ingredients,
     parse_recipe_draft,
 )
 from services.sourdough_fixture import SOURDOUGH_CANONICAL_TEXT
 from tests.recipe_ingest_samples import (
     CHICKEN_MARSALA_TEXT,
     CINNAMON_ROLLS_TEXT,
+    LEMON_CHICKEN_TEXT,
     QUICHE_TEXT,
 )
 
@@ -103,11 +104,24 @@ def test_warning_message_truncates_reflected_line(client):
     assert "z" * (_MAX_WARNING_LINE_LEN + 1) not in message
 
 
-def test_sourdough_counts(client):
+def test_sourdough_counts(client, session: Session):
+    # The route identifies every line against the catalog (rule 12), so seed the sourdough's Ingredients.
+    session.add_all(
+        Ingredient(name=name, qualifiers=[qualifier])
+        for name, qualifier in [
+            ("flour", "whole wheat"),
+            ("flour", "all-purpose"),
+            ("salt", "kosher"),
+            ("yeast", "active dry"),
+        ]
+    )
+    session.add(Ingredient(name="water"))
+    session.commit()
     response = client.post("/recipe/draft", json={"rawText": SOURDOUGH_CANONICAL_TEXT})
     assert response.status_code == 200
     body = response.json()
     assert len(body["recipeIngredients"]) == 5
+    assert all(line["ingredientId"] is not None for line in body["recipeIngredients"])
     assert len(body["instructions"]) == 6
     assert body["warnings"] == []
 
@@ -724,6 +738,75 @@ def test_quiche_restates_only_the_salt_amount():
     assert "1/2 teaspoon salt, kosher" in crust_warnings[0].message
 
 
+_PEPPER = "1/4 teaspoon freshly ground pepper"
+_OIL = "1/3 cup olive oil"
+
+
+@pytest.mark.parametrize(
+    ("lines", "step", "expected", "codes"),
+    [
+        # A suffix of one line's name, exact amount: the ref a full name would make, plus REF_NAME_PARTIAL.
+        (_PEPPER, "Add 1/4 teaspoon pepper", [_text("Add "), _ref(0)], ["REF_NAME_PARTIAL"]),
+        (_PEPPER, "Add 1/4 teaspoon ground pepper", [_text("Add "), _ref(0)], ["REF_NAME_PARTIAL"]),
+        # REF_AMOUNT_RESTATED still applies on its own.
+        (_PEPPER, "Add 0.25 tsp pepper", [_text("Add "), _ref(0)], ["REF_NAME_PARTIAL", "REF_AMOUNT_RESTATED"]),
+        # Partial amount and range.
+        (_OIL, "Beat in 2 cups oil.", [_text("Beat in "), _ref(0, 2, "cup"), _text(".")], ["REF_NAME_PARTIAL"]),
+        (
+            "2-3 cups chicken broth",
+            "Add 2-3 cups broth",
+            [_text("Add "), _ref(0, 2, "cup"), _text("-"), _ref(0, 3, "cup")],
+            ["REF_NAME_PARTIAL"],
+        ),
+        # The suffix names one line but its unit does not fit: REF_UNIT_MISMATCH only.
+        (_OIL, "Add 2 tbsp oil", [_text("Add 2 tbsp oil")], ["REF_UNIT_MISMATCH"]),
+        # The suffix names two lines: no ref.
+        (
+            f"{_PEPPER}\n1/4 teaspoon cayenne pepper",
+            "Add 1/4 teaspoon pepper",
+            [_text("Add 1/4 teaspoon pepper")],
+            ["REF_NAME_PARTIAL"],
+        ),
+        # Whole words only: no `boil`, `soil` or `peppers`; and an amount is required.
+        (_OIL, "Add 1/3 cup boil", [_text("Add 1/3 cup boil")], []),
+        (_OIL, "Add 1/3 cup soil", [_text("Add 1/3 cup soil")], []),
+        (_PEPPER, "Add 1/4 teaspoon peppers", [_text("Add 1/4 teaspoon peppers")], []),
+        (_PEPPER, "Add pepper", [_text("Add pepper")], []),
+        # A full name beats a suffix that is the same text.
+        ("1/2 teaspoon salt\n1/2 teaspoon table salt", "Add 1/2 teaspoon salt", [_text("Add "), _ref(0)], []),
+        # ... but otherwise the longest textual match wins, a suffix included (dd-261214-098).
+        (
+            "1 cup chicken\n2 cups low-sodium chicken broth",
+            "Add 2 cups chicken broth",
+            [_text("Add "), _ref(1)],
+            ["REF_NAME_PARTIAL"],
+        ),
+        # Suffixes are at most four words long.
+        ("1 cup one two three four five six", "Add 1 cup three four five six", [_text("Add "), _ref(0)], ["REF_NAME_PARTIAL"]),
+        ("1 cup one two three four five six", "Add 1 cup two three four five six", [_text("Add 1 cup two three four five six")], []),
+    ],
+)
+def test_ref_name_partial(lines: str, step: str, expected: list[dict[str, Any]], codes: list[str]):
+    draft = parse_recipe_draft(f"Ingredients\n{lines}\n\nInstructions\n{step}\n")
+    assert _content(draft, 0) == expected
+    assert _codes(draft) == codes
+    assert all(warning.path == "instructions[0]" for warning in draft.warnings)
+
+
+def test_ref_name_partial_messages():
+    draft = parse_recipe_draft(f"Ingredients\n{_PEPPER}\n\nInstructions\nAdd 1/4 teaspoon pepper\n")
+    assert draft.warnings[0].message == (
+        f"Step names 'pepper' for recipeIngredients[0] '{_PEPPER}'; confirm it."
+    )
+    draft = parse_recipe_draft(
+        f"Ingredients\n{_PEPPER}\n1/4 teaspoon cayenne pepper\n\nInstructions\nAdd 1/4 teaspoon Pepper\n"
+    )
+    assert draft.warnings[0].message == (
+        f"Step names 'Pepper', which could be recipeIngredients[0] '{_PEPPER}', "
+        "recipeIngredients[1] '1/4 teaspoon cayenne pepper'; kept as text."
+    )
+
+
 def test_exact_beats_partial():
     draft = parse_recipe_draft("Ingredients\n750g flour\n250g flour\n\nInstructions\nAdd 250g flour\n")
     assert _content(draft, 0) == [_text("Add "), _ref(1)]
@@ -744,7 +827,7 @@ def test_bare_count_partial_usage():
 
 
 @pytest.mark.parametrize(
-    "text", [SOURDOUGH_CANONICAL_TEXT, CHICKEN_MARSALA_TEXT, QUICHE_TEXT, CINNAMON_ROLLS_TEXT]
+    "text", [SOURDOUGH_CANONICAL_TEXT, CHICKEN_MARSALA_TEXT, QUICHE_TEXT, CINNAMON_ROLLS_TEXT, LEMON_CHICKEN_TEXT]
 )
 def test_no_empty_text_segments(text: str):
     draft = parse_recipe_draft(text)
@@ -819,14 +902,17 @@ def _step_pattern(draft: RecipeDraftResponse, content: list[DraftSegment]) -> st
         qualifier_group = (
             f"(?:{re.escape(', ' + ', '.join(line.qualifiers))})?" if line.qualifiers else ""
         )
-        parts.append(f"({_QTY_START}[^,]*?{re.escape(line.name)}{qualifier_group})")
+        # A step may name the line by a whole-word suffix of its name (REF_NAME_PARTIAL).
+        words = line.name.split()
+        names = "|".join(re.escape(" ".join(words[start:])) for start in range(len(words)))
+        parts.append(f"({_QTY_START}[^,]*?(?<![^\\s])(?:{names}){qualifier_group})")
     return "".join(parts)
 
 
 @pytest.mark.parametrize(
     "text",
-    [SOURDOUGH_CANONICAL_TEXT, CHICKEN_MARSALA_TEXT, QUICHE_TEXT, CINNAMON_ROLLS_TEXT],
-    ids=["sourdough", "chicken_marsala", "quiche", "cinnamon_rolls"],
+    [SOURDOUGH_CANONICAL_TEXT, CHICKEN_MARSALA_TEXT, QUICHE_TEXT, CINNAMON_ROLLS_TEXT, LEMON_CHICKEN_TEXT],
+    ids=["sourdough", "chicken_marsala", "quiche", "cinnamon_rolls", "lemon_chicken"],
 )
 def test_never_drops_content(text: str):
     draft = parse_recipe_draft(text)
@@ -887,13 +973,162 @@ def test_never_drops_content(text: str):
         assert re.fullmatch(pattern, _clean_step(source_line), re.IGNORECASE) is not None, source_line
 
 
-# --- Catalog matching (rule 12, DD-2) -------------------------------------------
+# --- Catalog identification (rule 12, DD-2, dd-261214-098) ---------------------
+
+_CATALOG = (
+    CatalogEntry(1, "broth", ()),
+    CatalogEntry(2, "broth", ("chicken", "low-sodium")),
+    CatalogEntry(3, "olive oil", ()),
+    CatalogEntry(4, "olive", ()),
+    CatalogEntry(5, "Flour", ("whole wheat",)),
+    CatalogEntry(6, "salt", ("kosher",)),
+    CatalogEntry(7, "salt", ("kosher",)),
+    CatalogEntry(8, "eggs", ("large",)),
+    CatalogEntry(9, "cumin\t", ()),
+    CatalogEntry(10, "rice", ("basmati", 1)),
+)
 
 
-def test_draft_route_matches_catalog_ingredients(client, session: Session):
+@pytest.mark.parametrize(
+    ("line", "name", "qualifiers", "ingredient_id"),
+    [
+        ("2 cups broth", "broth", [], 1),  # a prefix that is the whole name
+        ("2 cups broth chicken low-sodium", "broth", ["chicken", "low-sodium"], 2),  # leftover words → qualifiers
+        ("2 cups broth, chicken, low-sodium", "broth", ["chicken", "low-sodium"], 2),
+        ("2 cups BROTH Low-Sodium, chicken", "broth", ["Low-Sodium", "chicken"], 2),  # case- and order-free set
+        ("2 tbsp olive oil", "olive oil", [], 3),  # multi-word name, the longest prefix
+        ("1 olive", "olive", [], 4),
+        ("750g flour, whole wheat", "Flour", ["whole wheat"], 5),  # the catalog's spelling
+        ("5 large eggs", "eggs", ["large"], 8),  # the size word is a qualifier, as written first
+        ("1 tsp cumin", "cumin", [], 9),  # catalog names are trimmed of all whitespace
+        ("1 cup rice, basmati", "rice", ["basmati"], 10),  # a non-string stored qualifier is skipped
+    ],
+)
+def test_catalog_identifies_line(line: str, name: str, qualifiers: list[str], ingredient_id: int):
+    draft = parse_recipe_draft(f"Ingredients\n{line}\n", _CATALOG)
+    parsed = draft.recipeIngredients[0]
+    assert (parsed.name, parsed.qualifiers, parsed.ingredientId) == (name, qualifiers, ingredient_id)
+    assert _codes(draft) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "name", "qualifiers", "message"),
+    [
+        (
+            "2 cups low-sodium chicken broth",
+            "low-sodium chicken broth",
+            [],
+            "No Ingredient named 'low-sodium chicken broth' in the catalog for: "
+            "'2 cups low-sodium chicken broth'; pick or create one.",
+        ),
+        (  # whole words only: `brothy` is not `broth`
+            "2 cups brothy soup",
+            "brothy soup",
+            [],
+            "No Ingredient named 'brothy soup' in the catalog for: '2 cups brothy soup'; pick or create one.",
+        ),
+        (
+            "2 tbsp olive oil, extra-virgin",
+            "olive oil",
+            ["extra-virgin"],
+            "Ingredient 'olive oil' is in the catalog but not with qualifiers [extra-virgin] for: "
+            "'2 tbsp olive oil, extra-virgin'; pick or create one.",
+        ),
+        (
+            "5 large eggs brown",
+            "eggs",
+            ["large", "brown"],
+            "Ingredient 'eggs' is in the catalog but not with qualifiers [large, brown] for: "
+            "'5 large eggs brown'; pick or create one.",
+        ),
+        (
+            "2 cups broth chicken",
+            "broth",
+            ["chicken"],
+            "Ingredient 'broth' is in the catalog but not with qualifiers [chicken] for: "
+            "'2 cups broth chicken'; pick or create one.",
+        ),
+        (  # two rows with the same name and qualifier set: never guess between them
+            "2 tsp salt, kosher",
+            "salt",
+            ["kosher"],
+            "Ingredient 'salt' with qualifiers [kosher] matches 2 catalog rows for: "
+            "'2 tsp salt, kosher'; pick one.",
+        ),
+        (  # a qtyText line is identified like any parsed line
+            "salt, kosher, to taste",
+            "salt",
+            ["kosher"],
+            "Ingredient 'salt' with qualifiers [kosher] matches 2 catalog rows for: "
+            "'salt, kosher, to taste'; pick one.",
+        ),
+    ],
+)
+def test_catalog_unmatched_line_warns(line: str, name: str, qualifiers: list[str], message: str):
+    draft = parse_recipe_draft(f"Ingredients\n{line}\n", _CATALOG)
+    parsed = draft.recipeIngredients[0]
+    assert (parsed.name, parsed.qualifiers, parsed.ingredientId) == (name, qualifiers, None)
+    assert _codes(draft) == ["UNMATCHED_INGREDIENT"]
+    assert draft.warnings[0].path == "recipeIngredients[0]"
+    assert draft.warnings[0].message == message
+
+
+def test_catalog_leaves_unparsed_lines_untouched():
+    draft = parse_recipe_draft("Ingredients\n??? broth\n", _CATALOG)
+    assert draft.recipeIngredients[0].parsed is False
+    assert draft.recipeIngredients[0].name == "??? broth"
+    assert _codes(draft) == ["UNPARSED_INGREDIENT"]
+
+
+def test_unmatched_ingredient_comes_after_the_line_s_other_warnings():
+    draft = parse_recipe_draft("Ingredients\n8 oz (227g) largeish onion\n", _CATALOG)
+    assert _codes(draft) == ["AMBIGUOUS_UNIT", "ALT_MEASURE", "SUSPECT_SIZE_WORD", "UNMATCHED_INGREDIENT"]
+
+
+def test_unmatched_ingredient_respects_the_cap():
+    lines = "\n".join(f"1 cup thing{index}" for index in range(75))
+    draft = parse_recipe_draft(f"Ingredients\n{lines}\n", _CATALOG)
+    assert len(draft.warnings) == _MAX_WARNINGS + 1
+    assert _codes(draft)[-1] == "WARNINGS_TRUNCATED"
+    assert set(_codes(draft)[:-1]) == {"UNMATCHED_INGREDIENT"}
+
+
+@pytest.mark.parametrize(
+    "text", [SOURDOUGH_CANONICAL_TEXT, CHICKEN_MARSALA_TEXT, QUICHE_TEXT, CINNAMON_ROLLS_TEXT, LEMON_CHICKEN_TEXT]
+)
+def test_no_catalog_means_no_identification(text: str):
+    assert parse_recipe_draft(text, None) == parse_recipe_draft(text)
+    assert "UNMATCHED_INGREDIENT" not in _codes(parse_recipe_draft(text))
+    assert all(line.ingredientId is None for line in parse_recipe_draft(text).recipeIngredients)
+
+
+def test_empty_catalog_identifies_nothing():
+    draft = parse_recipe_draft("Ingredients\n1 cup flour\n", ())
+    assert draft.recipeIngredients[0].name == "flour"
+    assert _codes(draft) == ["UNMATCHED_INGREDIENT"]
+
+
+def test_refs_use_the_name_as_written_not_the_catalog_form():
+    draft = parse_recipe_draft(
+        "Ingredients\n2 cups broth chicken low-sodium\n\nInstructions\n"
+        "Add 2 cups broth chicken low-sodium.\nAdd 2 cups broth.\n",
+        _CATALOG,
+    )
+    assert draft.recipeIngredients[0].name == "broth"
+    assert _content(draft, 0) == [_text("Add "), _ref(0), _text(".")]
+    # The catalog-form name `broth` is a prefix of the written name, not a candidate: it stays text.
+    assert _content(draft, 1) == [_text("Add 2 cups broth.")]
+    assert _codes(draft) == []
+
+
+def test_draft_route_identifies_catalog_ingredients(client, session: Session):
     whole_wheat = Ingredient(name="flour", qualifiers=["whole wheat"])
     water = Ingredient(name=" Water ", qualifiers=None)
     stray = Ingredient(name="stray comment")
+    cumin = Ingredient(name="cumin\t")
+    rice = Ingredient(name="rice", qualifiers=["basmati"])
+    rice.qualifiers = ["basmati", 1]  # the JSON column enforces nothing
+    broth = Ingredient(name="broth", qualifiers=["low-sodium", "chicken"])
     session.add_all(
         [
             whole_wheat,
@@ -901,74 +1136,36 @@ def test_draft_route_matches_catalog_ingredients(client, session: Session):
             Ingredient(name="salt", qualifiers=["kosher"]),
             Ingredient(name="salt", qualifiers=["kosher"]),
             stray,
+            cumin,
+            rice,
+            broth,
         ]
     )
     session.commit()
     raw_text = SOURDOUGH_CANONICAL_TEXT.replace(
-        "7g yeast, active dry\n", "7g yeast, active dry\nstray comment\n", 1
+        "7g yeast, active dry\n",
+        "7g yeast, active dry\nstray comment\n1 tsp cumin\n1 cup rice, basmati\n2 cups broth chicken low-sodium\n",
+        1,
     )
 
     response = client.post("/recipe/draft", json={"rawText": raw_text})
 
     assert response.status_code == 200
-    lines = response.json()["recipeIngredients"]
+    body = response.json()
+    lines = body["recipeIngredients"]
     assert lines[0]["ingredientId"] == whole_wheat.id
-    assert lines[1]["ingredientId"] is None  # flour, all-purpose: no catalog row
-    assert lines[2]["ingredientId"] == water.id  # trimmed + case-insensitive, None == []
+    assert lines[1]["ingredientId"] is None  # flour, all-purpose: no catalog row with that set
+    assert (lines[2]["name"], lines[2]["ingredientId"]) == ("Water", water.id)  # trimmed, case-insensitive, None == []
     assert lines[3]["ingredientId"] is None  # two salt, kosher rows: ambiguous
+    assert lines[4]["ingredientId"] is None  # no `yeast` in the catalog
     assert lines[5]["parsed"] is False
-    assert lines[5]["name"] == stray.name
-    assert lines[5]["ingredientId"] is None  # an unparsed line never gets an id
-
-
-def test_match_ingredients_ignores_qualifier_order_and_case(session: Session):
-    flour = Ingredient(name="Flour", qualifiers=["organic", "whole wheat"])
-    session.add(flour)
-    session.commit()
-    draft = RecipeDraftResponse(
-        recipeIngredients=[
-            DraftIngredientLine(
-                raw="1 cup flour",
-                qty=1,
-                unit="cup",
-                name="flour",
-                qualifiers=["Whole Wheat", "Organic"],
-            )
-        ]
+    assert lines[5]["ingredientId"] is None  # an unparsed line is never identified
+    assert lines[6]["ingredientId"] == cumin.id
+    assert lines[7]["ingredientId"] == rice.id
+    assert (lines[8]["name"], lines[8]["qualifiers"], lines[8]["ingredientId"]) == (
+        "broth",
+        ["chicken", "low-sodium"],
+        broth.id,
     )
-
-    match_ingredients(draft, session)
-
-    assert draft.recipeIngredients[0].ingredientId == flour.id
-
-
-def test_match_ingredients_skips_non_string_stored_qualifiers(session: Session):
-    flour = Ingredient(name="flour", qualifiers=["whole wheat"])
-    flour.qualifiers = ["whole wheat", 1]  # the JSON column enforces nothing
-    session.add(flour)
-    session.commit()
-    draft = RecipeDraftResponse(
-        recipeIngredients=[
-            DraftIngredientLine(
-                raw="1 cup flour", qty=1, unit="cup", name="flour", qualifiers=["whole wheat"]
-            )
-        ]
-    )
-
-    match_ingredients(draft, session)  # must not raise
-
-    # The non-string element is skipped, so the stored set is {"whole wheat"}.
-    assert draft.recipeIngredients[0].ingredientId == flour.id
-
-
-def test_match_ingredients_trims_all_whitespace_from_catalog_names(session: Session):
-    cumin = Ingredient(name="cumin\t")
-    session.add(cumin)
-    session.commit()
-    draft = RecipeDraftResponse(
-        recipeIngredients=[DraftIngredientLine(raw="1 tsp cumin", qty=1, unit="tsp", name="cumin")]
-    )
-
-    match_ingredients(draft, session)
-
-    assert draft.recipeIngredients[0].ingredientId == cumin.id
+    unmatched = [w["path"] for w in body["warnings"] if w["code"] == "UNMATCHED_INGREDIENT"]
+    assert unmatched == ["recipeIngredients[1]", "recipeIngredients[3]", "recipeIngredients[4]"]

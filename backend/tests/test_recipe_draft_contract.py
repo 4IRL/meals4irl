@@ -100,4 +100,6 @@ def test_warning_codes() -> None:
         "REF_AMOUNT_RESTATED",
         "SUSPECT_SIZE_WORD",
         "ALT_MEASURE",
+        "REF_NAME_PARTIAL",
+        "UNMATCHED_INGREDIENT",
     }
