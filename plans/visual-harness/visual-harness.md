@@ -368,7 +368,7 @@ projects plus the seed setup project.
 A reusable `checkLayout(page)` implementing DD-6, proven on synthetic pages before it touches the app.
 
 **To-do:**
-- [ ] **Red.** Create `e2e/layout-check.spec.ts` (runs on all three device projects; it uses
+- [x] **Red.** Create `e2e/layout-check.spec.ts` (runs on all three device projects; it uses
   `page.setContent`, so no app state is needed) with these cases, each importing
   `collectLayoutIssues` from `./support/layout`. Every fixture's `setContent` HTML starts with
   `<!DOCTYPE html>` and then
@@ -434,7 +434,7 @@ A reusable `checkLayout(page)` implementing DD-6, proven on synthetic pages befo
   browser fails to launch, use Step 3's smoke-box stop on the box being run (same
   `UNRESOLVED — requires user decision/action: …` lines, never kill the listener) and, on a
   later run where the gate passes, delete that marker line before ticking the box.
-- [ ] **Green.** Create `e2e/support/layout.ts` exporting
+- [x] **Green.** Create `e2e/support/layout.ts` exporting
   `type LayoutIssue = { kind: 'overlap' | 'page-overflow' | 'scroller-overflow' | 'offscreen';
   detail: string }`, `async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]>`
   (one `page.evaluate` implementing DD-6: the selector; the base-candidate filters (unclipped
@@ -451,8 +451,9 @@ A reusable `checkLayout(page)` implementing DD-6, proven on synthetic pages befo
   trimmed to 40 chars, and its rounded box) and `async function expectCleanLayout(page: Page,
   label: string)` that calls it and fails with `expect(issues, \`layout issues on ${label}\`)
   .toEqual([])` so the failure message lists every issue. Re-run the spec file until green.
-- [ ] Refactor for readability (small named functions inside the evaluate callback); re-run;
+- [x] Refactor for readability (small named functions inside the evaluate callback); re-run;
   `npm run typecheck && npm run lint` clean.
+  Clip walk vs fixed/absolute controls deferred to Step 5 triage (assumed: dd-policy, dd-261215-022).
 
 ### 5. Tab specs: screenshots, layout gates, expected-fail markers
 Every tab on every device project is captured and checked, with known defects marked.
@@ -674,6 +675,7 @@ Run the full test suites to confirm nothing is broken:
   - `M4I.db after: 114688 1797217668`
   - `e2e-db: present`
   `npm run typecheck` (with the new `shared/tsconfig.e2e.json` program: `playwright.config.ts`, `e2e/seed.setup.ts`) and `npm run lint` clean. The step review added one line to `start-backend.sh` before the `exec`: a clear error when `backend/.venv/bin/uvicorn` is missing; re-run after it (setup only): 1 passed, exit 0, `M4I.db` before/after identical (`114688 1797217668`), `e2e-db: present`.
+- Step 4 (2026-12-15): `npm run e2e -- e2e/layout-check.spec.ts` red (module `./support/layout` missing), then green: 46 passed (setup + 15 fixtures × 3 projects). After the step review: 52 passed (two fixtures added beyond Step 4's list: a button behind a non-interactive overlay is not compared, and a `cursor:pointer` element's child is not counted separately; the descriptor now uses aria-label → text (a select's chosen option) → placeholder → title; rule 1's clip-ancestor walk includes `<body>`, as DD-6 says, while rule 4's stays below it). `npm run typecheck` and `npm run lint` clean.
 
 ## Hand-off notes
 - F47 expected-fail entries (filled in Step 5): none yet.
@@ -699,6 +701,7 @@ Run the full test suites to confirm nothing is broken:
   `e2e/support/start-backend.sh` is untested on purpose: the database path is a constant under
   `tmp/e2e/`, so the guard only catches a symlinked `tmp/e2e`. The fold-back reconciles that
   delta as declined. (review pass-2 DD-6, assumed: dd-policy, dd-261215-014)
+- Layout helper clip walk follows the DOM tree, not the containing-block chain; Step 5 triage fixes it only on a real false positive (dd-261215-022).
 
 ## Status
 finished: false
