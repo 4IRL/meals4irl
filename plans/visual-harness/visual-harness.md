@@ -266,12 +266,12 @@ type-checking program, `shared/tsconfig.e2e.json`, arrives in Step 3 with its fi
   naming it as Playwright's output (screenshots, failure videos and traces).
 - [x] Verify: `npm run test && npm run typecheck && npm run lint` all clean.
 
-### 3. Backend start script and Playwright config
+### 3. Backend start script and Playwright config - COMPLETE (2026-12-15)
 One `npm run e2e` command starts a throwaway backend and Vite and defines the three device
 projects plus the seed setup project.
 
 **To-do:**
-- [ ] Create `e2e/support/start-backend.sh` (executable, `chmod +x`), modelled on networks4irl's
+- [x] Create `e2e/support/start-backend.sh` (executable, `chmod +x`), modelled on networks4irl's
   `backend/scripts/e2e_up.sh` without the Postgres lines:
   ```bash
   #!/usr/bin/env bash
@@ -292,7 +292,7 @@ projects plus the seed setup project.
   cd "$ROOT/backend"
   exec .venv/bin/uvicorn app:app --host 127.0.0.1 --port 8000
   ```
-- [ ] Create root `playwright.config.ts` (ESM: derive `dirname` with `fileURLToPath(import.meta.url)`
+- [x] Create root `playwright.config.ts` (ESM: derive `dirname` with `fileURLToPath(import.meta.url)`
   as networks4irl does):
   - `testDir: './e2e'`, `outputDir: './e2e-results'`, `timeout: 30_000`,
     `fullyParallel: false`, `workers: 1` (one shared database), `retries: 0`,
@@ -322,7 +322,7 @@ projects plus the seed setup project.
   - A header comment: what the suite is, that it never touches `M4I.db`, that ports 8000 and
     5173 must be free (stop `npm run dev:all` first), that the Vite server's API base is pinned
     to `/api` (any `VITE_API_BASE_URL` is ignored), and that it is run with `npm run e2e`.
-- [ ] Add `shared/tsconfig.e2e.json`: copy `shared/tsconfig.node.json`'s compiler options
+- [x] Add `shared/tsconfig.e2e.json`: copy `shared/tsconfig.node.json`'s compiler options
   (target/module/moduleResolution/strict/noEmit/noUnused*/etc.) and set `"lib": ["ES2023",
   "DOM", "DOM.Iterable"]`, `"types": ["node"]`, `"tsBuildInfoFile":
   "../node_modules/.tmp/tsconfig.e2e.tsbuildinfo"`, `"include": ["../playwright.config.ts",
@@ -331,12 +331,12 @@ projects plus the seed setup project.
   `playwright.config.ts` so the program always has an input; ESLint already lints the new
   `.ts` files through its `**/*.{ts,tsx}` glob and the Step 2 `e2e/**/*.ts` /
   `playwright.config.ts` block.)
-- [ ] Create `e2e/seed.setup.ts`: `import { test as setup, expect } from '@playwright/test'`;
+- [x] Create `e2e/seed.setup.ts`: `import { test as setup, expect } from '@playwright/test'`;
   one `setup('generate the seeded week\'s grocery list', ...)` that does
   `const res = await request.post('/api/grocery_items/generate?start_date=2025-10-05')`,
   `expect(res.ok()).toBeTruthy()`, then `GET /api/grocery_items/` and asserts the list is
   non-empty (if it is empty, the seed changed: fail with a message saying so).
-- [ ] Smoke: add a throwaway `e2e/smoke.spec.ts` that opens `/` and expects
+- [x] Smoke: add a throwaway `e2e/smoke.spec.ts` that opens `/` and expects
   `page.getByRole('navigation', { name: 'Main' })` visible. Run the suite from the repo root in
   **one** Bash call that brackets it with the live-database stat and checks the throwaway file
   afterwards:
@@ -352,9 +352,9 @@ projects plus the seed setup project.
   fails to launch (missing library, sandbox refusal), use the same stop with
   `UNRESOLVED — requires user decision/action: <browser> failed to launch: <error>`.
   On a later run where the gate passes, delete that marker line before ticking the box.
-- [ ] `npm run typecheck && npm run lint` clean; Step 3 ends with typecheck clean (the new
+- [x] `npm run typecheck && npm run lint` clean; Step 3 ends with typecheck clean (the new
   `shared/tsconfig.e2e.json` program included).
-- [ ] Confirm the live database was not touched and the throwaway one was used: in the smoke
+- [x] Confirm the live database was not touched and the throwaway one was used: in the smoke
   run's recorded lines, `M4I.db before` and `M4I.db after` are identical (both `absent` counts as
   identical) and the last line is `e2e-db: present`. If either fails, leave this box unticked,
   write directly under it
@@ -669,6 +669,11 @@ Run the full test suites to confirm nothing is broken:
 
 ## Verification log
 - Step 1 (2026-12-15): `tests/test_database_path.py` red (ImportError on `resolve_sqlite_path`), then green (4 passed). Full backend suite: 1037 passed, 5 skipped (the DailyNote deferrals). The step review added type hints to the new tests and a docs note that the `M4I_DB_PATH` value is a literal path (`~` is not expanded and `:memory:` is not special).
+- Step 3 (2026-12-15): device descriptors confirmed in `node_modules/playwright-core/lib/server/deviceDescriptorsSource.json`: `iPhone 13` viewport 390×664 (screen 390×844, deviceScaleFactor 3), `defaultBrowserType: "webkit"`, `isMobile`/`hasTouch` true; `Pixel 7` viewport 412×839 (screen 412×915, deviceScaleFactor 2.625), `defaultBrowserType: "chromium"`, `isMobile`/`hasTouch` true. Smoke run (`e2e/smoke.spec.ts`, since deleted): 4 passed (setup + the smoke test on iphone-webkit, android-chromium, kiosk-chromium), exit 0; the backend log showed "No seed data present; creating initial data..." on the throwaway file. Bracket lines:
+  - `M4I.db before: 114688 1797217668`
+  - `M4I.db after: 114688 1797217668`
+  - `e2e-db: present`
+  `npm run typecheck` (with the new `shared/tsconfig.e2e.json` program: `playwright.config.ts`, `e2e/seed.setup.ts`) and `npm run lint` clean. The step review added one line to `start-backend.sh` before the `exec`: a clear error when `backend/.venv/bin/uvicorn` is missing; re-run after it (setup only): 1 passed, exit 0, `M4I.db` before/after identical (`114688 1797217668`), `e2e-db: present`.
 
 ## Hand-off notes
 - F47 expected-fail entries (filled in Step 5): none yet.
