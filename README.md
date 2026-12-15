@@ -24,7 +24,7 @@ python -m venv .venv && .venv/bin/pip install -r ../requirements/requirements.tx
 .venv/bin/uvicorn app:app --reload
 ```
 
-On startup the app runs `SQLModel.metadata.create_all` and seeds a fresh database if the file is empty. The only environment variable is the developer-only `SQL_ECHO` — see `backend/env.example`.
+On startup the app runs `SQLModel.metadata.create_all` and seeds a fresh database if the file is empty. The backend reads two environment variables (see `backend/env.example`): the developer-only `SQL_ECHO`, and `M4I_DB_PATH`, the SQLite file to open (unset or blank means `backend/M4I.db`; the Playwright suite points it at a throwaway file). The migration and rebuild scripts in `backend/scripts/` ignore `M4I_DB_PATH` and always act on `M4I.db` in the current directory.
 
 Frontend (serves on `http://localhost:5173`; needs Node `^20.19.0 || ^22.13.0 || >=24`, per `engines` in `package.json`):
 

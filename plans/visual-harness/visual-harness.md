@@ -153,11 +153,11 @@ calls `POST /api/grocery_items/generate?start_date=2025-10-05` so the Groceries 
 
 ## Steps
 
-### 1. Backend: `M4I_DB_PATH` override (TDD)
+### 1. Backend: `M4I_DB_PATH` override (TDD) - COMPLETE (2026-12-15)
 Add the explicit database-path override with a pure, testable resolver.
 
 **To-do:**
-- [ ] **Red.** Create `backend/tests/test_database_path.py` in the plain-function style of
+- [x] **Red.** Create `backend/tests/test_database_path.py` in the plain-function style of
   `tests/test_healthz_unit.py` (top-level imports: `import os`, `import subprocess`,
   `import sys`, `from pathlib import Path`, then `from database import BASE_DIR,
   resolve_sqlite_path`), with the module constant `BACKEND_DIR = Path(__file__).resolve().parents[1]`
@@ -178,7 +178,7 @@ Add the explicit database-path override with a pure, testable resolver.
     builds a lazy engine, so no file is created: also assert `not (tmp_path / "x.db").exists()`.
   Run `cd backend && .venv/bin/pytest tests/test_database_path.py -v` and confirm they fail
   (ImportError on `resolve_sqlite_path`).
-- [ ] **Green.** In `backend/database.py`: add `from collections.abc import Mapping` on the line
+- [x] **Green.** In `backend/database.py`: add `from collections.abc import Mapping` on the line
   after `import os` (the standard-library group, before the blank line and the `sqlalchemy`/
   `sqlmodel` imports); replace the four lines from `sqlite_file_name = "M4I.db"` through
   `database_url = f"sqlite:///{sqlite_file_path}"` with
@@ -202,7 +202,7 @@ Add the explicit database-path override with a pure, testable resolver.
   ```
   keeping the `SQL_ECHO` comment, `engine` and `enable_sqlite_foreign_keys(engine)` lines as they
   are. Re-run the new test file: all pass.
-- [ ] Update the docs that say `SQL_ECHO` is the only variable: `CLAUDE.md`'s *Env* bullet becomes
+- [x] Update the docs that say `SQL_ECHO` is the only variable: `CLAUDE.md`'s *Env* bullet becomes
   "the variables are `SQL_ECHO`, parsed explicitly as `1/true/yes/on`, and `M4I_DB_PATH`
   (`database.resolve_sqlite_path`: unset or blank means `backend/M4I.db`; the Playwright suite
   sets it to a throwaway file). Nothing loads a `.env` file."; `README.md`'s *Running locally* section and
@@ -216,7 +216,7 @@ Add the explicit database-path override with a pure, testable resolver.
   one of these docs also says that the migration and rebuild scripts in `backend/scripts/`
   ignore `M4I_DB_PATH` and always act on `M4I.db` in the current directory. Do not read any
   other `.env*` file.
-- [ ] Verify: `cd backend && .venv/bin/pytest` → the full suite passes (the 4 new tests
+- [x] Verify: `cd backend && .venv/bin/pytest` → the full suite passes (the 4 new tests
   included) with only the 5 expected DailyNote skips.
 
 ### 2. Tooling: install Playwright and wire Vitest, ESLint, gitignore
@@ -668,7 +668,7 @@ Run the full test suites to confirm nothing is broken:
 - [ ] Investigate and fix any failures before marking the plan finished
 
 ## Verification log
-_(filled during implementation)_
+- Step 1 (2026-12-15): `tests/test_database_path.py` red (ImportError on `resolve_sqlite_path`), then green (4 passed). Full backend suite: 1037 passed, 5 skipped (the DailyNote deferrals). The step review added type hints to the new tests and a docs note that the `M4I_DB_PATH` value is a literal path (`~` is not expanded and `:memory:` is not special).
 
 ## Hand-off notes
 - F47 expected-fail entries (filled in Step 5): none yet.

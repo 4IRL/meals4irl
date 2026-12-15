@@ -12,7 +12,12 @@ The lifespan hook runs `SQLModel.metadata.create_all` and seeds an empty databas
 
 ## Environment
 
-`SQL_ECHO` is the only variable the backend reads (`database.py`) — a developer-only switch that echoes every SQL statement. Truthy values are `1`, `true`, `yes`, `on`; anything else is off. Nothing loads a `.env` file today; export it in the shell. `env.example` documents it.
+The backend reads two variables, both in `database.py`:
+
+- `SQL_ECHO` — a developer-only switch that echoes every SQL statement. Truthy values are `1`, `true`, `yes`, `on`; anything else is off.
+- `M4I_DB_PATH` — the SQLite file the backend opens (`resolve_sqlite_path`). Unset or blank means `backend/M4I.db`; a relative value is made absolute against the current directory. The value is a literal file path: `~` is not expanded and `:memory:` is not special (it becomes a file of that name). The Playwright suite points it at a throwaway file. The migration and rebuild scripts in `scripts/` ignore it and always act on `M4I.db` in the current directory.
+
+Nothing loads a `.env` file today; export them in the shell. `env.example` documents both.
 
 ## Data migrations
 

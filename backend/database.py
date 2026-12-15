@@ -1,4 +1,5 @@
 import os
+from collections.abc import Mapping
 
 from sqlalchemy import Engine, event
 from sqlmodel import create_engine, SQLModel, Session
@@ -18,9 +19,21 @@ def enable_sqlite_foreign_keys(target_engine: Engine) -> None:
         cursor.close()
 
 
+DB_PATH_ENV_VAR = "M4I_DB_PATH"
 sqlite_file_name = "M4I.db"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-sqlite_file_path = os.path.join(BASE_DIR, sqlite_file_name)
+
+
+def resolve_sqlite_path(env: Mapping[str, str] = os.environ) -> str:
+    # M4I_DB_PATH points the backend at another SQLite file (the Playwright
+    # suite's throwaway database). Unset or blank means the live backend/M4I.db.
+    override = env.get(DB_PATH_ENV_VAR, "").strip()
+    if not override:
+        return os.path.join(BASE_DIR, sqlite_file_name)
+    return os.path.abspath(override)
+
+
+sqlite_file_path = resolve_sqlite_path()
 database_url = f"sqlite:///{sqlite_file_path}"
 # SQL_ECHO is a developer-only flag — never set it in a shared/deployed environment (echoes every query, including raw FK/PK values, to stdout).
 engine = create_engine(database_url, echo=os.getenv("SQL_ECHO", "").lower() in {"1", "true", "yes", "on"})
