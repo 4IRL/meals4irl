@@ -804,7 +804,7 @@ def _ref_names(lines: list[DraftIngredientLine]) -> tuple[dict[str, str], dict[s
     return full, suffixes
 
 
-def _build_ref_pattern(lines: list[DraftIngredientLine]) -> re.Pattern[str]:
+def _build_ref_pattern(full: dict[str, str], suffixes: dict[str, str]) -> re.Pattern[str]:
     """Rule 9: one regex per recipe over the candidate lines' names (R3-DD-3).
 
     A hit is a quantity or range, an optional unit token, whitespace and a
@@ -814,8 +814,8 @@ def _build_ref_pattern(lines: list[DraftIngredientLine]) -> re.Pattern[str]:
     suffix key is never a full name's key. A mention never starts inside a
     decimal, fraction or mixed number. The named groups `lo_end` / `hi_start`
     only mark a range's split points; the numbers come from `_parse_measure`.
+    `full` and `suffixes` are `_ref_names`' result, shared with `_build_ref_index`.
     """
-    full, suffixes = _ref_names(lines)
     if not full:
         return re.compile(r"(?!)")
     alternation = "|".join(
@@ -937,9 +937,10 @@ class _UnitCandidates:
 _RefIndex = dict[str, dict[str, _UnitCandidates]]
 
 
-def _build_ref_index(lines: list[DraftIngredientLine]) -> tuple[_RefIndex, _RefIndex]:
-    """The full-name index and the name-suffix index (keys that are no full name)."""
-    full_names, _ = _ref_names(lines)
+def _build_ref_index(lines: list[DraftIngredientLine], suffixes: dict[str, str]) -> tuple[_RefIndex, _RefIndex]:
+    """The full-name index and the name-suffix index, keyed as `_ref_names` keys
+    `suffixes` (the suffixes that are no full name), so the pattern and the
+    indexes come from one candidate set."""
     index: _RefIndex = {}
     suffix_index: _RefIndex = {}
     for line_index, line in enumerate(lines):
@@ -949,7 +950,7 @@ def _build_ref_index(lines: list[DraftIngredientLine]) -> tuple[_RefIndex, _RefI
         keys += [
             (suffix_index, suffix)
             for suffix in {suffix.lower() for suffix in _name_suffixes(line.name)}
-            if suffix not in full_names
+            if suffix in suffixes
         ]
         for target, name in keys:
             by_unit = target.setdefault(name, {})
@@ -974,16 +975,18 @@ class _RefContext:
         self.lines = lines
         self.written = written
         self.warnings = warnings
-        self.pattern = _build_ref_pattern(lines)
-        self.index, self.suffix_index = _build_ref_index(lines)
+        full, suffixes = _ref_names(lines)
+        self.pattern = _build_ref_pattern(full, suffixes)
+        self.index, self.suffix_index = _build_ref_index(lines, suffixes)
         self.referenced: set[int] = set()
         # The lines a name names, found and formatted once per name (no rescan per mention).
         self._named: dict[str, tuple[list[int], str]] = {}
 
     def _named_entry(self, name_key: str) -> tuple[list[int], str]:
+        """The lines `name_key` names; `_resolve_mention` only asks for a key in an index."""
         cached = self._named.get(name_key)
         if cached is None:
-            by_unit = self.index.get(name_key) or self.suffix_index[name_key]
+            by_unit = self.index.get(name_key) or self.suffix_index.get(name_key, {})
             indices = sorted({index for candidates in by_unit.values() for index in candidates.queue.indices})
             text = _truncate_for_warning(
                 ", ".join(f"recipeIngredients[{index}] '{self.lines[index].raw}'" for index in indices)
@@ -1026,9 +1029,13 @@ def _resolve_mention(
     if measure_end >= name_start or step_text[measure_end:name_start].strip():
         return None
     written_name = match.group("name")
+    # IGNORECASE accepts Unicode lookalikes (`ſ` for `s`, `ı` for `i`) whose
+    # lowercase is no key of either index: such a hit stays text, never a KeyError.
     name_key = written_name.lower()
-    referenced = context.referenced
     is_suffix = name_key not in context.index
+    if is_suffix and name_key not in context.suffix_index:
+        return None
+    referenced = context.referenced
     index = context.suffix_index if is_suffix else context.index
     if is_suffix and len(context.named_indices(name_key)) > 1:
         context.warnings.add(
@@ -1138,35 +1145,43 @@ def _recover_refs(step_text: str, context: _RefContext, path: str) -> list[Draft
 
 class CatalogEntry(NamedTuple):
     """One catalog `Ingredient` as the parser sees it: read-only, no session.
-    `qualifiers` holds the stored elements as loaded (the JSON column enforces
-    nothing, so a non-string element is possible and is skipped when matching)."""
+    `malformed` marks a row whose stored qualifiers are unreadable (the JSON
+    column enforces nothing): neither a list of strings nor None. Such a row
+    still names lines, but never gives one an `ingredientId`."""
 
     id: int
     name: str
-    qualifiers: tuple[object, ...] = ()
+    qualifiers: tuple[str, ...] = ()
+    malformed: bool = False
+
+
+def _catalog_entry(row_id: int, name: str, stored: object) -> CatalogEntry:
+    """A catalog row as a `CatalogEntry`. None (stored as JSON "null") is the
+    empty set; anything but a list of strings marks the entry malformed."""
+    if stored is None:
+        return CatalogEntry(row_id, name)
+    if isinstance(stored, list) and all(isinstance(qualifier, str) for qualifier in stored):
+        return CatalogEntry(row_id, name, tuple(stored))
+    return CatalogEntry(row_id, name, malformed=True)
 
 
 def load_catalog(session: Session) -> tuple[CatalogEntry, ...]:
     """The whole `Ingredient` catalog, read with one select of id, name and
     qualifiers. Qualifiers are compared in Python, never in SQL: a stored
-    `None` is the JSON string "null", which `IS NULL` misses."""
+    `None` is the JSON string "null", which `IS NULL` misses. Unreadable
+    qualifiers mark the entry malformed (`_catalog_entry`). A row with a None
+    id or a non-string name is skipped: the schema guarantees both (a primary
+    key and a non-null `str` column), so only a corrupt row could lack them."""
     rows = session.exec(select(Ingredient.id, Ingredient.name, Ingredient.qualifiers)).all()
     return tuple(
-        CatalogEntry(
-            id=row_id,
-            name=name,
-            qualifiers=tuple(qualifiers) if isinstance(qualifiers, list) else (),
-        )
+        _catalog_entry(row_id, name, qualifiers)
         for row_id, name, qualifiers in rows
         if row_id is not None and isinstance(name, str)
     )
 
 
-def _qualifier_set(qualifiers: Sequence[object] | None) -> frozenset[str]:
-    # A stored element may not be a string: skip it.
-    return frozenset(
-        qualifier.strip().lower() for qualifier in qualifiers or [] if isinstance(qualifier, str)
-    )
+def _qualifier_set(qualifiers: Sequence[str]) -> frozenset[str]:
+    return frozenset(qualifier.strip().lower() for qualifier in qualifiers)
 
 
 def _qualifier_list(qualifiers: Sequence[str]) -> str:
@@ -1211,6 +1226,16 @@ class _CatalogIndex:
         rest = line.qualifiers[1:] if has_size else line.qualifiers
         line.name = entries[0].name.strip()
         line.qualifiers = [*lead, *words[length:], *rest]
+        malformed = next((entry for entry in entries if entry.malformed), None)
+        if malformed is not None:
+            # An unreadable row could be the one the line means: never pick around it.
+            warnings.add(
+                draftWarningCodeEnum.UNMATCHED_INGREDIENT,
+                f"Ingredient '{_truncate_for_warning(line.name)}' has unreadable qualifiers in the catalog "
+                f"(id {malformed.id}) for: '{raw}'; fix the Ingredient or pick another.",
+                path,
+            )
+            return
         wanted = _qualifier_set(line.qualifiers)
         matches = [entry for entry in entries if _qualifier_set(entry.qualifiers) == wanted]
         if len(matches) == 1:

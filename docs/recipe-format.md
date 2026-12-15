@@ -328,7 +328,9 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
   Partial-amount refs and range refs carry their own `qty`/`unit`, so review already sees the step's amount; they never
   add `REF_AMOUNT_RESTATED`.
 - **Scan and ties:** the step is scanned left to right, case-insensitively; at each position the longest textual match
-  decides, and if no line accepts it the span stays text (no shorter retry; see `REF_UNIT_MISMATCH` below). Only candidate lines' names count toward the
+  decides, and if no line accepts it the span stays text (no shorter retry; see `REF_UNIT_MISMATCH` below). Case-insensitive
+  matching also accepts Unicode lookalikes (`ſ` for `s`, `ı` for `i`); a span whose lowercase is no candidate's name or
+  name suffix (`1 cup ſalt` for a `1 cup salt` line) stays text with no warning, as a lookalike unit token is no unit. Only candidate lines' names count toward the
   match: with lines `1 cup chicken` and `chicken broth, to taste`, step `Add 1 cup chicken broth` gives
   `[text "Add ", ref 0, text " broth"]`. A range that equals none of the line's range measures stays text and the scan
   resumes after the whole range, so its high end is never read alone (`Add 1-2 tsp salt` for a `1 tsp salt` line is one
@@ -371,9 +373,12 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
 ### Catalog identification [12]
 
 The parser never guesses an ingredient's name (owner, 2026-12-14, dd-261214-098). `parse_recipe_draft(raw_text,
-catalog=None)` takes the catalog as an immutable sequence of `CatalogEntry(id, name, qualifiers)`; the route builds it
-with `load_catalog(session)` (one read-only select of `Ingredient` id, name and qualifiers), so the parser stays pure and
-never touches the database. With `catalog=None` nothing is identified: names stay as parsed, `ingredientId` stays `null`
+catalog=None)` takes the catalog as an immutable sequence of `CatalogEntry(id, name, qualifiers, malformed)`; the route
+builds it with `load_catalog(session)` (one read-only select of `Ingredient` id, name and qualifiers), so the parser stays
+pure and never touches the database. A stored `qualifiers` of `None` (JSON `null`) is the empty set; any other value that
+is not a list of strings (a string, an object, a number, a list with a non-string element such as `["a", 5]`) marks the
+entry **malformed**: it still counts in steps 1-2, but never gives a line an `ingredientId` (step 4). A row with no id or
+a non-string name is skipped; the schema guarantees both. With `catalog=None` nothing is identified: names stay as parsed, `ingredientId` stays `null`
 and no `UNMATCHED_INGREDIENT` is added (the §8 examples and the canonical round trip run this way). An empty catalog
 (`()`) identifies nothing, so every parsed line warns.
 
@@ -388,7 +393,7 @@ With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed
    then the leftover words, then the comma-part qualifiers. `2 cups broth chicken low-sodium` and `2 cups broth, chicken,
    low-sodium` both give `name` `broth`, `qualifiers` `["chicken", "low-sodium"]`, the catalog form `2 cups broth,
    chicken, low-sodium`. `ingredientId` is set only when exactly one row of that name has the same qualifier set
-   (case-insensitive, trimmed, order-free; `None` ≡ `[]`; a non-string stored element is skipped). Qualifiers are
+   (case-insensitive, trimmed, order-free; `None` ≡ `[]`) and no row of that name is malformed. Qualifiers are
    compared in Python, never in SQL (a stored `None` is the JSON string `"null"`, which `IS NULL` misses).
 4. **Otherwise `UNMATCHED_INGREDIENT`** (path `recipeIngredients[i]`), `ingredientId` `null`:
    - no catalog name is a prefix: `name` stays as parsed (`2 cups low-sodium chicken broth`): `No Ingredient named
@@ -397,6 +402,9 @@ With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed
      [<q1, q2>] for: '<raw>'; pick or create one.`
    - several rows have the name and the qualifier set: `Ingredient '<name>' with qualifiers [<q1, q2>] matches <n>
      catalog rows for: '<raw>'; pick one.`
+   - a row of that name is malformed (checked first, since it could be the row the line means; the first such row's
+     id): `Ingredient '<name>' has unreadable qualifiers in the catalog (id <id>) for: '<raw>'; fix the Ingredient or
+     pick another.`
 
 Ref recovery (rule 9) matches the line's name **as written**, before identification: the written name, its qualifier
 suffix and its name suffixes. The catalog-form text (`broth` for `2 cups broth chicken low-sodium`) is not an extra
@@ -436,7 +444,7 @@ formatting.
 | `REF_UNIT_MISMATCH` | A step mention names candidate lines but none has a measure in the written unit (incl. a longest match that resolves to no line); the span stays text. Message `No line accepts the unit of '<mention>'; it names recipeIngredients[k] '<raw>', …. Kept as text.` | `"instructions[i]"` |
 | `REF_AMOUNT_RESTATED` | A single-amount ref to a line's primary or `alt` measure whose step amount is spelled differently from the line (quantity spelling, or unit base word with singular and plural equal; §3 *Instructions and refs*); message `Step amount '<amount>' restates recipeIngredients[k] '<raw>' written differently; confirm it.` | `"instructions[i]"` |
 | `SUSPECT_SIZE_WORD` | A parsed line's name starts with a size word glued to more letters (§3 *Size words*); message `Size word glued to more letters kept in the name: '<raw>'` | `"recipeIngredients[i]"` |
-| `UNMATCHED_INGREDIENT` | With a catalog, a parsed line has no unique catalog match: no catalog name is a prefix of its name, the name is known but not with its qualifier set, or several rows match (§3 *Catalog identification*, three message forms) | `"recipeIngredients[i]"` |
+| `UNMATCHED_INGREDIENT` | With a catalog, a parsed line has no unique catalog match: no catalog name is a prefix of its name, the name is known but not with its qualifier set, several rows match, or a row of that name has unreadable qualifiers (§3 *Catalog identification*, four message forms) | `"recipeIngredients[i]"` |
 | `REF_NAME_PARTIAL` | A step mention names a line by a name suffix (§3 *Instructions and refs*). One line: the ref is made and the message is `Step names '<written name>' for recipeIngredients[k] '<raw>'; confirm it.` Several lines: the span stays text and the message is `Step names '<written name>', which could be recipeIngredients[a] '<raw>', …; kept as text.` | `"instructions[i]"` |
 | `ALT_MEASURE` | A parsed line has an `alt` (an amount in parentheses restating the base amount; §3 *Two measures*); message `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is stored.` | `"recipeIngredients[i]"` |
 | `WARNINGS_TRUNCATED` | The 50-warning cap was reached; appended once, last | `None` |

@@ -784,6 +784,15 @@ _OIL = "1/3 cup olive oil"
         # Suffixes are at most four words long.
         ("1 cup one two three four five six", "Add 1 cup three four five six", [_text("Add "), _ref(0)], ["REF_NAME_PARTIAL"]),
         ("1 cup one two three four five six", "Add 1 cup two three four five six", [_text("Add 1 cup two three four five six")], []),
+        # An ambiguous suffix warns once per mention, left to right.
+        (
+            f"{_PEPPER}\n1/4 teaspoon cayenne pepper",
+            "Add 1/4 teaspoon pepper, then 1/4 teaspoon pepper.",
+            [_text("Add 1/4 teaspoon pepper, then 1/4 teaspoon pepper.")],
+            ["REF_NAME_PARTIAL", "REF_NAME_PARTIAL"],
+        ),
+        # A suffix range that equals none of the line's range measures stays text, with no REF_NAME_PARTIAL.
+        ("2-3 cups chicken broth", "Add 4-5 cups broth", [_text("Add 4-5 cups broth")], []),
     ],
 )
 def test_ref_name_partial(lines: str, step: str, expected: list[dict[str, Any]], codes: list[str]):
@@ -805,6 +814,29 @@ def test_ref_name_partial_messages():
         f"Step names 'Pepper', which could be recipeIngredients[0] '{_PEPPER}', "
         "recipeIngredients[1] '1/4 teaspoon cayenne pepper'; kept as text."
     )
+
+
+# Case-insensitive matching accepts Unicode lookalikes (`ſ` for `s`, `ı` for `i`) whose
+# lowercase is no candidate's name: such a hit stays text and never raises.
+_LOOKALIKE_TEXT = (
+    "Ingredients\n1 cup salt\n1/4 teaspoon kosher sugar\n1 cup rice\n\nInstructions\n"
+    "Add 1 cup ſalt, 1/4 teaspoon ſugar and 1 cup rıce.\nAdd 1 cup salt.\n"
+)
+
+
+def test_lookalike_name_stays_text():
+    draft = parse_recipe_draft(_LOOKALIKE_TEXT)
+    assert _content(draft, 0) == [_text("Add 1 cup ſalt, 1/4 teaspoon ſugar and 1 cup rıce.")]
+    assert _content(draft, 1) == [_text("Add "), _ref(0), _text(".")]
+    assert _codes(draft) == []
+
+
+def test_draft_route_lookalike_name_stays_text(client):
+    response = client.post("/recipe/draft", json={"rawText": _LOOKALIKE_TEXT})
+    assert response.status_code == 200
+    assert response.json()["instructions"][0]["content"] == [
+        _text("Add 1 cup ſalt, 1/4 teaspoon ſugar and 1 cup rıce.")
+    ]
 
 
 def test_exact_beats_partial():
@@ -985,7 +1017,8 @@ _CATALOG = (
     CatalogEntry(7, "salt", ("kosher",)),
     CatalogEntry(8, "eggs", ("large",)),
     CatalogEntry(9, "cumin\t", ()),
-    CatalogEntry(10, "rice", ("basmati", 1)),
+    CatalogEntry(10, "rice", ("basmati",), malformed=True),
+    CatalogEntry(11, "egg", ("large", "brown", "organic")),
 )
 
 
@@ -1001,7 +1034,8 @@ _CATALOG = (
         ("750g flour, whole wheat", "Flour", ["whole wheat"], 5),  # the catalog's spelling
         ("5 large eggs", "eggs", ["large"], 8),  # the size word is a qualifier, as written first
         ("1 tsp cumin", "cumin", [], 9),  # catalog names are trimmed of all whitespace
-        ("1 cup rice, basmati", "rice", ["basmati"], 10),  # a non-string stored qualifier is skipped
+        # A size word, then the name's leftover words, then the comma-part qualifiers.
+        ("5 large egg brown, organic", "egg", ["large", "brown", "organic"], 11),
     ],
 )
 def test_catalog_identifies_line(line: str, name: str, qualifiers: list[str], ingredient_id: int):
@@ -1062,6 +1096,13 @@ def test_catalog_identifies_line(line: str, name: str, qualifiers: list[str], in
             "Ingredient 'salt' with qualifiers [kosher] matches 2 catalog rows for: "
             "'salt, kosher, to taste'; pick one.",
         ),
+        (  # a malformed catalog row still names the line, but never gives it an id
+            "1 cup rice, basmati",
+            "rice",
+            ["basmati"],
+            "Ingredient 'rice' has unreadable qualifiers in the catalog (id 10) for: "
+            "'1 cup rice, basmati'; fix the Ingredient or pick another.",
+        ),
     ],
 )
 def test_catalog_unmatched_line_warns(line: str, name: str, qualifiers: list[str], message: str):
@@ -1071,6 +1112,29 @@ def test_catalog_unmatched_line_warns(line: str, name: str, qualifiers: list[str
     assert _codes(draft) == ["UNMATCHED_INGREDIENT"]
     assert draft.warnings[0].path == "recipeIngredients[0]"
     assert draft.warnings[0].message == message
+
+
+def test_catalog_never_falls_back_to_a_shorter_name():
+    catalog = (CatalogEntry(1, "olive oil", ("extra virgin",)), CatalogEntry(2, "olive", ()))
+    draft = parse_recipe_draft("Ingredients\n1 cup olive oil\n", catalog)
+    parsed = draft.recipeIngredients[0]
+    # The longest prefix `olive oil` decides; its qualifier set does not match, and `olive` is never tried.
+    assert (parsed.name, parsed.qualifiers, parsed.ingredientId) == ("olive oil", [], None)
+    assert _codes(draft) == ["UNMATCHED_INGREDIENT"]
+    assert draft.warnings[0].message == (
+        "Ingredient 'olive oil' is in the catalog but not with qualifiers [] for: '1 cup olive oil'; "
+        "pick or create one."
+    )
+
+
+def test_malformed_catalog_row_blocks_its_name_s_other_rows():
+    catalog = (CatalogEntry(1, "rice", ()), CatalogEntry(2, "rice", (), malformed=True))
+    draft = parse_recipe_draft("Ingredients\n1 cup rice\n", catalog)
+    assert draft.recipeIngredients[0].ingredientId is None
+    assert draft.warnings[0].message == (
+        "Ingredient 'rice' has unreadable qualifiers in the catalog (id 2) for: '1 cup rice'; "
+        "fix the Ingredient or pick another."
+    )
 
 
 def test_catalog_leaves_unparsed_lines_untouched():
@@ -1127,7 +1191,6 @@ def test_draft_route_identifies_catalog_ingredients(client, session: Session):
     stray = Ingredient(name="stray comment")
     cumin = Ingredient(name="cumin\t")
     rice = Ingredient(name="rice", qualifiers=["basmati"])
-    rice.qualifiers = ["basmati", 1]  # the JSON column enforces nothing
     broth = Ingredient(name="broth", qualifiers=["low-sodium", "chicken"])
     session.add_all(
         [
@@ -1167,5 +1230,27 @@ def test_draft_route_identifies_catalog_ingredients(client, session: Session):
         ["chicken", "low-sodium"],
         broth.id,
     )
-    unmatched = [w["path"] for w in body["warnings"] if w["code"] == "UNMATCHED_INGREDIENT"]
+    unmatched = [warning["path"] for warning in body["warnings"] if warning["code"] == "UNMATCHED_INGREDIENT"]
     assert unmatched == ["recipeIngredients[1]", "recipeIngredients[3]", "recipeIngredients[4]"]
+
+
+@pytest.mark.parametrize("stored", ["basmati", {"kind": "basmati"}, ["basmati", 5]])
+def test_draft_route_never_matches_unreadable_qualifiers(client, session: Session, stored: object):
+    rice = Ingredient(name="rice")
+    rice.qualifiers = stored  # the JSON column enforces nothing
+    session.add(rice)
+    session.commit()
+
+    response = client.post("/recipe/draft", json={"rawText": "Ingredients\n1 cup rice\n1 cup rice, basmati\n"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [line["ingredientId"] for line in body["recipeIngredients"]] == [None, None]
+    assert [(warning["code"], warning["message"]) for warning in body["warnings"]] == [
+        (
+            "UNMATCHED_INGREDIENT",
+            f"Ingredient 'rice' has unreadable qualifiers in the catalog (id {rice.id}) for: '{raw}'; "
+            "fix the Ingredient or pick another.",
+        )
+        for raw in ("1 cup rice", "1 cup rice, basmati")
+    ]

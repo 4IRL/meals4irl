@@ -372,8 +372,10 @@ Nested models (all plain `pydantic.BaseModel`, defined in `services/recipe_draft
     design) ends up in `title`, `notes`, `sources`, a group title, an ingredient line
     (parsed or not), or a step. Exceptions, which count as formatting: section headers, and the trailing `.,;:!?)` after the
     URL on a URL-only pre-header line (rule 3, R3-DD-2). A spec test pins this for each fixture.
-12. **Matching** (DD-2): after parsing, the route calls `match_ingredients(draft, session)`, which fills `ingredientId` as DD-2
-    says. The parser itself stays pure (no DB).
+12. **Matching** (DD-2, as changed by Merge-gate overturn 7): the route reads the catalog once with `load_catalog(session)`
+    and passes it into `parse_recipe_draft(raw_text, catalog)`, which identifies each parsed line against it and fills
+    `ingredientId` only on exactly one matching row (spec §3 *Catalog identification*). The parser does no I/O: it
+    never touches the database and only reads the immutable `CatalogEntry` sequence it is given.
 13. **Not set by the deterministic parser:** `recipeKindId`, `recipeYield`, `times` (DD-5).
 
 ## Steps
@@ -482,7 +484,7 @@ Replace the old nested models with the spec's, and pin the JSON schema.
     fails) and `{v.lower() for v in vocab} <= set(_UNIT_ALIASES)` (every `enums.py` value is a key, R1-DD-2; keys are
     lowercase); and for every value in `services.recipe_draft._UNIT_ALIASES`, `services.unit_conversion.unit_family(value)`
     does not raise.
-  - `test_warning_codes`: `{c.value for c in draftWarningCodeEnum} == {"UNPARSED_INGREDIENT", "AMBIGUOUS_UNIT", "PRE_HEADER_TEXT", "UNKNOWN_SECTION", "WARNINGS_TRUNCATED"}`.
+  - `test_warning_codes`: `{c.value for c in draftWarningCodeEnum} == {"UNPARSED_INGREDIENT", "AMBIGUOUS_UNIT", "PRE_HEADER_TEXT", "UNKNOWN_SECTION", "WARNINGS_TRUNCATED"}` (the code count is now 11 after the merge-gate overturns).
   Run it and confirm it fails (import errors / missing snapshot). - COMPLETE (2026-12-14): failed at collection (`ImportError: _UNIT_ALIASES`)
 - [x] **Green:** in `backend/services/recipe_draft.py`, delete `RecipeIngredientDraft` and `RecipeInstructionDraft` and add the models
   from *The format* (`DraftMeasure`, `DraftIngredientLine`, `DraftRefSegment`, `DraftSegment`, `DraftInstruction`, `DraftYield`,
@@ -709,7 +711,7 @@ Pin that the renderer and the parser agree, and that the three real recipes pars
   - Step review fixes (all minor): `zip(..., strict=True)`; a `_leading_text` helper asserts a step starts with a text segment instead of indexing a dump; docstrings and `dict[str, Any]` hints on the helpers.
 
 ### 6. Catalog matching in the route (DD-2), spec examples filled in
-Fill `ingredientId` on an exact unique match and give the route a session.
+Fill `ingredientId` on an exact unique match and give the route a session. (`match_ingredients` below is superseded by Merge-gate overturn 7.)
 
 **To-do:**
 - [x] **Red:** in `backend/tests/test_recipe_draft.py` add, using the `session` + `client` fixtures: seed `Ingredient(name="flour", qualifiers=["whole wheat"])`,
@@ -766,7 +768,7 @@ Add the TS contract so F24 builds against it.
 - [x] Create `frontend/types/__tests__/RecipeDraftTypes.test.ts` (header `// @vitest-environment node`, import `describe/it/expect` from
   `vitest`): a `const sourdough = { … } satisfies RecipeDraft` literal copied from the Step 6 sourdough JSON (first three ingredient lines, since
   instruction 0 refs index 2, and the first instruction are enough, plus empty `sources`/`warnings`), and tests that every ref's `ingredientIndex` is `< recipeIngredients.length` and
-  that the `DraftWarningCode` list, held as a `const codes = [...] as const satisfies readonly DraftWarningCode[]`, has the 5 codes (9 after the merge-gate overturns, 2026-12-14) (mirrors
+  that the `DraftWarningCode` list, held as a `const codes = [...] as const satisfies readonly DraftWarningCode[]`, has the 5 codes (now 11 after the merge-gate overturns, 2026-12-14) (mirrors
   `test_warning_codes`). - COMPLETE (2026-12-14)
 - [x] In the same test file, check every interface's keys against the pinned backend schema (R1-DD-12): import the Step 3 snapshot
   with a relative JSON import, `import schema from '../../../backend/tests/snapshots/recipe_draft_schema.json';` (the
