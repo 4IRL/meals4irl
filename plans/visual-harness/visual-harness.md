@@ -638,14 +638,14 @@ Say how to run the suite and where captures land.
   fail to load skipped as `fixme`). New UI features add specs here."
 - [x] Verify: `npm run lint` clean; every path the new text cites exists (`ls` each).
 
-### 7. Verify All Tests Pass
+### 7. Verify All Tests Pass - COMPLETE (2026-12-15)
 
 Run the full test suites to confirm nothing is broken:
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected skips)
-- [ ] Run `npm run test` and confirm all UI/functional tests pass
-- [ ] Run `npm run typecheck && npm run lint` (clean), then `npm run e2e` (green, with only the
+- [x] Run `cd backend && .venv/bin/pytest` and confirm all integration tests pass (5 expected skips)
+- [x] Run `npm run test` and confirm all UI/functional tests pass
+- [x] Run `npm run typecheck && npm run lint` (clean), then `npm run e2e` (green, with only the
   `KNOWN_DEFECTS` cases reported as expected failures (`kind: 'layout'`) or skipped
   (`kind: 'load'`)) in one Bash call from the repo root,
   bracketed exactly as in Step 3's smoke box:
@@ -661,12 +661,12 @@ Run the full test suites to confirm nothing is broken:
   5173 is already in use or a browser fails to launch, use Step 3's smoke-box stop instead
   (same `UNRESOLVED — requires user decision/action: …` lines, never kill the listener; delete
   the marker on a later passing run before ticking the box).
-- [ ] Check the Expected-end-state facts: `grep -n '"@playwright/test": "1.61.1"' package.json`;
+- [x] Check the Expected-end-state facts: `grep -n '"@playwright/test": "1.61.1"' package.json`;
   `grep -n '"e2e": "playwright test"' package.json`; `ls playwright.config.ts e2e/`;
   `for f in backend/database.py CLAUDE.md README.md backend/README.md backend/env.example; do grep -q M4I_DB_PATH "$f" || echo "missing in $f"; done`
   prints nothing (on today's tree it prints every file as missing); `grep -n "e2e-results"
   .gitignore`; `git status --porcelain` shows no `e2e-results/` or `tmp/e2e/` paths
-- [ ] Investigate and fix any failures before marking the plan finished
+- [x] Investigate and fix any failures before marking the plan finished
 
 ## Verification log
 - Step 1 (2026-12-15): `tests/test_database_path.py` red (ImportError on `resolve_sqlite_path`), then green (4 passed). Full backend suite: 1037 passed, 5 skipped (the DailyNote deferrals). The step review added type hints to the new tests and a docs note that the `M4I_DB_PATH` value is a literal path (`~` is not expanded and `:memory:` is not special).
@@ -696,6 +696,12 @@ Run the full test suites to confirm nothing is broken:
   Step review fixes (security/edge-case reviewer; the other two passed): `openTab` now settles the API in-flight set twice, before and after the two animation frames, so a mount-effect fetch sent just after the first poll is waited for before the error and alert checks, and the poll's failure lists the URLs still in flight; `e2e/app-support.spec.ts`'s regex now also requires the recorded `500 …/api/rooms/` entry; `e2e/support/known-defects.ts` throws at load on a `fixedBy` that is not `/^F\d+$/` or on a second entry for a (tab, project). Re-run twice after the fixes: 67 passed each (the same five expected failures), bracket lines unchanged (`M4I.db before`/`after: 114688 1797217668`, `e2e-db: present`); typecheck and lint clean.
 - Step 6 (2026-12-15): README gains `## Visual checks (Playwright)` (between *Quality gates* and *Backend (SQLite)*), the `shared/` row names `tsconfig.e2e.json` and a new `e2e/` row; CLAUDE.md gains the `npm run e2e` command line and a *Visual harness* bullet. Written against the shipped files (device project names, the `setup` project, the fixed clock, the five `kind: 'layout'` entries, both harness self-test specs). `npm run lint` clean; every cited path exists (`ls`); `--project`, `--trace` and `show-trace` confirmed in `npx playwright --help`.
 
+- Step 7 (2026-12-15): backend `.venv/bin/pytest`: 1037 passed, 5 skipped (the DailyNote deferrals), 0 failed. `npm run test`: 54 files, 809 tests passed. `npm run typecheck` and `npm run lint` clean. `npm run e2e`: exit 0, 67 passed (setup 1; iphone-webkit 22 = 19 passed + 3 expected failures (Meals, Pantry, Utilities); android-chromium 22 = 20 passed + 2 expected failures (Pantry, Utilities); kiosk-chromium 22 passed), no unexpected failures, the five expected failures being exactly the `KNOWN_DEFECTS` `kind: 'layout'` entries. Bracket lines:
+  - `M4I.db before: 114688 1797217668`
+  - `M4I.db after: 114688 1797217668`
+  - `e2e-db: present`
+  Expected-end-state checks: `"@playwright/test": "1.61.1"` (package.json:39), `"e2e": "playwright test"` (package.json:21), `playwright.config.ts` and `e2e/` present, the `M4I_DB_PATH` grep loop printed nothing (present in all five files), `.gitignore:14 /e2e-results/`, `git status --porcelain` shows no `e2e-results/` or `tmp/e2e/` paths. No failures to fix.
+
 ## Hand-off notes
 - F47 expected-fail entries (filled in Step 5): Meals on `iphone-webkit`, `kind: 'layout'`, `fixedBy: 'F47'`, reason `offscreen: div "Dinner" @(295,230 70x64) is outside the visible span 36..354` (the planner's Dinner column header is cut at the right edge on the 390 px phone).
 - `kind: 'load'` entries (filled in Step 5; tabs skipped as `fixme` because they fail to load,
@@ -724,4 +730,4 @@ Run the full test suites to confirm nothing is broken:
 - Layout helper clip walk follows the DOM tree, not the containing-block chain; Step 5 triage fixes it only on a real false positive (dd-261215-022).
 
 ## Status
-finished: false
+finished: true
