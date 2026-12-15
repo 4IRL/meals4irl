@@ -213,7 +213,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
 | **F43 — Distinct default store color** | pending | `feature/store-color-default` | — |
-| **F44 — Playwright visual harness** | pending | `feature/visual-harness` | — |
+| **F44 — Playwright visual harness** | in-progress | `feature/visual-harness` | — |
 | **F45 — Mobile layout fixes (Pantry + Utilities)** | pending | `feature/mobile-layout-fixes` | — |
 | **F46 — Swipe to edit/delete on touch** | pending | `feature/swipe-row-actions` | — |
 | **F47 — Mobile-viewport audit** | pending | `feature/mobile-audit` | — |
