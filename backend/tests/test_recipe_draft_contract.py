@@ -96,4 +96,8 @@ def test_warning_codes() -> None:
         "PRE_HEADER_TEXT",
         "UNKNOWN_SECTION",
         "WARNINGS_TRUNCATED",
+        "REF_UNIT_MISMATCH",
+        "REF_AMOUNT_RESTATED",
+        "SUSPECT_SIZE_WORD",
+        "ALT_MEASURE",
     }

@@ -16,7 +16,7 @@ import math
 import re
 from collections.abc import Iterator, Sequence
 from enum import Enum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
@@ -235,6 +235,10 @@ class draftWarningCodeEnum(str, Enum):
     PRE_HEADER_TEXT = "PRE_HEADER_TEXT"
     UNKNOWN_SECTION = "UNKNOWN_SECTION"
     WARNINGS_TRUNCATED = "WARNINGS_TRUNCATED"
+    REF_UNIT_MISMATCH = "REF_UNIT_MISMATCH"
+    REF_AMOUNT_RESTATED = "REF_AMOUNT_RESTATED"
+    SUSPECT_SIZE_WORD = "SUSPECT_SIZE_WORD"
+    ALT_MEASURE = "ALT_MEASURE"
 
 
 class DraftWarning(BaseModel):
@@ -309,6 +313,11 @@ _TRAILING_QTY_TEXT_RE = re.compile(r"(?<![^\s,])(to taste|as needed)$", re.IGNOR
 _SIZE_WORD_RE = re.compile(
     r"\s*(medium-large|extra-large|small|medium|large|jumbo)(?=[\s(]|$)", re.IGNORECASE
 )
+# A name's first word, and the size words it is checked against (SUSPECT_SIZE_WORD):
+# a size word glued to more letters (`largeish`, `extralarge`) is not a size word.
+_FIRST_WORD_RE = re.compile(r"[A-Za-z-]+")
+_SIZE_WORDS = frozenset({"small", "medium", "large", "medium-large", "extra-large", "jumbo"})
+_GLUED_SIZE_WORD_RE = re.compile(r"(?:mediumlarge|extralarge|small|medium|large|jumbo)")
 _ALT_OPEN_RE = re.compile(r"\s*\(\s*")
 _ALT_CLOSE_RE = re.compile(r"\s*\)")
 
@@ -580,6 +589,47 @@ def _parse_measure(text: str, pos: int) -> _Measure | None:
     return qty, None, "ea", None, end
 
 
+def _qty_spelling(text: str, pos: int) -> str:
+    """The quantity written at `pos` as spelled, a mixed number's inner space run
+    collapsed to one space (REF_AMOUNT_RESTATED compares spellings)."""
+    match = _QTY_RE.match(text, pos)
+    return re.sub(r"[ \t]+", " ", match.group()) if match is not None else ""
+
+
+def _unit_token(unit_raw: str | None) -> str | None:
+    """A unit token's base word for REF_AMOUNT_RESTATED: lowercased, without a
+    trailing `.`, and singular: one trailing `s` is dropped when the rest is
+    itself an alias of the same unit (`cups` → `cup`, `lbs` → `lb`, but `tbs`
+    stays `tbs`). So a singular and its plural are the same spelling."""
+    if unit_raw is None:
+        return None
+    token = unit_raw.lower().rstrip(".")
+    singular = token[:-1]
+    if token.endswith("s") and singular in _UNIT_ALIASES and _UNIT_ALIASES[singular] == _UNIT_ALIASES.get(token):
+        return singular
+    return token
+
+
+class _Written(NamedTuple):
+    """How a parsed line wrote its measures: each quantity's spelling
+    (`_qty_spelling`) and each whole measure as written, primary then alt."""
+
+    spelling: str | None = None
+    text: str | None = None
+    alt_spelling: str | None = None
+    alt_text: str | None = None
+
+
+def _has_suspect_size_word(name: str) -> bool:
+    """SUSPECT_SIZE_WORD: the name's first word is a size word glued to more
+    letters (`largeish`, `smallish`, `extralarge`, `mediumsized`)."""
+    match = _FIRST_WORD_RE.match(name)
+    if match is None:
+        return False
+    word = match.group().lower()
+    return word not in _SIZE_WORDS and _GLUED_SIZE_WORD_RE.match(word.replace("-", "")) is not None
+
+
 def _read_size_word(text: str, pos: int) -> tuple[str | None, int]:
     match = _SIZE_WORD_RE.match(text, pos)
     if match is None:
@@ -627,6 +677,13 @@ def _split_parts(rest: str) -> tuple[str, list[str], str | None]:
 
 def _parse_ingredient_line(line: str) -> DraftIngredientLine | None:
     """Rule 7: one ingredient line, or None when it is unparseable."""
+    parsed = _parse_ingredient_line_written(line)
+    return None if parsed is None else parsed[0]
+
+
+def _parse_ingredient_line_written(line: str) -> tuple[DraftIngredientLine, _Written] | None:
+    """Rule 7's line with how it wrote its measures (`_Written`), or None when
+    the line is unparseable."""
     text = _clean_line(line)
     qty_text: str | None = None
     leading = _LEADING_QTY_TEXT_RE.match(text)
@@ -652,11 +709,20 @@ def _parse_ingredient_line(line: str) -> DraftIngredientLine | None:
     unit_raw: str | None = None
     alt: DraftMeasure | None = None
     size: str | None = None
+    written = _Written()
     pos = 0
     if measure is not None:
         qty, qty_max, unit, unit_raw, pos = measure
+        written = _Written(_qty_spelling(text, 0), text[:pos].strip())
         size, pos = _read_size_word(text, pos)
+        alt_start = pos
         alt, pos = _read_alt(text, pos)
+        if alt is not None:
+            opening = _ALT_OPEN_RE.match(text, alt_start)
+            alt_measure = None if opening is None else _parse_measure(text, opening.end())
+            if opening is not None and alt_measure is not None:
+                alt_text = text[opening.end() : alt_measure[4]].strip()
+                written = written._replace(alt_spelling=_qty_spelling(text, opening.end()), alt_text=alt_text)
         if size is None:
             size, pos = _read_size_word(text, pos)
         # DD-11: a mass alt becomes the primary when the primary is not mass.
@@ -664,6 +730,7 @@ def _parse_ingredient_line(line: str) -> DraftIngredientLine | None:
             primary = DraftMeasure(qty=qty, qtyMax=qty_max, unit=unit, unitRaw=unit_raw)
             qty, qty_max, unit, unit_raw = alt.qty, alt.qtyMax, unit_value(alt.unit), alt.unitRaw
             alt = primary
+            written = _Written(written.alt_spelling, written.alt_text, written.spelling, written.text)
 
     name, qualifiers, modifiers = _split_parts(text[pos:])
     if not name:
@@ -681,7 +748,7 @@ def _parse_ingredient_line(line: str) -> DraftIngredientLine | None:
         name=name,
         qualifiers=qualifiers,
         modifiers=modifiers,
-    )
+    ), written
 
 
 def _is_bare_ounce(unit_raw: str | None) -> bool:
@@ -850,27 +917,73 @@ def _build_ref_index(lines: list[DraftIngredientLine]) -> _RefIndex:
     return index
 
 
+class _RefContext:
+    """One recipe's ref recovery state (rule 9): the pattern and index built once,
+    the lines referenced so far, and the review warnings a mention adds
+    (REF_UNIT_MISMATCH, REF_AMOUNT_RESTATED)."""
+
+    def __init__(
+        self,
+        lines: list[DraftIngredientLine],
+        written: list[_Written],
+        warnings: _Warnings,
+    ) -> None:
+        self.lines = lines
+        self.written = written
+        self.warnings = warnings
+        self.pattern = _build_ref_pattern(lines)
+        self.index = _build_ref_index(lines)
+        self.referenced: set[int] = set()
+        # The lines a name names, formatted once per name (no rescan per mention).
+        self._named: dict[str, str] = {}
+
+    def named_lines(self, name_key: str) -> str:
+        cached = self._named.get(name_key)
+        if cached is None:
+            indices = sorted(
+                {index for candidates in self.index[name_key].values() for index in candidates.queue.indices}
+            )
+            cached = _truncate_for_warning(
+                ", ".join(f"recipeIngredients[{index}] '{self.lines[index].raw}'" for index in indices)
+            )
+            self._named[name_key] = cached
+        return cached
+
+
 def _resolve_mention(
     step_text: str,
     match: re.Match[str],
-    ref_index: _RefIndex,
-    referenced: set[int],
+    context: _RefContext,
+    path: str,
 ) -> list[TextSegment | DraftRefSegment] | None:
     """The segments one regex hit becomes, or None when no line accepts it.
 
     Ties: a line whose measure equals the written one beats a line that only
     shares its unit; among the remaining, the lowest index not yet referenced
     anywhere in the recipe, else the lowest index.
+
+    A hit whose name names candidate lines none of which has the written unit
+    stays text and adds REF_UNIT_MISMATCH; a ref to the line's primary or alt
+    measure written differently from the line adds REF_AMOUNT_RESTATED.
     """
     measure = _parse_measure(step_text, match.start())
     if measure is None:
         return None
-    qty, qty_max, unit, _, measure_end = measure
+    qty, qty_max, unit, step_unit_raw, measure_end = measure
     name_start = match.start("name")
     if measure_end >= name_start or step_text[measure_end:name_start].strip():
         return None
-    candidates = ref_index.get(match.group("name").lower(), {}).get(unit)
+    name_key = match.group("name").lower()
+    referenced = context.referenced
+    candidates = context.index.get(name_key, {}).get(unit)
     if candidates is None:
+        if name_key in context.index:
+            mention = _truncate_for_warning(step_text[match.start() : match.end()])
+            context.warnings.add(
+                draftWarningCodeEnum.REF_UNIT_MISMATCH,
+                f"No line accepts the unit of '{mention}'; it names {context.named_lines(name_key)}. Kept as text.",
+                path,
+            )
         return None
 
     exact = candidates.matching(qty, qty_max)
@@ -902,26 +1015,36 @@ def _resolve_mention(
     referenced.add(chosen)
     if matched_group is None:
         return [DraftRefSegment(ingredientIndex=chosen, qty=qty, unit=unit)]
-    if matched_group.positions[chosen] == 0:
+    line = context.lines[chosen]
+    written = context.written[chosen]
+    is_primary = matched_group.positions[chosen] == 0
+    line_spelling = written.spelling if is_primary else written.alt_spelling
+    line_unit_raw = line.unitRaw if is_primary else (line.alt.unitRaw if line.alt is not None else None)
+    if _qty_spelling(step_text, match.start()) != line_spelling or _unit_token(step_unit_raw) != _unit_token(
+        line_unit_raw
+    ):
+        amount = _truncate_for_warning(step_text[match.start() : measure_end])
+        context.warnings.add(
+            draftWarningCodeEnum.REF_AMOUNT_RESTATED,
+            f"Step amount '{amount}' restates recipeIngredients[{chosen}] "
+            f"'{_truncate_for_warning(line.raw)}' written differently; confirm it.",
+            path,
+        )
+    if is_primary:
         return [DraftRefSegment(ingredientIndex=chosen)]
     # Written as the line's alt measure: the ref carries the alt's own numbers.
     return [DraftRefSegment(ingredientIndex=chosen, qty=matched_group.qty, unit=unit)]
 
 
-def _recover_refs(
-    step_text: str,
-    pattern: re.Pattern[str],
-    ref_index: _RefIndex,
-    referenced: set[int],
-) -> list[DraftSegment]:
+def _recover_refs(step_text: str, context: _RefContext, path: str) -> list[DraftSegment]:
     """Rule 9: split one step into text and ref segments in a single
     left-to-right pass. A hit that no line accepts stays text, and a shorter
     mention at the same start is not retried (R2-DD-3)."""
     segments: list[DraftSegment] = []
     pending_text = ""
     position = 0
-    for match in pattern.finditer(step_text):
-        resolved = _resolve_mention(step_text, match, ref_index, referenced)
+    for match in context.pattern.finditer(step_text):
+        resolved = _resolve_mention(step_text, match, context, path)
         if resolved is None:
             continue
         pending_text += step_text[position : match.start()]
@@ -964,10 +1087,12 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
     notes_lines = _parse_notes(pre_header_notes + sections["notes"], sources, warnings)
 
     ingredient_lines: list[DraftIngredientLine] = []
+    written_measures: list[_Written] = []
     for group_index, group_title, line in _group_blocks(sections["ingredients"], ingredients=True):
         index = len(ingredient_lines)
         path = f"recipeIngredients[{index}]"
-        parsed = _parse_ingredient_line(line)
+        result = _parse_ingredient_line_written(line)
+        parsed, written = (None, _Written()) if result is None else result
         if parsed is None:
             cleaned = _clean_line(line)
             parsed = DraftIngredientLine(raw=line.strip(), parsed=False, name=cleaned)
@@ -982,20 +1107,32 @@ def parse_recipe_draft(raw_text: str) -> RecipeDraftResponse:
                 f"Read 'oz' as weight (ozm) in: '{_truncate_for_warning(parsed.raw)}'",
                 path,
             )
+        if parsed.parsed and parsed.alt is not None:
+            warnings.add(
+                draftWarningCodeEnum.ALT_MEASURE,
+                f"Line gives two amounts ('{_truncate_for_warning(written.text or '')}' and "
+                f"'{_truncate_for_warning(written.alt_text or '')}'); choose which is stored.",
+                path,
+            )
+        if parsed.parsed and _has_suspect_size_word(parsed.name):
+            warnings.add(
+                draftWarningCodeEnum.SUSPECT_SIZE_WORD,
+                f"Size word glued to more letters kept in the name: '{_truncate_for_warning(parsed.raw)}'",
+                path,
+            )
         parsed.groupIndex = group_index
         parsed.groupTitle = group_title
         ingredient_lines.append(parsed)
+        written_measures.append(written)
 
-    pattern = _build_ref_pattern(ingredient_lines)
-    ref_index = _build_ref_index(ingredient_lines)
-    referenced: set[int] = set()
+    context = _RefContext(ingredient_lines, written_measures, warnings)
     instructions: list[DraftInstruction] = []
     for group_index, group_title, line in _group_blocks(sections["instructions"], ingredients=False):
         step_text = _STEP_PREFIX_RE.sub("", line.strip(), count=1) or line.strip()
         instructions.append(
             DraftInstruction(
                 order=len(instructions),
-                content=_recover_refs(step_text, pattern, ref_index, referenced),
+                content=_recover_refs(step_text, context, f"instructions[{len(instructions)}]"),
                 groupIndex=group_index,
                 groupTitle=group_title,
             )

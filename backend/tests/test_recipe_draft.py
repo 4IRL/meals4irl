@@ -321,6 +321,9 @@ _LINE_ROWS: list[tuple[str, dict[str, Any]]] = [
         {"qty": 227, "unit": "g", "alt": {"qty": 8, "unit": "ozm", "unitRaw": "oz"}, "name": "cheddar"},
     ),
     ("1 cup (240 mL) milk", {"qty": 1, "unit": "cup", "alt": {"qty": 240, "unit": "mL"}, "name": "milk"}),
+    # A size word glued to more letters is not a size word: the name stays as parsed (no "ish"
+    # qualifiers) and the draft adds SUSPECT_SIZE_WORD (test_suspect_size_word_warns).
+    ("1 largeish onion", {"qty": 1, "unit": "ea", "name": "largeish onion", "qualifiers": []}),
 ]
 
 
@@ -355,8 +358,55 @@ def test_bare_ounce_warns(line: str, ambiguous: bool):
 
 def test_bare_ounce_in_alt_warns():
     draft = parse_recipe_draft("Ingredients\n227g (8 oz) cheddar\n")
-    assert _codes(draft) == ["AMBIGUOUS_UNIT"]
+    # The line also gives two amounts, so ALT_MEASURE follows.
+    assert _codes(draft) == ["AMBIGUOUS_UNIT", "ALT_MEASURE"]
     assert draft.warnings[0].path == "recipeIngredients[0]"
+
+
+@pytest.mark.parametrize(
+    ("line", "primary", "alt"),
+    [
+        ("1 1/2 cups (180g) flour, AP", "180g", "1 1/2 cups"),  # DD-11: the mass alt became primary
+        ("1 cup (240 mL) milk", "1 cup", "240 mL"),
+        ("3 to 5 tablespoons (43g to 71g) water, ice-cold", "43g to 71g", "3 to 5 tablespoons"),
+        ("1 medium-large (227g) onion", "227g", "1"),
+    ],
+)
+def test_alt_measure_warns(line: str, primary: str, alt: str):
+    draft = parse_recipe_draft(f"Ingredients\n1 cup sugar\n{line}\n")
+    assert _codes(draft) == ["ALT_MEASURE"]
+    warning = draft.warnings[0]
+    assert warning.path == "recipeIngredients[1]"
+    assert warning.message == f"Line gives two amounts ('{primary}' and '{alt}'); choose which is stored."
+    # The line itself is unchanged: the alt is still parsed.
+    assert draft.recipeIngredients[1].alt is not None
+
+
+def test_line_without_alt_has_no_alt_measure_warning():
+    draft = parse_recipe_draft("Ingredients\n1 cup flour (sifted)\n2 eggs\n")
+    assert "ALT_MEASURE" not in _codes(draft)
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["1 largeish onion", "2 smallish potatoes", "1 extralarge egg", "1 mediumsized carrot", "3 Large-ish eggs"],
+)
+def test_suspect_size_word_warns(line: str):
+    draft = parse_recipe_draft(f"Ingredients\n1 cup flour\n{line}\n")
+    assert _codes(draft) == ["SUSPECT_SIZE_WORD"]
+    assert draft.warnings[0].path == "recipeIngredients[1]"
+    assert line in draft.warnings[0].message
+    # The name stays exactly as parsed: no size qualifier is split off.
+    assert draft.recipeIngredients[1].qualifiers == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["5 large eggs", "1 medium-large onion, yellow", "2 extra-large eggs", "1 cup lard", "to taste salt"],
+)
+def test_size_word_or_plain_name_does_not_warn(line: str):
+    draft = parse_recipe_draft(f"Ingredients\n{line}\n")
+    assert _codes(draft) == []
 
 
 def test_zero_denominator_is_unparsed_not_an_error(client):
@@ -561,6 +611,117 @@ _WATER_LINE = "3 to 5 tablespoons (43g to 71g) water, ice-cold"
 )
 def test_ref_boundaries_and_partial_usage(line: str, step: str, expected: list[dict[str, Any]]):
     assert _one_step(line, step) == expected
+
+
+@pytest.mark.parametrize(
+    ("lines", "step", "amount", "named"),
+    [
+        # (a) The unit is not an alias of the named line's measure units.
+        ("5 tsp salt", "Add 2 tbsp salt", "2 tbsp", ["5 tsp salt"]),
+        # (b) The longest textual match resolves to no line (no shorter retry, R2-DD-3).
+        ("1 cup flour, bread\n200g flour", "Add 200g flour, bread crumbs", "200g", ["1 cup flour, bread"]),
+        ("1 cup salt\n2 tbsp salt", "Add 30g salt", "30g", ["1 cup salt", "2 tbsp salt"]),
+    ],
+)
+def test_ref_unit_mismatch_warns(lines: str, step: str, amount: str, named: list[str]):
+    draft = parse_recipe_draft(f"Ingredients\n{lines}\n\nInstructions\nMix.\n{step}\n")
+    # The span stays text as before; the warning only adds information.
+    assert _content(draft, 1) == [_text(step)]
+    assert _codes(draft) == ["REF_UNIT_MISMATCH"]
+    warning = draft.warnings[0]
+    assert warning.path == "instructions[1]"
+    assert f"'{amount}" in warning.message
+    for raw in named:
+        assert f"'{raw}'" in warning.message
+
+
+@pytest.mark.parametrize(
+    ("lines", "step"),
+    [
+        ("1 tsp salt", "Add 1-2 tsp salt"),  # a range in the line's unit, not a unit mismatch
+        ("1 tsp salt", "Add salt"),  # a bare name is no mention
+        ("1 medium-large (227g) onion", "Caramelize 227g onions"),  # name not written as the line's
+        ("1 tsp salt", "Add 2 tsp salt"),  # partial usage carries its own qty
+        ("1 cup chicken\nchicken broth, to taste", "Add 1 cup chicken broth"),
+    ],
+)
+def test_no_ref_warning(lines: str, step: str):
+    draft = parse_recipe_draft(f"Ingredients\n{lines}\n\nInstructions\n{step}\n")
+    assert [warning for warning in draft.warnings if warning.path == "instructions[0]"] == []
+
+
+def test_ref_unit_mismatch_message_truncates_reflected_line():
+    long_name = "z" * (_MAX_WARNING_LINE_LEN + 10)
+    draft = parse_recipe_draft(f"Ingredients\n5 tsp {long_name}\n\nInstructions\nAdd 2 tbsp {long_name}\n")
+    assert _codes(draft) == ["REF_UNIT_MISMATCH"]
+    message = draft.warnings[0].message
+    assert "…" in message
+    assert "z" * _MAX_WARNING_LINE_LEN not in message
+
+
+def test_ref_warnings_respect_the_cap():
+    steps = "\n".join(f"Add 2 tbsp salt {index}" for index in range(75))
+    draft = parse_recipe_draft(f"Ingredients\n5 tsp salt\n\nInstructions\n{steps}\n")
+    assert len(draft.warnings) == _MAX_WARNINGS + 1
+    assert _codes(draft)[-1] == "WARNINGS_TRUNCATED"
+    assert set(_codes(draft)[:-1]) == {"REF_UNIT_MISMATCH"}
+    assert len(draft.instructions) == 75
+
+
+@pytest.mark.parametrize(
+    ("line", "step", "restated", "ref"),
+    [
+        ("1/2 teaspoon salt, kosher", "Add 0.5 tsp salt", True, _ref(0)),  # spelling and unit token differ
+        ("1/2 tsp salt", "Add ½ tsp salt", True, _ref(0)),  # spelling differs
+        ("1/2 tsp salt", "Add 0.5 tsp salt", True, _ref(0)),
+        ("1/2 teaspoon salt", "Add 1/2 tsp salt", True, _ref(0)),  # unit token differs
+        ("1x shallot", "Add 1 shallot", True, _ref(0)),  # `x` vs no token
+        # Singular and plural of one unit word are the same spelling (owner, 2026-12-14).
+        ("2 cup chicken broth", "Add 2 cups chicken broth", False, _ref(0)),
+        ("1 teaspoon salt", "Add 1 teaspoons salt", False, _ref(0)),
+        ("2 tablespoons oil", "Add 2 tablespoon oil", False, _ref(0)),
+        ("2 lbs chicken", "Add 2 lb chicken", False, _ref(0)),
+        ("2 pounds chicken", "Add 2 pound chicken", False, _ref(0)),
+        ("8 ozm cheese", "Add 8 ozm cheese", False, _ref(0)),
+        ("200 grams flour", "Add 200 gram flour", False, _ref(0)),
+        ("2 teaspoons salt", "Add 2 tsp salt", True, _ref(0)),  # an abbreviation is not a plural
+        ("1/2 tsp salt", "Add 1/2 TSP. salt", False, _ref(0)),  # case and a trailing `.` are ignored
+        ("180g flour", "Add 180g flour", False, _ref(0)),
+        ("180g flour", "Add 180 g flour", False, _ref(0)),  # spacing is not spelling
+        # A ref to the line's alt measure is checked against the alt as written.
+        ("1 1/2 cups (180g) flour", "Add 1 1/2 cups flour", False, _ref(0, 1.5, "cup")),
+        ("1 1/2 cups (180g) flour", "Add 1.5 cups flour", True, _ref(0, 1.5, "cup")),
+        ("1 1/2 cups (180g) flour", "Add 1 1/2 c flour", True, _ref(0, 1.5, "cup")),
+        ("1/2 teaspoon salt", "Add 1 tsp salt", False, _ref(0, 1, "tsp")),  # a partial amount carries its own qty
+    ],
+)
+def test_ref_amount_restated(line: str, step: str, restated: bool, ref: dict[str, Any]):
+    draft = parse_recipe_draft(f"Ingredients\n{line}\n\nInstructions\n{step}\n")
+    refs = [segment for segment in _content(draft, 0) if segment["t"] == "ref"]
+    # The ref is kept as before; the warning only asks review to confirm it.
+    assert refs == [ref]
+    step_warnings = [warning for warning in draft.warnings if warning.path == "instructions[0]"]
+    if not restated:
+        assert step_warnings == []
+        return
+    assert [warning.code.value for warning in step_warnings] == ["REF_AMOUNT_RESTATED"]
+    assert line.split(",")[0] in step_warnings[0].message
+
+
+def test_range_ref_to_the_alt_is_not_restated():
+    draft = parse_recipe_draft(
+        "Ingredients\n3 to 5 tablespoons (43g to 71g) water\n\nInstructions\nAdd 3-5 tbsp water\n"
+    )
+    assert _ref_indexes(_content(draft, 0)) == [0, 0]
+    assert _codes(draft) == ["ALT_MEASURE"]
+
+
+def test_quiche_restates_only_the_salt_amount():
+    draft = parse_recipe_draft(QUICHE_TEXT)
+    crust_warnings = [warning for warning in draft.warnings if warning.path == "instructions[0]"]
+    assert [warning.code.value for warning in crust_warnings] == ["REF_AMOUNT_RESTATED"]
+    assert "'0.5 tsp'" in crust_warnings[0].message
+    assert "1/2 teaspoon salt, kosher" in crust_warnings[0].message
 
 
 def test_exact_beats_partial():

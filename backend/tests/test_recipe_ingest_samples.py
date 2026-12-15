@@ -10,7 +10,7 @@ from tests.recipe_ingest_samples import (
 def test_samples_are_verbatim() -> None:
     assert CHICKEN_MARSALA_TEXT.startswith("Chicken Marsala \n")
     assert "glsss" in CINNAMON_ROLLS_TEXT
-    assert "https://youtu.be/QsMNoGvPAJ4Mis en place" in CINNAMON_ROLLS_TEXT
+    assert "https://youtu.be/QsMNoGvPAJ4\nMis en place" in CINNAMON_ROLLS_TEXT
     assert QUICHE_TEXT.count("https://www.kingarthurbaking.com/") == 2
     assert "Notes \n" in CINNAMON_ROLLS_TEXT
     assert "sauté" in CHICKEN_MARSALA_TEXT

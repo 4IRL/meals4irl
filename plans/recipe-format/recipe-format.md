@@ -129,6 +129,38 @@ Settled in plan-review pass 3 (2026-12-14, `reviews/recipe-format-review.md`, *P
 - **R3-DD-6: rule 7 branch rows** (trailing `to taste`, `as needed`, both-mass and neither-mass first-written primary, alt `oz` warning) (Step 4).
 - **R3-DD-7: the quiche salt ref is pinned exact** (`0.5` equals `1/2`) (Step 4).
 
+### Merge-gate overturns (2026-12-14)
+
+At the merge gate the owner overturned three assumed decisions. Each became a new warning code in `draftWarningCodeEnum`
+(5 → 8 codes, then 9 with item 5); refs, text segments, never-drop and step text are unchanged, and the warnings only add
+information. Spec:
+`docs/recipe-format.md` §3 (*Size words*, *Instructions and refs*) and §4.
+1. **`REF_UNIT_MISMATCH`** overturns R3-DD-4 (ledger `dd-261214-059`). A step mention that names candidate lines none of
+   which accepts the written unit still stays text, and now adds a warning at `instructions[i]` naming the written mention
+   and the named lines: (a) a unit that is not an alias of the line's units (`5 tsp salt` / `Add 2 tbsp salt`), and (b) a
+   longest textual match that resolves to no line (R2-DD-3: `1 cup flour, bread` + `200g flour` / `Add 200g flour, bread
+   crumbs`). Intent: on upload every potential mismatch is raised for review, where the user reconciles it to one unit and
+   affirms the step amount.
+2. **`REF_AMOUNT_RESTATED`** overturns R3-DD-7 (ledger `dd-261214-062`). Amounts stay stored as decimals and the exact ref
+   stays `qty`/`unit` `None`; when the step spells the line's primary measure differently (quantity spelling `1/2` vs `0.5`
+   vs `½`, or unit token `teaspoon` vs `tsp`, case-insensitive, trailing `.` ignored), a warning at `instructions[i]` asks
+   review to confirm it. Partial-amount and range refs carry their own amount and add none. The quiche gains one (the
+   salt ref, `0.5 tsp` vs `1/2 teaspoon`). Refined by items 4 and 5.
+3. **`SUSPECT_SIZE_WORD`** overturns the pass-3 reconcile row (ledger `dd-261214-068`). A parsed line whose name starts
+   with a size word glued to more letters (`largeish`, `smallish`, `extralarge`, `mediumsized`) keeps its name exactly as
+   parsed and adds a warning at `recipeIngredients[i]`. Owner rule: there are never "ish" qualifiers.
+4. **Singular and plural unit tokens are the same spelling** (owner, on the item-2 judgment call). `REF_AMOUNT_RESTATED`
+   compares unit tokens by base word: lowercased, trailing `.` removed, and one trailing `s` dropped when the rest is an
+   alias of the same unit (`cups` = `cup`, `lbs` = `lb`). `teaspoon` vs `tsp` and `1/2` vs `0.5` still warn. Chicken
+   Marsala's `2 cups` vs `2 cup chicken broth` no longer warns; the quiche salt warning stays.
+5. **`ALT_MEASURE`: an amount in parentheses restates the base amount** (owner, on the alt-exemption judgment call). Every
+   parsed line with an `alt` adds `ALT_MEASURE` at `recipeIngredients[i]` (`Line gives two amounts ('<primary as written>'
+   and '<alt as written>'); choose which is stored.`; code 9), and a step ref to a line's alt measure is now checked for
+   `REF_AMOUNT_RESTATED` like a primary ref (the alt exemption is removed; partial and range refs stay exempt). F24's
+   review picks which measure is stored as authoritative; other units are shown through the ingredient's density, and with
+   no stored density the measure not chosen is dropped on save. This replaces DD-3's fold-into-notes rule for the alt
+   only; DD-11's mass-first primary only pre-selects the choice. The quiche gains 11 `ALT_MEASURE` warnings.
+
 ## The format (the contract this plan implements)
 
 ### Request
@@ -332,16 +364,16 @@ Commit the three workshop recipes verbatim so every later test can use them.
 - [x] Create `backend/tests/recipe_ingest_samples.py` with a module docstring ("Owner's real recipes used to shape the F23 draft
   format (DD-13); verbatim, typos and paste artifacts included") and three constants `CHICKEN_MARSALA_TEXT`, `QUICHE_TEXT`,
   `CINNAMON_ROLLS_TEXT`. Each is **byte-for-byte** the text in Appendix A (between the `~~~text` fences, keeping trailing spaces,
-  the `glsss` typo and the glued `…PAJ4Mis en place` URL (share token stripped by the owner)). Use parenthesized adjacent string literals, one per line, each ending
+  the `glsss` typo and the URL on its own line (owner split the glued `Mis en place`, 2026-12-14) (share token stripped by the owner)). Use parenthesized adjacent string literals, one per line, each ending
   in `\n`, the way `services/sourdough_fixture.py` builds `SOURDOUGH_CANONICAL_TEXT`. - COMPLETE (2026-12-14)
 - [x] Add `backend/tests/test_recipe_ingest_samples.py::test_samples_are_verbatim`, which asserts a few anchoring facts (so a
   reformat can't silently change them): `CHICKEN_MARSALA_TEXT.startswith("Chicken Marsala \n")`;
-  `"glsss" in CINNAMON_ROLLS_TEXT`; `"https://youtu.be/QsMNoGvPAJ4Mis en place" in CINNAMON_ROLLS_TEXT`;
+  `"glsss" in CINNAMON_ROLLS_TEXT`; `"https://youtu.be/QsMNoGvPAJ4\nMis en place" in CINNAMON_ROLLS_TEXT`;
   `QUICHE_TEXT.count("https://www.kingarthurbaking.com/") == 2`; `"Notes \n" in CINNAMON_ROLLS_TEXT`. - COMPLETE (2026-12-14)
 - [x] Verify: `cd backend && .venv/bin/pytest tests/test_recipe_ingest_samples.py -q` passes. - COMPLETE (2026-12-14): 1 passed; full suite 830 passed, 5 expected skips
   - Files written: `backend/tests/recipe_ingest_samples.py` (byte-for-byte vs Appendix A, script-checked), `backend/tests/test_recipe_ingest_samples.py` (the five listed asserts plus three from step review: `sauté`, `375°F`, the `"\n \n"` whitespace-only line)
 
-Owner decision (2026-12-14, R-impl-1): the cinnamon video URL's `si=` share token is stripped in the fixture and Appendix A; the glue to `Mis en place` is kept.
+Owner decision (2026-12-14, R-impl-1): the cinnamon video URL's `si=` share token is stripped in the fixture and Appendix A; the glue to `Mis en place` was first kept, then split onto its own line at the owner's request (2026-12-14), so the source parses as the working link `https://youtu.be/QsMNoGvPAJ4`.
 
 ### 2. The spec: `docs/recipe-format.md`
 Write the format spec first, so the code and tests are written against it.
@@ -638,11 +670,11 @@ Pin that the renderer and the parser agree, and that the three real recipes pars
   `_cinnamon_rolls` (one test per recipe) using `tests/recipe_ingest_samples.py`:
   - Chicken Marsala: title `"Chicken Marsala"`; notes starts with `"-If you need couple of batches"`; 12 ingredient lines, all `parsed`;
     line 3 `qtyText "to taste"`; line 4 (`8 oz mushrooms`) `unit "ozm"` with exactly one `AMBIGUOUS_UNIT` warning at `recipeIngredients[4]`;
-    6 steps; `sources == []`; warnings are exactly that one.
+    6 steps; `sources == []`; warnings are exactly that one (still true after the merge-gate overturns: `2 cups` vs `2 cup` differ only by plural).
   - Quiche: title `"Roasted Butternut Squash & Spinach Quiche (a la Natasha)"`; 2 `url` sources in order; notes
     `"20 min caramelization\nDouble crust next time"` (after rstrip); 17 lines, all parsed; groups as in Step 4; line 0's primary is `180 g` with alt `1.5 cup`;
-    11 steps; no warnings.
-  - Cinnamon rolls: title `"Cinnamon rolls"`; one `video` source (`https://youtu.be/QsMNoGvPAJ4Mis`);
+    11 steps; no warnings (merge-gate overturns 2026-12-14: now `ALT_MEASURE` at lines 0, 2–9, 15, 16, then one `REF_AMOUNT_RESTATED` at `instructions[0]`).
+  - Cinnamon rolls: title `"Cinnamon rolls"`; one `video` source (`https://youtu.be/QsMNoGvPAJ4`);
     notes keep the `Pumpkin spice version` line; 7 ingredient lines, line 0 `parsed: False` with one `UNPARSED_INGREDIENT`; 12 steps;
     step 0 (`"Make Tangzhong. Cook 150mL(g) water with 30g AP flour…"`) has exactly one ref, to line 1 (`450g AP flour`) with
     `qty 30`, `unit "g"` (partial usage, rule 9); the step `"Add Tangzhong directly…"` refs only the buttermilk line (line 6, qty/unit
@@ -713,7 +745,7 @@ Add the TS contract so F24 builds against it.
 - [x] Create `frontend/types/__tests__/RecipeDraftTypes.test.ts` (header `// @vitest-environment node`, import `describe/it/expect` from
   `vitest`): a `const sourdough = { … } satisfies RecipeDraft` literal copied from the Step 6 sourdough JSON (first three ingredient lines, since
   instruction 0 refs index 2, and the first instruction are enough, plus empty `sources`/`warnings`), and tests that every ref's `ingredientIndex` is `< recipeIngredients.length` and
-  that the `DraftWarningCode` list, held as a `const codes = [...] as const satisfies readonly DraftWarningCode[]`, has the 5 codes (mirrors
+  that the `DraftWarningCode` list, held as a `const codes = [...] as const satisfies readonly DraftWarningCode[]`, has the 5 codes (9 after the merge-gate overturns, 2026-12-14) (mirrors
   `test_warning_codes`). - COMPLETE (2026-12-14)
 - [x] In the same test file, check every interface's keys against the pinned backend schema (R1-DD-12): import the Step 3 snapshot
   with a relative JSON import, `import schema from '../../../backend/tests/snapshots/recipe_draft_schema.json';` (the
@@ -771,6 +803,15 @@ in the fold-back session:
    two ends, rule 9) gives duplicate keys; key by segment index. The bug predates F23 and sits outside its files, so F24 (which
    first saves such drafts) picks it up.
 4. Strip tracking query parameters (e.g. YouTube `si=`, `utm_*`) from source URLs at ingest, and have review ask the user to confirm the stripped link still opens the intended recipe or video. urls4irl has prior art for URL normalization. Owner: backlog it if it's a significant extension (2026-12-14).
+5. **F24 review must reconcile every flagged amount (a requirement on F24, not a new feature: add it to F24's contract at fold-back
+   instead of running `/new-feature`):** F24's review lists every warning (including `REF_UNIT_MISMATCH`, `REF_AMOUNT_RESTATED`
+   and `SUSPECT_SIZE_WORD`) and every partial-amount ref, has the user reconcile each to one unit and affirm each step amount,
+   and blocks saving until all are affirmed (owner, 2026-12-14; see *Merge-gate overturns (2026-12-14)*). For a line with an `alt`
+   (`ALT_MEASURE`), review prompts the user to pick which amount and unit (primary or alt) is stored as authoritative; DD-11's
+   mass-first default only pre-selects it. Other units are shown by converting through the ingredient's density (F31); if the
+   ingredient has no stored density, the amount not chosen is dropped on save. This replaces DD-3's folding of the alt into
+   `notes` (the other draft-only fields still fold per DD-3).
+6. Unit words are pluralized for every quantity except 1 on ingest and display (owner, 2026-12-14); stored units stay singular enum values.
 
 ## Appendix A: owner recipes (verbatim, DD-13)
 
@@ -877,7 +918,8 @@ Roll tightly! May be ok not to roll it out so large and thin, better to have som
 Use less oil than you think on rolling pin and surface. Dough isn't too sticky after first proof 
 
 Pumpkin spice version
-https://youtu.be/QsMNoGvPAJ4Mis en place 
+https://youtu.be/QsMNoGvPAJ4
+Mis en place 
 
 Ingredients 
 Mis en place 70g butter, cubed; let rise to room temperature

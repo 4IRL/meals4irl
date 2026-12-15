@@ -240,12 +240,25 @@ An optional `small`, `medium`, `large`, `medium-large`, `extra-large` or `jumbo`
 alt parenthesis) becomes the first qualifier. Size words match longest first (`medium-large` before `medium`) and as a
 whole token (ending at whitespace, `(` or the end of the line) (`5 large eggs` → name `eggs`, qualifiers `["large"]`).
 
+There are never "ish" qualifiers (owner rule): a size word glued to more letters is not a size word, so it stays in the
+`name` exactly as parsed and nothing is split off into `qualifiers`. Such a parsed line adds a `SUSPECT_SIZE_WORD` warning
+for review: its name's first word (the leading run of letters and hyphens), lowercased, is not itself a size word, and with
+its hyphens removed it starts with `small`, `medium`, `large`, `jumbo`, `mediumlarge` or `extralarge`. `1 largeish onion` →
+`qty` 1, `unit` `ea`, `name` `largeish onion`, `qualifiers` `[]` and `SUSPECT_SIZE_WORD`; so do `smallish`, `extralarge`,
+`mediumsized` and `Large-ish`.
+
 ### Two measures [7]
 
 A parenthesis right after the measure (or the size word) holding a quantity or range plus a unit, e.g. `(180g)` or
 `(43g to 71g)`, is a second measure. When exactly one of the two measures is a mass, the **mass measure is primary**
 (`qty`/`qtyMax`/`unit`/`unitRaw`) and the other is kept as `alt`; otherwise the first-written stays primary.
 `1 1/2 cups (180g) flour` → `qty` 180, `unit` `g`, `alt` `{qty 1.5, unit cup}`.
+
+An amount in parentheses restates the base amount, so every parsed line with an `alt` adds an `ALT_MEASURE` warning
+(path `recipeIngredients[i]`): `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is
+stored.` Each amount is the measure's text as written on the line (quantity or range plus unit token, trimmed), after the
+mass-first swap: `1 1/2 cups (180g) flour` → `('180g' and '1 1/2 cups')`. Review picks which one is stored (§6); the
+mass-first rule only pre-selects that choice.
 
 ### Qualifiers vs modifiers [7]
 
@@ -286,6 +299,26 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
   - the step wrote the line's `alt` measure → the alt's `qty` and `unit`;
   - any other single amount is a **partial usage**: the written `qty` and normalized `unit`. The cinnamon rolls' step
     `Cook 150mL(g) water with 30g AP flour` refs the `450g AP flour` line with `qty` 30, `unit` `g`.
+- **`REF_AMOUNT_RESTATED`:** when a single-amount ref to the line's primary or `alt` measure spells that amount differently
+  from the line, the ref is kept the same and a `REF_AMOUNT_RESTATED` warning (path `instructions[i]`) asks review to
+  confirm it. The line's side is the measure the step matched (primary or `alt`) as written on the line, which for the
+  primary is the parenthesis when DD-11 made a mass alt primary. *Spelled differently* means either:
+  1. the **quantity spelling** differs: the characters the quantity grammar reads (`1/2`, `0.5`, `½`, `1 1/2`), compared
+     exactly after a mixed number's inner run of spaces or tabs becomes one space, so `0.5` ≠ `1/2` ≠ `½`; or
+  2. the **unit token's base word** differs. Each side's `unitRaw` is lowercased and one trailing `.` removed; then one
+     trailing `s` is dropped when what remains is itself a `_UNIT_ALIASES` key for the same unit (`cups` → `cup`,
+     `teaspoons` → `teaspoon`, `lbs` → `lb`, `ounces` → `ounce`, `grams` → `gram`; `tbs` stays `tbs` because `tb` is
+     no alias). Two tokens match when both are absent (a bare count) or both have the same base word (both already
+     normalize through `_UNIT_ALIASES` to the same unit, or the mention would not have matched). So singular and plural
+     are the same spelling (`cups` = `cup`, owner 2026-12-14), and so are case and a trailing `.` (`TSP.` = `tsp`), but an
+     abbreviation is not (`teaspoon` ≠ `tsp`, `cups` ≠ `c`), nor is `x` against no token.
+
+  Spacing between the quantity and the unit is not spelling (`180 g` = `180g`). The quiche step
+  `Whisk 180g flour with 0.5 tsp salt` against lines `1 1/2 cups (180g) flour, …` and `1/2 teaspoon salt, kosher` gives
+  one `REF_AMOUNT_RESTATED` (the salt ref) and none for the flour (`180g` both times); Chicken Marsala's `2 cups chicken
+  broth` against `2 cup chicken broth` gives none. A step writing `1.5 cups flour` against the alt `1 1/2 cups` warns.
+  Partial-amount refs and range refs carry their own `qty`/`unit`, so review already sees the step's amount; they never
+  add `REF_AMOUNT_RESTATED`.
   - A written **range** equal to one of the line's range measures (the primary included) becomes **two refs**, one per
     end, each with its own `qty` and the range's unit; the separator stays text. Quiche line
     `3 to 5 tablespoons (43g to 71g) water, ice-cold`, step `Add 3 to 5 tablespoons water` →
@@ -293,7 +326,7 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
     as `<qty><unit> <name>`, so that step renders back as `Add 3tbsp water to 5tbsp water` (the name twice), which
     re-parses to the same two refs. A single quantity never equals a range measure, and any other range stays text.
 - **Scan and ties:** the step is scanned left to right, case-insensitively; at each position the longest textual match
-  decides, and if no line accepts it the span stays text (no shorter retry). Only candidate lines' names count toward the
+  decides, and if no line accepts it the span stays text (no shorter retry; see `REF_UNIT_MISMATCH` below). Only candidate lines' names count toward the
   match: with lines `1 cup chicken` and `chicken broth, to taste`, step `Add 1 cup chicken broth` gives
   `[text "Add ", ref 0, text " broth"]`. A range that equals none of the line's range measures stays text and the scan
   resumes after the whole range, so its high end is never read alone (`Add 1-2 tsp salt` for a `1 tsp salt` line is one
@@ -302,6 +335,13 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
   recipe wins (Chicken Marsala's two `1 tbsp margarine` lines), else the lowest-index line.
 - Bare names (`Add shallot and garlic`), a unit that is not an alias of the line's units, and a name not written exactly
   as the line's (`227g onions` for `onion`, `43g to 71g ice water` for `water`) stay text.
+- **`REF_UNIT_MISMATCH`:** when a mention names one or more candidate lines (by name, with or without the qualifier
+  suffix) but none of them has a measure in the written unit, the span stays text and a `REF_UNIT_MISMATCH` warning (path
+  `instructions[i]`) names the written mention and every line that name names. This covers (a) a unit that is not an alias
+  of the line's units (line `5 tsp salt`, step `Add 2 tbsp salt`) and (b) a longest textual match that resolves to no
+  line (R2-DD-3: lines `1 cup flour, bread` and `200g flour`, step `Add 200g flour, bread crumbs` names only line 0, so the
+  `200g flour` line is never tried). A range in a named line's unit that equals none of its range measures, a bare name
+  and a name not written as a line's add no warning. Review reconciles each mismatch to one unit (F24).
 - Converting units consistently across a line and every ref to it is a later feature, the recipe-panel unit toggle.
 
 ### Catalog match [12]
@@ -332,6 +372,7 @@ formatting.
 | An ingredient line the grammar cannot read | `DraftIngredientLine{raw: <line>, parsed: false, name: <cleaned line>}` (`UNPARSED_INGREDIENT`) |
 | A heading line | The group's `groupTitle` |
 | Step text that is not a mention | Text segments |
+| A mention whose unit no line it names accepts | Text segments (`REF_UNIT_MISMATCH`) |
 
 **Warning codes**
 
@@ -341,11 +382,19 @@ formatting.
 | `AMBIGUOUS_UNIT` | A primary or `alt` unit is a bare `oz`/`ounce`/`ounces`, read as weight `ozm` | `"recipeIngredients[i]"` |
 | `PRE_HEADER_TEXT` | Non-URL text after the title and before the first header (once per draft) | `"notes"` |
 | `UNKNOWN_SECTION` | A Notes line (or prepended pre-header line) is a lone capitalized word | `"notes"` |
+| `REF_UNIT_MISMATCH` | A step mention names candidate lines but none has a measure in the written unit (incl. a longest match that resolves to no line); the span stays text. Message `No line accepts the unit of '<mention>'; it names recipeIngredients[k] '<raw>', …. Kept as text.` | `"instructions[i]"` |
+| `REF_AMOUNT_RESTATED` | A single-amount ref to a line's primary or `alt` measure whose step amount is spelled differently from the line (quantity spelling, or unit base word with singular and plural equal; §3 *Instructions and refs*); message `Step amount '<amount>' restates recipeIngredients[k] '<raw>' written differently; confirm it.` | `"instructions[i]"` |
+| `SUSPECT_SIZE_WORD` | A parsed line's name starts with a size word glued to more letters (§3 *Size words*); message `Size word glued to more letters kept in the name: '<raw>'` | `"recipeIngredients[i]"` |
+| `ALT_MEASURE` | A parsed line has an `alt` (an amount in parentheses restating the base amount; §3 *Two measures*); message `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is stored.` | `"recipeIngredients[i]"` |
 | `WARNINGS_TRUNCATED` | The 50-warning cap was reached; appended once, last | `None` |
 
 **Caps [10].** The request is at most 50 000 characters. Reflected input in every warning `message` (any code) is capped at 200
 characters, with `…` appended. At most 50 warnings are kept, then one terminal `WARNINGS_TRUNCATED`: past the cap, warnings are
-dropped; `parsed: false` still marks unparsed lines, but an `oz` line's AMBIGUOUS_UNIT may be lost.
+dropped; `parsed: false` still marks unparsed lines, but an `oz` line's AMBIGUOUS_UNIT, and any of the review warnings
+(`REF_UNIT_MISMATCH`, `REF_AMOUNT_RESTATED`, `SUSPECT_SIZE_WORD`, `ALT_MEASURE`), may be lost. A line's own warnings
+come in the order `UNPARSED_INGREDIENT` or `AMBIGUOUS_UNIT`, `ALT_MEASURE`, `SUSPECT_SIZE_WORD`. In `REF_UNIT_MISMATCH` the list of named
+lines is capped as one reflected string. Warnings follow parse order: pre-header and notes, then ingredient lines (in
+line order), then steps (in step order).
 
 ## 5. Draft-only fields and candidate columns
 
@@ -362,11 +411,12 @@ the exact list and names are settled by the optional-recipe-columns feature take
 | `groupIndex` / `groupTitle` (steps) | `RecipeInstruction` columns, or the same recipe-group table |
 | `qtyMax` | `RecipeIngredientLink.qtyMax` |
 | `qtyText` | `RecipeIngredientLink.qtyText` |
-| `alt` | `RecipeIngredientLink` alt-measure columns (`altQty`, `altQtyMax`, `altUnit`) |
+| `alt` | none: review picks one authoritative measure (§6), owner 2026-12-14 |
 | `raw`, `unitRaw`, `parsed` | none planned: review-time aids, not recipe data |
 
 **Until the columns exist (F24 rule, DD-3):** review shows these fields read-only, and saving folds the recipe-data ones
-(`recipeYield`, `times`, `sources`, the groups, `qtyMax`, `qtyText`, `alt`) into the recipe's `notes` text, so nothing the source said is lost.
+(`recipeYield`, `times`, `sources`, the groups, `qtyMax`, `qtyText`) into the recipe's `notes` text, so nothing the source said is lost.
+The `alt` is not folded: the authoritative-measure rule in §6 replaces DD-3 for the alt only (owner, 2026-12-14).
 
 ## 6. Saving a draft (F24 mapping)
 
@@ -384,6 +434,12 @@ F24 maps a reviewed draft onto the `POST /recipe` body (`RecipeCreateWithNested`
 | `DraftRefSegment.qty` / `unit` | `RefSegmentCreate.qty` / `unit` |
 
 - **Unparsed lines** (`parsed: false`) must be fixed or removed in review before save.
+- **Authoritative measure (owner, 2026-12-14):** for a line with an `alt` (`ALT_MEASURE`), review prompts the user to
+  pick which amount and unit, the primary or the `alt`, is stored as the line's `qty`/`unit`. DD-11's mass-first primary
+  only pre-selects the choice. Other units are shown by converting through the ingredient's density (F31); if the
+  ingredient has no stored density, the amount not chosen is dropped on save (it is not folded into `notes`).
+- **Flagged amounts:** review lists every warning and every partial-amount ref, has the user reconcile each to one unit
+  and affirm each step amount, and blocks saving until all are affirmed (plan fold-back intake 5).
 - **Removing a line** re-indexes every later `ingredientIndex`. A ref to the removed line itself becomes a text segment
   that writes the amount it stood for the way the canonical renderer would (the ref's own `qty`/`unit`, else the line's
   primary `qty`/`unit`, then the line's `name` and qualifiers, e.g. `30g AP flour`), so no step text is lost, and review
@@ -450,7 +506,8 @@ Score and bake at 450°F for 50 min covered, 20 min uncovered. Rest 20 min.
 ~~~
 
 It parses with no warnings: `title` `null`, `notes` the three notes lines, 5 ingredient lines, 6 steps; step 0 refs lines
-0, 1 and 2 with `qty`/`unit` `null` (each written exactly as the line's primary measure).
+0, 1 and 2 with `qty`/`unit` `null` (each written exactly as the line's primary measure, spelled as the line spells it, so
+no `REF_AMOUNT_RESTATED`).
 
 Draft JSON:
 
@@ -742,7 +799,8 @@ Reduce by half. Remove from heat. Pad with margarine.
 | `Melt 1 tbsp margarine. Add shallot and garlic, s …` | step 4, group 0: text `"Melt "`, ref 5, text `". Add shallot and garlic, sauté …"`, ref 8, text `" and "`, ref 9, text `". Add thyme"` |
 | `Reduce by half. Remove from heat. Pad with marga …` | step 5, group 0: text `"Reduce by half. Remove from heat …"` |
 
-12 ingredient lines (12 parsed); 6 steps; warnings: `AMBIGUOUS_UNIT` at `recipeIngredients[4]`.
+12 ingredient lines (12 parsed); 6 steps; warnings: `AMBIGUOUS_UNIT` at `recipeIngredients[4]` (step 4's `2 cups chicken
+broth` against the `2 cup chicken broth` line differs only by plural, so it adds no `REF_AMOUNT_RESTATED`).
 
 #### Roasted Butternut Squash & Spinach Quiche (`QUICHE_TEXT`)
 
@@ -828,7 +886,11 @@ Fill crust. Bake for 45 min
 | `Whisk 227g milk, 5 eggs, rosemary, thyme. Fold s …` | step 9, group 2: text `"Whisk "`, ref 9, text `", "`, ref 10, text `", rosemary, thyme. Fold salt, pe …"`, ref 15, text `", spinach, onions and squash."` |
 | `Fill crust. Bake for 45 min` | step 10, group 2: text `"Fill crust. Bake for 45 min"` |
 
-17 ingredient lines (17 parsed); 11 steps; warnings: none.
+17 ingredient lines (17 parsed); 11 steps; warnings: `ALT_MEASURE` at `recipeIngredients[i]` for each line with a parenthesis
+(i = 0, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16; line 0's message is `Line gives two amounts ('180g' and '1 1/2 cups'); choose which is
+stored.`, line 4's `('43g to 71g' and '3 to 5 tablespoons')`, line 5's `('227g' and '1')`), then `REF_AMOUNT_RESTATED` at
+`instructions[0]` (the step writes `0.5 tsp salt` for the `1/2 teaspoon salt, kosher` line; `180g flour` is written as line 0
+writes it, so it adds none).
 
 #### Cinnamon rolls (`CINNAMON_ROLLS_TEXT`)
 
@@ -844,7 +906,8 @@ Roll tightly! May be ok not to roll it out so large and thin, better to have som
 Use less oil than you think on rolling pin and surface. Dough isn't too sticky after first proof 
 
 Pumpkin spice version
-https://youtu.be/QsMNoGvPAJ4Mis en place 
+https://youtu.be/QsMNoGvPAJ4
+Mis en place 
 
 Ingredients 
 Mis en place 70g butter, cubed; let rise to room temperature
@@ -887,8 +950,8 @@ Preheat 375F. Sit out for 1-1.5hr ahead of bake
 | Input | Parses as |
 |---|---|
 | title line | `title` `"Cinnamon rolls"` |
-| Notes | `notes`: 8 lines, verbatim |
-| URLs | `sources`: video `https://youtu.be/QsMNoGvPAJ4Mis` |
+| Notes | `notes`: 9 lines, verbatim (the URL line and `Mis en place` included) |
+| URLs | `sources`: video `https://youtu.be/QsMNoGvPAJ4` |
 | `Mis en place 70g butter, cubed; let rise to room temperature` | line 0: `parsed: false`, `name` `Mis en place 70g butter, cubed; let rise to room temperature`, group 0 |
 | `-450g AP flour` | line 1: `qty` 450, `unit` `g`, `unitRaw` `g`, `name` `AP flour`, group 1 (`Mis en place in big glass bowl`) |
 | `-50g sugar` | line 2: `qty` 50, `unit` `g`, `unitRaw` `g`, `name` `sugar`, group 1 (`Mis en place in big glass bowl`) |

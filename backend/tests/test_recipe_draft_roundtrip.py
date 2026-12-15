@@ -138,6 +138,7 @@ def test_owner_recipes_parse_as_workshopped_chicken_marsala() -> None:
     assert draft.recipeIngredients[4].unit == "ozm"
     assert len(draft.instructions) == 6
     assert draft.sources == []
+    # Step 4's `2 cups chicken broth` restates the `2 cup chicken broth` line only by plural: no REF_AMOUNT_RESTATED.
     assert _warning_codes_and_paths(draft) == [("AMBIGUOUS_UNIT", "recipeIngredients[4]")]
 
 
@@ -169,7 +170,13 @@ def test_owner_recipes_parse_as_workshopped_quiche() -> None:
     assert (lines[0].alt.qty, lines[0].alt.qtyMax, lines[0].alt.unit) == (1.5, None, "cup")
 
     assert len(draft.instructions) == 11
-    assert draft.warnings == []
+    # Every line with a parenthesized second amount gives ALT_MEASURE. Step 0 writes `0.5 tsp salt` for the
+    # `1/2 teaspoon salt, kosher` line; `180g flour` matches as written.
+    alt_lines = [0, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16]
+    assert _warning_codes_and_paths(draft) == [
+        *(("ALT_MEASURE", f"recipeIngredients[{index}]") for index in alt_lines),
+        ("REF_AMOUNT_RESTATED", "instructions[0]"),
+    ]
 
 
 def test_owner_recipes_parse_as_workshopped_cinnamon_rolls() -> None:
@@ -177,7 +184,7 @@ def test_owner_recipes_parse_as_workshopped_cinnamon_rolls() -> None:
 
     assert draft.title == "Cinnamon rolls"
     assert [source.model_dump() for source in draft.sources] == [
-        {"kind": "video", "url": "https://youtu.be/QsMNoGvPAJ4Mis", "label": None}
+        {"kind": "video", "url": "https://youtu.be/QsMNoGvPAJ4", "label": None}
     ]
     assert draft.notes is not None
     assert "Pumpkin spice version" in draft.notes.split("\n")
