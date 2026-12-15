@@ -10,7 +10,8 @@ A household food-management web app: recipes with structured, ingredient-linked 
 |---|---|
 | `backend/` | FastAPI + SQLModel service over a local SQLite file (`backend/M4I.db`). Routers in `backend/routers/`, models in `backend/models/`, conversion math in `backend/services/`, one-off data migrations in `backend/scripts/`, pytest suite in `backend/tests/`. See `backend/README.md`. |
 | `frontend/` | Vite + React 19 + TypeScript. MUI and Tailwind for UI, Vitest + Testing Library for tests. API clients live in `frontend/api/` (`baseAPI.ts` holds the base URL and `APIError`). |
-| `shared/` | TypeScript project references (`tsconfig.app.json`, `tsconfig.node.json`). The `@/` import alias maps to `frontend/` and is declared in both `shared/tsconfig.app.json` and `vite.config.ts` — keep the two in sync. |
+| `shared/` | TypeScript project references (`tsconfig.app.json`, `tsconfig.node.json`, and `tsconfig.e2e.json`, which type-checks `playwright.config.ts` and `e2e/` with Node types). The `@/` import alias maps to `frontend/` and is declared in both `shared/tsconfig.app.json` and `vite.config.ts` — keep the two in sync. |
+| `e2e/` | Playwright visual harness: tab specs, `support/` helpers (layout check, app navigation, known defects) and the throwaway-backend start script; config in the root `playwright.config.ts`, run with `npm run e2e`. See *Visual checks (Playwright)*. |
 | `plans/` | `ROADMAP.md` (intent), `META-PLAN.md` (feature backlog), per-feature plan files, and `reviews/` push-review records. |
 | `requirements/` | Backend Python dependencies. |
 
@@ -96,6 +97,26 @@ cd backend && .venv/bin/pytest    # backend suite (in-memory SQLite; never touch
 ```
 
 `npm run build` produces the production bundle; its only expected output noise is the pre-existing >500 kB chunk-size warning.
+
+## Visual checks (Playwright)
+
+A Playwright suite drives the real app on three device projects: `iphone-webkit` (iPhone 13, WebKit), `android-chromium` (Pixel 7, Chromium) and `kiosk-chromium` (a 1920×1080 touch kiosk, Chromium). On every tab (Meals, Pantry, Groceries, Utilities) it saves a full-page screenshot and runs a layout check (`expectCleanLayout` in `e2e/support/layout.ts`): no overlapping interactive elements, no sideways page or scroller overflow, no controls pushed off-screen. Run it for UI changes; it is not one of the quality gates above.
+
+```sh
+npm run e2e                                  # whole suite, all three device projects
+npm run e2e -- e2e/tabs.spec.ts              # a single file
+npm run e2e -- --project=iphone-webkit       # a single device project
+npm run e2e -- --trace on                    # keep a trace of every test, passing or not
+```
+
+- **Its own backend.** Playwright's `webServer` starts the backend through `e2e/support/start-backend.sh`, which deletes and recreates a throwaway `tmp/e2e/m4i-e2e.db` and points the backend at it with `M4I_DB_PATH` (the lifespan seeds it on boot); it never opens `backend/M4I.db`. A `setup` project then generates the seeded week's grocery list so the Groceries tab has rows, and every tab test fixes the browser clock to 2025-10-08 so the planner opens on the seeded week.
+- **Ports 8000 and 5173 must be free.** Both servers use `reuseExistingServer: false`, so stop `npm run dev` / `npm run dev:all` first; a running dev server makes the run fail instead of testing against `M4I.db`.
+- **Captures.** Screenshots land in `e2e-results/screenshots/<project>/<tab>.png`; videos and traces of failing tests land in `e2e-results/` (open a trace with `npx playwright show-trace <zip>`). Every run first clears `e2e-results/` (Playwright empties each selected project's output folder, and all projects share this one), so a run narrowed to one file or project leaves only that run's captures: copy any screenshot you want to keep before the next run. There is no video switch on the command line; a video of a passing test needs `video: 'on'` set temporarily in `playwright.config.ts`.
+- **Full-page means the page, not inner panes.** The app's `<main>` is `overflow-hidden`, so rows below the fold of a scrolling pane are not in the shot.
+- **Known defects.** `e2e/support/known-defects.ts` lists each known defect per tab and device project with the F-ID that fixes it: a `kind: 'layout'` entry marks that tab's test expected-fail (it is still captured), a `kind: 'load'` entry, for a tab that fails to load, skips it as `fixme`. The feature that fixes a defect removes its entry. A green run reports those cases as expected failures or skips; anything else failing is a real failure.
+- **Harness self-tests.** `e2e/layout-check.spec.ts` proves the layout check on synthetic fixture pages, and `e2e/app-support.spec.ts` proves that a tab hitting an API error fails to load.
+- **Backend venv.** The start script needs `backend/.venv` (with `requirements/requirements.txt` installed); without it the script exits and no test runs.
+- **Browsers** come from `~/.cache/ms-playwright` (`@playwright/test` is pinned to 1.61.1 to match them); if they are missing, run `npx playwright install webkit chromium`.
 
 ## Backend (SQLite)
 

@@ -364,7 +364,7 @@ projects plus the seed setup project.
   the new ones, delete `e2e/smoke.spec.ts` again, and once the check passes delete that marker
   line before ticking the box.
 
-### 4. Layout check helper (TDD against fixture pages)
+### 4. Layout check helper (TDD against fixture pages) - COMPLETE (2026-12-15)
 A reusable `checkLayout(page)` implementing DD-6, proven on synthetic pages before it touches the app.
 
 **To-do:**
@@ -599,11 +599,11 @@ Every tab on every device project is captured and checked, with known defects ma
   the expected tab and are not blank or mid-load; note the paths in the `## Verification log`
   section.
 
-### 6. Documentation
+### 6. Documentation - COMPLETE (2026-12-15)
 Say how to run the suite and where captures land.
 
 **To-do:**
-- [ ] `README.md`: add `## Visual checks (Playwright)` after `## Quality gates` (before
+- [x] `README.md`: add `## Visual checks (Playwright)` after `## Quality gates` (before
   `## Backend (SQLite)`): what it checks (layout gates, screenshots on iPhone-class WebKit,
   Android-class Chromium, 1920×1080 kiosk), `npm run e2e` (single file: `npm run e2e --
   e2e/tabs.spec.ts`; single project: `-- --project=iphone-webkit`), that it starts its own
@@ -623,20 +623,20 @@ Say how to run the suite and where captures land.
   for a tab that fails to load, are skipped as `fixme`), that browsers come from
   `~/.cache/ms-playwright` (`npx playwright install webkit chromium` if missing), and that it is
   run for UI changes, not as part of the quality gates (DD-2).
-- [ ] `README.md` *Stack and layout* table: the `shared/` row lists the new
+- [x] `README.md` *Stack and layout* table: the `shared/` row lists the new
   `tsconfig.e2e.json` beside `tsconfig.app.json` and `tsconfig.node.json` (type-checks
   `playwright.config.ts` and `e2e/` with Node types); add an `e2e/` row after the `shared/` row:
   "Playwright visual harness: tab specs, `support/` helpers (layout check, app navigation,
   known defects) and the throwaway-backend start script; config in the root
   `playwright.config.ts`, run with `npm run e2e`. See *Visual checks (Playwright)*."
-- [ ] `CLAUDE.md` Commands block: add `npm run e2e                # Playwright visual harness (UI
+- [x] `CLAUDE.md` Commands block: add `npm run e2e                # Playwright visual harness (UI
   changes): own backend on a throwaway DB, ports 8000/5173 must be free`. In *Frontend
   architecture*, add one bullet: "**Visual harness:** `playwright.config.ts` + `e2e/` (specs,
   `support/` helpers, type-checked by `shared/tsconfig.e2e.json`, excluded from Vitest);
   `expectCleanLayout` is the layout gate; known defects are listed in
   `e2e/support/known-defects.ts` with the fixing F-ID (layout defects expected-fail, tabs that
   fail to load skipped as `fixme`). New UI features add specs here."
-- [ ] Verify: `npm run lint` clean; every path the new text cites exists (`ls` each).
+- [x] Verify: `npm run lint` clean; every path the new text cites exists (`ls` each).
 
 ### 7. Verify All Tests Pass
 
@@ -694,6 +694,7 @@ Run the full test suites to confirm nothing is broken:
   Pantry failed on iphone-webkit and android-chromium (not kiosk-chromium): F45's assumed starting state holds for Pantry. Utilities failed on iphone-webkit and android-chromium (not kiosk-chromium): F45's assumed starting state holds for Utilities. Utilities also reports off-screen user-row Edit buttons (pushed left of the `overflow-y-auto` pane) behind the first issue. Groceries passed on every project; Meals failed on iphone-webkit only.
   `npm run typecheck` and `npm run lint` clean. Screenshots read: `e2e-results/screenshots/iphone-webkit/meals.png` (planner on Oct 5–11 with the seeded meals; the Dinner column header is cut at the right edge), `e2e-results/screenshots/iphone-webkit/utilities.png` (Users and Meal Kinds; user-row Edit buttons cut at the left, Meal Kind color swatches hidden behind the Edit buttons), `e2e-results/screenshots/android-chromium/pantry.png` (Pantry with the three seeded items; Scan Item cut at the right edge, Add Item off-screen), `e2e-results/screenshots/kiosk-chromium/groceries.png` (the generated list, ten rows); none blank or mid-load.
   Step review fixes (security/edge-case reviewer; the other two passed): `openTab` now settles the API in-flight set twice, before and after the two animation frames, so a mount-effect fetch sent just after the first poll is waited for before the error and alert checks, and the poll's failure lists the URLs still in flight; `e2e/app-support.spec.ts`'s regex now also requires the recorded `500 …/api/rooms/` entry; `e2e/support/known-defects.ts` throws at load on a `fixedBy` that is not `/^F\d+$/` or on a second entry for a (tab, project). Re-run twice after the fixes: 67 passed each (the same five expected failures), bracket lines unchanged (`M4I.db before`/`after: 114688 1797217668`, `e2e-db: present`); typecheck and lint clean.
+- Step 6 (2026-12-15): README gains `## Visual checks (Playwright)` (between *Quality gates* and *Backend (SQLite)*), the `shared/` row names `tsconfig.e2e.json` and a new `e2e/` row; CLAUDE.md gains the `npm run e2e` command line and a *Visual harness* bullet. Written against the shipped files (device project names, the `setup` project, the fixed clock, the five `kind: 'layout'` entries, both harness self-test specs). `npm run lint` clean; every cited path exists (`ls`); `--project`, `--trace` and `show-trace` confirmed in `npx playwright --help`.
 
 ## Hand-off notes
 - F47 expected-fail entries (filled in Step 5): Meals on `iphone-webkit`, `kind: 'layout'`, `fixedBy: 'F47'`, reason `offscreen: div "Dinner" @(295,230 70x64) is outside the visible span 36..354` (the planner's Dinner column header is cut at the right edge on the 390 px phone).

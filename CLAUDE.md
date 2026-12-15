@@ -18,6 +18,7 @@ npm run test               # vitest run (jsdom, globals, setup: frontend/test-se
 npx vitest run frontend/components/Pantry/__tests__/Pantry.test.tsx   # single file
 npx vitest run -t "name substring"                                    # single test by name
 npm run build              # only expected noise: the >500 kB chunk-size warning
+npm run e2e                # Playwright visual harness (UI changes): own backend on a throwaway DB, ports 8000/5173 must be free
 ```
 
 Backend commands run from `backend/` with its local venv (no Docker):
@@ -68,6 +69,7 @@ An autouse fixture monkeypatches `app.create_db_and_tables` and `app.needs_seed`
 - **API layer:** `frontend/api/*API.ts` classes extend `BaseAPI`, which throws an `APIError` that carries `status`. Expected 404s (for example `getProductByBarcode`) are not logged. The base is same-origin `/api` (`resolveApiBase` in `frontend/api/baseAPI.ts`); `VITE_API_BASE_URL` overrides it at build time, for plain `npm run dev` only. The `apiProxy` in `vite.config.ts` (set on both `server.proxy` and `preview.proxy`) forwards `/api` to `127.0.0.1:8000` with the prefix stripped, so endpoint literals must match the backend's trailing-slash form exactly (a Starlette 307 would escape `/api`). Backend CORS stays localhost-only on purpose: proxied traffic is same-origin. `npm run dev:lan` adds a LAN bind and self-signed HTTPS (`@vitejs/plugin-basic-ssl`) for phone camera scanning; see the root README's "Mobile dev (LAN + HTTPS)".
 - **Types and units:** shared types are in `frontend/types/MealPlanTypes.ts`. The recipe-draft wire mirror is `frontend/types/RecipeDraftTypes.ts`; it changes in the same PR as the backend draft models (`docs/recipe-format.md`, *Changing the contract*). Unit vocabularies are in `frontend/assets/constants.ts` and must mirror the backend enums: `countUnits` (`['ea']`) mirrors `countUnitsEnum`, and `ingredientVolumeUnitOptions` (volume units plus `ea`) is the vocabulary of `Ingredient.volumeUnit`.
 - **UI:** MUI combined with Tailwind v4, and `lucide-react` for icons.
+- **Visual harness:** `playwright.config.ts` + `e2e/` (specs, `support/` helpers, type-checked by `shared/tsconfig.e2e.json`, excluded from Vitest); `expectCleanLayout` is the layout gate; known defects are listed in `e2e/support/known-defects.ts` with the fixing F-ID (layout defects expected-fail, tabs that fail to load skipped as `fixme`). New UI features add specs here. The root README's "Visual checks (Playwright)" has the run options and where captures land.
 
 ## Plans and workflow
 
