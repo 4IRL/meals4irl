@@ -455,11 +455,11 @@ A reusable `checkLayout(page)` implementing DD-6, proven on synthetic pages befo
   `npm run typecheck && npm run lint` clean.
   Clip walk vs fixed/absolute controls deferred to Step 5 triage (assumed: dd-policy, dd-261215-022).
 
-### 5. Tab specs: screenshots, layout gates, expected-fail markers
+### 5. Tab specs: screenshots, layout gates, expected-fail markers - COMPLETE (2026-12-15)
 Every tab on every device project is captured and checked, with known defects marked.
 
 **To-do:**
-- [ ] Create `e2e/support/app.ts` exporting `TABS = ['Meals', 'Pantry', 'Groceries',
+- [x] Create `e2e/support/app.ts` exporting `TABS = ['Meals', 'Pantry', 'Groceries',
   'Utilities'] as const`, `type Tab = (typeof TABS)[number]`, a module-level
   `const apiInFlight = new WeakMap<Page, Set<Request>>()` (`import type { Page, Request } from
   '@playwright/test'`), `async function openApp(page)` (first creates a `Set<Request>`, stores it
@@ -511,7 +511,7 @@ Every tab on every device project is captured and checked, with known defects ma
   `path.join(testInfo.project.outputDir, 'screenshots', testInfo.project.name,
   \`${tab.toLowerCase()}.png\`)` (`testInfo.project.outputDir` is the config's `e2e-results/`,
   not the per-test folder), so all shots land in `e2e-results/screenshots/<project>/<tab>.png`.
-- [ ] Create `e2e/support/known-defects.ts` (importing `type Tab` from `./app`) exporting
+- [x] Create `e2e/support/known-defects.ts` (importing `type Tab` from `./app`) exporting
   the entry type `export type KnownDefect = { tab: Tab; projects: string[]; kind: 'layout' |
   'load'; fixedBy: string; reason: string }` and `export const KNOWN_DEFECTS: KnownDefect[]`
   (initially empty), where `kind` is `'layout'` for a layout-check failure (marked expected-fail)
@@ -521,7 +521,7 @@ Every tab on every device project is captured and checked, with known defects ma
   later features can add entries with their own F-IDs; a comment on the field says so), and `function knownDefect(tab: Tab, projectName: string): KnownDefect | undefined`
   returning `KNOWN_DEFECTS.find(d => d.tab === tab && d.projects.includes(projectName))`. A
   (tab, project) has at most one entry.
-- [ ] Create `e2e/tabs.spec.ts`: `for (const tab of TABS)` one
+- [x] Create `e2e/tabs.spec.ts`: `for (const tab of TABS)` one
   `test(\`${tab} tab layout\`, async ({ page }, testInfo) => { … })` that: first sets
   `const defect = knownDefect(tab, testInfo.project.name)` and, if `defect?.kind === 'load'`,
   pushes `{ type: 'issue', description: defect.fixedBy }` onto `testInfo.annotations` and then
@@ -538,7 +538,7 @@ Every tab on every device project is captured and checked, with known defects ma
   before `openApp` (in-body `test.fixme(condition, description)` with a true condition adds a
   `fixme` annotation, sets the expected status to skipped and throws, so the test is reported
   as skipped).
-- [ ] Create `e2e/app-support.spec.ts` (a harness self-test, not a tab test: it never calls
+- [x] Create `e2e/app-support.spec.ts` (a harness self-test, not a tab test: it never calls
   `knownDefect` and has no `KNOWN_DEFECTS` entry) with one test, `openTab fails on an API error`:
   `await page.route('**/api/rooms/', r => r.fulfill({ status: 500, body: '{}' }))` before
   `await openApp(page)`, then `await expect(openTab(page, 'Utilities')).rejects.toThrow(/API or
@@ -550,7 +550,7 @@ Every tab on every device project is captured and checked, with known defects ma
   `500 http://localhost:5173/api/rooms/`. It runs on the three device projects in the same
   `npm run e2e`. If it fails in the run below (the promise resolves), the error record is
   miswired: fix `e2e/support/app.ts`, never this test. (review pass-3 DD-3, assumed: dd-policy, dd-261215-021)
-- [ ] Run `npm run e2e` and read every failure. For each (tab, project) failing in
+- [x] Run `npm run e2e` and read every failure. For each (tab, project) failing in
   `expectCleanLayout`, add a `kind: 'layout'` `KNOWN_DEFECTS` entry quoting the first issue in
   `reason`, with `fixedBy: 'F45'` for Pantry
   and Utilities and `'F47'` for Meals and Groceries (DD-3). A test that already has a `layout` entry
@@ -582,10 +582,10 @@ Every tab on every device project is captured and checked, with known defects ma
   browser fails to launch, use Step 3's smoke-box stop (same `UNRESOLVED — requires user
   decision/action: …` lines, never kill the listener) and, on a later run where the gate
   passes, delete that marker line before ticking the box.
-- [ ] `npm run typecheck && npm run lint` clean (the new `e2e/support/app.ts`, `known-defects.ts`,
+- [x] `npm run typecheck && npm run lint` clean (the new `e2e/support/app.ts`, `known-defects.ts`,
   `tabs.spec.ts` and `app-support.spec.ts`, and any helper fixes, are in the
   `shared/tsconfig.e2e.json` program).
-- [ ] Record in the plan's `## Verification log` section: the final `KNOWN_DEFECTS` table and,
+- [x] Record in the plan's `## Verification log` section: the final `KNOWN_DEFECTS` table and,
   for each of Pantry and Utilities, the projects it failed on. F45's *Assumed starting state*
   ("F44's suite marks the Pantry and Utilities overlap/overflow cases expected-fail, citing
   F45") and its end state (layout checks pass on every phone and kiosk project) then compare
@@ -595,7 +595,7 @@ Every tab on every device project is captured and checked, with known defects ma
   to fix); failed on no project → it does not hold for that tab (nothing marked expected-fail).
   These sentences count `layout` entries only. Under **Hand-off notes** below, list every F47
   entry and every `kind: 'load'` entry (tab, projects, `fixedBy`, `reason`).
-- [ ] Open three of the screenshots (one per project) with the Read tool and confirm they show
+- [x] Open three of the screenshots (one per project) with the Read tool and confirm they show
   the expected tab and are not blank or mid-load; note the paths in the `## Verification log`
   section.
 
@@ -677,10 +677,28 @@ Run the full test suites to confirm nothing is broken:
   `npm run typecheck` (with the new `shared/tsconfig.e2e.json` program: `playwright.config.ts`, `e2e/seed.setup.ts`) and `npm run lint` clean. The step review added one line to `start-backend.sh` before the `exec`: a clear error when `backend/.venv/bin/uvicorn` is missing; re-run after it (setup only): 1 passed, exit 0, `M4I.db` before/after identical (`114688 1797217668`), `e2e-db: present`.
 - Step 4 (2026-12-15): `npm run e2e -- e2e/layout-check.spec.ts` red (module `./support/layout` missing), then green: 46 passed (setup + 15 fixtures × 3 projects). After the step review: 52 passed (two fixtures added beyond Step 4's list: a button behind a non-interactive overlay is not compared, and a `cursor:pointer` element's child is not counted separately; the descriptor now uses aria-label → text (a select's chosen option) → placeholder → title; rule 1's clip-ancestor walk includes `<body>`, as DD-6 says, while rule 4's stays below it). `npm run typecheck` and `npm run lint` clean.
 
+- Step 5 (2026-12-15): first `npm run e2e` run: 62 passed, 5 failed, all five in `expectCleanLayout` (no load, API, page-error or alert failure; `openTab fails on an API error` passed on all three projects). Each failure was a real layout defect, confirmed on its screenshot (none a harness false positive, so `e2e/support/layout.ts` and DD-6 are unchanged; the dd-261215-022 clip-walk case did not show up). Five `kind: 'layout'` entries added; the next two runs were green and identical (67 passed each, the five entries reported as expected failures), so the suite is stable. Bracket lines (the same on all three runs):
+  - `M4I.db before: 114688 1797217668`
+  - `M4I.db after: 114688 1797217668`
+  - `e2e-db: present`
+  Final `KNOWN_DEFECTS`:
+
+  | Tab | Projects | Kind | fixedBy | Reason (first issue) |
+  |---|---|---|---|---|
+  | Meals | iphone-webkit | layout | F47 | offscreen: div "Dinner" @(295,230 70x64) is outside the visible span 36..354 |
+  | Pantry | iphone-webkit | layout | F45 | offscreen: button "Scan Item" @(309,149 100x117) is outside the visible span 12..378 |
+  | Pantry | android-chromium | layout | F45 | offscreen: button "Scan Item" @(322,144 102x117) is outside the visible span 12..400 |
+  | Utilities | iphone-webkit | layout | F45 | overlap: button @(96,444 56x37) overlaps div @(112,444 32x32) by 32x32 px |
+  | Utilities | android-chromium | layout | F45 | overlap: button @(110,445 56x37) overlaps div @(117,444 32x32) by 32x32 px |
+
+  Pantry failed on iphone-webkit and android-chromium (not kiosk-chromium): F45's assumed starting state holds for Pantry. Utilities failed on iphone-webkit and android-chromium (not kiosk-chromium): F45's assumed starting state holds for Utilities. Utilities also reports off-screen user-row Edit buttons (pushed left of the `overflow-y-auto` pane) behind the first issue. Groceries passed on every project; Meals failed on iphone-webkit only.
+  `npm run typecheck` and `npm run lint` clean. Screenshots read: `e2e-results/screenshots/iphone-webkit/meals.png` (planner on Oct 5–11 with the seeded meals; the Dinner column header is cut at the right edge), `e2e-results/screenshots/iphone-webkit/utilities.png` (Users and Meal Kinds; user-row Edit buttons cut at the left, Meal Kind color swatches hidden behind the Edit buttons), `e2e-results/screenshots/android-chromium/pantry.png` (Pantry with the three seeded items; Scan Item cut at the right edge, Add Item off-screen), `e2e-results/screenshots/kiosk-chromium/groceries.png` (the generated list, ten rows); none blank or mid-load.
+  Step review fixes (security/edge-case reviewer; the other two passed): `openTab` now settles the API in-flight set twice, before and after the two animation frames, so a mount-effect fetch sent just after the first poll is waited for before the error and alert checks, and the poll's failure lists the URLs still in flight; `e2e/app-support.spec.ts`'s regex now also requires the recorded `500 …/api/rooms/` entry; `e2e/support/known-defects.ts` throws at load on a `fixedBy` that is not `/^F\d+$/` or on a second entry for a (tab, project). Re-run twice after the fixes: 67 passed each (the same five expected failures), bracket lines unchanged (`M4I.db before`/`after: 114688 1797217668`, `e2e-db: present`); typecheck and lint clean.
+
 ## Hand-off notes
-- F47 expected-fail entries (filled in Step 5): none yet.
+- F47 expected-fail entries (filled in Step 5): Meals on `iphone-webkit`, `kind: 'layout'`, `fixedBy: 'F47'`, reason `offscreen: div "Dinner" @(295,230 70x64) is outside the visible span 36..354` (the planner's Dinner column header is cut at the right edge on the 390 px phone).
 - `kind: 'load'` entries (filled in Step 5; tabs skipped as `fixme` because they fail to load,
-  each with the F-ID the owner intook through `/new-feature`): none yet. Listed for the
+  each with the F-ID the owner intook through `/new-feature`): none. Listed for the
   fold-back. (review pass-2 DD-2, asked, dd-261215-018)
 - For F47: `e2e-results/` is cleared at the start of every `npm run e2e` run, so its audit
   record should name screenshot paths for re-generation, not rely on earlier captures still
@@ -701,6 +719,7 @@ Run the full test suites to confirm nothing is broken:
   `e2e/support/start-backend.sh` is untested on purpose: the database path is a constant under
   `tmp/e2e/`, so the guard only catches a symlinked `tmp/e2e`. The fold-back reconciles that
   delta as declined. (review pass-2 DD-6, assumed: dd-policy, dd-261215-014)
+- For F45/F47 (observed in Step 5's screenshots, not a layout-check rule): Playwright's default `light` color scheme triggers `frontend/index.css`'s `@media (prefers-color-scheme: light) { button { background-color: #f9f9f9 } }`; that unlayered rule, like the base `button { padding: 0.6em 1.2em; ... }`, outranks Tailwind v4's layered utilities, so on a light-scheme device most buttons render near-white with their light text almost invisible and with the larger padding (a likely contributor to the Pantry and Utilities overflow).
 - Layout helper clip walk follows the DOM tree, not the containing-block chain; Step 5 triage fixes it only on a real false positive (dd-261215-022).
 
 ## Status
