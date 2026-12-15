@@ -111,4 +111,14 @@ describe('vite.config.ts', () => {
     it('wires dev:lan to vite --mode lan', () => {
         expect(pkg.scripts['dev:lan']).toBe('vite --mode lan');
     });
+
+    it('keeps Playwright specs (e2e/) out of Vitest and keeps the default excludes', () => {
+        const exclude = resolve('test').test?.exclude;
+        expect(exclude).toContain('e2e/**');
+        expect(exclude).toContain('**/node_modules/**');
+    });
+
+    it('wires e2e to playwright test', () => {
+        expect(pkg.scripts.e2e).toBe('playwright test');
+    });
 });

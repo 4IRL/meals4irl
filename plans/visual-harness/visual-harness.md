@@ -219,12 +219,12 @@ Add the explicit database-path override with a pure, testable resolver.
 - [x] Verify: `cd backend && .venv/bin/pytest` → the full suite passes (the 4 new tests
   included) with only the 5 expected DailyNote skips.
 
-### 2. Tooling: install Playwright and wire Vitest, ESLint, gitignore
+### 2. Tooling: install Playwright and wire Vitest, ESLint, gitignore - COMPLETE (2026-12-15)
 Make the repo able to hold Playwright specs without Vitest collecting them (their
 type-checking program, `shared/tsconfig.e2e.json`, arrives in Step 3 with its first inputs).
 
 **To-do:**
-- [ ] Install the dev dependencies (DD-1) from the repo root:
+- [x] Install the dev dependencies (DD-1) from the repo root:
   `npm_config_cache="$TMPDIR/npm-cache" npm install --save-dev --save-exact @playwright/test@1.61.1`
   then `npm_config_cache="$TMPDIR/npm-cache" npm install --save-dev @types/node@^22`, with
   `registry.npmjs.org` in the command's allowed domains. Confirm `package.json` shows
@@ -235,19 +235,19 @@ type-checking program, `shared/tsconfig.e2e.json`, arrives in Step 3 with its fi
   `UNRESOLVED — requires user decision/action: npm install of @playwright/test/@types/node failed: <error>`,
   end your final report with that same line, and stop. On a later run where the gate passes,
   delete that marker line before ticking the box.
-- [ ] **Red.** In `frontend/__tests__/viteConfig.test.ts`, add two tests in its existing style:
+- [x] **Red.** In `frontend/__tests__/viteConfig.test.ts`, add two tests in its existing style:
   the config from `resolve('test')` (the file's own `resolve(mode, command = 'serve')` helper:
   mode `'test'` is Vitest) has
   `test.exclude` containing `'e2e/**'` and also containing `'**/node_modules/**'`; and
   `pkg.scripts.e2e === 'playwright test'` (next to the `dev:lan` check at line ~112). Run
   `npx vitest run frontend/__tests__/viteConfig.test.ts`: both fail.
-- [ ] **Green.** `vite.config.ts`: import `configDefaults` alongside `defineConfig` from
+- [x] **Green.** `vite.config.ts`: import `configDefaults` alongside `defineConfig` from
   `'vitest/config'` and add to the `test` block
   `exclude: [...configDefaults.exclude, 'e2e/**'],` with a comment: "Playwright specs (`e2e/`)
   run under `npm run e2e` with their own config and must not be collected by Vitest."
   `package.json` scripts: add `"e2e": "playwright test"` after `"test:watch"`. Re-run the
   viteConfig test file: green.
-- [ ] `vite.config.ts` comments (DD-1: `@types/node` is now visible to this file through vite's
+- [x] `vite.config.ts` comments (DD-1: `@types/node` is now visible to this file through vite's
   `/// <reference types="node" />`, so they must state the rule, not a typecheck fact). In the
   `lan` comment inside `defineConfig`, replace the last sentence
   "Do not gate on `process.env`: this file is type-checked without @types/node." with
@@ -258,13 +258,13 @@ type-checking program, `shared/tsconfig.e2e.json`, arrives in Step 3 with its fi
   the `lan` comment above)." Leave the rest of both comments, including the "MUST stay in sync"
   sentence, as is. Check: `! grep -n "type-checked without @types/node\|and therefore no @types/node" vite.config.ts`
   exits 0 (the `!` makes the expected no-match succeed).
-- [ ] `eslint.config.js`: add `'e2e-results'` to the top-level `ignores`, and append a config
+- [x] `eslint.config.js`: add `'e2e-results'` to the top-level `ignores`, and append a config
   object `{ files: ['e2e/**/*.ts', 'playwright.config.ts'], languageOptions: { globals:
   { ...globals.node, ...globals.browser } } }` with a comment that these files run in Node
   (Playwright's runner) and in the browser (`page.evaluate` callbacks).
-- [ ] `.gitignore`: add `/e2e-results/` (next to the other build-output entries) with a comment
+- [x] `.gitignore`: add `/e2e-results/` (next to the other build-output entries) with a comment
   naming it as Playwright's output (screenshots, failure videos and traces).
-- [ ] Verify: `npm run test && npm run typecheck && npm run lint` all clean.
+- [x] Verify: `npm run test && npm run typecheck && npm run lint` all clean.
 
 ### 3. Backend start script and Playwright config
 One `npm run e2e` command starts a throwaway backend and Vite and defines the three device
