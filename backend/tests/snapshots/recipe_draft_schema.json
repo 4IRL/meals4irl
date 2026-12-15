@@ -1,0 +1,678 @@
+{
+  "request": {
+    "properties": {
+      "rawText": {
+        "maxLength": 50000,
+        "title": "Rawtext",
+        "type": "string"
+      }
+    },
+    "required": [
+      "rawText"
+    ],
+    "title": "RecipeDraftRequest",
+    "type": "object"
+  },
+  "response": {
+    "$defs": {
+      "DraftIngredientLine": {
+        "properties": {
+          "alt": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DraftMeasure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "groupIndex": {
+            "default": 0,
+            "title": "Groupindex",
+            "type": "integer"
+          },
+          "groupTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Grouptitle"
+          },
+          "ingredientId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ingredientid"
+          },
+          "modifiers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Modifiers"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parsed": {
+            "default": true,
+            "title": "Parsed",
+            "type": "boolean"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qty"
+          },
+          "qtyMax": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qtymax"
+          },
+          "qtyText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qtytext"
+          },
+          "qualifiers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Qualifiers",
+            "type": "array"
+          },
+          "raw": {
+            "title": "Raw",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/massUnitsEnum"
+              },
+              {
+                "$ref": "#/$defs/volumeUnitsEnum"
+              },
+              {
+                "$ref": "#/$defs/countUnitsEnum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit"
+          },
+          "unitRaw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unitraw"
+          }
+        },
+        "required": [
+          "raw",
+          "name"
+        ],
+        "title": "DraftIngredientLine",
+        "type": "object"
+      },
+      "DraftInstruction": {
+        "properties": {
+          "content": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "ref": "#/$defs/DraftRefSegment",
+                  "text": "#/$defs/TextSegment"
+                },
+                "propertyName": "t"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/TextSegment"
+                },
+                {
+                  "$ref": "#/$defs/DraftRefSegment"
+                }
+              ]
+            },
+            "title": "Content",
+            "type": "array"
+          },
+          "groupIndex": {
+            "default": 0,
+            "title": "Groupindex",
+            "type": "integer"
+          },
+          "groupTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Grouptitle"
+          },
+          "order": {
+            "title": "Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order",
+          "content"
+        ],
+        "title": "DraftInstruction",
+        "type": "object"
+      },
+      "DraftMeasure": {
+        "description": "A second measure written on an ingredient line (the `alt`, DD-11).",
+        "properties": {
+          "qty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qty"
+          },
+          "qtyMax": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qtymax"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/massUnitsEnum"
+              },
+              {
+                "$ref": "#/$defs/volumeUnitsEnum"
+              },
+              {
+                "$ref": "#/$defs/countUnitsEnum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit"
+          },
+          "unitRaw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unitraw"
+          }
+        },
+        "title": "DraftMeasure",
+        "type": "object"
+      },
+      "DraftRefSegment": {
+        "description": "A step's mention of ingredient line `ingredientIndex`. `qty`/`unit` are\n`None` when the step wrote the line's primary measure; otherwise they hold\nthe amount the step wrote (the `alt`, a partial amount or a range end).",
+        "properties": {
+          "ingredientIndex": {
+            "title": "Ingredientindex",
+            "type": "integer"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qty"
+          },
+          "t": {
+            "const": "ref",
+            "default": "ref",
+            "title": "T",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/massUnitsEnum"
+              },
+              {
+                "$ref": "#/$defs/volumeUnitsEnum"
+              },
+              {
+                "$ref": "#/$defs/countUnitsEnum"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "ingredientIndex"
+        ],
+        "title": "DraftRefSegment",
+        "type": "object"
+      },
+      "DraftSource": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "text",
+              "url",
+              "video",
+              "image"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Label"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Url"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "DraftSource",
+        "type": "object"
+      },
+      "DraftTimes": {
+        "properties": {
+          "activeMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Activemin"
+          },
+          "cookMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cookmin"
+          },
+          "prepMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Prepmin"
+          },
+          "raw": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Raw"
+          },
+          "totalMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Totalmin"
+          }
+        },
+        "title": "DraftTimes",
+        "type": "object"
+      },
+      "DraftWarning": {
+        "properties": {
+          "code": {
+            "$ref": "#/$defs/draftWarningCodeEnum"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Path"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "DraftWarning",
+        "type": "object"
+      },
+      "DraftYield": {
+        "properties": {
+          "qty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qty"
+          },
+          "qtyMax": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Qtymax"
+          },
+          "raw": {
+            "title": "Raw",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "raw"
+        ],
+        "title": "DraftYield",
+        "type": "object"
+      },
+      "TextSegment": {
+        "properties": {
+          "t": {
+            "const": "text",
+            "default": "text",
+            "title": "T",
+            "type": "string"
+          },
+          "v": {
+            "title": "V",
+            "type": "string"
+          }
+        },
+        "required": [
+          "v"
+        ],
+        "title": "TextSegment",
+        "type": "object"
+      },
+      "countUnitsEnum": {
+        "description": "Units for individually counted things (eggs, lemons, garlic).\n\n`ea` is a count unit that converts to no volume unit, only to mass through\nan Ingredient's mass-per-`ea` density (e.g. egg 50 g/`ea`). Recipes store\nand display it as `x`.",
+        "enum": [
+          "ea"
+        ],
+        "title": "countUnitsEnum",
+        "type": "string"
+      },
+      "draftWarningCodeEnum": {
+        "enum": [
+          "UNPARSED_INGREDIENT",
+          "AMBIGUOUS_UNIT",
+          "PRE_HEADER_TEXT",
+          "UNKNOWN_SECTION",
+          "WARNINGS_TRUNCATED",
+          "REF_UNIT_MISMATCH",
+          "REF_AMOUNT_RESTATED",
+          "SUSPECT_SIZE_WORD",
+          "ALT_MEASURE",
+          "REF_NAME_PARTIAL",
+          "UNMATCHED_INGREDIENT"
+        ],
+        "title": "draftWarningCodeEnum",
+        "type": "string"
+      },
+      "massUnitsEnum": {
+        "enum": [
+          "g",
+          "kg",
+          "lbm",
+          "ozm"
+        ],
+        "title": "massUnitsEnum",
+        "type": "string"
+      },
+      "volumeUnitsEnum": {
+        "enum": [
+          "mL",
+          "L",
+          "cm³",
+          "gal",
+          "qt",
+          "pt",
+          "cup",
+          "fl oz",
+          "tbsp",
+          "tsp"
+        ],
+        "title": "volumeUnitsEnum",
+        "type": "string"
+      }
+    },
+    "properties": {
+      "instructions": {
+        "items": {
+          "$ref": "#/$defs/DraftInstruction"
+        },
+        "title": "Instructions",
+        "type": "array"
+      },
+      "notes": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Notes"
+      },
+      "recipeIngredients": {
+        "items": {
+          "$ref": "#/$defs/DraftIngredientLine"
+        },
+        "title": "Recipeingredients",
+        "type": "array"
+      },
+      "recipeKindId": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Recipekindid"
+      },
+      "recipeYield": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/DraftYield"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "sources": {
+        "items": {
+          "$ref": "#/$defs/DraftSource"
+        },
+        "title": "Sources",
+        "type": "array"
+      },
+      "times": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/DraftTimes"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "title": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Title"
+      },
+      "warnings": {
+        "items": {
+          "$ref": "#/$defs/DraftWarning"
+        },
+        "title": "Warnings",
+        "type": "array"
+      }
+    },
+    "title": "RecipeDraftResponse",
+    "type": "object"
+  }
+}
