@@ -216,7 +216,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F47 — Mobile-viewport audit** | pending | `feature/mobile-audit` | — |
 | **F48 — Optional Recipe columns (draft-only fields)** | pending | `feature/recipe-draft-columns` | — |
 | **F49 — Recipe-panel unit toggle** | pending | `feature/recipe-unit-toggle` | — |
-| **F50 — Duplicate React key in InstructionsListItem** | pending | `feature/instruction-ref-keys` | — |
+| **F50 — Duplicate React key in InstructionsListItem** | in-review | `feature/instruction-ref-keys` | [#76](https://github.com/4IRL/meals4irl/pull/76) |
 | **F51 — Strip tracking params from source URLs** | pending | `feature/source-url-cleanup` | — |
 | **F52 — Pluralize unit words** | pending | `feature/unit-plurals` | — |
 | **F53 — Prep-word extraction** | pending | `feature/prep-word-extraction` | — |

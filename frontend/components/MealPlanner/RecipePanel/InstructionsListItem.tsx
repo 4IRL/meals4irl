@@ -29,7 +29,7 @@ function InstructionsLI({ instruction, ingredients }: InstructionsLIProps) {
                         recipeIngredient={resolvedRi}
                         qtyOverride={segment.qty}
                         unitOverride={segment.unit}
-                        key={resolvedRi.id}
+                        key={`ref-${segment.ri_id}-${index}`}
                     />
                 );
             })}
