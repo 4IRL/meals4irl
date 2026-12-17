@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from "@tailwindcss/vite";
 import basicSsl from '@vitejs/plugin-basic-ssl'
@@ -37,15 +37,17 @@ export default defineConfig(({ command, mode }) => {
   // context for getUserMedia (root README "Mobile dev (LAN + HTTPS)"). Gated on
   // mode so `npm run dev` stays plain http://localhost:5173 and Vitest
   // (command 'serve', mode 'test') never instantiates the SSL plugin. Do not
-  // gate on `process.env`: this file is type-checked without @types/node.
+  // gate on `process.env`, and keep Node APIs out of this file: @types/node is
+  // installed for the Playwright suite and is visible here, so tsc will not
+  // catch them.
   const lan = command === 'serve' && mode === 'lan'
   return {
     base: '/',
     plugins: [react(), tailwindcss(), ...(lan ? [basicSsl(), lanExposureWarning] : [])],
     resolve: {
       // Root-relative on purpose: Vite resolves a leading '/' against `root` (this
-      // directory), so no Node path APIs -- and therefore no @types/node -- are
-      // needed to type-check this file. MUST stay in sync with `paths` in
+      // directory), so no Node path APIs are needed (keep it that way, see the
+      // `lan` comment above). MUST stay in sync with `paths` in
       // shared/tsconfig.app.json, which is what `npm run typecheck` (tsc -b)
       // resolves through. Vitest inherits this block.
       alias: {
@@ -62,6 +64,9 @@ export default defineConfig(({ command, mode }) => {
       environment: 'jsdom',
       globals: true,
       setupFiles: './frontend/test-setup.ts',
+      // Playwright specs (`e2e/`) run under `npm run e2e` with their own config
+      // and must not be collected by Vitest.
+      exclude: [...configDefaults.exclude, 'e2e/**'],
     },
   }
 })
