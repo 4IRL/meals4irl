@@ -82,10 +82,10 @@ ends with the whole test file green.
 Run the full suites (the META-PLAN `Verification` fact).
 
 **To-do:**
-- [ ] Run `cd backend && .venv/bin/pytest` and confirm it passes (5 expected skips in `tests/test_deferred_features.py`).
-- [ ] Run `npm run test`, `npm run typecheck` and `npm run lint` from the repo root and confirm zero failures and errors.
-- [ ] Run `npm run e2e` from the repo root (Playwright harness; META-PLAN says UI features run it) and confirm it passes with only the expected failures listed in `e2e/support/known-defects.ts`. It needs ports 8000 and 5173 free (META-PLAN Port caveats). If either port is in use, or it fails beyond the known defects, leave this box unticked, write directly under it `UNRESOLVED — requires user decision/action: npm run e2e could not run or failed: <evidence>`, end your final report with that same line, and stop. Never kill a listener or change e2e config to get past it. On a later run where the gate passes, delete that marker line before ticking the box.
-- [ ] Investigate and fix any failures before marking the plan finished.
+- [x] Run `cd backend && .venv/bin/pytest` and confirm it passes (5 expected skips in `tests/test_deferred_features.py`). (2026-12-17: 1037 passed, 5 skipped.)
+- [x] Run `npm run test`, `npm run typecheck` and `npm run lint` from the repo root and confirm zero failures and errors. (2026-12-17: vitest 54 files / 810 tests passed; typecheck and lint clean.)
+- [x] Run `npm run e2e` from the repo root (Playwright harness; META-PLAN says UI features run it) and confirm it passes with only the expected failures listed in `e2e/support/known-defects.ts`. It needs ports 8000 and 5173 free (META-PLAN Port caveats). If either port is in use, or it fails beyond the known defects, leave this box unticked, write directly under it `UNRESOLVED — requires user decision/action: npm run e2e could not run or failed: <evidence>`, end your final report with that same line, and stop. Never kill a listener or change e2e config to get past it. On a later run where the gate passes, delete that marker line before ticking the box. (2026-12-17, default sandbox, ports free: 67 passed, of which 5 are the expected-fail layout defects in `known-defects.ts`: Meals/iphone-webkit (F47), Pantry and Utilities on iphone-webkit and android-chromium (F45); no unexpected failures, no skips.)
+- [x] Investigate and fix any failures before marking the plan finished. (None to fix.)
 
 ## Status
-finished: false
+finished: true
