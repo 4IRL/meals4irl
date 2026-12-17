@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { vi } from 'vitest';
 import InstructionsList from '@/components/MealPlanner/RecipePanel/InstructionsList';
 import { Recipe } from '@/types/MealPlanTypes';
 
@@ -71,6 +72,46 @@ describe('InstructionsList', () => {
         const converter = screen.getByTestId('ingredient-unit-11');
         expect(converter).toHaveTextContent('2 tbsp');
         expect(converter).not.toHaveTextContent('8 cup');
+    });
+
+    it('renders two refs to one line with their own amounts and distinct keys', () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const recipe: Recipe = {
+            id: 6,
+            title: 'Double Ref Recipe',
+            recipe_kind_id: 1,
+            lastAssigned: '2025-01-01',
+            recipeIngredients: [
+                { id: 11, order: 1, ingredient_id: 1, qty: 3, unit: 'cup', ingredient: { id: 1, name: 'flour', qualifiers: ['all-purpose'], density: 120, massUnit: 'g', volumeUnit: 'cup' } },
+            ],
+            instructions: [
+                // One step refs line 11 twice: a partial usage, then the remainder.
+                {
+                    order: 1,
+                    content: [
+                        { t: 'text', v: 'Add ' },
+                        { t: 'ref', ri_id: 11, qty: 2, unit: 'cup' },
+                        { t: 'text', v: ', then the remaining ' },
+                        { t: 'ref', ri_id: 11, qty: 1, unit: 'cup' },
+                        { t: 'text', v: '.' },
+                    ],
+                },
+            ],
+        };
+
+        try {
+            render(<InstructionsList recipe={recipe} />);
+
+            const converters = screen.getAllByTestId('ingredient-unit-11');
+            expect(converters).toHaveLength(2);
+            expect(converters[0]).toHaveTextContent('2 cup');
+            expect(converters[1]).toHaveTextContent('1 cup');
+
+            const keyWarnings = consoleError.mock.calls.filter(call => call.some(argument => String(argument).includes('same key')));
+            expect(keyWarnings).toEqual([]);
+        } finally {
+            consoleError.mockRestore();
+        }
     });
 
     it('renders an unresolved ref segment as a [missing ref N] fallback', () => {
