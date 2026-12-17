@@ -43,16 +43,15 @@
 
 ## Where the work stands
 
-**★FOCUS: `F50` — Fix duplicate React key in InstructionsListItem** (runnable now; branch
-`feature/instruction-ref-keys`). Owner decision, 2026-12-13: the recipe-ingestion MVP (ROADMAP
-Phase 5) is the focus, pulled ahead of Phase 4 by choice, not by dependency; F50 runs before
-F24 (owner, 2026-12-14) because F24's saved recipes will contain double refs. See *Shortest
+**★FOCUS: `F24` — Recipe draft review → save flow + extractor seam** (runnable now; branch
+`feature/recipe-draft-review`). Owner decision, 2026-12-13: the recipe-ingestion MVP (ROADMAP
+Phase 5) is the focus, pulled ahead of Phase 4 by choice, not by dependency. See *Shortest
 path to the focus feature* below.
 
 ROADMAP Phase 3 is active and its grocery chain (F11–F14) is closed; the remaining work, by
 phase and order, is the Backlog summary below, and its shape is the diagram under
 *Dependencies & couplings*. F16 (Phase 4 go-live) waits only on the external `homelab` step 1
-(`milarachi-factory` bootstrap). F50 runs before F24 (owner, 2026-12-14). Phase 4's
+(`milarachi-factory` bootstrap). Phase 4's
 kiosk mode and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they
 come up.
 
@@ -67,16 +66,12 @@ The recipe-ingestion MVP is ROADMAP Phase 5's exit criterion: a paste → review
 trip on a real phone. The draft format and wire contract shipped with F23 (#72), and the
 Playwright visual harness that checks F24's phone-first review screen on phone and kiosk
 viewports shipped with F44 (#74; `npm run e2e`, Completed-feature contracts); what remains is
-three features, 6 points in all, with no open prerequisite in this repo:
+two features, 5 points in all, with no open prerequisite in this repo (F50's segment-index
+ref keys shipped with #76, so saved steps with two refs to one line render cleanly):
 
-1. **F50** (S, ★FOCUS, soft for F24): key `InstructionsListItem`'s ref converters by segment
-   index, so a saved step with two refs to one line does not collide on React keys. Runnable
-   now; placed before F24 by owner decision (2026-12-14), because F24's saved recipes will
-   contain such double refs. ★FOCUS passes from F50 to F24.
-2. **F24** (L): the draft review → save flow and the extractor seam, on F23's shipped draft
-   contract, checked with F44's harness as it is built. Runnable now; it waits for F50 by owner
-   order, not by dependency.
-3. **F25** (M): pasted text through a Claude-backed parser. Needs F24, and `cond:` an Anthropic
+1. **F24** (L, ★FOCUS): the draft review → save flow and the extractor seam, on F23's shipped
+   draft contract, checked with F44's harness as it is built. Runnable now.
+2. **F25** (M): pasted text through a Claude-backed parser. Needs F24, and `cond:` an Anthropic
    API key in the backend's environment. Without the key, `/recipe/draft` falls back to the
    deterministic parser, so the round trip still works, but not LLM-backed.
 
@@ -84,7 +79,7 @@ Off the MVP path: F24's soft preferences F38 and F39 (its review screen reuses t
 only if they have landed), the other sources F26–F28, and the share-sheet entry, which needs
 Phase 4's PWA (F24 risk (d): entry is in-app until then). F16 is not needed either: the phone
 check runs over `dev:lan` (Phase 2.5). Nor are the 2026-12-14 ingestion follow-ups F53 and
-F51 (after F25) or F48 (last). The Backlog summary puts F50 → F24 → F25 first, so
+F51 (after F25) or F48 (last). The Backlog summary puts F24 → F25 first, so
 `/run-feature` with no F-ID takes them in order, and ★FOCUS moves down this chain at each
 fold-back.
 
@@ -98,36 +93,35 @@ fold-back.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F50** — Fix duplicate React key in InstructionsListItem (key by segment index) **[FOCUS]** | S | — | 5 |
-| 2 | **F24** — Recipe draft review → save flow + extractor seam | L | soft: F38, F39, F50 | 5 |
-| 3 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 4 | **F53** — Prep-word extraction in the recipe parser | M | — | 5 |
-| 5 | **F51** — Strip tracking params from recipe source URLs | S | F24 | 5 |
-| 6 | **F45** — Mobile layout fixes: Pantry rows + Utilities pane | S | — | 4 |
-| 7 | **F46** — Swipe to edit/delete on touch (Pantry + Utilities) | M | F45 | 4 |
-| 8 | **F47** — Mobile-viewport audit of the remaining screens | M | — | 4 |
-| 9 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
-| 10 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
-| 11 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
-| 12 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
-| 13 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
-| 14 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
-| 15 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
-| 16 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 17 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
-| 18 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 19 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
-| 20 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 21 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 22 | **F22** — Permanent founding user | M | — | 6 |
-| 23 | **F49** — Recipe-panel unit toggle (line + every ref, partial amounts included) | M | soft: F24 | 6 |
-| 24 | **F52** — Pluralize unit words in display | S | — | 6 |
-| 25 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 26 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 27 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
-| 28 | **F48** — Optional Recipe columns for F23's draft-only fields | M | F24 | 5 |
+| ★ 1 | **F24** — Recipe draft review → save flow + extractor seam **[FOCUS]** | L | soft: F38, F39 | 5 |
+| 2 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 3 | **F53** — Prep-word extraction in the recipe parser | M | — | 5 |
+| 4 | **F51** — Strip tracking params from recipe source URLs | S | F24 | 5 |
+| 5 | **F45** — Mobile layout fixes: Pantry rows + Utilities pane | S | — | 4 |
+| 6 | **F46** — Swipe to edit/delete on touch (Pantry + Utilities) | M | F45 | 4 |
+| 7 | **F47** — Mobile-viewport audit of the remaining screens | M | — | 4 |
+| 8 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 9 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
+| 10 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
+| 11 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
+| 12 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
+| 13 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
+| 14 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
+| 15 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 16 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
+| 17 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 18 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
+| 19 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 20 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 21 | **F22** — Permanent founding user | M | — | 6 |
+| 22 | **F49** — Recipe-panel unit toggle (line + every ref, partial amounts included) | M | soft: F24 | 6 |
+| 23 | **F52** — Pluralize unit words in display | S | — | 6 |
+| 24 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 25 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 26 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 27 | **F48** — Optional Recipe columns for F23's draft-only fields | M | F24 | 5 |
 
-**Effort tally (remaining).** 52 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 51 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -173,7 +167,6 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F47** (added 2026-12-13): Mobile-viewport audit of the remaining screens (Meals planner, Groceries, scan flow, modals) with F44's harness.
 - [ ] **F48** (added 2026-12-14): Optional Recipe columns for the F23 draft-only fields (recipeYield, times, multiple sources, ingredient/instruction groups, qtyMax/qtyText), chosen from docs/recipe-format.md's candidate-columns section and added through a table-rebuild script; until then F24 folds them into notes.
 - [ ] **F49** (added 2026-12-14): Recipe-panel unit toggle while cooking: switching a line's unit (density-backed) changes it on the line and on every instruction ref across the recipe, including partial-amount refs (5 tsp line → 5/3 tbsp; its 0.5 tsp ref → 1/6 tbsp); one unit stays authoritative.
-- [ ] **F50** (added 2026-12-14): Fix the duplicate React key in InstructionsListItem (key={resolvedRi.id}) when a step refs one line twice (partial usage, or two refs for a written range); key by segment index.
 - [ ] **F51** (added 2026-12-14): Strip tracking query params (YouTube si=, utm_*) from recipe source URLs at ingest, and have review ask the user to confirm the stripped link still reaches the recipe/video; urls4irl has prior art.
 - [ ] **F52** (added 2026-12-14): Pluralize unit words for every quantity except 1 on ingest and display (2 cups, 1 cup); stored units stay singular enum values.
 - [ ] **F53** (added 2026-12-14): Prep-word extraction in the recipe parser: leading prep words stay in the ingredient name today ('freshly ground pepper', 'chopped fresh parsley'), and comma-part prep and temperatures land in qualifiers ('butterflied', 'pounded to 1/4-inch thickness', '800g water, 90F'), which blocks catalog matches; add a prep vocabulary (including temperatures) that moves them to the line's modifiers (DD-10: kind belongs to the Ingredient, prep to the line).
@@ -216,7 +209,6 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F47 — Mobile-viewport audit** | pending | `feature/mobile-audit` | — |
 | **F48 — Optional Recipe columns (draft-only fields)** | pending | `feature/recipe-draft-columns` | — |
 | **F49 — Recipe-panel unit toggle** | pending | `feature/recipe-unit-toggle` | — |
-| **F50 — Duplicate React key in InstructionsListItem** | in-review | `feature/instruction-ref-keys` | [#76](https://github.com/4IRL/meals4irl/pull/76) |
 | **F51 — Strip tracking params from source URLs** | pending | `feature/source-url-cleanup` | — |
 | **F52 — Pluralize unit words** | pending | `feature/unit-plurals` | — |
 | **F53 — Prep-word extraction** | pending | `feature/prep-word-extraction` | — |
@@ -234,7 +226,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #74 / `fe62286`)
+## Baseline: the codebase as it exists today (`main` at #76 / `d6dbf67`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -321,7 +313,11 @@ sufficient, reset}`. CORS allows only the four
   queries: `collate_needs`, `shortfall`, `availability_from`, `rank_products`,
   `plan_generation`); the generate route loads the rows, applies the writes and commits.
 - `frontend/components/MealPlanner/`: planner grid, recipe panel, create-recipe modal; logic
-  in `_MealPlannerFunctions/`. Previous/Next week arrows and "This week"; the grid's day cells
+  in `_MealPlannerFunctions/`. The recipe panel's `RecipePanel/InstructionsListItem.tsx` keys
+  every segment by its index (`text-${index}`, `missing-${ri_id}-${index}`,
+  `ref-${ri_id}-${index}`), so a step may ref one line twice; each ref's
+  `IngredientUnitConverter` holds its own unit state, which a segment reorder remounts.
+  Previous/Next week arrows and "This week"; the grid's day cells
   show a weekday and an `M/D` line, and the Days cell's `onClick` is unwired
   (`// onClick={}`). The meal-plan fetch follows `week.start` with a ticket guard
   (`fetchSeqRef`); a week change closes the selection and recipe panels and clears the
@@ -379,7 +375,7 @@ sufficient, reset}`. CORS allows only the four
   no-ops on the live DB. `app.py`'s `instantiate_db_users` seeds Emily and Rehan.
 
 **Tests & CI.** Backend 1037 passed / 5 skipped (the deferred DailyNote contracts in
-`backend/tests/test_deferred_features.py`); frontend 54 files / 809 tests; typecheck and
+`backend/tests/test_deferred_features.py`); frontend 54 files / 810 tests; typecheck and
 lint at zero; `npm run e2e` green (67 tests, five of them expected failures: the
 `kind: 'layout'` entries of `e2e/support/known-defects.ts`). The Project facts `Verification`
 row does not run `npm run e2e`; UI features run it. No CI workflow and no `.github/`; `main` is protected and changes land by PR.
@@ -1018,7 +1014,7 @@ in the DB (a partial unique index in the rebuild DDL) or in the app only.
 
 ---
 
-## F24 — Recipe draft review → save flow + extractor seam · Phase 5 · Effort L · (added 2026-10-19)
+## F24 — Recipe draft review → save flow + extractor seam · Phase 5 · Effort L · ★FOCUS · (added 2026-10-19)
 
 **Goal.** A phone-first flow that takes any F23 draft, lets the household review and fix it
 (title, kind, each ingredient matched to a catalog Ingredient or created, units, steps),
@@ -1031,9 +1027,8 @@ feature's planning.
 
 **Dependencies.** None open: the draft contract it renders and saves shipped with F23 (#72;
 Completed-feature contracts). Soft: F38 and F39,
-whose line and step editors the review screen can reuse, and F50,
-because saved steps with two refs to one line collide on React keys in
-`InstructionsListItem` until F50 keys them by segment index (owner order, 2026-12-14).
+whose line and step editors the review screen can reuse. Steps with two refs to one line
+render cleanly (segment-index keys, Baseline *Key modules / UI*).
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
@@ -1922,43 +1917,9 @@ only reach saved recipes through F24, so it is worth most after F24.
 **Open risks / decisions.** (a) One convert request per line plus per ref, or a client-side
 ratio from one conversion (the ratio is linear within a unit pair). (b) Fractions
 (`5/3 tbsp`) versus decimals (`formatQty` rounds to 0.01). (c) F52 also changes the panel's
-unit display and F50 edits `InstructionsListItem.tsx`; run them one at a time. (d) Whether
+unit display; run them one at a time. Ref converters are keyed by segment index, so lifting
+their unit state out also keeps a chosen unit across a segment reorder. (d) Whether
 the canonical view (`CanonicalView.tsx`) follows the toggle.
-
----
-
-## F50 — Fix duplicate React key in InstructionsListItem · Phase 5 · Effort S · ★FOCUS · (added 2026-12-14)
-
-**Goal.** A step that refs one line twice (a partial usage plus another mention, or a written
-range's two ends, spec §3 rule 9) renders without duplicate React keys
-([Feature list](#feature-list-intake-record)). `InstructionsListItem` keys each ref's
-`IngredientUnitConverter` by `resolvedRi.id`; it keys by segment index instead.
-From plan review of F23 (R2-DD-8; `plans/recipe-format/recipe-format.md` *Fold-back
-intakes* 3).
-
-**Rank rationale.** Owner decision, 2026-12-14: before F24, whose saved recipes will contain
-double refs. The bug predates F23.
-
-**Dependencies.** None.
-
-**Sizing.** unscored (intake estimate S); split check pending.
-
-**Assumed starting state** = **Baseline**. Verify:
-- `grep -n "key={resolvedRi.id}" frontend/components/MealPlanner/RecipePanel/InstructionsListItem.tsx`
-  hits one line (the ref's `IngredientUnitConverter`); text and missing-ref segments already
-  key by index (`text-${index}`, `missing-${segment.ri_id}-${index}`).
-
-**Expected end state** (repo-checkable):
-- `grep -n "key={resolvedRi.id}" frontend/components/MealPlanner/RecipePanel/InstructionsListItem.tsx`
-  prints nothing; every segment's key includes its index.
-- A Vitest case renders a step with two refs to one line (different `qty`) and asserts both
-  converters render with their own amounts and no duplicate-key warning. All suites green.
-
-**Test-suite deltas.** One `InstructionsList.test.tsx` case (two refs to one line).
-
-**Open risks / decisions.** (a) An index key remounts a converter (losing its chosen unit)
-when a step's segments are reordered; F49 lifts that state out anyway. (b) F49 also edits
-`InstructionsListItem.tsx`; do not run them in parallel worktrees.
 
 ---
 
@@ -2127,8 +2088,7 @@ Deployment:     F16 ──► F17                          (Phase 4; ext. gate: 
                 F16 ──► F42                          (login; cond: public-tier hosting decision + Cloudflare Tunnel)
 Mobile UI:      F45 ──► F46                          (Phase 4; on F44's harness, #74 merged)
                 F47                                  (Phase 4; on F44's harness, #74 merged)
-Ingestion:    ★ F50 ··► F24                          (owner order: F50 before F24, 2026-12-14; F24 uses F44's harness)
-                F24 ──┬─► F25 (text; cond: Anthropic API key)   (Phase 5; on F23's draft contract, #72 merged)
+Ingestion:    ★ F24 ──┬─► F25 (text; cond: Anthropic API key)   (Phase 5; on F23's draft contract, #72 merged)
                       ├─► F26 (URLs)    ┐
                       ├─► F27 (videos)  ├─ soft: F25's Claude client
                       ├─► F28 (photos)  ┘
@@ -2144,9 +2104,8 @@ Recipe polish:  F24 ··► F49                          (Phase 6 unit toggle; s
   F24 → {F25, F26, F27, F28, F48, F51}; F45 → F46.
 - **Soft preferences:** F15, F21, F22, F36, F38 and F43 are free-floating and can run in a
   worktree beside the ingestion chain. F41 prefers F37 first (recipes need substitutes), and
-  F24 prefers F38 and F39 first (their editors) and F50 first (saved double refs would
-  collide on React keys). F50 has no prerequisites and is ★FOCUS, ahead of F24 by owner order
-  (2026-12-14); the ingestion MVP stays ahead of the rest of Phase 4 (owner, 2026-12-13).
+  F24 prefers F38 and F39 first (their editors). F24 is ★FOCUS (it uses F44's harness);
+  the ingestion MVP stays ahead of the rest of Phase 4 (owner, 2026-12-13).
   F26–F28 prefer F25 first, for its Claude client. F35 prefers F36 first (its replace-on-pick
   rule). F49 prefers F24 first (partial-amount refs reach saved recipes only through it).
   F52 and F53 are free-floating.
@@ -2173,7 +2132,6 @@ Recipe polish:  F24 ··► F49                          (Phase 6 unit toggle; s
   F27 produce; whichever of them lands second wires it in.
 - **Couplings to honor (recipe panel):** F49 and F52 both change the RecipePanel's unit
   display (`IngredientUnitConverter.tsx`, `frontend/lib/format.ts`); run them one at a time.
-  F50 and F49 both edit `RecipePanel/InstructionsListItem.tsx`; never in parallel worktrees.
 - **Couplings to honor (recipes):** F37, F38 and F39 all edit the recipe modal
   (`CreateRecipeModal/`) and `backend/routers/recipes.py`; run them one at a time. Line ids
   are the contract between them: substitutes and instruction `ref`s both point at
