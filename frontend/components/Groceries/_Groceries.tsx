@@ -300,6 +300,16 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         focusQtyButtonRef.current = null;
     }, [rowWritePending, qtyEditLineId]);
 
+    // Unless the user has moved on meanwhile: any new input drops that focus.
+    // Captured on window, so the key that closes the editor is seen before it
+    // asks for the focus.
+    useEffect(() => {
+        const dropFocus = () => { focusQtyButtonRef.current = null; };
+        const events = ['pointerdown', 'keydown', 'focusin'] as const;
+        events.forEach(name => window.addEventListener(name, dropFocus, true));
+        return () => events.forEach(name => window.removeEventListener(name, dropFocus, true));
+    }, []);
+
     // Checks a line off; a product line restocks its own Product, an ingredient
     // line the one in `restock` (F14). Returns the error message, or null on
     // success; the caller shows it beside the row or in the dialog.
@@ -419,6 +429,9 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         if (!undo) return;
         setRowError(null);
         if (undo.kind === 'delete') {
+            // A tap can land after the window closed but before the re-render:
+            // that DELETE is already sent, so the line stays hidden.
+            if (pendingDeleteRef.current?.id !== undo.lineId) return;
             // Nothing was sent, so the line just comes back as it was.
             takePendingDelete();
             clearUndoTimer();
@@ -472,6 +485,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     const handleSaveQty = async (line: GroceryListItem, qty: number): Promise<string | null> => {
         setRowError(null);
         setStatusError(null);
+        // Asked for before the request, so input during it drops the focus.
+        focusQtyButtonRef.current = line.id;
         beginWrite();
         try {
             let failure: string | null = null;
@@ -482,7 +497,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 failure = errorMessage(err, 'Failed to save the quantity');
             }
             await loadList();
-            if (failure === null) closeQtyEdit(line.id);
+            if (failure === null) setQtyEditLineId(null);
+            else focusQtyButtonRef.current = null;
             return failure;
         } finally {
             endWrite();
