@@ -4,6 +4,7 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import StoreManager from '@/components/Utils/StoreManager';
 import { storesAPI } from '@/api/storesAPI';
 import { APIError } from '@/api/baseAPI';
+import { STORE_COLOR_PALETTE } from '@/lib/storeColors';
 
 vi.mock('@/api/storesAPI', () => ({
     storesAPI: {
@@ -65,7 +66,7 @@ describe('StoreManager', () => {
         consoleError.mockRestore();
     });
 
-    it('adds a store, sorts it in, clears the name and keeps the color', async () => {
+    it('adds a store, sorts it in, clears the name and offers an unused color', async () => {
         mockedStores.createStore.mockResolvedValue({ id: 3, name: 'Albertsons', color: '#aa0000' });
         await renderManager();
 
@@ -93,7 +94,7 @@ describe('StoreManager', () => {
             'Costco'
         ]);
         expect(screen.getByLabelText('New store name')).toHaveValue('');
-        expect(screen.getByLabelText('New store color')).toHaveValue('#aa0000');
+        expect(screen.getByLabelText('New store color')).toHaveValue(STORE_COLOR_PALETTE[1]);
     });
 
     it('disables Add Store while the name is blank', async () => {
@@ -286,7 +287,7 @@ describe('StoreManager', () => {
     });
 
     it('adds a store when Enter is pressed in the name field', async () => {
-        mockedStores.createStore.mockResolvedValue({ id: 3, name: 'Albertsons', color: '#2e7d32' });
+        mockedStores.createStore.mockResolvedValue({ id: 3, name: 'Albertsons', color: STORE_COLOR_PALETTE[1] });
         await renderManager();
 
         const nameInput = screen.getByLabelText('New store name');
@@ -296,7 +297,7 @@ describe('StoreManager', () => {
         await waitFor(() =>
             expect(mockedStores.createStore).toHaveBeenCalledWith({
                 name: 'Albertsons',
-                color: '#2e7d32'
+                color: STORE_COLOR_PALETTE[1]
             })
         );
         expect(await screen.findByText('Albertsons')).toBeInTheDocument();
@@ -309,5 +310,110 @@ describe('StoreManager', () => {
         fireEvent.click(screen.getByLabelText('Edit Costco'));
         fireEvent.change(screen.getByLabelText('Store name'), { target: { value: '   ' } });
         expect(screen.getByLabelText('Save store')).toBeDisabled();
+    });
+
+    it('offers the first palette color when no store uses it', async () => {
+        mockedStores.getStores.mockResolvedValue([{ id: 1, name: 'Costco', color: '#aa0000' }]);
+        await renderManager();
+
+        expect(screen.getByLabelText('New store color')).toHaveValue(STORE_COLOR_PALETTE[0]);
+    });
+
+    it('moves the default color on after each add', async () => {
+        mockedStores.createStore
+            .mockResolvedValueOnce({ id: 3, name: 'Lidl', color: STORE_COLOR_PALETTE[1] })
+            .mockResolvedValueOnce({ id: 4, name: 'Wegmans', color: STORE_COLOR_PALETTE[2] });
+        await renderManager();
+
+        // Costco already uses the first palette color.
+        expect(screen.getByLabelText('New store color')).toHaveValue(STORE_COLOR_PALETTE[1]);
+        for (const name of ['Lidl', 'Wegmans']) {
+            fireEvent.change(screen.getByLabelText('New store name'), { target: { value: name } });
+            fireEvent.click(screen.getByRole('button', { name: /Add Store/i }));
+            await screen.findByText(name);
+        }
+
+        expect(mockedStores.createStore.mock.calls.map(([store]) => store.color)).toEqual([
+            STORE_COLOR_PALETTE[1],
+            STORE_COLOR_PALETTE[2]
+        ]);
+        expect(screen.getByLabelText('New store color')).toHaveValue(STORE_COLOR_PALETTE[3]);
+    });
+
+    it('keeps a picked color while the name is typed and after a failed add', async () => {
+        mockedStores.createStore.mockRejectedValue(new APIError('Store already exists.', 409));
+        await renderManager();
+
+        fireEvent.change(screen.getByLabelText('New store color'), {
+            target: { value: '#aa0000' }
+        });
+        fireEvent.change(screen.getByLabelText('New store name'), { target: { value: 'Costco' } });
+        expect(screen.getByLabelText('New store color')).toHaveValue('#aa0000');
+
+        fireEvent.click(screen.getByRole('button', { name: /Add Store/i }));
+        await screen.findByText('Store already exists.');
+        expect(screen.getByLabelText('New store color')).toHaveValue('#aa0000');
+    });
+
+    it('frees a deleted store color and resets a picked one', async () => {
+        mockedStores.deleteStore.mockResolvedValue({ id: 1, name: 'Costco', color: '#2e7d32' });
+        await renderManager();
+
+        fireEvent.change(screen.getByLabelText('New store color'), {
+            target: { value: '#aa0000' }
+        });
+        fireEvent.click(screen.getByLabelText('Delete Costco'));
+        fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+
+        await waitFor(() => expect(screen.queryByText('Costco')).not.toBeInTheDocument());
+        expect(screen.getByLabelText('New store color')).toHaveValue(STORE_COLOR_PALETTE[0]);
+    });
+
+    it('names the store that already uses a picked color and still adds', async () => {
+        mockedStores.getStores.mockResolvedValue([{ id: 1, name: 'Costco', color: '#2E7D32' }]);
+        mockedStores.createStore.mockResolvedValue({ id: 3, name: 'Lidl', color: '#2e7d32' });
+        await renderManager();
+
+        const hint = screen.getByRole('status');
+        const colorInput = screen.getByLabelText('New store color');
+        expect(hint).toBeEmptyDOMElement();
+
+        fireEvent.change(colorInput, { target: { value: '#2e7d32' } });
+        expect(hint).toHaveTextContent('Color already used by Costco');
+        expect(colorInput).toHaveAccessibleDescription('Color already used by Costco');
+
+        fireEvent.change(colorInput, { target: { value: '#aa0000' } });
+        expect(hint).toBeEmptyDOMElement();
+
+        fireEvent.change(colorInput, { target: { value: '#2e7d32' } });
+        fireEvent.change(screen.getByLabelText('New store name'), { target: { value: 'Lidl' } });
+        fireEvent.click(screen.getByRole('button', { name: /Add Store/i }));
+        await screen.findByText('Lidl');
+        expect(mockedStores.createStore).toHaveBeenCalledWith({ name: 'Lidl', color: '#2e7d32' });
+        expect(hint).toBeEmptyDOMElement();
+    });
+
+    it('hints at a duplicate color in an edit row, ignoring the edited store', async () => {
+        mockedStores.updateStore.mockResolvedValue({ id: 1, name: 'Costco', color: '#1e40af' });
+        await renderManager();
+
+        fireEvent.click(screen.getByLabelText('Edit Costco'));
+        const colorInput = screen.getByLabelText('Store color');
+        expect(colorInput).toHaveAccessibleDescription('');
+
+        fireEvent.change(colorInput, { target: { value: '#1e40af' } });
+        expect(colorInput).toHaveAccessibleDescription('Color already used by Aldi');
+
+        fireEvent.change(colorInput, { target: { value: '#00ff00' } });
+        expect(colorInput).toHaveAccessibleDescription('');
+
+        fireEvent.change(colorInput, { target: { value: '#1e40af' } });
+        fireEvent.click(screen.getByLabelText('Save store'));
+        await waitFor(() =>
+            expect(mockedStores.updateStore).toHaveBeenCalledWith(1, {
+                name: 'Costco',
+                color: '#1e40af'
+            })
+        );
     });
 });
