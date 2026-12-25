@@ -11,6 +11,7 @@ import { productsAPI } from '@/api/productsAPI';
 import { APIError } from '@/api/baseAPI';
 import { GroceryListItem, PantryItem, Product, Store } from '@/types/MealPlanTypes';
 import { chooseIngredient, inputDensity, typeIngredientSearch } from '@/test-utils/ingredientLinkQueries';
+import { stubPointer } from '@/test-utils/pointer';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
 // detector lib kicks off a ponyfill import at module load) — mock them out.
@@ -161,6 +162,8 @@ function createDeferred<T>() {
 }
 
 beforeEach(() => {
+    // Row actions are then reachable by label without opening a menu.
+    stubPointer('touch');
     scanState.detected = null;
     // afterEach's clearAllMocks keeps implementations (Vitest 4), so reset the
     // grocery mocks explicitly; resetAllMocks would also wipe the productsAPI

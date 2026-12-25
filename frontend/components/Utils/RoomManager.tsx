@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Check, Edit, Plus, X } from 'lucide-react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 
 import { PantryItem, Room } from '@/types/MealPlanTypes';
+import SwipeableRow, { RowAction } from '@/components/shared/SwipeableRow';
 import { roomsAPI } from '@/api/roomsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
 import { buildRoomOptions } from '@/lib/rooms';
@@ -197,14 +198,21 @@ const RoomManager = () => {
                         const itemCount = itemCountFor(room.id);
                         const isRenaming = renamingId === room.id;
                         const isConfirmingDelete = confirmDeleteId === room.id;
+                        const actions: RowAction[] = isRenaming || isConfirmingDelete ? [] : [
+                            { kind: 'edit', label: `Rename ${room.name}`, text: 'Rename', Icon: Pencil, onSelect: () => handleRenameStart(room) },
+                            { kind: 'remove', label: `Delete ${room.name}`, text: 'Delete', Icon: Trash2, onSelect: () => handleDeleteRequest(room.id) },
+                        ];
 
                         return (
-                            <div
+                            <SwipeableRow
                                 key={room.id}
-                                className="flex items-center gap-2 py-2 border-b border-gray-700 last:border-b-0"
+                                rowName={room.name}
+                                actions={actions}
+                                disabled={saving}
+                                className="flex items-center gap-2 py-2"
                                 style={{ paddingLeft: option.depth * 16 }}
                             >
-                                {isRenaming ? (
+                                {controls => isRenaming ? (
                                     <>
                                         <input
                                             type="text"
@@ -263,27 +271,10 @@ const RoomManager = () => {
                                         <span className="shrink-0 text-gray-400 text-sm mr-2">
                                             {itemCount} {itemCount === 1 ? 'item' : 'items'}
                                         </span>
-                                        <button
-                                            aria-label={`Rename ${room.name}`}
-                                            title="Rename"
-                                            className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50"
-                                            disabled={saving}
-                                            onClick={() => handleRenameStart(room)}
-                                        >
-                                            <Edit size={16} />
-                                        </button>
-                                        <button
-                                            aria-label={`Delete ${room.name}`}
-                                            title="Delete"
-                                            className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
-                                            disabled={saving}
-                                            onClick={() => handleDeleteRequest(room.id)}
-                                        >
-                                            <X size={16} />
-                                        </button>
+                                        {controls}
                                     </>
                                 )}
-                            </div>
+                            </SwipeableRow>
                         );
                     })
                 )}

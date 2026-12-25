@@ -205,7 +205,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
 | **F43 — Distinct default store color** | pending | `feature/store-color-default` | — |
 | **F45 — Mobile layout fixes (Pantry + Utilities)** | in-review | `claude/project-thread-l2060r` | [#78](https://github.com/4IRL/meals4irl/pull/78) |
-| **F46 — Swipe to edit/delete on touch** | pending | `feature/swipe-row-actions` | — |
+| **F46 — Swipe to edit/delete on touch** | in-review | `claude/project-thread-0t3elo` | PRLINK |
 | **F47 — Mobile-viewport audit** | pending | `feature/mobile-audit` | — |
 | **F48 — Optional Recipe columns (draft-only fields)** | pending | `feature/recipe-draft-columns` | — |
 | **F49 — Recipe-panel unit toggle** | pending | `feature/recipe-unit-toggle` | — |
@@ -983,8 +983,8 @@ runnable in a worktree beside the Phase 3 chain.
 - `backend/models/user.py`: `User` has only `id` and a unique `name`.
 - `backend/routers/users.py`: `DELETE /user/{user_id}` deletes any user, returning 409 only on
   an FK violation (a user with meal plans).
-- `grep -rn "deleteUser" frontend --include=*.tsx` prints nothing (no delete UI;
-  `usersAPI.deleteUser` exists).
+- The Utilities Users list (`Utils/_Utils.tsx`, F46) deletes through `usersAPI.deleteUser`,
+  and hides delete only while one user is left (`keepLast`).
 - `instantiate_db_users` in `backend/app.py` seeds Emily and Rehan with no founder.
 
 **Expected end state** (repo-checkable):
@@ -1732,11 +1732,13 @@ re-checks the other screens).
 
 ## F46 — Swipe to edit/delete on touch (Pantry + Utilities) · Phase 4 · Effort M · (added 2026-12-13)
 
-**Goal.** On touch-first devices (phones and the kiosk), Pantry rows and the Utilities lists
-hide their edit and delete buttons behind a swipe, as chores4irl does, giving the row's text
-the full width ([Feature list](#feature-list-intake-record)). Owner decisions, 2026-12-13:
-Pantry rows and the Utilities lists only; the Groceries tab keeps its buttons by design and
-needs no later reconciliation.
+**Goal.** Pantry rows and the Utilities lists have no edit or delete buttons; a swipe takes their
+place, as in chores4irl, giving the row's text the full width
+([Feature list](#feature-list-intake-record)). Owner decisions, 2026-12-13: Pantry rows and the
+Utilities lists only; the Groceries tab keeps its buttons by design and needs no later
+reconciliation. Owner decisions, 2026-12-25: the buttons go at every width, not only on touch;
+iPhone and Android swipe styles are both available as a user setting; the Utilities "Actions"
+header goes.
 
 **Rank rationale.** Builds on F45's cleaned-up rows; the space it frees matters most on the
 phone. Verified with F44's touch-enabled projects.
@@ -1751,28 +1753,25 @@ button into the Actions cell (`plans/mobile-layout-fixes/mobile-layout-fixes.md`
   nothing.
 
 **Expected end state** (repo-checkable):
-- A shared `SwipeableRow` and `useIsTouchDevice` in `frontend/` (location left to the plan),
-  ported from chores4irl (`/home/rmila/Code/chores4irl/frontend/src/components/common/SwipeableRow.tsx`,
-  `/home/rmila/Code/chores4irl/frontend/src/hooks/useIsTouchDevice.ts`; `react-swipeable` as a new
-  dependency). Touch-first means `(pointer: coarse)`, so a mouse-first laptop with a
-  touchscreen keeps its buttons.
-- A swipe only reveals the row's action buttons; tapping one runs the action, which keeps
-  today's confirmation (Pantry's archive confirm, the managers' delete confirm). A swipe never
-  edits or deletes by itself. Hidden fallback buttons keep every action reachable by keyboard
-  and screen reader.
-- Applied to Pantry rows (Edit, restore, Archive) and the Utilities lists (users, recipe
-  kinds, rooms, stores). On a fine pointer every row looks and works as after F45.
-- F44's suite covers a swipe-reveal-tap on a phone project for one Pantry row and one
-  Utilities row, and its layout checks still pass. Vitest covers both pointer modes. All suites
-  green.
+- `frontend/components/shared/SwipeableRow.tsx` and `RowActionsMenu.tsx`, with
+  `frontend/hooks/useIsTouchDevice.ts` and `useSwipeStyle.ts`, modelled on chores4irl. Touch-first
+  means `(pointer: coarse)`. No new dependency (Pointer Events).
+- iPhone style: a left swipe only reveals the Edit and Delete buttons; a tap runs one. Android
+  style: a right swipe deletes and a left swipe edits. Deleting always asks first. The style is
+  chosen on Utilities and saved per device, since the app has no sign-in (F42).
+- With a mouse, a "⋮" menu holds the actions. Every action is reachable by keyboard and screen
+  reader in either mode.
+- Applied to Pantry rows (Edit, Archive) and the Utilities lists (users, meal kinds, rooms,
+  stores). Users and meal kinds gain working edit and delete, which their buttons never had.
+  Pantry's cart, Attach barcode and Restore stay visible buttons.
+- F44's suite covers both styles on Pantry and Utilities, and its layout checks pass. Vitest
+  covers both pointer modes. All suites green.
 
-**Test-suite deltas.** `SwipeableRow`/`useIsTouchDevice` unit tests; Pantry and Utils Vitest
-for touch and mouse modes; F44 swipe specs.
+**Test-suite deltas.** `SwipeableRow.test.tsx`; Users and Meal Kinds rows in `Utils.test.tsx`;
+`e2e/swipe-rows.spec.ts`; `e2e/row-layout.spec.ts` reaches the managers' actions by keyboard.
 
-**Open risks / decisions.** (a) Swipe direction and how a revealed row closes (tap elsewhere,
-swipe back, opening another row). (b) Inline edit rows in Room/Store managers: whether the
-edit form replaces the swiped row. (c) Gesture conflict with vertical scrolling on the
-kiosk's touchscreen. (d) F43 also edits `Utils/StoreManager.tsx`; never in parallel worktrees.
+**Risks settled** in `plans/swipe-row-actions/swipe-row-actions.md`. Still open: F43 also edits
+`Utils/StoreManager.tsx`, so whichever merges second resolves the overlap.
 
 ---
 
