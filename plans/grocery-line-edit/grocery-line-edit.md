@@ -4,6 +4,8 @@
 edited inline. Frontend only: no backend, schema or dependency change. Contract: the F34
 section of `plans/META-PLAN.md`; the F11–F14 contracts stay as they are.
 
+**Branch.** `feature/grocery-line-edit`.
+
 **Sizing.** S, one session; the qty edit stays in this F-ID.
 
 ## Files
