@@ -30,7 +30,7 @@ const UNASSIGNED = 'unassigned';
 const TABLE_COLUMNS = 'xl:grid-cols-[3rem_4rem_7rem_minmax(0,1fr)_10rem_6rem_11rem] xl:gap-x-4';
 
 const HEADER_BUTTON = 'bg-indigo-600 text-white px-3 py-2 min-h-12 text-sm rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center lg:px-4 lg:text-base';
-const ICON_BUTTON = 'min-h-12 min-w-12 shrink-0 rounded-lg transition-colors flex items-center justify-center disabled:opacity-50';
+const ICON_BUTTON = 'min-h-12 min-w-12 shrink-0 p-2 rounded-lg transition-colors flex items-center justify-center disabled:opacity-50';
 
 const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [pantry, setPantry] = useState<PantryItem[]>([]);
