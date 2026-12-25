@@ -204,7 +204,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
 | **F43 — Distinct default store color** | pending | `feature/store-color-default` | — |
-| **F45 — Mobile layout fixes (Pantry + Utilities)** | pending | `feature/mobile-layout-fixes` | — |
+| **F45 — Mobile layout fixes (Pantry + Utilities)** | in-review | `claude/project-thread-l2060r` | [#78](https://github.com/4IRL/meals4irl/pull/78) |
 | **F46 — Swipe to edit/delete on touch** | pending | `feature/swipe-row-actions` | — |
 | **F47 — Mobile-viewport audit** | pending | `feature/mobile-audit` | — |
 | **F48 — Optional Recipe columns (draft-only fields)** | pending | `feature/recipe-draft-columns` | — |
