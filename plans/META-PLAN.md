@@ -1745,7 +1745,8 @@ phone. Verified with F44's touch-enabled projects.
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
-**Assumed starting state** = F45's *Expected end state*. Verify:
+**Assumed starting state** = F45's *Expected end state*; F45 also moved the Pantry row's Edit
+button into the Actions cell (`plans/mobile-layout-fixes/mobile-layout-fixes.md` DD-3). Verify:
 - `grep -rn "react-swipeable\|SwipeableRow\|useIsTouchDevice" frontend package.json` prints
   nothing.
 
@@ -1814,8 +1815,12 @@ scan modal needs a camera stub or a manual-entry path to reach its later states.
 planner's grid may need a phone layout rather than a fix, which would be its own feature; the
 Meals `KNOWN_DEFECTS` entry is F47's to fix or re-cite. (d) `e2e-results/` is cleared at the
 start of every `npm run e2e` run, so the audit record names screenshot paths to regenerate,
-not earlier captures. (e) The light-color-scheme button rules in `frontend/index.css` (F45
-risk (c)) affect every screen's buttons; audit under the scheme F45 settles on.
+not earlier captures. (e) F45 moved `frontend/index.css`'s element rules into
+`@layer base` and made the app dark in either color scheme, so every screen's buttons now take
+their own utility colors and padding: re-check the other screens' buttons, including the size of
+the modals' `p-2` close buttons. (f) In a container without WebKit, Meals also failed on
+`android-chromium` (the same Dinner header); check whether the `KNOWN_DEFECTS` entry should
+cover it.
 
 ---
 
