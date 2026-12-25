@@ -6,6 +6,7 @@ import {
     groceryAddMatches,
     groceryLineName,
     lineStoreId,
+    parseLineQty,
     planMove,
     sortGroceryLines
 } from '@/lib/groceries';
@@ -65,6 +66,16 @@ const basilLine = ingredientLine(107, basil);
 
 const allLines = [aldiBreadLine, orphanSoapLine, costcoRiceLine, eggsLine, aldiMilkLine, looseBagsLine, basilLine];
 const ids = (lines: GroceryListItem[]): number[] => lines.map(line => line.id);
+
+describe('parseLineQty', () => {
+    it.each([['2', 2], [' 2.5 ', 2.5], ['.5', 0.5], ['3.', 3]])('reads %j as %d', (text, qty) => {
+        expect(parseLineQty(text)).toBe(qty);
+    });
+
+    it.each(['', '  ', '0', '0.0', '-1', '1,5', '1e3', '0x10', 'Infinity', '9'.repeat(400)])('refuses %j', text => {
+        expect(parseLineQty(text)).toBeNull();
+    });
+});
 
 describe('groceryLineName', () => {
     it('labels product lines with productLabel', () => {

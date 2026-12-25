@@ -28,6 +28,19 @@ const orderKey = (product: Product): number => {
     return Number.isFinite(storeOrder) ? storeOrder : -Infinity;
 };
 
+export const LINE_QTY_ERROR = 'Enter a quantity above 0.';
+
+// Plain decimals only, so Number() never reads hex ('0x10') or exponents.
+const DECIMAL_PATTERN = /^(\d+\.?\d*|\.\d+)$/;
+
+// A typed line quantity, or null when it is blank, not a plain decimal, not
+// finite or not above 0 (U16).
+export const parseLineQty = (text: string): number | null => {
+    const trimmed = text.trim();
+    const qty = Number(trimmed);
+    return DECIMAL_PATTERN.test(trimmed) && Number.isFinite(qty) && qty > 0 ? qty : null;
+};
+
 export const groceryLineName = (line: GroceryListItem): string => {
     if (line.product) return productLabel(line.product);
     if (line.ingredient) return ingredientOptionLabel(line.ingredient);

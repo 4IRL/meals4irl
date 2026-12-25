@@ -4,7 +4,7 @@ import { groceryAPI } from '@/api/groceryAPI';
 import { ingredientLineUnitOptions } from '@/assets/constants';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { unitLabel } from '@/lib/format';
-import { GroceryAddMatch, groceryAddMatches } from '@/lib/groceries';
+import { GroceryAddMatch, groceryAddMatches, LINE_QTY_ERROR, parseLineQty } from '@/lib/groceries';
 import { GroceryListItem, Ingredient, IngredientLineUnit, Product } from '@/types/MealPlanTypes';
 
 // Manual add over the catalog: search Products and Ingredients, pick one, give
@@ -15,15 +15,12 @@ type GroceryAddFormProps = {
     products: Product[];
     ingredients: Ingredient[];
     lines: GroceryListItem[];
+    // Awaited before the POST: a waiting DELETE of the same item goes first (F34).
+    beforeAdd: () => Promise<void>;
     onAdded: () => void;
 };
 
 const TAP_TARGET = 'min-h-12 min-w-12';
-
-const QTY_ERROR = 'Enter a quantity above 0.';
-
-// Plain decimals only, so Number() never reads hex ('0x10') or exponents.
-const DECIMAL_PATTERN = /^(\d+\.?\d*|\.\d+)$/;
 
 // A pick goes stale when a reload lists its item or drops it from the catalog.
 const isStillAddable = (
@@ -38,7 +35,7 @@ const isStillAddable = (
         : ingredients.some(ingredient => ingredient.id === match.item.id)
             && !lines.some(line => line.ingredient_id === match.item.id);
 
-const GroceryAddForm = ({ products, ingredients, lines, onAdded }: GroceryAddFormProps) => {
+const GroceryAddForm = ({ products, ingredients, lines, beforeAdd, onAdded }: GroceryAddFormProps) => {
     const [search, setSearch] = useState<string>('');
     const [picked, setPicked] = useState<GroceryAddMatch | null>(null);
     const [qty, setQty] = useState<string>('1');
@@ -69,17 +66,16 @@ const GroceryAddForm = ({ products, ingredients, lines, onAdded }: GroceryAddFor
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!selected || addingRef.current) return;
-        const trimmedQty = qty.trim();
-        const parsedQty = Number(trimmedQty);
-        // Blank, non-decimal and non-finite ('1e999') input is rejected (U16).
-        if (!DECIMAL_PATTERN.test(trimmedQty) || !Number.isFinite(parsedQty) || parsedQty <= 0) {
-            setError(QTY_ERROR);
+        const parsedQty = parseLineQty(qty);
+        if (parsedQty === null) {
+            setError(LINE_QTY_ERROR);
             return;
         }
         addingRef.current = true;
         setAdding(true);
         setError(null);
         try {
+            await beforeAdd();
             await groceryAPI.createGroceryItem(
                 selected.kind === 'product'
                     ? { product_id: selected.item.id, qty: parsedQty }

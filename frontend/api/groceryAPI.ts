@@ -32,9 +32,11 @@ class GroceryAPI extends BaseAPI {
         });
     }
 
+    // keepalive: the Groceries tab may send it while the page is closing (F34).
     async deleteGroceryItem(itemId: number): Promise<GroceryListItem> {
         return this.request<GroceryListItem>(`/grocery_item/${itemId}`, {
             method: 'DELETE',
+            keepalive: true,
         });
     }
 
