@@ -463,7 +463,7 @@ describe('Pantry row actions', () => {
         expect(screen.getByText('Ragu Sauce')).toBeInTheDocument();
     });
 
-    it('enables "Add to Grocery List" with a per-row name and no placeholder attributes', async () => {
+    it('enables "Add to Grocery List" as an icon with a per-row name and a tooltip', async () => {
         await renderPantry();
 
         const sauceButton = await screen.findByRole('button', {
@@ -471,8 +471,10 @@ describe('Pantry row actions', () => {
         });
         expect(sauceButton).toBeEnabled();
         expect(sauceButton).not.toHaveAttribute('aria-disabled');
-        expect(sauceButton).not.toHaveAttribute('title');
-        expect(sauceButton).toHaveTextContent('Add to Grocery List');
+        expect(sauceButton).toHaveAttribute('title', 'Add to Grocery List');
+        // Icon only: the name comes from the aria-label.
+        expect(sauceButton).toHaveTextContent('');
+        expect(sauceButton.querySelector('svg')).toBeInTheDocument();
         expect(
             screen.getByRole('button', { name: 'Add to Grocery List: Black Beans' })
         ).toBeInTheDocument();

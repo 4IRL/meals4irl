@@ -74,6 +74,17 @@ test('Pantry rows stay clean with long names', async ({ page }) => {
   expect(await textUnderButtons(page, 'main')).toEqual([])
   await expectTouchTargets(page, 'main')
 
+  // The cart buttons form one column at the left edge of the rows.
+  const cartButtons = page.getByRole('button', { name: /^Add to Grocery List: / })
+  const lefts = await cartButtons.evaluateAll(buttons =>
+    buttons.map(button => ({
+      button: Math.round(button.getBoundingClientRect().left),
+      row: Math.round(button.closest('.grid')!.getBoundingClientRect().left),
+    })),
+  )
+  expect(lefts.length).toBeGreaterThan(1)
+  for (const { button, row } of lefts) expect(button).toBe(row)
+
   // The list scrolls inside the pane, so its last row can be reached.
   const lastArchive = page.getByRole('button', { name: 'Archive item' }).last()
   await lastArchive.scrollIntoViewIfNeeded()

@@ -21,7 +21,7 @@ behavior, API or data change, and no split trigger.
 - **DD-1 (risk (a)): text wraps, never truncates.** Similar products and stores often differ at
   the end of the name. An unbroken long word breaks (`break-words` + `min-w-0`).
 - **DD-2: Pantry rows are cards below Tailwind's `xl` (1280 px) and a table from there up.** A
-  card has the name, then quantity, size, room and "Stocked <date>", then the buttons on their
+  card has the grocery-cart button at the left of the name and details, then the other buttons on their
   own line. The table needs about 900 px for its fixed columns, so `lg` is too narrow. Only
   classes change; the DOM is the same at every width.
 - **DD-3: the row's Edit button moves from the Quantity cell to the Actions cell**, at every
@@ -35,6 +35,9 @@ behavior, API or data change, and no split trigger.
   the colors and padding their classes ask for (indigo, gray, red), in either scheme. Buttons
   with no background class keep the dark default.
 - **DD-7: the Pantry list scrolls within the space left on screen** in place of the fixed 400 px.
+- **DD-8 (owner, 2026-12-25): "Add to Grocery List" is the first cell of every Pantry row**, shown
+  as the Groceries tab's cart icon; the text stays as its accessible name and tooltip. The cell
+  is kept empty when the button is hidden (already listed, or archived), so rows stay aligned.
 
 ## Steps
 - [x] Layer the base rules and drop the light block in `frontend/index.css`.
@@ -44,7 +47,8 @@ behavior, API or data change, and no split trigger.
 - [x] Add `e2e/row-layout.spec.ts`: long and unbroken names (rewritten in the API responses, so
   the shared database is untouched), no text under a button, 48 px targets, the last Pantry
   row reachable, the managers' edit and delete-confirm rows, and button colors in both schemes.
-- [x] Run all suites. No Vitest markup assertion had to change.
+- [x] Run all suites. One Vitest markup assertion changed, for DD-8: the
+  Pantry cart button now has an icon and a tooltip in place of its text.
 
 ## Verification (2026-12-25)
 - pytest 1037 passed, 5 skipped; Vitest 54 files / 810 tests; typecheck and lint clean; build OK.
