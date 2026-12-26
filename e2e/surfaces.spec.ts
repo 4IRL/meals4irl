@@ -47,11 +47,45 @@ async function useStores(page: Page): Promise<void> {
 
 const plannerCells = (page: Page) => page.locator('[data-day-row] > :not(:first-child) > .cursor-pointer')
 
+/** All seven days are on screen without scrolling, in rows of one height. */
+async function expectWholeWeek(page: Page): Promise<void> {
+  const { rows, bottom, scrolls } = await page.locator('#mealPlanContainer').evaluate(container => ({
+    rows: [...container.querySelectorAll('[data-day-row]')].map(row => row.getBoundingClientRect()),
+    bottom: container.getBoundingClientRect().bottom,
+    scrolls: container.scrollHeight > container.clientHeight + 1,
+  }))
+  expect(rows).toHaveLength(7)
+  expect(scrolls).toBe(false)
+  for (const row of rows) {
+    expect(row.bottom).toBeLessThanOrEqual(bottom + 1)
+    expect(Math.abs(row.height - rows[0].height)).toBeLessThanOrEqual(1)
+  }
+}
+
 test('Planner grid', async ({ page }, testInfo) => {
   await useLongRecipes(page)
   await openApp(page)
   await openTab(page, 'Meals')
   await checkSurface(page, testInfo, 'planner')
+  await expectWholeWeek(page)
+
+  // The week selector and the Generate button share one line.
+  const middles = await page
+    .getByRole('button', { name: /^(Previous week|Next week|Generate grocery list)$/ })
+    .evaluateAll(buttons =>
+      buttons.map(button => {
+        const box = button.getBoundingClientRect()
+        return Math.round((box.top + box.bottom) / 2)
+      }),
+    )
+  expect(middles).toHaveLength(3)
+  expect(new Set(middles).size).toBe(1)
+
+  // The navigation bar is under the content on a phone, above it on the kiosk.
+  const navigation = (await page.getByRole('navigation', { name: 'Main' }).boundingBox())!
+  const { width, height } = page.viewportSize()!
+  if (width < 1024) expect(navigation.y + navigation.height).toBeCloseTo(height, 0)
+  else expect(navigation.y).toBe(0)
 
   await page.locator('#mealsHeader').getByText('Breakfast').click()
   await page.locator('#mealsHeader').getByText('Days').click()
@@ -61,10 +95,15 @@ test('Planner grid', async ({ page }, testInfo) => {
   await expect(page.getByRole('button', { name: 'This week' })).toBeVisible()
   await expect(page.getByText('Loading meal plans...')).toHaveCount(0)
   await checkSurface(page, testInfo, 'planner-other-week')
+  await expectWholeWeek(page)
 
-  // The last day can be reached.
-  await plannerCells(page).last().scrollIntoViewIfNeeded()
-  await expect(plannerCells(page).last()).toBeInViewport({ ratio: 1 })
+  // A week across two months has the longest label.
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await expect(page.getByText('Sep 28–Oct 4', { exact: true })).toBeVisible()
+  await expect(page.getByText('Loading meal plans...')).toHaveCount(0)
+  await checkSurface(page, testInfo, 'planner-two-months')
+  await expectWholeWeek(page)
 })
 
 test('Planner errors', async ({ page }, testInfo) => {

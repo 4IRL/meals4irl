@@ -120,8 +120,8 @@ async function collectSurfaceIssues(page: Page, within: string): Promise<string[
         if (!text || !parent || parent.closest('select') || !isShown(parent)) continue
         const range = document.createRange()
         range.selectNodeContents(node)
-        // A one-line label cut with an ellipsis is a choice, not a spill.
-        const truncated = parent.closest('.truncate')
+        // A label cut with an ellipsis is a choice, not a spill.
+        const truncated = parent.closest('.truncate, .line-clamp-2')
         const holder: Element = parent.closest('button, [role=dialog], [role=alertdialog], .cursor-pointer, li') ?? root
         const limit = holder.getBoundingClientRect()
         const pane = scrollerOf(parent)?.getBoundingClientRect()

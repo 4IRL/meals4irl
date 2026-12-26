@@ -28,7 +28,7 @@ function MealPlanHeader({ getColumnWidth, setHiddenColumns, hiddenColumns, hideC
 
     return (
         <div
-            className={`${getColumnWidth(columnName)} h-16 transition-all duration-300 ease-in-out`}
+            className={`${getColumnWidth(columnName)} h-12 lg:h-16 transition-all duration-300 ease-in-out`}
         >
             <div
                 className="h-full bg-gray-800 rounded-lg flex flex-col items-center justify-center text-xs cursor-pointer sm:flex-row sm:text-base border border-gray-700 hover:bg-gray-700"

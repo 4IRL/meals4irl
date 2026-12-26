@@ -77,11 +77,11 @@ const Meals4IRL: React.FC = () => {
 
     return (
         <div className="flex flex-col h-dvh bg-gray-900 text-white">
-            {/* Tabs */}
+            {/* Tabs: at the bottom of the screen below lg, at the top from there up */}
             <NavBar view={activeTab} onClick={setActiveTab} />
 
             {/* Main Content */}
-            <main className="flex-grow container mx-auto p-3 sm:p-6 overflow-hidden">
+            <main className="flex-grow min-h-0 container mx-auto p-3 sm:p-6 overflow-hidden">
                 {renderActiveTab()}
             </main>
 
