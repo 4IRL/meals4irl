@@ -56,7 +56,7 @@ behavior, API or data change, and no split trigger.
 ## Verification (2026-12-26)
 - pytest 1037 passed, 5 skipped; Vitest 54 files / 810 tests; typecheck and lint clean; build OK.
   One Vitest query changed: a day label now holds a short and a full name.
-- `e2e/`: 124 of 124 passed in a cloud container that has no WebKit, so **`iphone-webkit` ran in
+- `e2e/`: 127 of 127 passed in a cloud container that has no WebKit, so **`iphone-webkit` ran in
   Chromium with the iPhone 13 profile**.
 - `surfaces.spec.ts` was also clean at 320x568, 360x640, 768x1024 and 1280x720, and at 844x390
   (landscape) apart from the seven-days check (DD-8).
