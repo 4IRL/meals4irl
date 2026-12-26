@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test'
+import { openApp, openTab } from './support/app'
+import { expectCleanLayout } from './support/layout'
+
+// The whole import flow (F24) against the real parser: paste, settle every flag, save. The recipe
+// lands in the throwaway database, under a title and a new ingredient no other project uses.
+const recipeText = (spice: string) => `
+Serves 4
+
+Ingredients
+Dough
+1 1/2 cups (180g) flour, all-purpose, King Arthur Unbleached Extra Long Brand Name
+5 tsp salt, kosher
+
+Topping
+1 tbsp ${spice}
+
+Instructions
+Mix 180g flour with 2 tbsp salt.
+Dust with 1/2 cup flour, then add 1 tbsp ${spice}.`
+
+test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
+  const title = `Import check ${testInfo.project.name} ${testInfo.repeatEachIndex}`
+  // New to the catalog on every project's run.
+  const spice = `spice blend ${title}`
+  await openApp(page)
+  await openTab(page, 'Meals')
+  await page.getByRole('button', { name: 'Import recipe' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import recipe' })
+  await expectCleanLayout(page, 'Import recipe: paste')
+  await dialog.getByRole('textbox').fill(title + recipeText(spice))
+  await dialog.getByRole('button', { name: 'Read recipe' }).click()
+
+  const review = page.getByRole('dialog', { name: 'Review recipe' })
+  await expect(review.getByLabel('Title')).toHaveValue(title)
+  await expect(review.getByRole('button', { name: 'Save recipe' })).toBeDisabled()
+  await expectCleanLayout(page, 'Import recipe: review')
+
+  // Buttons are at least 48 px high, except the picker's own small icon.
+  const small = await review.locator('button:not(.MuiAutocomplete-popupIndicator)').evaluateAll(buttons =>
+    buttons
+      .map(button => ({ name: button.textContent, box: button.getBoundingClientRect() }))
+      .filter(({ box }) => box.width < 48 || box.height < 48)
+      .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
+  )
+  expect(small, 'buttons under 48x48 px').toEqual([])
+
+  await review.getByLabel('Recipe kind').selectOption({ index: 1 })
+  // A brand is moved to the prep note, which leaves an ingredient the seed has.
+  await review.getByRole('button', { name: /^Move King Arthur/ }).click()
+  await review.getByRole('button', { name: 'Create new ingredient' }).click()
+  await review.getByRole('button', { name: 'Use new ingredient' }).click()
+  // The step's tablespoons become an amount in the line's teaspoons.
+  await review.getByRole('button', { name: /^Link to salt/ }).click()
+  await review.getByLabel('Amount in this step (tsp)').fill('6')
+  // Confirm what is left, one at a time: each press turns the button into "Confirmed".
+  const confirm = review.getByRole('button', { name: /^(Confirm|Keep as words): /, pressed: false })
+  while ((await confirm.count()) > 0) await confirm.first().click()
+
+  await expect(review.getByRole('status')).toHaveText('Ready to save')
+  await expectCleanLayout(page, 'Import recipe: ready')
+  const posted = page.waitForResponse(response =>
+    response.url().endsWith('/api/recipe') && response.request().method() === 'POST')
+  await review.getByRole('button', { name: 'Save recipe' }).click()
+  const saved = await (await posted).json()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText(`Saved “${title}”`)).toBeVisible()
+  expect(saved.title).toBe(title)
+  expect(saved.recipeIngredients).toMatchObject([
+    { qty: 180, unit: 'g', modifiers: 'King Arthur Unbleached Extra Long Brand Name' },
+    { qty: 5, unit: 'tsp' },
+    { qty: 1, unit: 'tbsp', ingredient: { name: spice } },
+  ])
+  const [flour, salt, blend] = saved.recipeIngredients as { id: number }[]
+  const refs = (saved.instructions as { content: { t: string }[] }[]).map(step =>
+    step.content.filter(segment => segment.t === 'ref'))
+  expect(refs).toMatchObject([
+    [{ ri_id: flour.id, qty: null }, { ri_id: salt.id, qty: 6, unit: 'tsp' }],
+    [{ ri_id: flour.id, qty: 60, unit: 'g' }, { ri_id: blend.id, qty: null }],
+  ])
+  expect(saved.notes).toContain('Ingredients for Dough: ')
+})

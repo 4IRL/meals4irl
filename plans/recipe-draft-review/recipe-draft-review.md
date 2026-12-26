@@ -44,8 +44,8 @@ itself: saving is blocked until every kind of flag can be resolved.
   save reuses the ones already created.
 - **DD-6: duplicate title: rename.** The error shows beside the title. Offering to replace the existing
   recipe would overwrite it, and `PUT /recipe` cannot change lines or steps.
-- **DD-7: one Confirm per flag.** Unmatched and unread lines clear when they are fixed. The first tap
-  of "Next" jumps to the next open item; Save unlocks at zero.
+- **DD-7: one Confirm per flag.** Unmatched and unread lines clear when they are fixed. "Next"
+  jumps to the first open item; Save unlocks at zero.
 - **DD-8: draft-only fields** are shown read-only and added to the notes as labelled lines.
 - **DD-9: a step amount in the unit that was not chosen** is rewritten by the line's own two amounts
   (180 g = 1½ cups, so ½ cup → 60 g), offered for the user to confirm or correct.
@@ -68,4 +68,6 @@ itself: saving is blocked until every kind of flag can be resolved.
 8. Playwright spec; docs.
 
 ## Status
+- Steps 1–8 done. `e2e/import-recipe.spec.ts` runs paste → review → save against the real parser on a
+  throwaway database (Chromium only so far; WebKit was not available on the build machine).
 - Real-phone round trip (iOS Safari and Android Chrome): **not done**, needs the owner.

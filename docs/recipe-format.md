@@ -10,6 +10,8 @@ screen turns a draft into a saved recipe. The deterministic text parser and the 
 this shape, so review is written once.
 
 - **Implementation:** `backend/services/recipe_draft.py` (the Pydantic models, `parse_recipe_draft(raw_text, catalog=None)`, `CatalogEntry`, `load_catalog`).
+- **Extractor seam:** `backend/services/ingest/` (`extract_draft(kind, content, catalog)`; one adapter per source kind, registered in `ADAPTERS`). The parser above is the `text` adapter.
+- **Review and save:** `frontend/lib/recipeDraft.ts` (state, open items, the §6 mapping) behind `frontend/components/MealPlanner/ImportRecipe/`.
 - **Endpoint:** `POST /recipe/draft` (`backend/routers/recipes.py`): body `RecipeDraftRequest`, response `RecipeDraftResponse`.
   It loads the `Ingredient` catalog read-only (`load_catalog`: one select of id, name, qualifiers) and runs the
   deterministic parser with it, which identifies each line (§3, *Catalog identification*). It never writes the database.
@@ -532,7 +534,9 @@ URL adapters read a page's schema.org `Recipe` (JSON-LD) into this draft (DD-1):
 | `recipeCategory`, `recipeCuisine`, `keywords`, `nutrition`, `image` | not mapped |
 
 Mapped steps get the same ref recovery (§3 *Instructions and refs*) against the mapped ingredient lines, so a URL draft
-links steps the way a pasted one does. F24's seam exposes the parser's line-grammar and ref-recovery helpers to adapters.
+links steps the way a pasted one does. Adapters call `draft_from_lines`
+(`backend/services/recipe_draft.py`) for this: it takes the lines and steps they found and applies the line grammar,
+catalog identification and ref recovery.
 
 ## 8. Worked examples
 

@@ -126,10 +126,14 @@ describe('reviewing and saving', () => {
         expect(screen.getByRole('status')).toHaveTextContent('1 left to check');
         expect(saveButton()).toBeDisabled();
 
+        // The parser's reason is shown where the line is matched.
+        expect(screen.getByRole('group', { name: 'Ingredient 2 match' })).toHaveTextContent('no match');
         const picker = screen.getByRole('combobox', { name: 'Pick an ingredient' });
         await user.type(picker, 'oli');
         await user.click(await screen.findByRole('option', { name: 'olive oil' }));
-        expect(screen.getByText('Also kept in the prep note: Sadaf')).toBeInTheDocument();
+        expect(screen.getByText('Also kept in the prep note:')).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Remove Sadaf' }));
+        expect(screen.queryByText('Also kept in the prep note:')).not.toBeInTheDocument();
         expect(saveButton()).toBeEnabled();
 
         // Taking a confirmation back blocks saving again.

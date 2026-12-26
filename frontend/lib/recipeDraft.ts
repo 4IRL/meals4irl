@@ -13,11 +13,26 @@ import type {
     DraftWarningCode,
     RecipeDraft
 } from '@/types/RecipeDraftTypes';
+import { massUnitsWithoutX } from '@/assets/constants';
 import { unitLabel } from '@/lib/format';
 
 // The state behind the draft review screen (F24) and its save mapping. The rules are
 // docs/recipe-format.md §5 and §6. Lines and steps are found by a `key` (their index in the
 // draft), so removing one never re-indexes a ref; positions are worked out on save.
+
+type UnitFamily = 'mass' | 'volume' | 'count';
+const familyOf = (unit: string): UnitFamily =>
+    unit === 'ea' ? 'count' : massUnitsWithoutX.some(mass => mass === unit) ? 'mass' : 'volume';
+
+/** Whether the app can show an amount of this ingredient in the other unit: a density links mass to
+ *  volume or to a count, never a count to a volume (backend `services/unit_conversion.py`). */
+export const canConvert = (ingredient: Ingredient, first: string, second: string): boolean => {
+    const families = [familyOf(first), familyOf(second)];
+    if (families[0] === families[1]) return true;
+    const { density, massUnit, volumeUnit } = ingredient;
+    return Boolean(density && massUnit && volumeUnit)
+        && families.includes('mass') && families.includes(familyOf(volumeUnit ?? ''));
+};
 
 /** The ingredient a line is matched to. `id` null: it is created when the recipe is saved. */
 export interface ReviewIngredient {
@@ -185,6 +200,11 @@ export const flagMessage = (state: ReviewState, { message }: ReviewFlag): string
         const position = state.lines.findIndex(line => line.key === Number(index));
         return position === -1 ? 'removed ingredient' : `ingredient ${position + 1}`;
     });
+
+/** Why the parser could not match the line, in its own words; null when it did not say. */
+export const unmatchedReason = (state: ReviewState, lineKey: number): string | null =>
+    state.draft.warnings.find(({ code, path }) =>
+        code === 'UNMATCHED_INGREDIENT' && path === `recipeIngredients[${lineKey}]`)?.message ?? null;
 
 export const startReview = (draft: RecipeDraft): ReviewState => {
     let nextKey = 0;

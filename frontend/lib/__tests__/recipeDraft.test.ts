@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     appendRef,
+    canConvert,
     catalogMatches,
     chooseAmount,
     confirmFlag,
@@ -98,6 +99,18 @@ describe('the amount of a line with two', () => {
         expect(foldedNotes(state)).toEqual(['Range: 43–71 g water']);
         expect(foldedNotes(chooseAmount(state, 0, true))).toEqual(['Range: 3–5 tbsp water']);
     });
+});
+
+describe('canConvert', () => {
+    const plain: Ingredient = { id: 1, name: 'egg' };
+    const perEach: Ingredient = { ...plain, density: 50, massUnit: 'g', volumeUnit: 'ea' };
+    const perVolume: Ingredient = { ...plain, density: 0.5, massUnit: 'g', volumeUnit: 'mL' };
+    it.each([
+        [plain, 'g', 'lbm', true], [plain, 'g', 'cup', false],
+        [perVolume, 'g', 'cup', true], [perVolume, 'g', 'ea', false],
+        [perEach, 'ea', 'g', true], [perEach, 'cup', 'ea', false]
+    ])('%o %s to %s: %s', (ingredient, first, second, expected) =>
+        expect(canConvert(ingredient, first, second)).toBe(expected));
 });
 
 describe('step amounts', () => {

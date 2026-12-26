@@ -8,8 +8,10 @@ import MealPlanner from '@/components/MealPlanner/_MealPlanner';
 import { GroceryGenerateResult, MealPlan, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { groceryAPI } from '@/api/groceryAPI';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import { LEFTOVER_LUNCH_FAILURE_MESSAGE } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+import { draftStep, recipeDraft } from '@/test-utils/recipeDraft';
 import { usePlannerWeek } from '@/hooks/usePlannerWeek';
 import { addWeeks, formatWeekRange, startOfWeek } from '@/lib/weeks';
 
@@ -17,8 +19,9 @@ vi.mock('@/api/mealPlanAPI', () => ({
     mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn() },
 }));
 vi.mock('@/api/recipesAPI', () => ({
-    recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn(), updateRecipe: vi.fn() },
+    recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn(), updateRecipe: vi.fn(), draftRecipe: vi.fn(), createRecipe: vi.fn() },
 }));
+vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/api/groceryAPI', () => ({ groceryAPI: { generateGroceryList: vi.fn() } }));
 
 // The real panel is a search box over a recipe list; this suite only needs a
@@ -728,5 +731,27 @@ describe('week selector', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe('MealPlanner recipe import', () => {
+    it('opens from the toolbar, saves, reloads the recipes and says so', async () => {
+        vi.mocked(recipesAPI.draftRecipe).mockResolvedValue(recipeDraft({ title: 'Toast', instructions: [draftStep(['Toast it.'])] }));
+        vi.mocked(ingredientsAPI.getIngredients).mockResolvedValue([]);
+        vi.mocked(recipesAPI.createRecipe).mockResolvedValue({ id: 9, title: 'Toast', lastAssigned: '2026-01-01', recipe_kind_id: 1 });
+        renderPlanner(undefined, [{ id: 1, name: 'veg', color: '#00ff00' }]);
+        await screen.findAllByText('Add Meal');
+
+        await userEvent.click(screen.getByRole('button', { name: 'Import recipe' }));
+        await userEvent.type(screen.getByRole('textbox'), 'Toast');
+        await userEvent.click(screen.getByRole('button', { name: 'Read recipe' }));
+        await userEvent.selectOptions(await screen.findByLabelText('Recipe kind'), 'veg');
+        getRecipes.mockClear();
+        await userEvent.click(screen.getByRole('button', { name: 'Save recipe' }));
+
+        expect(await screen.findByText('Saved “Toast”')).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        // Once for the duplicate-title check, once to reload the list.
+        expect(getRecipes).toHaveBeenCalledTimes(2);
     });
 });

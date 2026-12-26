@@ -5,8 +5,10 @@ import { ingredientLineUnitOptions } from '@/assets/constants';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { unitLabel } from '@/lib/format';
 import {
+    canConvert,
     chooseAmount,
     draftMeasures,
+    dropQualifier,
     editLine,
     extraQualifiers,
     ingredientText,
@@ -15,7 +17,8 @@ import {
     lineAnchor,
     lineName,
     ReviewLine,
-    ReviewState
+    ReviewState,
+    unmatchedReason
 } from '@/lib/recipeDraft';
 import type { Ingredient } from '@/types/MealPlanTypes';
 
@@ -42,7 +45,8 @@ const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: Rev
     const amountError = lineAmountError(line);
     const extras = extraQualifiers(line);
     const stored = ingredient && catalog.find(candidate => candidate.id === ingredient.id);
-    const hasDensity = Boolean(stored?.density && stored.massUnit && stored.volumeUnit);
+    const { unit: primaryUnit, alt } = line.draft;
+    const convertible = Boolean(stored && primaryUnit && alt?.unit && canConvert(stored, primaryUnit, alt.unit));
     const unusedAmount = line.useAlt ? measures.primary : measures.alt;
 
     return (
@@ -89,14 +93,32 @@ const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: Rev
                                 </button>
                             </div>
                             {extras.length > 0 && (
-                                <p className="mt-1 text-sm text-gray-300">
-                                    {`Also kept in the prep note: ${extras.join(', ')}`}
-                                </p>
+                                <>
+                                    <p className="mt-2 text-sm text-gray-300">Also kept in the prep note:</p>
+                                    <ul>
+                                        {extras.map(extra => (
+                                            <li key={extra} className="flex flex-wrap items-center gap-2 mt-1">
+                                                <span className="min-w-0">{extra}</span>
+                                                <button
+                                                    type="button"
+                                                    aria-label={`Remove ${extra}`}
+                                                    className={secondaryButtonClasses}
+                                                    onClick={() => update(state => dropQualifier(
+                                                        state, line.key, line.qualifiers.indexOf(extra), false, catalog))}
+                                                >
+                                                    Remove
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </>
                             )}
                         </>
                     ) : (
                         <>
-                            <p className="mb-3 text-sm">Not matched to one of your ingredients yet.</p>
+                            <p className="mb-3 text-sm">
+                                {unmatchedReason(review, line.key) ?? 'Not matched to one of your ingredients yet.'}
+                            </p>
                             <IngredientMatcher line={line} catalog={catalog} update={update} />
                         </>
                     )}
@@ -126,9 +148,7 @@ const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: Rev
                                 </label>
                             ))}
                             <p className="mb-2 text-sm text-gray-300">
-                                {hasDensity
-                                    ? `${unusedAmount} is not saved; the recipe can still convert to it.`
-                                    : `${unusedAmount} is not saved, and this ingredient has no density to convert to it.`}
+                                {`${unusedAmount} is not saved${convertible ? '; the recipe can still convert to it' : ''}.`}
                             </p>
                             <ConfirmToggle
                                 confirmed={line.amountConfirmed}
