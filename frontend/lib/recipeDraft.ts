@@ -65,8 +65,9 @@ export interface ReviewRef {
     whole: boolean;
     qty: string;
     unit: IngredientLineUnit | '';
-    // What the step itself said, when it gave an amount of its own.
+    // The amount the step itself gave, as the parser read it.
     source: { qty: number; unit: IngredientLineUnit } | null;
+    // What the step said, for the user: the source amount, or the whole words a link replaced.
     written: string | null;
     confirmed: boolean;
 }
@@ -81,6 +82,15 @@ export interface ReviewStep {
 
 export type FlagPlace = { kind: 'line' | 'step'; key: number } | { kind: 'recipe' };
 
+export interface UnlinkedMention {
+    mention: string;
+    lineKeys: number[];
+    // The warning gives only the ingredient's name, not the amount written before it.
+    nameOnly: boolean;
+    // The step has these words more than once, so which ones the warning means is unknown.
+    repeated: boolean;
+}
+
 /** A draft warning the user has to confirm. */
 export interface ReviewFlag {
     key: number;
@@ -90,7 +100,7 @@ export interface ReviewFlag {
     confirmed: boolean;
     // The words in the step the warning is about and the lines they could mean, when it is about
     // an amount that was left as plain text.
-    unlinked: { mention: string; lineKeys: number[]; nameOnly: boolean } | null;
+    unlinked: UnlinkedMention | null;
 }
 
 export interface ReviewState {
@@ -185,7 +195,7 @@ const placeOf = (path: string | null): FlagPlace => {
 const LINE_POINTER = /recipeIngredients\[(\d+)\](?= ')/g;
 
 // The two "kept as text" messages of docs/recipe-format.md §4.
-const unlinkedMention = ({ code, message }: DraftWarning): ReviewFlag['unlinked'] => {
+const unlinkedMention = ({ code, message }: DraftWarning): Omit<UnlinkedMention, 'repeated'> | null => {
     const match = code === 'REF_UNIT_MISMATCH'
         ? /^No line accepts the unit of '(.+?)'; it names (.*)$/s.exec(message)
         : code === 'REF_NAME_PARTIAL' ? /^Step names '(.+?)', which could be (.*)$/s.exec(message) : null;
@@ -251,13 +261,18 @@ export const startReview = (draft: RecipeDraft): ReviewState => {
     }]);
     const warned = draft.warnings
         .filter(warning => !LINE_STATE_CODES.has(warning.code))
-        .map((warning): Omit<ReviewFlag, 'key'> => ({
-            code: warning.code,
-            message: warning.message,
-            place: placeOf(warning.path),
-            confirmed: false,
-            unlinked: unlinkedMention(warning)
-        }));
+        .map((warning): Omit<ReviewFlag, 'key'> => {
+            const place = placeOf(warning.path);
+            const mention = unlinkedMention(warning);
+            const step = place.kind === 'step' ? steps.find(({ key }) => key === place.key) : undefined;
+            return {
+                code: warning.code,
+                message: warning.message,
+                place,
+                confirmed: false,
+                unlinked: mention && { ...mention, repeated: step !== undefined && findMentions(step, mention).length > 1 }
+            };
+        });
     return {
         draft,
         title: draft.title ?? '',
@@ -389,7 +404,12 @@ export const refAmountText = (ref: ReviewRef, line: ReviewLine): string => {
 const refWords = (ref: ReviewRef, line: ReviewLine): string => {
     const own = ref.whole ? parseAmount(line.qty) : parseAmount(ref.qty);
     const unit = ref.whole ? line.unit : ref.unit;
-    if (own === null || Number.isNaN(own)) return ref.written ?? lineName(line);
+    if (own === null || Number.isNaN(own)) {
+        // No usable amount now: fall back to what the step said, and always keep the name.
+        if (ref.whole) return lineName(line);
+        if (ref.source) return `${ref.source.qty}${unitLabel(ref.source.unit)} ${lineName(line)}`;
+        return ref.written ?? lineName(line);
+    }
     return `${own}${unitLabel(unit)} ${lineName(line)}`;
 };
 
@@ -485,33 +505,62 @@ export const appendRef = (state: ReviewState, stepKey: number, lineKey: number):
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// An amount as the parser reads one (docs/recipe-format.md §3), before a name.
-const UNIT_WORDS = 'kg|kilograms?|g|gr|grams?|lbs?|lbm|pounds?|ozm?|ounces?|fl\\.? oz|fluid ounces?|ml|millilit(?:er|re)s?'
-    + '|l|lit(?:er|re)s?|cc|cm3|cm³|cups?|c|tbsp|tbs|tbl|tablespoons?|tsp|teaspoons?|qt|quarts?|pt|pints?|gal|gallons?|x|ea|each';
-const AMOUNT_BEFORE = String.raw`(?:(?<![\d./])[\d½⅓⅔¼¾⅛](?:[\d\s./½⅓⅔¼¾⅛-]*[\d½⅓⅔¼¾⅛])?\s*(?:(?:${UNIT_WORDS})\.?\s+)?)?`;
+// An amount as the parser reads one before a name (backend `_QTY_PATTERN`, `_UNIT_PATTERN` and
+// `_build_ref_pattern`), up to the end of the text it is tried on.
+const FRACTIONS = '½⅓⅔¼¾⅛';
+const QTY = String.raw`(?:\d+[ \t]+\d+/\d+|\d+/\d+|\d+[${FRACTIONS}]|[${FRACTIONS}]|\d+\.\d+|\d+)`;
+const UNIT = String.raw`\s*(?:kg|kilograms?|g|gr|grams?|lbs?|lbm|pounds?|ozm?|ounces?|fl\.? oz|fluid ounces?|ml|cc|cm3|cm³`
+    + String.raw`|millilit(?:er|re)s?|l|lit(?:er|re)s?|cups?|c|tbsp|tbs|tbl|tablespoons?|tsp|teaspoons?|qt|quarts?`
+    + String.raw`|pt|pints?|gal|gallons?|x|ea|each)(?:\.(?=\s)|(?=\s))`;
+const RANGE_SEPARATOR = String.raw`(?:[ \t]*[-–][ \t]*|[ \t]+to[ \t]+)`;
+const AMOUNT_AT_END = new RegExp(`${QTY}(?:${UNIT})?(?:${RANGE_SEPARATOR}${QTY}(?:${UNIT})?)?\\s+$`, 'iu');
+// Text that ends like this runs on into the amount after it: "1" before "2 tbsp", "1 to " before "2 tbsp".
+const RUNS_ON = new RegExp(`(?:[\\p{L}\\p{N}_./]|\\d\\s|[\\d${FRACTIONS}](?:${UNIT})?${RANGE_SEPARATOR})$`, 'iu');
+// Longer than any real amount; it keeps the search of a long step linear.
+const AMOUNT_REACH = 60;
 
-// Where the flagged words are in the step's plain text; a flag that only has the name also takes
-// the amount written before it.
-const findMention = (
+type FoundMention = { segment: ReviewText; start: number; text: string };
+
+/**
+ * Where a step's plain text has the flagged words as a whole mention, with its amount; stops at two.
+ * "2 tbsp salt" is not found in "12 tbsp salt", nor "oil" in "boil" or, having no amount, in "oil pan".
+ */
+const findMentions = (
     step: ReviewStep,
-    { mention, nameOnly }: { mention: string; nameOnly: boolean }
-): { segment: ReviewText; start: number; text: string } | null => {
-    const pattern = new RegExp(`${nameOnly ? AMOUNT_BEFORE : ''}${escapeRegExp(mention)}(?![\\p{L}\\p{N}])`, 'iu');
+    { mention, nameOnly }: Pick<UnlinkedMention, 'mention' | 'nameOnly'>
+): FoundMention[] => {
+    const found: FoundMention[] = [];
+    const pattern = new RegExp(`${escapeRegExp(mention)}(?![\\p{L}\\p{N}_])`, 'giu');
     for (const segment of step.content) {
         if (segment.t !== 'text') continue;
-        const match = pattern.exec(segment.v);
-        if (match) return { segment, start: match.index, text: match[0] };
+        const textBefore = (end: number) => segment.v.slice(Math.max(0, end - AMOUNT_REACH), end);
+        for (const match of segment.v.matchAll(pattern)) {
+            const amount = nameOnly ? AMOUNT_AT_END.exec(textBefore(match.index))?.[0] : '';
+            if (amount === undefined) continue;
+            const start = match.index - amount.length;
+            if (RUNS_ON.test(textBefore(start))) continue;
+            found.push({ segment, start, text: amount + match[0] });
+            if (found.length > 1) return found;
+        }
     }
-    return null;
+    return found;
 };
 
-/** The lines a "kept as text" flag can still be linked to. */
-export const linkChoices = (state: ReviewState, flag: ReviewFlag): ReviewLine[] => {
+// The one place a flag's words are, or null when that is not certain: never a guess.
+const findOnlyMention = (step: ReviewStep, unlinked: UnlinkedMention): FoundMention | null => {
+    if (unlinked.repeated) return null;
+    const found = findMentions(step, unlinked);
+    return found.length === 1 ? found[0] : null;
+};
+
+/** The words a "kept as text" flag would link and the lines it can link them to, or null. */
+export const linkChoices = (state: ReviewState, flag: ReviewFlag): { text: string; lines: ReviewLine[] } | null => {
     const { place, unlinked } = flag;
-    if (!unlinked || place.kind !== 'step') return [];
+    if (!unlinked || place.kind !== 'step') return null;
     const step = state.steps.find(candidate => candidate.key === place.key);
-    if (!step || !findMention(step, unlinked)) return [];
-    return state.lines.filter(line => unlinked.lineKeys.includes(line.key));
+    const found = step && findOnlyMention(step, unlinked);
+    const lines = state.lines.filter(line => unlinked.lineKeys.includes(line.key));
+    return found && lines.length > 0 ? { text: found.text, lines } : null;
 };
 
 /** Replaces the flagged words with a ref to the line, whose amount the user then enters. */
@@ -521,7 +570,7 @@ export const linkMention = (state: ReviewState, flagKey: number, lineKey: number
     if (!flag?.unlinked || flag.place.kind !== 'step' || !line) return state;
     const stepKey = flag.place.key;
     const step = state.steps.find(candidate => candidate.key === stepKey);
-    const found = step && findMention(step, flag.unlinked);
+    const found = step && findOnlyMention(step, flag.unlinked);
     if (!step || !found) return state;
     const { segment, start, text } = found;
     const parts: ReviewSegment[] = [

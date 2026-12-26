@@ -10,6 +10,7 @@ import { recipesAPI } from '@/api/recipesAPI';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import {
+    catalogMatches,
     ingredientsToCreate,
     lineName,
     openItems,
@@ -22,7 +23,7 @@ import {
     TITLE_ANCHOR,
     toRecipeCreate
 } from '@/lib/recipeDraft';
-import type { Ingredient, RecipeKind } from '@/types/MealPlanTypes';
+import type { Ingredient, Recipe, RecipeKind } from '@/types/MealPlanTypes';
 
 import RecipeReview from './RecipeReview';
 import { iconButtonClasses, primaryButtonClasses, secondaryButtonClasses } from './reviewStyles';
@@ -34,6 +35,13 @@ const DUPLICATE_TITLE_DETAIL = 'Recipe already exists.';
 const DUPLICATE_TITLE_ERROR = 'You already have a recipe with this title. Give this one another title.';
 // Same cap as the backend's `rawText`.
 const MAX_TEXT_LENGTH = 50_000;
+
+// Shown while it is unknown whether a save that got no answer went through.
+const UNKNOWN_SAVE_ERROR = 'The connection dropped while saving, so the recipe may already be saved. '
+    + 'Press Save recipe again to check; it will not be saved twice.';
+const savedEarlierError = (title: string): string =>
+    `“${title}” was already saved when the connection dropped, without the changes made here since. `
+    + 'You can close this import and find it in your recipes.';
 
 // What the confirm dialog is asking about.
 type Pending = { kind: 'close' } | { kind: 'back' } | { kind: 'line' | 'step'; key: number };
@@ -63,6 +71,8 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
     const [error, setError] = useState<string | null>(null);
     const [titleError, setTitleError] = useState<string | null>(null);
     const [pending, setPending] = useState<Pending | null>(null);
+    // The last recipe sent whose answer never came: it may be in the database.
+    const unansweredRef = useRef<{ title: string; body: string; reported: boolean } | null>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
 
     // The Read button is gone once the review opens, so focus moves to its heading.
@@ -92,6 +102,13 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
             setError('Paste a recipe first.');
             return;
         }
+        // Counted in characters as the backend does, not in UTF-16 units.
+        const length = Array.from(text).length;
+        if (length > MAX_TEXT_LENGTH) {
+            setError(`This text is too long: ${length.toLocaleString('en-US')} characters, and the limit is `
+                + `${MAX_TEXT_LENGTH.toLocaleString('en-US')}. Paste only the recipe.`);
+            return;
+        }
         setError(null);
         setBusy(true);
         try {
@@ -118,23 +135,57 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
         setBusy(true);
         let current = review;
         let duplicate = false;
+        const title = current.title.trim();
+        const bodyOf = (state: ReviewState) => toRecipeCreate(state, dayjs().format('YYYY-MM-DD'));
+        // True when an unanswered save turns out to have worked, so nothing more may be sent.
+        const settleUnanswered = (recipes: Recipe[]): boolean => {
+            const sent = unansweredRef.current;
+            if (!sent || !recipes.some(recipe => recipe.title === sent.title)) return false;
+            if (ingredientsToCreate(current).length === 0 && JSON.stringify(bodyOf(current)) === sent.body) {
+                onSaved(sent.title);
+                return true;
+            }
+            // Edited since. A new title, once the user knows, means they want a second recipe.
+            if (sent.reported && title !== sent.title) return false;
+            sent.reported = true;
+            setError(savedEarlierError(sent.title));
+            return true;
+        };
         try {
-            // Checked first so a taken title is reported before any new ingredient is written; the
-            // backend's 409 still decides.
-            const title = current.title.trim();
-            const recipes = await recipesAPI.getRecipes();
+            // Read again on every try. A taken title is reported before any new ingredient is written
+            // (the backend's 409 still decides), and an ingredient whose creation got no answer is found.
+            const [recipes, known] = await Promise.all([recipesAPI.getRecipes(), ingredientsAPI.getIngredients()]);
+            if (settleUnanswered(recipes)) return;
             if (recipes.some(recipe => recipe.title === title)) {
                 duplicate = true;
                 return;
             }
+            setCatalog(known);
             for (const planned of ingredientsToCreate(current)) {
-                const created = await ingredientsAPI.createIngredient(planned);
+                const [existing] = catalogMatches(known, planned.name, planned.qualifiers ?? []);
+                const ingredient = existing ?? await ingredientsAPI.createIngredient(planned);
                 // Kept at once: if a later request fails, Save again must not create it twice.
-                current = recordCreated(current, planned, created);
+                current = recordCreated(current, planned, ingredient);
                 setReview(current);
-                setCatalog(known => [...known, created]);
+                if (!existing) setCatalog(rows => [...rows, ingredient]);
             }
-            await recipesAPI.createRecipe(toRecipeCreate(current, dayjs().format('YYYY-MM-DD')));
+            const body = bodyOf(current);
+            try {
+                await recipesAPI.createRecipe(body);
+            } catch (err) {
+                const refused = err instanceof APIError && err.status < 500;
+                if (refused) {
+                    // An earlier unanswered save can finish after the check above.
+                    if (err.status === 409 && unansweredRef.current && settleUnanswered(await recipesAPI.getRecipes())) return;
+                    throw err;
+                }
+                // No answer, or a server error that may come from the proxy: look instead of guessing.
+                unansweredRef.current = { title, body: JSON.stringify(body), reported: false };
+                const after = await recipesAPI.getRecipes().catch(() => null);
+                if (after === null) setError(UNKNOWN_SAVE_ERROR);
+                else if (!settleUnanswered(after)) throw err;
+                return;
+            }
             onSaved(title);
         } catch (err) {
             if (err instanceof APIError && err.status === 409 && err.message === DUPLICATE_TITLE_DETAIL) duplicate = true;
@@ -246,7 +297,6 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
                         id={textId}
                         autoFocus
                         className={`${inputClasses} flex-1 min-h-40 resize-none`}
-                        maxLength={MAX_TEXT_LENGTH}
                         disabled={busy}
                         value={text}
                         placeholder={'Pancakes\n\nIngredients\n2 cups flour\n1 tsp salt\n\nInstructions\nMix 2 cups flour and 1 tsp salt.'}

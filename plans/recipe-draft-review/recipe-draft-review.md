@@ -42,6 +42,8 @@ itself: saving is blocked until every kind of flag can be resolved.
 - **DD-5: nothing is written before Save.** A new Ingredient is planned in review and created on Save,
   just before the recipe, so an abandoned review leaves no stray catalog rows. A retry after a failed
   save reuses the ones already created.
+  A save that gets no answer is checked against the recipe list before anything is sent again, and the
+  catalog is read again before an ingredient is created.
 - **DD-6: duplicate title: rename.** The error shows beside the title. Offering to replace the existing
   recipe would overwrite it, and `PUT /recipe` cannot change lines or steps.
 - **DD-7: one Confirm per flag.** Unmatched and unread lines clear when they are fixed. "Next"
@@ -52,6 +54,8 @@ itself: saving is blocked until every kind of flag can be resolved.
 - **DD-10: qualifiers the picked ingredient lacks** move to the line's prep note, so nothing is lost.
 - **DD-11: a step amount no line accepts** (`REF_UNIT_MISMATCH`) can be linked, with an amount in the
   line's unit, or kept as words.
+  A link replaces only the warned words with their amount, found by the parser's own rules. When the
+  step has them more than once it is not offered, because the draft does not say which one is meant.
 - **DD-12: step editing** covers text, amounts, linking, unlinking and removing a step. Reordering and
   adding steps stay with F39.
 - **DD-13: closing with work in progress** asks first, in the shared `ConfirmDialog`.

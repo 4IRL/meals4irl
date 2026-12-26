@@ -55,7 +55,7 @@ test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
   await review.getByRole('button', { name: 'Create new ingredient' }).click()
   await review.getByRole('button', { name: 'Use new ingredient' }).click()
   // The step's tablespoons become an amount in the line's teaspoons.
-  await review.getByRole('button', { name: /^Link to salt/ }).click()
+  await review.getByRole('button', { name: /^Link “2 tbsp salt” to salt/ }).click()
   await review.getByLabel('Amount in this step (tsp)').fill('6')
   // Confirm what is left, one at a time: each press turns the button into "Confirmed".
   const confirm = review.getByRole('button', { name: /^(Confirm|Keep as words): /, pressed: false })

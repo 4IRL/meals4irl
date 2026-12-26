@@ -32,6 +32,7 @@ import {
 } from '@/lib/recipeDraft';
 import { draftLine, draftStep, recipeDraft } from '@/test-utils/recipeDraft';
 import type { Ingredient } from '@/types/MealPlanTypes';
+import type { RecipeDraft } from '@/types/RecipeDraftTypes';
 
 const TODAY = '2026-01-02';
 const FLOUR = draftLine({
@@ -168,13 +169,13 @@ describe('amounts a step wrote in another unit', () => {
     it('links the words to the line and waits for an amount in its unit', () => {
         const state = mismatch();
         const [flag] = state.flags;
-        expect(linkChoices(state, flag).map(line => line.key)).toEqual([1]);
+        expect(linkChoices(state, flag)).toMatchObject({ text: '2 tbsp salt', lines: [{ key: 1 }] });
         const linked = linkMention(state, flag.key, 1);
         const [ref] = refsOf(linked);
         expect(textOf(linked)).toBe('Add <ref> now.');
         expect(ref).toMatchObject({ lineKey: 1, unit: 'tsp', qty: '', written: '2 tbsp salt' });
         expect(openItems(linked)).toEqual([`import-ref-${ref.key}`]);
-        expect(linkChoices(linked, flag)).toEqual([]);
+        expect(linkChoices(linked, flag)).toBeNull();
         expect(textOf(unlinkRef(linked, ref.key))).toBe('Add 2 tbsp salt now.');
     });
 
@@ -186,7 +187,8 @@ describe('amounts a step wrote in another unit', () => {
     it.each([
         ['Add 2 tsp salt.', 'Add <ref>.', '2 tsp salt'],
         ['Add 1½ tsp salt.', 'Add <ref>.', '1½ tsp salt'],
-        ['Bake at 350F with salt.', 'Bake at 350F with <ref>.', 'salt']
+        ['Add 1 1/2 salt.', 'Add <ref>.', '1 1/2 salt'],
+        ['Add 1 to 2 fl. oz salt.', 'Add <ref>.', '1 to 2 fl. oz salt']
     ])('takes the amount written before an unclear name: %s', (text, result, written) => {
         const state = start(
             "Step names 'salt', which could be recipeIngredients[0] '2 eggs', recipeIngredients[1] '5 tsp salt'; kept as text.",
@@ -194,6 +196,103 @@ describe('amounts a step wrote in another unit', () => {
         const linked = linkMention(state, state.flags[0].key, 1);
         expect(textOf(linked)).toBe(result);
         expect(refsOf(linked)[0].written).toBe(written);
+    });
+});
+
+describe('linking changes exactly the flagged words, or nothing', () => {
+    // Steps and warnings as the parser writes them.
+    const OLIVE = draftLine({ raw: '2 tbsp olive oil', name: 'olive oil', qty: 2, unit: 'tbsp', ingredientId: 1 });
+    const CANOLA = draftLine({ raw: '1 cup canola oil', name: 'canola oil', qty: 1, unit: 'cup', ingredientId: 2 });
+    const oil = {
+        code: 'REF_NAME_PARTIAL' as const, path: 'instructions[0]',
+        message: "Step names 'oil', which could be recipeIngredients[0] '2 tbsp olive oil', recipeIngredients[1] '1 cup canola oil'; kept as text."
+    };
+    const salt = (mention: string) => ({
+        code: 'REF_UNIT_MISMATCH' as const, path: 'instructions[0]',
+        message: `No line accepts the unit of '${mention}'; it names recipeIngredients[0] '5 tsp salt'. Kept as text.`
+    });
+    const start = (text: string, recipeIngredients: RecipeDraft['recipeIngredients'], warnings: RecipeDraft['warnings']) =>
+        ready(startReview(recipeDraft({ recipeIngredients, instructions: [draftStep([text])], warnings })));
+    // Links flag `index` to the first line, enters the amount and returns the step as words.
+    const linkedText = (state: ReviewState, index: number, amount: string): string => {
+        const linked = linkMention(state, state.flags[index].key, 0);
+        return refsOf(linked).reduce((next, { key }) => unlinkRef(setRefAmount(next, key, amount), key), linked)
+            .steps[0].content.map(segment => (segment.t === 'text' ? segment.v : '')).join('');
+    };
+
+    it('does not take "oil" out of "boil"', () => {
+        const state = start('Bring to a boil, then add 1 tbsp oil.', [OLIVE, CANOLA], [oil]);
+        expect(linkChoices(state, state.flags[0])?.text).toBe('1 tbsp oil');
+        expect(linkedText(state, 0, '1')).toBe('Bring to a boil, then add 1tbsp olive oil.');
+    });
+
+    it('does not take a name that has no amount', () => {
+        const state = start('Heat the oil pan. Then add 1 tbsp oil.', [OLIVE, CANOLA], [oil]);
+        expect(linkedText(state, 0, '1')).toBe('Heat the oil pan. Then add 1tbsp olive oil.');
+        const bare = start('Heat the oil at 350F with oil.', [OLIVE, CANOLA], [oil]);
+        expect(linkMention(bare, bare.flags[0].key, 0)).toBe(bare);
+    });
+
+    it('does not take "2 tbsp salt" out of "12 tbsp salt"', () => {
+        const state = start('Add 12 tbsp salt to the water and 2 tbsp salt to the dough.', [SALT],
+            [salt('12 tbsp salt'), salt('2 tbsp salt')]);
+        const kept = confirmFlag(state, state.flags[0].key, true);
+        expect(linkedText(kept, 1, '6')).toBe('Add 12 tbsp salt to the water and 6tsp salt to the dough.');
+        expect(linkedText(state, 0, '36')).toBe('Add 36tsp salt to the water and 2 tbsp salt to the dough.');
+    });
+
+    it.each(['1 to 2 tbsp', '1-2 tbsp', '1 tbsp to 2 tbsp', '1.2 tbsp', '1/2 tbsp', '1 2 tbsp'])(
+        'does not take "2 tbsp salt" out of "%s salt"', amount => {
+            const state = start(`Add ${amount} salt.`, [SALT], [salt('2 tbsp salt')]);
+            expect(linkChoices(state, state.flags[0])).toBeNull();
+            expect(linkMention(state, state.flags[0].key, 0)).toBe(state);
+        });
+
+    it.each([
+        ['the same words', 'Add 2 tbsp salt, then 2 tbsp salt.', [SALT], [salt('2 tbsp salt'), salt('2 tbsp salt')]],
+        ['one name with two amounts', 'Add 1 tbsp oil, then 2 tbsp oil.', [OLIVE, CANOLA], [oil, oil]]
+    ])('refuses %s, even once an edit leaves only one', (_case, text, lines, warnings) => {
+        const state = start(text, lines, warnings);
+        const [segment] = state.steps[0].content;
+        const edited = setStepText(state, segment.key, text.replace(/, then.*/, '.'));
+        for (const current of [state, edited]) {
+            expect(current.flags[0].unlinked?.repeated).toBe(true);
+            expect(linkChoices(current, current.flags[0])).toBeNull();
+            expect(linkMention(current, current.flags[0].key, 0)).toBe(current);
+        }
+    });
+
+    it('refuses when an edit adds the same words again', () => {
+        const state = start('Add 2 tbsp salt.', [SALT], [salt('2 tbsp salt')]);
+        const edited = setStepText(state, state.steps[0].content[0].key, 'Add 2 tbsp salt. Add 2 tbsp salt.');
+        expect(linkMention(edited, edited.flags[0].key, 0)).toBe(edited);
+    });
+
+    it('looks through a step full of numbers quickly', () => {
+        const state = start(`${'1 '.repeat(12_000)}then add 1 tbsp oil.`, [OLIVE, CANOLA], [oil]);
+        const began = performance.now();
+        for (let call = 0; call < 20; call++) linkChoices(state, state.flags[0]);
+        // Quadratic scanning took about 0.6 s for each call.
+        expect(performance.now() - began).toBeLessThan(1000);
+    });
+});
+
+describe('words left behind by a step amount that was cleared', () => {
+    const flour = draftLine({ raw: '450g flour', name: 'flour', qty: 450, unit: 'g', ingredientId: 1 });
+    const cleared = () => {
+        const state = startReview(recipeDraft({
+            recipeIngredients: [flour], instructions: [draftStep(['Dust with ', { line: 0, qty: 30, unit: 'g' }, '.'])]
+        }));
+        return setRefAmount(state, refsOf(state)[0].key, '');
+    };
+
+    it('keep the ingredient name when kept as words', () => {
+        const state = cleared();
+        expect(textOf(unlinkRef(state, refsOf(state)[0].key))).toBe('Dust with 30g flour.');
+    });
+
+    it('keep it when the line is removed', () => {
+        expect(textOf(removeLine(cleared(), 0))).toBe('Dust with 30g flour.');
     });
 });
 

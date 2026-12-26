@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { APIError } from '@/api/baseAPI';
@@ -76,6 +76,24 @@ describe('pasting', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Could not read the recipe.');
         expect(screen.getByRole('textbox')).toHaveValue('Soup');
         expect(draftRecipe).toHaveBeenCalledWith('Soup');
+    });
+
+    it('says a text over the limit is too long instead of cutting it', async () => {
+        const user = userEvent.setup();
+        render(<ImportRecipe recipeKinds={KINDS} onClose={vi.fn()} onSaved={vi.fn()} />);
+        const box = screen.getByRole('textbox');
+        expect(box).not.toHaveAttribute('maxlength');
+        fireEvent.change(box, { target: { value: 'a'.repeat(50_001) } });
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        expect(screen.getByRole('alert')).toHaveTextContent('This text is too long: 50,001 characters, and the limit is 50,000.');
+        expect(draftRecipe).not.toHaveBeenCalled();
+        expect(box).toHaveValue('a'.repeat(50_001));
+
+        // The backend counts characters, so 50,000 emoji (100,000 UTF-16 units) are allowed.
+        draftRecipe.mockResolvedValue(CLEAN);
+        fireEvent.change(box, { target: { value: '🍞'.repeat(50_000) } });
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        expect(await screen.findByRole('heading', { name: 'Review recipe' })).toBeInTheDocument();
     });
 
     it('says so when no list was found', async () => {
@@ -248,6 +266,107 @@ describe('a title that is taken', () => {
         await user.click(saveButton());
         expect(await screen.findByRole('alert')).toHaveTextContent('You already have a recipe with this title.');
         expect(onSaved).not.toHaveBeenCalled();
+    });
+});
+
+describe('a save whose answer never arrives', () => {
+    const LOST = new TypeError('Failed to fetch');
+
+    it('is recognized at once when the recipe did get saved', async () => {
+        const { user, onSaved } = await renderReview(CLEAN);
+        await chooseKind(user);
+        createRecipe.mockRejectedValue(LOST);
+        getRecipes.mockResolvedValueOnce([]).mockResolvedValue([SAVED]);
+        await user.click(saveButton());
+        await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Flatbread'));
+        expect(createRecipe).toHaveBeenCalledTimes(1);
+    });
+
+    it('is recognized on the next try when the connection stays down, with no advice to rename', async () => {
+        const { user, onSaved } = await renderReview(CLEAN);
+        await chooseKind(user);
+        createRecipe.mockRejectedValue(LOST);
+        getRecipes.mockResolvedValueOnce([]).mockRejectedValueOnce(LOST).mockResolvedValue([SAVED]);
+        await user.click(saveButton());
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('the recipe may already be saved');
+        expect(alert).not.toHaveTextContent(/title/);
+        await user.click(saveButton());
+        await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Flatbread'));
+        expect(createRecipe).toHaveBeenCalledTimes(1);
+    });
+
+    it('can be retried when the recipe was not saved', async () => {
+        const { user, onSaved } = await renderReview(CLEAN);
+        await chooseKind(user);
+        createRecipe.mockRejectedValueOnce(LOST);
+        await user.click(saveButton());
+        expect(await screen.findByRole('alert')).toHaveTextContent('Your review is still here; try again.');
+        await user.click(saveButton());
+        await waitFor(() => expect(onSaved).toHaveBeenCalled());
+        expect(createRecipe).toHaveBeenCalledTimes(2);
+    });
+
+    it('says the earlier version is saved when the review was changed, even under a new title', async () => {
+        const { user, onSaved } = await renderReview(CLEAN);
+        await chooseKind(user);
+        createRecipe.mockRejectedValueOnce(LOST);
+        getRecipes.mockResolvedValueOnce([]).mockRejectedValueOnce(LOST).mockResolvedValue([SAVED]);
+        await user.click(saveButton());
+        await screen.findByRole('alert');
+        await user.type(screen.getByLabelText('Title'), ' 2');
+        await user.click(saveButton());
+        expect(await screen.findByRole('alert')).toHaveTextContent('“Flatbread” was already saved when the connection dropped');
+        expect(createRecipe).toHaveBeenCalledTimes(1);
+        expect(onSaved).not.toHaveBeenCalled();
+
+        // Knowing that, saving under the new title makes the second recipe the user asked for.
+        await user.click(saveButton());
+        await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Flatbread 2'));
+        expect(createRecipe).toHaveBeenCalledTimes(2);
+    });
+
+    it('is recognized when the first save finishes only during the retry (409)', async () => {
+        const { user, onSaved } = await renderReview(CLEAN);
+        await chooseKind(user);
+        createRecipe.mockRejectedValueOnce(LOST).mockRejectedValueOnce(new APIError('Recipe already exists.', 409));
+        getRecipes.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValue([SAVED]);
+        await user.click(saveButton());
+        await screen.findByRole('alert');
+        await user.click(saveButton());
+        await waitFor(() => expect(onSaved).toHaveBeenCalledWith('Flatbread'));
+    });
+
+    it('does not create an ingredient again when only its answer was lost', async () => {
+        const { user, onSaved } = await renderReview(recipeDraft({ title: 'Flatbread', recipeIngredients: [ZAATAR] }));
+        await chooseKind(user);
+        await user.click(screen.getByRole('button', { name: 'Create new ingredient' }));
+        await user.click(screen.getByRole('button', { name: 'Use new ingredient' }));
+        createIngredient.mockRejectedValue(LOST);
+        await user.click(saveButton());
+        await screen.findByRole('alert');
+        getIngredients.mockResolvedValue([...CATALOG, { id: 90, name: "za'atar", qualifiers: ['Sadaf'] }]);
+        await user.click(saveButton());
+        await waitFor(() => expect(onSaved).toHaveBeenCalled());
+        expect(createIngredient).toHaveBeenCalledTimes(1);
+        expect(createRecipe.mock.calls[0][0]).toMatchObject({ recipeIngredients: [{ ingredient_id: 90 }] });
+    });
+});
+
+describe('words a step repeats', () => {
+    it('offers no link and says why', async () => {
+        const warning = {
+            code: 'REF_UNIT_MISMATCH' as const, path: 'instructions[0]',
+            message: "No line accepts the unit of '2 tbsp salt'; it names recipeIngredients[0] '5 tsp salt'. Kept as text.",
+        };
+        await renderReview(recipeDraft({
+            recipeIngredients: [SALT],
+            instructions: [draftStep(['Add 2 tbsp salt, then 2 tbsp salt.']), draftStep(['Add 2 tbsp salt.'])],
+            warnings: [warning, warning, { ...warning, path: 'instructions[1]' }],
+        }));
+        expect(screen.getAllByText(/The step says this more than once/)).toHaveLength(2);
+        expect(screen.getAllByRole('button', { name: /^Link/ })).toHaveLength(1);
+        expect(screen.getByRole('button', { name: 'Link “2 tbsp salt” to salt' })).toBeInTheDocument();
     });
 });
 

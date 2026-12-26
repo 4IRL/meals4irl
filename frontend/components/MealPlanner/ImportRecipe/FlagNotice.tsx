@@ -17,22 +17,27 @@ const FlagNotice = ({ flag, review, update }: FlagNoticeProps) => {
     return (
         <div id={flagAnchor(flag.key)} tabIndex={-1} className={flag.confirmed ? settledItemClasses : openItemClasses}>
             <p className="mb-2 text-sm">{message}</p>
+            {flag.unlinked?.repeated && (
+                <p className="mb-2 text-sm">
+                    The step says this more than once, so it cannot be linked from here. Use Edit to change the step.
+                </p>
+            )}
             <div className="flex flex-wrap gap-2">
-                {choices.map(line => (
+                {choices?.lines.map(line => (
                     <button
                         key={line.key}
                         type="button"
                         className={secondaryButtonClasses}
                         onClick={() => update(state => linkMention(state, flag.key, line.key))}
                     >
-                        Link to {lineName(line)}
+                        {`Link “${choices.text}” to ${lineName(line)}`}
                     </button>
                 ))}
                 <ConfirmToggle
                     confirmed={flag.confirmed}
                     onChange={confirmed => update(state => confirmFlag(state, flag.key, confirmed))}
                     subject={message}
-                    label={choices.length > 0 ? 'Keep as words' : 'Confirm'}
+                    label={flag.unlinked ? 'Keep as words' : 'Confirm'}
                 />
             </div>
         </div>
