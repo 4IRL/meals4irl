@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X, Plus, Edit, ScanLine, ArchiveRestore } from 'lucide-react';
+import { X, Plus, Edit, ScanLine, ArchiveRestore, ShoppingCart } from 'lucide-react';
 
 import PantrySearchBar from "./PantrySearchBar";
 import EditPantryItemModal from "./EditPantryItemModal";
@@ -23,6 +23,14 @@ type PantryProps = {
 // room id as a string.
 const ALL_ROOMS = 'all';
 const UNASSIGNED = 'unassigned';
+
+// Shared by the header row and the item rows, so their columns line up from
+// `xl` up. Below it each item is a card: the cart button beside the name, details
+// and room lines, then the other buttons. Text wraps, never truncates (names differ at the end).
+const TABLE_COLUMNS = 'xl:grid-cols-[3rem_4rem_7rem_minmax(0,1fr)_10rem_6rem_11rem] xl:gap-x-4';
+
+const HEADER_BUTTON = 'bg-indigo-600 text-white px-3 py-2 min-h-12 text-sm rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center lg:px-4 lg:text-base';
+const ICON_BUTTON = 'min-h-12 min-w-12 shrink-0 p-2 rounded-lg transition-colors flex items-center justify-center disabled:opacity-50';
 
 const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [pantry, setPantry] = useState<PantryItem[]>([]);
@@ -248,14 +256,14 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     if (error) return <p>Error: {error}</p>;
 
     return (
-        <div className="h-full flex flex-col overflow-hidden">
+        <div className="h-full flex flex-col overflow-y-auto">
 
             {/* Search + room filter */}
-            <div className="flex gap-2 mb-6">
+            <div className="flex gap-2 mb-4 lg:mb-6">
                 <PantrySearchBar value={searchQuery} onChange={setSearchQuery} />
                 <select
                     aria-label="Filter by room"
-                    className="p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                    className="max-w-[45%] p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                     value={roomFilter}
                     onChange={event => setRoomFilter(event.target.value)}
                 >
@@ -270,12 +278,12 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             </div>
 
             {/* Header */}
-            <div className="flex justify-between items-center mb-6">
+            <div className="flex flex-col gap-3 mb-4 lg:flex-row lg:justify-between lg:items-center lg:mb-6">
                 <h2 className="text-xl font-bold">Pantry</h2>
 
-                <div className="flex justify-end space-x-2">
+                <div className="grid grid-cols-2 gap-2 lg:flex lg:justify-end">
                     <button
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                        className={HEADER_BUTTON}
                         onClick={() => setShowOutOfStock(!showOutOfStock)}
                     >
                         <input
@@ -288,7 +296,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                         Show Out of Stock
                     </button>
                     <button
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                        className={HEADER_BUTTON}
                         onClick={() => setShowArchived(!showArchived)}
                     >
                         <input
@@ -301,14 +309,14 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                         Show archived
                     </button>
                     <button
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                        className={HEADER_BUTTON}
                         onClick={() => setItemModalMode('scan')}
                     >
                         <ScanLine size={18} className="mr-2" />
                         Scan Item
                     </button>
                     <button
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                        className={HEADER_BUTTON}
                         onClick={() => setItemModalMode('manual')}
                     >
                         <Plus size={18} className="mr-2" />
@@ -343,9 +351,10 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
             )}
 
             {/* Pantry Items */}
-            <div className="bg-gray-800 rounded-lg p-4 mb-4">
-                <div className="flex-grow ">
-                    <div className="grid grid-cols-6 font-medium text-gray-300 pb-2 border-b border-gray-700">
+            <div className="bg-gray-800 rounded-lg p-4 mb-4 min-h-64 flex flex-col">
+                <div className="min-h-0 flex flex-col">
+                    <div className={`hidden xl:grid ${TABLE_COLUMNS} font-medium text-gray-300 pb-2 border-b border-gray-700`}>
+                        <div><span className="sr-only">Grocery list</span></div>
                         <div>Quantity</div>
                         <div>Container Size</div>
                         <div>Item</div>
@@ -354,7 +363,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                         <div className="text-right">Actions</div>
                     </div>
 
-                    <div className="overflow-y-auto h-100">
+                    <div className="min-h-0 overflow-y-auto">
                         {/* Keyed by row id: one Product can have several pantry
                             rows (one per room, or added again by the scan flow). */}
                         {filteredPantryItems.map(item => {
@@ -362,29 +371,40 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                             return (
                                 <div
                                     key={item.id}
-                                    className={`grid grid-cols-6 items-center${archived ? ' text-gray-500' : ''}`}
+                                    className={`grid grid-cols-[3rem_auto_auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1 items-baseline py-3 border-b border-gray-700 last:border-b-0 text-sm xl:items-center xl:py-2 xl:text-base ${TABLE_COLUMNS}${archived ? ' text-gray-500' : ''}`}
                                 >
-                                    <div>
-                                        {!archived && (
+                                    {/* Always rendered, so the text lines up on rows without the button. */}
+                                    <div className="order-first row-span-2 self-center xl:order-none xl:row-span-1">
+                                        {!archived && listedProductIds !== null && !listedProductIds.has(item.product_id) && (
                                             <button
-                                                aria-label="Edit item"
-                                                className="p-2 m-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
-                                                onClick={() => setEditItem(item)}
+                                                aria-label={`Add to Grocery List: ${item.product.name}`}
+                                                title="Add to Grocery List"
+                                                className={`${ICON_BUTTON} bg-indigo-600 text-white hover:bg-indigo-700`}
+                                                disabled={actionBusy}
+                                                onClick={() => addToGroceryList(item)}
                                             >
-                                                <Edit size={16} />
+                                                <ShoppingCart size={18} />
                                             </button>
                                         )}
-                                        {formatQty(item.qty)}x
                                     </div>
+                                    <div>{formatQty(item.qty)}x</div>
                                     <div>{formatQtyUnit(item.product.containerSize, item.product.containerUnit)}</div>
-                                    <div className="font-medium">{item.product.name}</div>
-                                    <div>{getRoomPath(rooms, item.room_id) ?? '—'}</div>
-                                    <div>{item.qty > 0 ? new Date(item.lastStocked).toLocaleDateString() : ""}
+                                    <div className="order-first col-span-4 min-w-0 break-words text-base font-medium xl:order-none xl:col-span-1">{item.product.name}</div>
+                                    <div className={`order-1 col-start-2 col-span-4 min-w-0 break-words xl:order-none xl:col-start-auto xl:col-span-1${item.room_id == null ? ' hidden xl:block' : ''}`}>
+                                        {getRoomPath(rooms, item.room_id) ?? '—'}
                                     </div>
-                                    <div className="flex justify-end space-x-2">
+                                    <div className="col-span-2 text-right xl:col-span-1 xl:text-left">
+                                        {item.qty > 0 && (
+                                            <>
+                                                <span className="xl:hidden">Stocked </span>
+                                                {new Date(item.lastStocked).toLocaleDateString()}
+                                            </>
+                                        )}
+                                    </div>
+                                    <div className="order-2 col-span-full flex justify-end gap-2 mt-1 xl:order-none xl:col-span-1 xl:mt-0">
                                         {archived ? (
                                             <button
-                                                className="bg-gray-700 text-white px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors flex items-center disabled:opacity-50"
+                                                className="bg-gray-700 text-white px-4 py-2 min-h-12 rounded-lg hover:bg-gray-600 transition-colors flex items-center disabled:opacity-50"
                                                 disabled={actionBusy}
                                                 onClick={() => restoreItem(item)}
                                             >
@@ -393,22 +413,18 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                             </button>
                                         ) : (
                                             <>
-                                                {listedProductIds !== null && !listedProductIds.has(item.product_id) && (
-                                                    <button
-                                                        className="bg-indigo-600 text-white px-4 py-2 min-h-12 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
-                                                        disabled={actionBusy}
-                                                        aria-label={`Add to Grocery List: ${item.product.name}`}
-                                                        onClick={() => addToGroceryList(item)}
-                                                    >
-                                                        <Plus size={16} className="mr-2" />
-                                                        Add to Grocery List
-                                                    </button>
-                                                )}
+                                                <button
+                                                    aria-label="Edit item"
+                                                    className={`${ICON_BUTTON} bg-gray-700 hover:bg-gray-600`}
+                                                    onClick={() => setEditItem(item)}
+                                                >
+                                                    <Edit size={16} />
+                                                </button>
                                                 {!item.product.barcode && (
                                                     <button
                                                         aria-label={`Attach barcode: ${item.product.name}`}
                                                         title="Scan a barcode for this product"
-                                                        className="p-2 min-h-12 min-w-12 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors flex items-center justify-center disabled:opacity-50"
+                                                        className={`${ICON_BUTTON} bg-gray-700 hover:bg-gray-600`}
                                                         disabled={actionBusy}
                                                         onClick={() => setBarcodeItem(item)}
                                                     >
@@ -418,7 +434,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                                 <button
                                                     aria-label="Archive item"
                                                     title="Archive (soft-delete) this item"
-                                                    className="p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
+                                                    className={`${ICON_BUTTON} bg-red-500 hover:bg-red-600`}
                                                     disabled={actionBusy}
                                                     onClick={() => archiveItem(item)}
                                                 >

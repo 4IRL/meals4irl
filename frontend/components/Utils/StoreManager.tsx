@@ -136,7 +136,7 @@ const StoreManager = () => {
                         onChange={event => setNewStoreColor(event.target.value)}
                     />
                     <button
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
+                        className="bg-indigo-600 text-white px-4 py-2 min-h-12 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
                         disabled={!newStoreName.trim() || saving}
                         onClick={() => void handleCreate()}
                     >
@@ -164,7 +164,7 @@ const StoreManager = () => {
                                         <input
                                             type="text"
                                             aria-label="Store name"
-                                            className="flex-1 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
+                                            className="flex-1 min-w-0 p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                                             value={editName}
                                             onChange={event => setEditName(event.target.value)}
                                             onKeyDown={event => {
@@ -182,7 +182,7 @@ const StoreManager = () => {
                                         />
                                         <button
                                             aria-label="Save store"
-                                            className="p-2 bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                                            className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
                                             disabled={saving || !editName.trim()}
                                             onClick={() => void handleEditSubmit(store.id)}
                                         >
@@ -190,7 +190,7 @@ const StoreManager = () => {
                                         </button>
                                         <button
                                             aria-label="Cancel edit"
-                                            className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
+                                            className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
                                             onClick={() => setEditingId(null)}
                                         >
                                             <X size={16} />
@@ -198,11 +198,11 @@ const StoreManager = () => {
                                     </>
                                 ) : isConfirmingDelete ? (
                                     <>
-                                        <span className="flex-1 text-sm text-amber-500">
+                                        <span className="flex-1 min-w-0 break-words text-sm text-amber-500">
                                             Delete "{store.name}"?
                                         </span>
                                         <button
-                                            className="bg-red-500 text-white px-3 py-2 rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
+                                            className="bg-red-500 text-white px-3 py-2 min-h-12 min-w-12 rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
                                             disabled={saving}
                                             onClick={() => void handleDeleteConfirm(store.id)}
                                         >
@@ -210,7 +210,7 @@ const StoreManager = () => {
                                         </button>
                                         <button
                                             aria-label="Cancel delete"
-                                            className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
+                                            className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
                                             onClick={() => setConfirmDeleteId(null)}
                                         >
                                             <X size={16} />
@@ -224,11 +224,11 @@ const StoreManager = () => {
                                             className="w-4 h-4 rounded-full border border-gray-600 shrink-0"
                                             style={{ backgroundColor: store.color }}
                                         />
-                                        <span className="flex-1 font-medium">{store.name}</span>
+                                        <span className="flex-1 min-w-0 break-words font-medium">{store.name}</span>
                                         <button
                                             aria-label={`Edit ${store.name}`}
                                             title="Edit"
-                                            className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50"
+                                            className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-50"
                                             disabled={saving}
                                             onClick={() => handleEditStart(store)}
                                         >
@@ -237,7 +237,7 @@ const StoreManager = () => {
                                         <button
                                             aria-label={`Delete ${store.name}`}
                                             title="Delete"
-                                            className="p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
+                                            className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors disabled:opacity-50"
                                             disabled={saving}
                                             onClick={() => handleDeleteRequest(store.id)}
                                         >

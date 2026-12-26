@@ -7,7 +7,7 @@ type PantrySearchBarProps = {
 
 function PantrySearchBar({ value, onChange }: PantrySearchBarProps) {
     return (
-        <div className="relative flex-grow">
+        <div className="relative flex-grow min-w-0">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                 <Utensils size={18} className="text-gray-400" />
             </div>
