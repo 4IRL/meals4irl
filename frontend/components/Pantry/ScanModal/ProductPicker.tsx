@@ -73,7 +73,7 @@ const ProductPicker = ({
                         <li key={product.id}>
                             <button
                                 type="button"
-                                className="w-full min-h-12 text-left py-2 px-1 hover:bg-gray-700 rounded disabled:opacity-50"
+                                className="w-full min-h-12 text-left [overflow-wrap:anywhere] py-2 px-1 hover:bg-gray-700 rounded disabled:opacity-50"
                                 disabled={disabled}
                                 onClick={() => onPick(product)}
                             >

@@ -24,21 +24,21 @@ const MealPlanCell = ({ handleCellClick, dateWeekStartsWith, dayOffset, mealOfDa
     if (recipe && recipeKindColor) {
         return (
             <div
-                className={`w-full h-full rounded-lg flex items-center justify-center cursor-pointer text-white`}
+                className={`w-full h-full min-h-12 p-1 rounded-lg flex items-center justify-center cursor-pointer text-white`}
                 style={{ backgroundColor: `${recipeKindColor}` }}
                 onClick={() => handleCellClick(cellDate, mealOfDay, recipe, recipeKindColor)}
             >
-                <p className="text-md font-medium">{recipeTitle}</p>
+                <p className="min-w-0 text-center text-xs font-medium [overflow-wrap:anywhere] sm:text-base">{recipeTitle}</p>
             </div>
         );
     }
 
     return (
         <div
-            className="bg-gray-700 w-full h-full rounded-lg flex items-center justify-center text-gray-300 cursor-pointer hover:bg-gray-600 transition-colors"
+            className="bg-gray-700 w-full h-full min-h-12 p-1 rounded-lg flex items-center justify-center text-gray-300 cursor-pointer hover:bg-gray-600 transition-colors"
             onClick={() => handleCellClick(cellDate, mealOfDay)}
         >
-            <p className="text-md font-medium">Add Meal</p>
+            <p className="min-w-0 text-center text-xs font-medium [overflow-wrap:anywhere] sm:text-base">Add Meal</p>
         </div>
     );
 }

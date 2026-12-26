@@ -11,7 +11,12 @@ function MealSelectionPanelHeader({ showMealSelectionPanel, dayOfWeek, mealOfDay
         <div className="block">
             <div id="mealSelectionPanelHeader" className="flex justify-between items-center">
                 <h2 className="text-xl font-bold">Select a Meal for</h2>
-                <button onClick={() => showMealSelectionPanel(false)} className="p-2 rounded-full hover:bg-gray-700">
+                <button
+                    type="button"
+                    aria-label="Close"
+                    onClick={() => showMealSelectionPanel(false)}
+                    className="shrink-0 min-h-12 min-w-12 flex items-center justify-center p-2 rounded-full hover:bg-gray-700"
+                >
                     <X size={24} />
                 </button>
             </div>

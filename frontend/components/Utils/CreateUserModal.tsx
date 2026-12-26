@@ -65,9 +65,9 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
         }
     };
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-20">
+        <div className="fixed inset-0 p-4 bg-black/75 flex items-center justify-center z-20">
             <form
-                className="bg-gray-800 rounded-lg p-6 w-full max-w-md border border-gray-700"
+                className="bg-gray-800 rounded-lg p-4 sm:p-6 w-full max-w-md border border-gray-700 max-h-full overflow-y-auto"
                 onSubmit={handleSubmit}
             >
 
@@ -77,7 +77,7 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
                     <button
                         type="button"
                         aria-label="Close"
-                        className="p-2 rounded-full hover:bg-gray-700"
+                        className="shrink-0 min-h-12 min-w-12 flex items-center justify-center p-2 rounded-full hover:bg-gray-700"
                         onClick={handleCancel}
                     >
                         <X size={20} />
@@ -102,7 +102,7 @@ const CreateUserModal = ({setShowCreateUserModal}: CreateUserModalProps) => {
                 <div className="flex justify-end">
                     <button
                         type="button"
-                        className="bg-gray-600 text-white px-4 py-2 rounded-lg mr-2 hover:bg-gray-500 transition-colors"
+                        className="min-h-12 bg-gray-600 text-white px-4 py-2 rounded-lg mr-2 hover:bg-gray-500 transition-colors"
                         onClick={handleCancel}
                     >
                         Cancel

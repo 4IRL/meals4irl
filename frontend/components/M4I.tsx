@@ -76,7 +76,7 @@ const Meals4IRL: React.FC = () => {
     };
 
     return (
-        <div className="flex flex-col h-screen bg-gray-900 text-white">
+        <div className="flex flex-col h-dvh bg-gray-900 text-white">
             {/* Tabs */}
             <NavBar view={activeTab} onClick={setActiveTab} />
 

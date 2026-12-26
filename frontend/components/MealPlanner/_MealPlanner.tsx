@@ -184,28 +184,28 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     };
 
     return (
-        <div id="mealPlanContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
+        <div id="mealPlanContainer" className="flex flex-col h-full w-full overflow-y-auto sm:p-6 lg:overflow-visible bg-gray-900 text-white">
             {/* Rendered above the grid rather than inside it: the meal plans may have
                 loaded fine, and the recipe list also feeds the selection panel. */}
             {recipesError && (
                 <div className="flex items-center justify-center gap-4 mb-4 text-center">
-                    <p role="alert" className="text-red-500">
+                    <p role="alert" className="min-w-0 text-red-500 [overflow-wrap:anywhere]">
                         {`Couldn't load recipes: ${recipesError}`}
                     </p>
                     {/* aria-label distinguishes this from the grid's own meal-plan Retry
                         button: both can be on screen at once when the backend is down. */}
-                    <button type="button" className="underline" onClick={boundFetchRecipes} aria-label="Retry loading recipes">
+                    <button type="button" className="min-h-12 shrink-0 underline" onClick={boundFetchRecipes} aria-label="Retry loading recipes">
                         Retry
                     </button>
                 </div>
             )}
             <div className="flex flex-wrap items-center gap-4 mb-4">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <button
                         type="button"
                         aria-label="Previous week"
                         onClick={week.previous}
-                        className="min-h-12 min-w-12 flex items-center justify-center rounded-lg hover:bg-gray-700"
+                        className="min-h-12 min-w-12 p-2 flex items-center justify-center rounded-lg hover:bg-gray-700"
                     >
                         <ChevronLeft size={20} aria-hidden="true" />
                     </button>
@@ -216,7 +216,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                         aria-label="Next week"
                         onClick={week.next}
                         ref={nextWeekButtonRef}
-                        className="min-h-12 min-w-12 flex items-center justify-center rounded-lg hover:bg-gray-700"
+                        className="min-h-12 min-w-12 p-2 flex items-center justify-center rounded-lg hover:bg-gray-700"
                     >
                         <ChevronRight size={20} aria-hidden="true" />
                     </button>
@@ -226,7 +226,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                             ref={setThisWeekButton}
                             // The button hides once the week resets, so focus moves to the next arrow.
                             onClick={() => { week.reset(); nextWeekButtonRef.current?.focus(); }}
-                            className="min-h-12 min-w-12 px-4 rounded-lg border border-gray-600 hover:bg-gray-700"
+                            className="min-h-12 min-w-12 px-3 whitespace-nowrap rounded-lg border border-gray-600 hover:bg-gray-700"
                         >
                             This week
                         </button>
@@ -243,7 +243,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     {generating ? 'Generating…' : 'Generate grocery list'}
                 </button>
                 {generateError && (
-                    <p role="alert" className="text-red-500">
+                    <p role="alert" className="min-w-0 text-red-500 [overflow-wrap:anywhere]">
                         {`Couldn't generate the grocery list: ${generateError}`}
                     </p>
                 )}

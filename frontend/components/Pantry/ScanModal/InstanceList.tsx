@@ -72,8 +72,8 @@ const InstanceRow = ({ item, product, rooms, saving, onCommitQty }: InstanceRowP
     const step = (delta: number) => setQtyText(formatQty(Math.max(0, parsedQty + delta)));
 
     return (
-        <div className="flex items-center justify-between py-3 border-b border-gray-700 last:border-b-0">
-            <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 py-3 border-b border-gray-700 last:border-b-0">
+            <div className="flex-1 min-w-48 [overflow-wrap:anywhere]">
                 <p className="font-medium">{product.name}</p>
                 <p className="text-sm text-gray-400">
                     {formatQtyUnit(product.containerSize, product.containerUnit)}
@@ -81,10 +81,10 @@ const InstanceRow = ({ item, product, rooms, saving, onCommitQty }: InstanceRowP
                     {` · ${roomName(rooms, item.room_id)}`}
                 </p>
             </div>
-            <div className="flex items-center space-x-1">
+            <div className="flex items-center gap-1 ml-auto">
                 <button
                     aria-label="Decrease quantity"
-                    className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
+                    className="min-h-12 min-w-12 flex items-center justify-center p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
                     onClick={() => step(-1)}
                 >
                     <Minus size={16} />
@@ -100,7 +100,7 @@ const InstanceRow = ({ item, product, rooms, saving, onCommitQty }: InstanceRowP
                 />
                 <button
                     aria-label="Increase quantity"
-                    className="p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
+                    className="min-h-12 min-w-12 flex items-center justify-center p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors"
                     onClick={() => step(1)}
                 >
                     <Plus size={16} />
@@ -108,7 +108,7 @@ const InstanceRow = ({ item, product, rooms, saving, onCommitQty }: InstanceRowP
                 {dirty && (
                     <button
                         aria-label="Save quantity"
-                        className="p-2 bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                        className="min-h-12 min-w-12 flex items-center justify-center p-2 bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
                         disabled={saving}
                         onClick={() => onCommitQty(item, parsedQty)}
                     >
@@ -191,9 +191,9 @@ const InstanceList = ({
                     {archivedInstances.map(item => (
                         <div
                             key={item.id}
-                            className="flex items-center justify-between py-3 border-b border-gray-700 last:border-b-0"
+                            className="flex flex-wrap items-center justify-between gap-2 py-3 border-b border-gray-700 last:border-b-0"
                         >
-                            <div>
+                            <div className="flex-1 min-w-48 [overflow-wrap:anywhere]">
                                 <p className="font-medium">{product.name}</p>
                                 <p className="text-sm text-gray-400">
                                     {formatQtyUnit(product.containerSize, product.containerUnit)}
@@ -202,7 +202,7 @@ const InstanceList = ({
                                 </p>
                             </div>
                             <button
-                                className="bg-gray-700 text-white px-3 py-2 rounded-lg hover:bg-gray-600 transition-colors flex items-center disabled:opacity-50"
+                                className="ml-auto min-h-12 bg-gray-700 text-white px-3 py-2 rounded-lg hover:bg-gray-600 transition-colors flex items-center disabled:opacity-50"
                                 disabled={saving}
                                 onClick={() => onRestore(item)}
                             >
@@ -216,7 +216,7 @@ const InstanceList = ({
 
             {showAddForm ? (
                 <div className="mt-4 bg-gray-700/50 rounded-lg p-4">
-                    <p className="font-medium mb-3">
+                    <p className="font-medium mb-3 [overflow-wrap:anywhere]">
                         Add another {formatQtyUnit(product.containerSize, product.containerUnit)} {product.name}
                     </p>
                     <div className="flex flex-wrap gap-4 mb-4">
@@ -268,13 +268,13 @@ const InstanceList = ({
                     {addError && <p className="text-red-500 text-sm mb-3">{addError}</p>}
                     <div className="flex justify-end">
                         <button
-                            className="bg-gray-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-gray-500 transition-colors"
+                            className="min-h-12 bg-gray-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-gray-500 transition-colors"
                             onClick={() => setShowAddForm(false)}
                         >
                             Cancel
                         </button>
                         <button
-                            className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                            className="min-h-12 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
                             disabled={saving}
                             onClick={handleAdd}
                         >
@@ -285,7 +285,7 @@ const InstanceList = ({
             ) : (
                 <div className="mt-4">
                     <button
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
+                        className="min-h-12 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
                         onClick={() => setShowAddForm(true)}
                     >
                         <Plus size={16} className="mr-2" />
