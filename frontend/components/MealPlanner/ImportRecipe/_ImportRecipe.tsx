@@ -195,7 +195,9 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
 
             {review ? (
                 <>
-                    <div className="flex-1 overflow-y-auto p-4">
+                    {/* relative: the visually hidden labels are absolute, and must scroll with this pane
+                        rather than stretch the dialog behind it. */}
+                    <div className="relative flex-1 overflow-y-auto p-4">
                         <fieldset disabled={busy} className="mx-auto max-w-2xl min-w-0">
                             <RecipeReview
                                 review={review}

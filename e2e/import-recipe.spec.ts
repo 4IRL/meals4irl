@@ -36,6 +36,10 @@ test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
   await expect(review.getByRole('button', { name: 'Save recipe' })).toBeDisabled()
   await expectCleanLayout(page, 'Import recipe: review')
 
+  // Only the list scrolls: the header and the Save bar stay put when a jump reaches the end.
+  await review.getByRole('textbox', { name: 'Notes' }).evaluate(element => element.scrollIntoView())
+  await expect(review.getByRole('heading', { name: 'Review recipe' })).toBeInViewport({ ratio: 1 })
+
   // Buttons are at least 48 px high, except the picker's own small icon.
   const small = await review.locator('button:not(.MuiAutocomplete-popupIndicator)').evaluateAll(buttons =>
     buttons
