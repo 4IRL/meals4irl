@@ -28,12 +28,8 @@ from models.recipe_instruction import RecipeInstruction, RecipeInstructionPublic
 from models.recipe_instruction_segments import RefSegmentCreate
 from routers._utils import apply_update, is_fk_violation
 from services.canonical_recipe import render_canonical
-from services.recipe_draft import (
-    RecipeDraftRequest,
-    RecipeDraftResponse,
-    load_catalog,
-    parse_recipe_draft,
-)
+from services.ingest import extract_draft
+from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, load_catalog
 
 logger = logging.getLogger("uvicorn")
 
@@ -151,13 +147,13 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
 def draft_recipe(*, session: Session = Depends(get_session), request: RecipeDraftRequest) -> RecipeDraftResponse:
     """Parse a free-form recipe text into an F23 recipe draft.
 
-    Deterministic parser + catalog identification: the `Ingredient` catalog is
-    read once (id, name, qualifiers) and `services.recipe_draft` identifies
-    each line against it, filling `ingredientId` on an exact unique match (rule
-    12, DD-2). The draft format is specified in `docs/recipe-format.md`.
+    Goes through the extractor seam (`services.ingest`), whose text adapter is
+    the deterministic parser. The `Ingredient` catalog is read once (id, name,
+    qualifiers) and each line is identified against it, filling `ingredientId`
+    on an exact unique match (rule 12, DD-2). The draft format is specified in `docs/recipe-format.md`.
     Read-only DB access, no writes.
     """
-    return parse_recipe_draft(request.rawText, load_catalog(session))
+    return extract_draft("text", request.rawText, load_catalog(session))
 
 
 @router.post("/recipe", response_model=RecipePublicFull)

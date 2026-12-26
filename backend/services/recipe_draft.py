@@ -14,7 +14,7 @@ warning messages only, and `_MAX_WARNINGS` caps the warnings list.
 
 import math
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from enum import Enum
 from typing import Annotated, Literal, NamedTuple
 from urllib.parse import urlsplit
@@ -1258,33 +1258,22 @@ class _CatalogIndex:
 # --- The parser -------------------------------------------------------------------
 
 
-def parse_recipe_draft(raw_text: str, catalog: Sequence[CatalogEntry] | None = None) -> RecipeDraftResponse:
-    """Parse a free-form recipe text into a draft (`docs/recipe-format.md`).
+# One content line with its group: `(groupIndex, groupTitle, line)`, as `_group_blocks` yields it.
+GroupedLine = tuple[int, str | None, str]
 
-    Pure and total: it never raises and never touches the database. Content it
-    cannot normalize is kept and flagged in `warnings`, never dropped (rule 11).
-    With a `catalog` (the route passes `load_catalog(session)`), each parsed
-    line is identified against it (rule 12); `None` skips identification.
-    """
+
+def _read_lines_and_steps(
+    ingredients: Iterable[GroupedLine],
+    steps: Iterable[GroupedLine],
+    catalog: Sequence[CatalogEntry] | None,
+    warnings: _Warnings,
+) -> tuple[list[DraftIngredientLine], list[DraftInstruction]]:
+    """The line grammar (rules 7-8), catalog identification (rule 12) and ref recovery (rule 9)."""
     catalog_index = None if catalog is None else _CatalogIndex(catalog)
-    lines = [line.rstrip() for line in raw_text.split("\n")]
-    pre_header, sections = _split_sections(lines)
-    warnings = _Warnings()
-    sources = _Sources()
-
-    title, pre_header_notes = _parse_pre_header(pre_header, sources)
-    if pre_header_notes:
-        warnings.add(
-            draftWarningCodeEnum.PRE_HEADER_TEXT,
-            "Text before the first section header was added to notes.",
-            "notes",
-        )
-    notes_lines = _parse_notes(pre_header_notes + sections["notes"], sources, warnings)
-
     ingredient_lines: list[DraftIngredientLine] = []
     ref_lines: list[DraftIngredientLine] = []
     written_measures: list[_Written] = []
-    for group_index, group_title, line in _group_blocks(sections["ingredients"], ingredients=True):
+    for group_index, group_title, line in ingredients:
         index = len(ingredient_lines)
         path = f"recipeIngredients[{index}]"
         result = _parse_ingredient_line_written(line)
@@ -1327,7 +1316,7 @@ def parse_recipe_draft(raw_text: str, catalog: Sequence[CatalogEntry] | None = N
 
     context = _RefContext(ref_lines, written_measures, warnings)
     instructions: list[DraftInstruction] = []
-    for group_index, group_title, line in _group_blocks(sections["instructions"], ingredients=False):
+    for group_index, group_title, line in steps:
         step_text = _STEP_PREFIX_RE.sub("", line.strip(), count=1) or line.strip()
         instructions.append(
             DraftInstruction(
@@ -1337,6 +1326,62 @@ def parse_recipe_draft(raw_text: str, catalog: Sequence[CatalogEntry] | None = N
                 groupTitle=group_title,
             )
         )
+
+    return ingredient_lines, instructions
+
+
+def draft_from_lines(
+    ingredients: Iterable[GroupedLine],
+    steps: Iterable[GroupedLine],
+    catalog: Sequence[CatalogEntry] | None = None,
+    *,
+    title: str | None = None,
+    notes: str | None = None,
+    sources: Iterable[DraftSource] = (),
+) -> RecipeDraftResponse:
+    """A draft from ingredient lines and steps a source adapter has already told apart
+    (`docs/recipe-format.md` §7), read exactly as pasted text is: same line grammar, catalog
+    identification, ref recovery and warnings. Lines must be non-blank."""
+    warnings = _Warnings()
+    ingredient_lines, instructions = _read_lines_and_steps(ingredients, steps, catalog, warnings)
+    return RecipeDraftResponse(
+        title=title,
+        notes=notes,
+        sources=list(sources),
+        recipeIngredients=ingredient_lines,
+        instructions=instructions,
+        warnings=warnings.items,
+    )
+
+
+def parse_recipe_draft(raw_text: str, catalog: Sequence[CatalogEntry] | None = None) -> RecipeDraftResponse:
+    """Parse a free-form recipe text into a draft (`docs/recipe-format.md`).
+
+    Pure and total: it never raises and never touches the database. Content it
+    cannot normalize is kept and flagged in `warnings`, never dropped (rule 11).
+    With a `catalog` (the route passes `load_catalog(session)`), each parsed
+    line is identified against it (rule 12); `None` skips identification.
+    """
+    lines = [line.rstrip() for line in raw_text.split("\n")]
+    pre_header, sections = _split_sections(lines)
+    warnings = _Warnings()
+    sources = _Sources()
+
+    title, pre_header_notes = _parse_pre_header(pre_header, sources)
+    if pre_header_notes:
+        warnings.add(
+            draftWarningCodeEnum.PRE_HEADER_TEXT,
+            "Text before the first section header was added to notes.",
+            "notes",
+        )
+    notes_lines = _parse_notes(pre_header_notes + sections["notes"], sources, warnings)
+
+    ingredient_lines, instructions = _read_lines_and_steps(
+        _group_blocks(sections["ingredients"], ingredients=True),
+        _group_blocks(sections["instructions"], ingredients=False),
+        catalog,
+        warnings,
+    )
 
     return RecipeDraftResponse(
         title=title,
