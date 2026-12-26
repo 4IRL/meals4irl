@@ -37,13 +37,20 @@ const INTERACTIVE_SELECTOR = [
 // rounding between engines).
 const TOLERANCE_PX = 1
 
-export async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]> {
+/**
+ * `within` (a CSS selector) limits the control rules to one open dialog or
+ * panel, so the controls it covers are not compared with its own. The page
+ * overflow rule always applies.
+ */
+export async function collectLayoutIssues(page: Page, within = 'body'): Promise<LayoutIssue[]> {
   // Everything inside the callback runs in the browser, so it is self-contained.
   return page.evaluate(
-    ({ selector, tolerance }) => {
+    ({ selector, tolerance, within }) => {
       type Box = { left: number; top: number; right: number; bottom: number }
 
       const issues: LayoutIssue[] = []
+      const root = document.querySelector(within)
+      if (!root) throw new Error(`layout check: nothing matches "${within}"`)
 
       function boxOf(element: Element): Box {
         const rect = element.getBoundingClientRect()
@@ -84,8 +91,8 @@ export async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]> {
       // as `cursor: pointer` (counted where the pointer starts, not on the
       // children that inherit it).
       function findInteractive(): Element[] {
-        const found = new Set<Element>(document.querySelectorAll(selector))
-        for (const element of document.body.querySelectorAll('*')) {
+        const found = new Set<Element>(root!.querySelectorAll(selector))
+        for (const element of root!.querySelectorAll('*')) {
           const parent = element.parentElement
           if (
             getComputedStyle(element).cursor === 'pointer' &&
@@ -110,13 +117,12 @@ export async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]> {
       // Nearest DOM ancestor whose overflow is not `visible`: on either axis up
       // to and including <body> (rule 1's clip), or on the x axis below <body>
       // (rule 4's limit). It walks the DOM tree, not the containing-block
-      // chain, so an absolute or fixed control inside a non-positioned
-      // clipping ancestor is treated as clipped by it (a likely source of a
-      // false `offscreen` report on such a control). Known limit, deferred:
-      // plan Step 5's triage changes this walk only if the real app shows such
-      // a false positive (dd-261215-022).
+      // chain, so an absolute control inside a non-positioned clipping ancestor
+      // is treated as clipped by it (a likely source of a false `offscreen`
+      // report on such a control). A fixed element ends the walk.
       function clippingAncestor(element: Element, rule: 'overlap' | 'offscreen'): Element | null {
         const last = rule === 'overlap' ? document.documentElement : document.body
+        if (getComputedStyle(element).position === 'fixed') return null
         for (
           let ancestor = element.parentElement;
           ancestor && ancestor !== last;
@@ -126,6 +132,8 @@ export async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]> {
           const clipsX = style.overflowX !== 'visible'
           const clipsY = style.overflowY !== 'visible'
           if (rule === 'offscreen' ? clipsX : clipsX || clipsY) return ancestor
+          // A fixed layer (a dialog or panel) is not clipped by what is outside it.
+          if (style.position === 'fixed') return null
         }
         return null
       }
@@ -155,6 +163,12 @@ export async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]> {
         return element.contains(hit) || candidates.some(candidate => candidate.contains(hit))
       }
 
+      function stickyBar(element: Element): Element | null {
+        let ancestor: Element | null = element
+        while (ancestor && getComputedStyle(ancestor).position !== 'sticky') ancestor = ancestor.parentElement
+        return ancestor
+      }
+
       function checkOverlaps(candidates: Element[]): void {
         const counted: { element: Element; box: Box }[] = []
         for (const element of candidates) {
@@ -168,6 +182,8 @@ export async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]> {
             if (earlier.element.contains(later.element) || later.element.contains(earlier.element)) {
               continue
             }
+            // Rows scroll under a sticky header or bar by design.
+            if (stickyBar(earlier.element) !== stickyBar(later.element)) continue
             const overlapX =
               Math.min(earlier.box.right, later.box.right) - Math.max(earlier.box.left, later.box.left)
             const overlapY =
@@ -201,7 +217,7 @@ export async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]> {
       }
 
       function checkScrollerOverflow(): void {
-        for (const element of document.body.querySelectorAll('*')) {
+        for (const element of [root!, ...root!.querySelectorAll('*')]) {
           const overflowX = getComputedStyle(element).overflowX
           if (
             (overflowX === 'auto' || overflowX === 'scroll') &&
@@ -253,12 +269,12 @@ export async function collectLayoutIssues(page: Page): Promise<LayoutIssue[]> {
       checkOffscreen(candidates)
       return issues
     },
-    { selector: INTERACTIVE_SELECTOR, tolerance: TOLERANCE_PX },
+    { selector: INTERACTIVE_SELECTOR, tolerance: TOLERANCE_PX, within },
   )
 }
 
 /** Fails with every layout issue listed in the assertion message. */
-export async function expectCleanLayout(page: Page, label: string): Promise<void> {
-  const issues = await collectLayoutIssues(page)
+export async function expectCleanLayout(page: Page, label: string, within?: string): Promise<void> {
+  const issues = await collectLayoutIssues(page, within)
   expect(issues, `layout issues on ${label}`).toEqual([])
 }
