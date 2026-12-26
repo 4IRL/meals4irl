@@ -138,17 +138,20 @@ export async function collectLayoutIssues(page: Page, within = 'body'): Promise<
         return null
       }
 
+      // Cut by every clipping ancestor: a row can clip its own content and also
+      // be scrolled out of its pane.
       function clippedBox(element: Element): Box {
         const box = boxOf(element)
-        const clip = clippingAncestor(element, 'overlap')
-        if (!clip) return box
-        const clipBox = boxOf(clip)
-        return {
-          left: Math.max(box.left, clipBox.left),
-          top: Math.max(box.top, clipBox.top),
-          right: Math.min(box.right, clipBox.right),
-          bottom: Math.min(box.bottom, clipBox.bottom),
+        let clip = clippingAncestor(element, 'overlap')
+        while (clip) {
+          const clipBox = boxOf(clip)
+          box.left = Math.max(box.left, clipBox.left)
+          box.top = Math.max(box.top, clipBox.top)
+          box.right = Math.min(box.right, clipBox.right)
+          box.bottom = Math.min(box.bottom, clipBox.bottom)
+          clip = clippingAncestor(clip, 'overlap')
         }
+        return box
       }
 
       // The clipped box's centre must land on the element itself, a

@@ -226,7 +226,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                             ref={setThisWeekButton}
                             // The button hides once the week resets, so focus moves to the next arrow.
                             onClick={() => { week.reset(); nextWeekButtonRef.current?.focus(); }}
-                            className="shrink-0 min-h-12 w-12 px-1 text-xs leading-tight rounded-lg sm:w-auto sm:px-3 sm:text-base sm:whitespace-nowrap border border-gray-600 hover:bg-gray-700"
+                            className="shrink-0 min-h-12 min-w-12 w-12 px-1 text-xs leading-tight rounded-lg sm:w-auto sm:px-3 sm:text-base sm:whitespace-nowrap border border-gray-600 hover:bg-gray-700"
                         >
                             This week
                         </button>

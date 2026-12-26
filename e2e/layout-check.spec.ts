@@ -169,6 +169,16 @@ test('a button past the edge of a clipping div inside the viewport is off-screen
   expect(kinds(await collectLayoutIssues(page))).toEqual(['offscreen'])
 })
 
+test('a row that clips itself is still cut by its scrolling pane', async ({ page }) => {
+  await render(
+    page,
+    `<div style="${at(0, 0, 200, 100)};overflow:auto"><div style="overflow:hidden;margin-top:80px">` +
+      `<button style="display:block;box-sizing:border-box;width:200px;height:60px">Row</button></div></div>` +
+      `<button style="${at(0, 100, 200, 40)}">Bar</button>`,
+  )
+  expect(await collectLayoutIssues(page)).toEqual([])
+})
+
 test('a button in a fixed layer is not clipped by the pane around it', async ({ page }) => {
   await render(
     page,
