@@ -1,11 +1,21 @@
-import { Recipe, RecipeCreate, RecipeUpdate } from "@/types/MealPlanTypes";
+import { Recipe, RecipeCreate, RecipeCreateWithNested, RecipeUpdate } from "@/types/MealPlanTypes";
+import type { RecipeDraft, RecipeDraftRequest } from "@/types/RecipeDraftTypes";
 import { BaseAPI } from "./baseAPI";
 
 class RecipesAPI extends BaseAPI {
-    async createRecipe(recipeItem: RecipeCreate): Promise<Recipe> {
+    async createRecipe(recipeItem: RecipeCreate | RecipeCreateWithNested): Promise<Recipe> {
         return this.request<Recipe>('/recipe', {
             method: 'POST',
             body: JSON.stringify(recipeItem),
+        });
+    }
+
+    // Reads a pasted recipe into a draft to review; nothing is saved.
+    async draftRecipe(rawText: string): Promise<RecipeDraft> {
+        const body: RecipeDraftRequest = { rawText };
+        return this.request<RecipeDraft>('/recipe/draft', {
+            method: 'POST',
+            body: JSON.stringify(body),
         });
     }
 

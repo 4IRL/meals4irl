@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ShoppingCart } from 'lucide-react';
+import Snackbar from '@mui/material/Snackbar';
+import { ChevronLeft, ChevronRight, ClipboardPaste, ShoppingCart } from 'lucide-react';
 import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
@@ -10,6 +11,7 @@ import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
 import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
 import RecipePanel from "./RecipePanel/_RecipePanel";
 import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal";
+import ImportRecipe from "./ImportRecipe/_ImportRecipe";
 import { MealPlannerStates } from "./_MealPlannerStates";
 import LeftoverOfferDialog from "./LeftoverOfferDialog";
 import { addLeftoverLunches, fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
@@ -68,6 +70,12 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
 
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
+
+    const [showImport, setShowImport] = useState<boolean>(false);
+    // The grid itself does not show a new recipe, so an import is confirmed with a toast. The
+    // title outlives `open` so the text stays while the toast fades.
+    const [importToast, setImportToast] = useState<{ open: boolean; title: string }>({ open: false, title: '' });
+    const closeImportToast = () => setImportToast(toast => ({ ...toast, open: false }));
 
     const nextWeekButtonRef = useRef<HTMLButtonElement>(null);
     // "This week" can hide without a click (idle reset, Sunday rollover). React
@@ -242,6 +250,14 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     <ShoppingCart size={20} aria-hidden="true" />
                     {generating ? 'Generating…' : 'Generate grocery list'}
                 </button>
+                <button
+                    type="button"
+                    className="min-h-12 flex items-center gap-2 px-4 rounded-lg border border-gray-600 hover:bg-gray-700"
+                    onClick={() => { closeImportToast(); setShowImport(true); }}
+                >
+                    <ClipboardPaste size={20} aria-hidden="true" />
+                    Import recipe
+                </button>
                 {generateError && (
                     <p role="alert" className="text-red-500">
                         {`Couldn't generate the grocery list: ${generateError}`}
@@ -292,6 +308,24 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     onSkip={() => setLeftoverOffer(null)}
                 />
             )}
+
+            {showImport && (
+                <ImportRecipe
+                    recipeKinds={recipeKinds}
+                    onClose={() => setShowImport(false)}
+                    onSaved={title => {
+                        setShowImport(false);
+                        setImportToast({ open: true, title });
+                        boundFetchRecipes();
+                    }}
+                />
+            )}
+            <Snackbar
+                open={importToast.open}
+                autoHideDuration={4000}
+                onClose={(_event, reason) => { if (reason !== 'clickaway') closeImportToast(); }}
+                message={`Saved “${importToast.title}”`}
+            />
 
             {showCreateRecipeModal && (
                 <CreateRecipeModal

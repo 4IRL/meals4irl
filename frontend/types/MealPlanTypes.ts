@@ -135,6 +135,29 @@ export interface Recipe extends RecipeBase {
 
 export type RecipeCreate = RecipeBase;
 
+// Wire mirror of backend `RefSegmentCreate`: a POST body points at a line by its position in
+// `recipeIngredients`, since the line has no `ri_id` yet. Null qty/unit: the line's whole amount.
+export type RefSegmentCreate = { t: "ref"; ingredient_index: number; qty: number | null; unit: string | null };
+export type InstructionSegmentCreate = TextSegment | RefSegmentCreate;
+
+export interface RecipeIngredientCreate {
+  ingredient_id: number;
+  order: number;
+  qty: number | null;
+  unit: string | null;
+  modifiers: string | null;
+}
+
+// Wire mirror of backend `RecipeCreateWithNested`: POST /recipe with its lines and steps.
+export interface RecipeCreateWithNested {
+  title: string;
+  recipe_kind_id: number;
+  lastAssigned: string;
+  notes: string | null;
+  recipeIngredients: RecipeIngredientCreate[];
+  instructions: { order: number; content: InstructionSegmentCreate[] }[];
+}
+
 // Wire mirror of backend `RecipeUpdate` (backend/models/recipe.py). PUT is an
 // exclude_unset partial update: omitted fields keep their stored value, while
 // an explicit `abbreviation: null` clears it. `title` and `recipe_kind_id` may

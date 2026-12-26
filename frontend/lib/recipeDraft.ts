@@ -1,0 +1,697 @@
+import {
+    Ingredient,
+    IngredientLineUnit,
+    IngredientCreate,
+    InstructionSegmentCreate,
+    RecipeCreateWithNested
+} from '@/types/MealPlanTypes';
+import type {
+    DraftIngredientLine,
+    DraftInstruction,
+    DraftMeasure,
+    DraftWarning,
+    DraftWarningCode,
+    RecipeDraft
+} from '@/types/RecipeDraftTypes';
+import { unitLabel } from '@/lib/format';
+
+// The state behind the draft review screen (F24) and its save mapping. The rules are
+// docs/recipe-format.md §5 and §6. Lines and steps are found by a `key` (their index in the
+// draft), so removing one never re-indexes a ref; positions are worked out on save.
+
+/** The ingredient a line is matched to. `id` null: it is created when the recipe is saved. */
+export interface ReviewIngredient {
+    id: number | null;
+    name: string;
+    qualifiers: string[];
+}
+
+export interface ReviewLine {
+    key: number;
+    draft: DraftIngredientLine;
+    // As written in the source. A qualifier the matched ingredient lacks is kept in the prep note.
+    qualifiers: string[];
+    ingredient: ReviewIngredient | null;
+    modifiers: string;
+    qty: string;
+    unit: IngredientLineUnit | '';
+    // Which of the source's two amounts is stored; meaningless without `draft.alt`.
+    useAlt: boolean;
+    amountConfirmed: boolean;
+}
+
+export type ReviewText = { t: 'text'; key: number; v: string };
+
+export interface ReviewRef {
+    t: 'ref';
+    key: number;
+    lineKey: number;
+    // Stands for the line's whole amount; `qty` and `unit` are then unused.
+    whole: boolean;
+    qty: string;
+    unit: IngredientLineUnit | '';
+    // What the step itself said, when it gave an amount of its own.
+    source: { qty: number; unit: IngredientLineUnit } | null;
+    written: string | null;
+    confirmed: boolean;
+}
+
+export type ReviewSegment = ReviewText | ReviewRef;
+
+export interface ReviewStep {
+    key: number;
+    draft: DraftInstruction;
+    content: ReviewSegment[];
+}
+
+export type FlagPlace = { kind: 'line' | 'step'; key: number } | { kind: 'recipe' };
+
+/** A draft warning the user has to confirm. */
+export interface ReviewFlag {
+    key: number;
+    code: DraftWarningCode;
+    message: string;
+    place: FlagPlace;
+    confirmed: boolean;
+    // The words in the step the warning is about and the lines they could mean, when it is about
+    // an amount that was left as plain text.
+    unlinked: { mention: string; lineKeys: number[]; nameOnly: boolean } | null;
+}
+
+export interface ReviewState {
+    draft: RecipeDraft;
+    title: string;
+    recipeKindId: number | null;
+    notes: string;
+    lines: ReviewLine[];
+    steps: ReviewStep[];
+    flags: ReviewFlag[];
+    nextKey: number;
+}
+
+// --- Amounts ---------------------------------------------------------------------
+
+const UNICODE_FRACTIONS: Record<string, string> = {
+    '½': '1/2', '⅓': '1/3', '⅔': '2/3', '¼': '1/4', '¾': '3/4', '⅛': '1/8'
+};
+
+/** "1.5", "1/2", "1 1/2" or "1½" as a positive number; null for a blank; NaN for anything else. */
+export const parseAmount = (text: string): number | null => {
+    const plain = text.replace(/[½⅓⅔¼¾⅛]/g, fraction => ` ${UNICODE_FRACTIONS[fraction]}`).trim();
+    if (plain === '') return null;
+    const match = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(plain);
+    const amount = match
+        ? Number(match[1] ?? 0) + Number(match[2]) / Number(match[3])
+        : /^(?:\d+\.?\d*|\.\d+)$/.test(plain) ? Number(plain) : NaN;
+    return Number.isFinite(amount) && amount > 0 ? amount : NaN;
+};
+
+const roundAmount = (amount: number): number =>
+    Number(amount < 0.1 ? amount.toPrecision(2) : amount.toFixed(2));
+
+const amountText = (qty: number | null, unit: string | null): string => {
+    if (qty === null) return '';
+    if (!unit) return String(qty);
+    return unitLabel(unit) === 'x' ? `${qty}x` : `${qty} ${unit}`;
+};
+
+export const measureText = ({ qty, qtyMax, unit }: Pick<DraftMeasure, 'qty' | 'qtyMax' | 'unit'>): string =>
+    qtyMax === null || qty === null
+        ? amountText(qty, unit)
+        : unit && unitLabel(unit) !== 'x' ? `${qty}–${qtyMax} ${unit}` : `${qty}–${qtyMax}x`;
+
+export const lineAmountText = (line: ReviewLine): string => {
+    const qty = parseAmount(line.qty);
+    return qty === null || Number.isNaN(qty) ? line.qty.trim() : amountText(qty, line.unit);
+};
+
+const storedMeasure = (line: DraftIngredientLine, useAlt: boolean): DraftMeasure =>
+    useAlt && line.alt ? line.alt : line;
+
+export const draftMeasures = (line: DraftIngredientLine): { primary: string; alt: string } => ({
+    primary: measureText(line),
+    alt: line.alt ? measureText(line.alt) : ''
+});
+
+// The step's own amount in the measure the line stores. The source gives the line twice
+// ("180g" = "1 1/2 cups"), so those two amounts convert any step amount between them.
+const refAmountFor = (
+    source: { qty: number; unit: IngredientLineUnit },
+    line: DraftIngredientLine,
+    useAlt: boolean
+): Pick<ReviewRef, 'whole' | 'qty' | 'unit'> => {
+    const target = storedMeasure(line, useAlt);
+    if (source.unit === target.unit) return { whole: false, qty: String(source.qty), unit: source.unit };
+    const other = storedMeasure(line, !useAlt);
+    if (source.unit !== other.unit || !other.qty || !target.qty || !target.unit) {
+        return { whole: false, qty: String(source.qty), unit: source.unit };
+    }
+    if (source.qty === other.qty && other.qtyMax === null) return { whole: true, qty: '', unit: '' };
+    const amount =
+        source.qty === other.qty ? target.qty
+        : source.qty === other.qtyMax && target.qtyMax !== null ? target.qtyMax
+        : roundAmount((source.qty * target.qty) / other.qty);
+    return { whole: false, qty: String(amount), unit: target.unit };
+};
+
+// --- Building the review ---------------------------------------------------------
+
+// Shown on the line itself, whatever the warnings say (they are capped at 50).
+const LINE_STATE_CODES: ReadonlySet<DraftWarningCode> = new Set([
+    'UNPARSED_INGREDIENT', 'UNMATCHED_INGREDIENT', 'ALT_MEASURE'
+]);
+
+const placeOf = (path: string | null): FlagPlace => {
+    const match = /^(recipeIngredients|instructions)\[(\d+)\]$/.exec(path ?? '');
+    if (!match) return { kind: 'recipe' };
+    return { kind: match[1] === 'instructions' ? 'step' : 'line', key: Number(match[2]) };
+};
+
+const LINE_POINTER = /recipeIngredients\[(\d+)\](?= ')/g;
+
+// The two "kept as text" messages of docs/recipe-format.md §4.
+const unlinkedMention = ({ code, message }: DraftWarning): ReviewFlag['unlinked'] => {
+    const match = code === 'REF_UNIT_MISMATCH'
+        ? /^No line accepts the unit of '(.+?)'; it names (.*)$/s.exec(message)
+        : code === 'REF_NAME_PARTIAL' ? /^Step names '(.+?)', which could be (.*)$/s.exec(message) : null;
+    if (!match) return null;
+    const lineKeys = [...new Set([...match[2].matchAll(LINE_POINTER)].map(pointer => Number(pointer[1])))];
+    return { mention: match[1], lineKeys, nameOnly: code === 'REF_NAME_PARTIAL' };
+};
+
+/** The warning in the user's terms: "ingredient 3" (its number on screen) for "recipeIngredients[2]". */
+export const flagMessage = (state: ReviewState, { message }: ReviewFlag): string =>
+    message.replace(LINE_POINTER, (_pointer, index: string) => {
+        const position = state.lines.findIndex(line => line.key === Number(index));
+        return position === -1 ? 'removed ingredient' : `ingredient ${position + 1}`;
+    });
+
+export const startReview = (draft: RecipeDraft): ReviewState => {
+    let nextKey = 0;
+    const newKey = () => nextKey++;
+    const lines = draft.recipeIngredients.map((line, index): ReviewLine => ({
+        key: index,
+        draft: line,
+        qualifiers: line.qualifiers,
+        ingredient: line.ingredientId === null
+            ? null
+            : { id: line.ingredientId, name: line.name, qualifiers: line.qualifiers },
+        modifiers: line.modifiers ?? '',
+        qty: line.qty === null ? '' : String(line.qty),
+        unit: line.unit ?? '',
+        useAlt: false,
+        amountConfirmed: line.alt === null
+    }));
+    const steps = draft.instructions.map((step, index): ReviewStep => ({
+        key: index,
+        draft: step,
+        content: step.content.map((segment): ReviewSegment => {
+            if (segment.t === 'text') return { t: 'text', key: newKey(), v: segment.v };
+            const line = draft.recipeIngredients[segment.ingredientIndex];
+            const source = segment.qty !== null && segment.unit !== null
+                ? { qty: segment.qty, unit: segment.unit }
+                : null;
+            return {
+                t: 'ref',
+                key: newKey(),
+                lineKey: segment.ingredientIndex,
+                ...(source ? refAmountFor(source, line, false) : { whole: true, qty: '', unit: '' as const }),
+                source,
+                written: source ? amountText(source.qty, source.unit) : null,
+                confirmed: source === null
+            };
+        })
+    }));
+    const unread = draft.recipeIngredients.flatMap((line, index): Omit<ReviewFlag, 'key'>[] => line.parsed ? [] : [{
+        code: 'UNPARSED_INGREDIENT',
+        message: 'This line could not be read. Set its ingredient and amount, or remove it.',
+        place: { kind: 'line', key: index },
+        confirmed: false,
+        unlinked: null
+    }]);
+    const warned = draft.warnings
+        .filter(warning => !LINE_STATE_CODES.has(warning.code))
+        .map((warning): Omit<ReviewFlag, 'key'> => ({
+            code: warning.code,
+            message: warning.message,
+            place: placeOf(warning.path),
+            confirmed: false,
+            unlinked: unlinkedMention(warning)
+        }));
+    return {
+        draft,
+        title: draft.title ?? '',
+        recipeKindId: draft.recipeKindId,
+        notes: draft.notes ?? '',
+        lines,
+        steps,
+        flags: [...unread, ...warned].map(flag => ({ ...flag, key: newKey() })),
+        nextKey
+    };
+};
+
+// --- Lines -----------------------------------------------------------------------
+
+export const ingredientText = ({ name, qualifiers }: { name: string; qualifiers: string[] }): string =>
+    [name, ...qualifiers].join(', ');
+
+export const lineName = (line: ReviewLine): string =>
+    line.ingredient
+        ? ingredientText(line.ingredient)
+        : ingredientText({ name: line.draft.name, qualifiers: line.qualifiers });
+
+const patchLine = (state: ReviewState, key: number, patch: Partial<ReviewLine>): ReviewState => ({
+    ...state,
+    lines: state.lines.map(line => (line.key === key ? { ...line, ...patch } : line))
+});
+
+export const editLine = (
+    state: ReviewState,
+    key: number,
+    patch: Partial<Pick<ReviewLine, 'qty' | 'unit' | 'modifiers' | 'ingredient' | 'amountConfirmed'>>
+): ReviewState => patchLine(state, key, patch);
+
+const sameText = (first: string, second: string): boolean =>
+    first.trim().toLowerCase() === second.trim().toLowerCase();
+
+const words = (text: string): string => text.trim().toLowerCase().split(/\s+/).join(' ');
+
+const qualifierKey = (qualifiers: string[] | null | undefined): string =>
+    JSON.stringify([...new Set((qualifiers ?? []).map(qualifier => qualifier.trim().toLowerCase()))].sort());
+
+/** Catalog rows with this name and qualifier set, compared as the parser does (spec §3). */
+export const catalogMatches = (catalog: Ingredient[], name: string, qualifiers: string[]): Ingredient[] =>
+    catalog.filter(ingredient =>
+        words(ingredient.name) === words(name) && qualifierKey(ingredient.qualifiers) === qualifierKey(qualifiers));
+
+export const toReviewIngredient = (ingredient: Ingredient): ReviewIngredient => ({
+    id: ingredient.id,
+    name: ingredient.name,
+    qualifiers: ingredient.qualifiers ?? []
+});
+
+/** Written qualifiers the matched ingredient lacks (a brand, a size). They go to the prep note. */
+export const extraQualifiers = (line: ReviewLine): string[] =>
+    line.ingredient
+        ? line.qualifiers.filter(written => !line.ingredient?.qualifiers.some(known => sameText(known, written)))
+        : [];
+
+/**
+ * Takes one written qualifier off the line, or moves it to the prep note, then matches the line if
+ * exactly one catalog row now fits.
+ */
+export const dropQualifier = (
+    state: ReviewState,
+    key: number,
+    index: number,
+    toModifiers: boolean,
+    catalog: Ingredient[]
+): ReviewState => {
+    const line = state.lines.find(candidate => candidate.key === key);
+    if (!line) return state;
+    const qualifiers = line.qualifiers.filter((_qualifier, position) => position !== index);
+    const matches = line.ingredient ? [] : catalogMatches(catalog, line.draft.name, qualifiers);
+    return patchLine(state, key, {
+        qualifiers,
+        ...(toModifiers && {
+            modifiers: [line.modifiers.trim(), line.qualifiers[index]].filter(Boolean).join(', ')
+        }),
+        ...(matches.length === 1 && { ingredient: toReviewIngredient(matches[0]) })
+    });
+};
+
+/** Picks which of the source's two amounts is stored; step amounts are restated in that measure. */
+export const chooseAmount = (state: ReviewState, key: number, useAlt: boolean): ReviewState => {
+    const line = state.lines.find(candidate => candidate.key === key);
+    if (!line) return state;
+    const measure = storedMeasure(line.draft, useAlt);
+    const next = patchLine(state, key, {
+        useAlt,
+        amountConfirmed: true,
+        ...(useAlt !== line.useAlt && {
+            qty: measure.qty === null ? '' : String(measure.qty),
+            unit: measure.unit ?? ''
+        })
+    });
+    if (useAlt === line.useAlt) return next;
+    return mapRefs(next, ref =>
+        ref.lineKey === key && ref.source
+            ? { ...ref, ...refAmountFor(ref.source, line.draft, useAlt), confirmed: false }
+            : ref);
+};
+
+const mapRefs = (state: ReviewState, change: (ref: ReviewRef) => ReviewSegment): ReviewState => ({
+    ...state,
+    steps: state.steps.map(step => ({
+        ...step,
+        content: step.content.map(segment => (segment.t === 'ref' ? change(segment) : segment))
+    }))
+});
+
+// --- Refs and steps --------------------------------------------------------------
+
+const isAmount = (text: string): boolean => {
+    const amount = parseAmount(text);
+    return amount !== null && !Number.isNaN(amount);
+};
+
+/** The ref's amount is usable: the line's whole amount, or its own in the line's unit. */
+export const isRefValid = (ref: ReviewRef, line: ReviewLine): boolean =>
+    ref.whole || (isAmount(ref.qty) && ref.unit !== '' && ref.unit === line.unit);
+
+export const refAmountText = (ref: ReviewRef, line: ReviewLine): string => {
+    if (ref.whole) return lineAmountText(line);
+    const qty = parseAmount(ref.qty);
+    return qty === null || Number.isNaN(qty) ? '?' : amountText(qty, ref.unit);
+};
+
+// The words the canonical renderer writes for the ref ("30g flour, AP", "2x egg").
+const refWords = (ref: ReviewRef, line: ReviewLine): string => {
+    const own = ref.whole ? parseAmount(line.qty) : parseAmount(ref.qty);
+    const unit = ref.whole ? line.unit : ref.unit;
+    if (own === null || Number.isNaN(own)) return ref.written ?? lineName(line);
+    return `${own}${unitLabel(unit)} ${lineName(line)}`;
+};
+
+const joinTexts = (content: ReviewSegment[]): ReviewSegment[] =>
+    content.reduce<ReviewSegment[]>((joined, segment) => {
+        const last = joined.at(-1);
+        if (segment.t === 'text' && last?.t === 'text') {
+            joined[joined.length - 1] = { ...last, v: last.v + segment.v };
+        } else {
+            joined.push(segment);
+        }
+        return joined;
+    }, []);
+
+/** Turns the refs `matches` picks into plain words. */
+const unlinkRefs = (state: ReviewState, matches: (ref: ReviewRef) => boolean): ReviewState => ({
+    ...state,
+    steps: state.steps.map(step => {
+        if (!step.content.some(segment => segment.t === 'ref' && matches(segment))) return step;
+        return {
+            ...step,
+            content: joinTexts(step.content.map((segment): ReviewSegment => {
+                if (segment.t !== 'ref' || !matches(segment)) return segment;
+                const line = state.lines.find(candidate => candidate.key === segment.lineKey);
+                return { t: 'text', key: segment.key, v: line ? refWords(segment, line) : '' };
+            }))
+        };
+    })
+});
+
+export const unlinkRef = (state: ReviewState, refKey: number): ReviewState =>
+    unlinkRefs(state, ref => ref.key === refKey);
+
+/** Numbers (from 1) of the steps that use a line. */
+export const stepsUsing = (state: ReviewState, lineKey: number): number[] =>
+    state.steps.flatMap((step, index) =>
+        step.content.some(segment => segment.t === 'ref' && segment.lineKey === lineKey) ? [index + 1] : []);
+
+/** Removes a line; the steps that used it keep its amount and name as words (spec §6). */
+export const removeLine = (state: ReviewState, key: number): ReviewState => {
+    const unlinked = unlinkRefs(state, ref => ref.lineKey === key);
+    return {
+        ...unlinked,
+        lines: unlinked.lines.filter(line => line.key !== key),
+        flags: unlinked.flags.filter(({ place }) => place.kind !== 'line' || place.key !== key)
+    };
+};
+
+export const removeStep = (state: ReviewState, key: number): ReviewState => ({
+    ...state,
+    steps: state.steps.filter(step => step.key !== key),
+    flags: state.flags.filter(({ place }) => place.kind !== 'step' || place.key !== key)
+});
+
+/** Sets a ref's own amount, in its line's unit; null means the line's whole amount. */
+export const setRefAmount = (state: ReviewState, refKey: number, qty: string | null): ReviewState =>
+    mapRefs(state, ref => {
+        if (ref.key !== refKey) return ref;
+        if (qty === null) return { ...ref, whole: true, qty: '', unit: '', confirmed: true };
+        const line = state.lines.find(candidate => candidate.key === ref.lineKey);
+        return { ...ref, whole: false, qty, unit: line?.unit ?? '', confirmed: false };
+    });
+
+export const confirmRef = (state: ReviewState, refKey: number, confirmed: boolean): ReviewState =>
+    mapRefs(state, ref => (ref.key === refKey ? { ...ref, confirmed } : ref));
+
+export const setStepText = (state: ReviewState, segmentKey: number, v: string): ReviewState => ({
+    ...state,
+    steps: state.steps.map(step => ({
+        ...step,
+        content: step.content.map(segment =>
+            segment.t === 'text' && segment.key === segmentKey ? { ...segment, v } : segment)
+    }))
+});
+
+/** Adds a ref to a line at the end of a step, with room for text after it. */
+export const appendRef = (state: ReviewState, stepKey: number, lineKey: number): ReviewState => ({
+    ...state,
+    nextKey: state.nextKey + 3,
+    steps: state.steps.map(step => step.key !== stepKey ? step : {
+        ...step,
+        content: joinTexts([
+            ...step.content,
+            { t: 'text', key: state.nextKey, v: ' ' },
+            {
+                t: 'ref', key: state.nextKey + 1, lineKey, whole: true, qty: '', unit: '',
+                source: null, written: null, confirmed: true
+            },
+            { t: 'text', key: state.nextKey + 2, v: '' }
+        ])
+    })
+});
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// An amount as the parser reads one (docs/recipe-format.md §3), before a name.
+const UNIT_WORDS = 'kg|kilograms?|g|gr|grams?|lbs?|lbm|pounds?|ozm?|ounces?|fl\\.? oz|fluid ounces?|ml|millilit(?:er|re)s?'
+    + '|l|lit(?:er|re)s?|cc|cm3|cm³|cups?|c|tbsp|tbs|tbl|tablespoons?|tsp|teaspoons?|qt|quarts?|pt|pints?|gal|gallons?|x|ea|each';
+const AMOUNT_BEFORE = String.raw`(?:(?<![\d./])[\d½⅓⅔¼¾⅛](?:[\d\s./½⅓⅔¼¾⅛-]*[\d½⅓⅔¼¾⅛])?\s*(?:(?:${UNIT_WORDS})\.?\s+)?)?`;
+
+// Where the flagged words are in the step's plain text; a flag that only has the name also takes
+// the amount written before it.
+const findMention = (
+    step: ReviewStep,
+    { mention, nameOnly }: { mention: string; nameOnly: boolean }
+): { segment: ReviewText; start: number; text: string } | null => {
+    const pattern = new RegExp(`${nameOnly ? AMOUNT_BEFORE : ''}${escapeRegExp(mention)}(?![\\p{L}\\p{N}])`, 'iu');
+    for (const segment of step.content) {
+        if (segment.t !== 'text') continue;
+        const match = pattern.exec(segment.v);
+        if (match) return { segment, start: match.index, text: match[0] };
+    }
+    return null;
+};
+
+/** The lines a "kept as text" flag can still be linked to. */
+export const linkChoices = (state: ReviewState, flag: ReviewFlag): ReviewLine[] => {
+    const { place, unlinked } = flag;
+    if (!unlinked || place.kind !== 'step') return [];
+    const step = state.steps.find(candidate => candidate.key === place.key);
+    if (!step || !findMention(step, unlinked)) return [];
+    return state.lines.filter(line => unlinked.lineKeys.includes(line.key));
+};
+
+/** Replaces the flagged words with a ref to the line, whose amount the user then enters. */
+export const linkMention = (state: ReviewState, flagKey: number, lineKey: number): ReviewState => {
+    const flag = state.flags.find(candidate => candidate.key === flagKey);
+    const line = state.lines.find(candidate => candidate.key === lineKey);
+    if (!flag?.unlinked || flag.place.kind !== 'step' || !line) return state;
+    const stepKey = flag.place.key;
+    const step = state.steps.find(candidate => candidate.key === stepKey);
+    const found = step && findMention(step, flag.unlinked);
+    if (!step || !found) return state;
+    const { segment, start, text } = found;
+    const parts: ReviewSegment[] = [
+        { ...segment, v: segment.v.slice(0, start) },
+        {
+            t: 'ref', key: state.nextKey, lineKey, whole: false, qty: '', unit: line.unit,
+            source: null, written: text, confirmed: false
+        },
+        { t: 'text', key: state.nextKey + 1, v: segment.v.slice(start + text.length) }
+    ];
+    return confirmFlag({
+        ...state,
+        nextKey: state.nextKey + 2,
+        steps: state.steps.map(candidate => candidate.key !== stepKey ? candidate : {
+            ...candidate,
+            content: candidate.content.flatMap(part => (part.key === segment.key ? parts : [part]))
+        })
+    }, flagKey, true);
+};
+
+export const confirmFlag = (state: ReviewState, flagKey: number, confirmed: boolean): ReviewState => ({
+    ...state,
+    flags: state.flags.map(flag => (flag.key === flagKey ? { ...flag, confirmed } : flag))
+});
+
+// --- What is left to do ----------------------------------------------------------
+
+export const lineAmountError = (line: ReviewLine): string | null => {
+    const qty = parseAmount(line.qty);
+    if (qty === null) return null;
+    if (Number.isNaN(qty)) return 'Enter an amount such as 1.5 or 1 1/2, or leave it empty.';
+    return line.unit === '' ? 'Choose a unit.' : null;
+};
+
+const isStepEmpty = (step: ReviewStep): boolean =>
+    step.content.every(segment => segment.t === 'text' && segment.v.trim() === '');
+
+// Ids of the elements the review screen's "Next" button jumps to.
+export const TITLE_ANCHOR = 'import-title';
+export const KIND_ANCHOR = 'import-kind';
+export const flagAnchor = (key: number): string => `import-flag-${key}`;
+export const refAnchor = (key: number): string => `import-ref-${key}`;
+export const lineAnchor = (key: number): string => `import-line-${key}`;
+export const lineAmountAnchor = (key: number): string => `import-line-${key}-amount`;
+export const stepAnchor = (key: number): string => `import-step-${key}`;
+
+/** The element id of everything that still blocks saving, in screen order. */
+export const openItems = (state: ReviewState): string[] => {
+    const items: string[] = [];
+    const flagsAt = (matches: (place: FlagPlace) => boolean) =>
+        state.flags.filter(flag => !flag.confirmed && matches(flag.place)).map(flag => flagAnchor(flag.key));
+    if (!state.title.trim()) items.push(TITLE_ANCHOR);
+    if (!state.recipeKindId) items.push(KIND_ANCHOR);
+    items.push(...flagsAt(place => place.kind === 'recipe'));
+    for (const line of state.lines) {
+        items.push(...flagsAt(place => place.kind === 'line' && place.key === line.key));
+        if (!line.ingredient) items.push(lineAnchor(line.key));
+        if (!line.amountConfirmed || lineAmountError(line)) items.push(lineAmountAnchor(line.key));
+    }
+    for (const step of state.steps) {
+        items.push(...flagsAt(place => place.kind === 'step' && place.key === step.key));
+        for (const segment of step.content) {
+            const line = segment.t === 'ref' && state.lines.find(candidate => candidate.key === segment.lineKey);
+            if (line && segment.t === 'ref' && !(segment.confirmed && isRefValid(segment, line))) {
+                items.push(refAnchor(segment.key));
+            }
+        }
+        if (isStepEmpty(step)) items.push(stepAnchor(step.key));
+    }
+    return items;
+};
+
+// --- Saving ----------------------------------------------------------------------
+
+// Lines or steps by group, in order; empty unless the source really had groups.
+const groupsOf = <Item>(
+    items: Item[],
+    groupOf: (item: Item) => { groupIndex: number; groupTitle: string | null }
+): { title: string; members: Item[] }[] => {
+    const groups = new Map<number, { title: string | null; members: Item[] }>();
+    for (const item of items) {
+        const { groupIndex, groupTitle } = groupOf(item);
+        const group = groups.get(groupIndex) ?? { title: groupTitle, members: [] };
+        group.members.push(item);
+        groups.set(groupIndex, group);
+    }
+    const all = [...groups.values()];
+    if (all.length < 2 && all.every(group => group.title === null)) return [];
+    return all.map((group, index) => ({ title: group.title ?? `Group ${index + 1}`, members: group.members }));
+};
+
+/**
+ * What the source said that has no column yet (spec §5), one line of notes each. `alt` is left out
+ * on purpose: only the chosen amount is stored.
+ */
+export const foldedNotes = (state: ReviewState): string[] => {
+    const { recipeYield, times, sources } = state.draft;
+    const folded: string[] = [];
+    if (recipeYield) folded.push(`Yield: ${recipeYield.raw}`);
+    if (times) {
+        const parts = [
+            ['prep', times.prepMin], ['cook', times.cookMin], ['active', times.activeMin], ['total', times.totalMin]
+        ].flatMap(([label, minutes]) => (minutes === null ? [] : [`${label} ${minutes} min`]));
+        const text = times.raw ?? parts.join(', ');
+        if (text) folded.push(`Time: ${text}`);
+    }
+    for (const { url, label } of sources) {
+        // A link written in the notes is already there, unless the user took it out.
+        if (url && new RegExp(`${escapeRegExp(url)}(?=[.,;:!?)]*(?:[\\s<>"]|$))`).test(state.notes)) continue;
+        const text = [label, url].filter(Boolean).join(', ');
+        if (text) folded.push(`Source: ${text}`);
+    }
+    for (const { title, members } of groupsOf(state.lines, line => line.draft)) {
+        folded.push(`Ingredients for ${title}: ${members.map(lineName).join('; ')}`);
+    }
+    const numbered = state.steps.map((step, index) => ({ step, number: index + 1 }));
+    for (const { title, members } of groupsOf(numbered, ({ step }) => step.draft)) {
+        const first = members[0].number;
+        const last = members[members.length - 1].number;
+        folded.push(`Steps for ${title}: ${first === last ? first : `${first}–${last}`}`);
+    }
+    for (const line of state.lines) {
+        const measure = storedMeasure(line.draft, line.useAlt);
+        if (measure.qtyMax !== null) folded.push(`Range: ${measureText(measure)} ${lineName(line)}`);
+        if (line.draft.qtyText) folded.push(`${lineName(line)}: ${line.draft.qtyText}`);
+    }
+    return folded;
+};
+
+const ingredientKey = ({ name, qualifiers }: { name: string; qualifiers: string[] }): string =>
+    `${words(name)}|${qualifierKey(qualifiers)}`;
+
+/** Planned ingredients that still have to be created, each once. */
+export const ingredientsToCreate = (state: ReviewState): IngredientCreate[] => {
+    const planned = new Map<string, IngredientCreate>();
+    for (const { ingredient } of state.lines) {
+        if (!ingredient || ingredient.id !== null || planned.has(ingredientKey(ingredient))) continue;
+        planned.set(ingredientKey(ingredient), {
+            name: ingredient.name,
+            ...(ingredient.qualifiers.length > 0 && { qualifiers: ingredient.qualifiers })
+        });
+    }
+    return [...planned.values()];
+};
+
+/** Links every line planned for this ingredient to the created row, so a retry reuses it. */
+export const recordCreated = (state: ReviewState, planned: IngredientCreate, created: Ingredient): ReviewState => {
+    const plannedKey = ingredientKey({ name: planned.name, qualifiers: planned.qualifiers ?? [] });
+    return {
+        ...state,
+        lines: state.lines.map(line =>
+            line.ingredient && line.ingredient.id === null && ingredientKey(line.ingredient) === plannedKey
+                ? { ...line, ingredient: toReviewIngredient(created) }
+                : line)
+    };
+};
+
+/** The `POST /recipe` body (spec §6). Call only with no open items and no planned ingredients. */
+export const toRecipeCreate = (state: ReviewState, today: string): RecipeCreateWithNested => {
+    if (state.recipeKindId === null) throw new Error('The recipe has no kind.');
+    const position = new Map(state.lines.map((line, index) => [line.key, index]));
+    const notes = [state.notes.trim(), foldedNotes(state).join('\n')].filter(Boolean).join('\n\n');
+    return {
+        title: state.title.trim(),
+        recipe_kind_id: state.recipeKindId,
+        lastAssigned: today,
+        notes: notes || null,
+        recipeIngredients: state.lines.map((line, order) => {
+            if (!line.ingredient || line.ingredient.id === null) throw new Error(`No ingredient for: ${line.draft.raw}`);
+            const qty = parseAmount(line.qty);
+            const modifiers = [line.modifiers.trim(), ...extraQualifiers(line)].filter(Boolean).join(', ');
+            return {
+                ingredient_id: line.ingredient.id,
+                order,
+                qty,
+                unit: qty === null ? null : line.unit || null,
+                modifiers: modifiers || null
+            };
+        }),
+        instructions: state.steps.map((step, order) => ({
+            order,
+            content: step.content.flatMap((segment): InstructionSegmentCreate[] => {
+                if (segment.t === 'text') return segment.v === '' ? [] : [{ t: 'text', v: segment.v }];
+                return [{
+                    t: 'ref',
+                    ingredient_index: position.get(segment.lineKey) ?? -1,
+                    qty: segment.whole ? null : parseAmount(segment.qty),
+                    unit: segment.whole ? null : segment.unit || null
+                }];
+            })
+        }))
+    };
+};
