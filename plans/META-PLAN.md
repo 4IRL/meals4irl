@@ -1822,6 +1822,11 @@ the modals' `p-2` close buttons. (f) In a container without WebKit, Meals also f
 `android-chromium` (the same Dinner header); check whether the `KNOWN_DEFECTS` entry should
 cover it.
 
+**Outcome** (2026-12-26, `plans/mobile-audit/mobile-audit.md`): implemented on
+`claude/project-thread-5pdb7s`. The planner needed classes only, not a separate phone layout,
+so risk (c) needs no new feature. `KNOWN_DEFECTS` is empty. At the fold-back, also update the
+Status ledger row and the F44 contract's list of known defects.
+
 ---
 
 ## F48 — Optional Recipe columns for F23's draft-only fields · Phase 5 · Effort M · (added 2026-12-14)
