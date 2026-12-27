@@ -45,6 +45,10 @@ const ColorPicker = ({ onChangeComplete, color, pickerOn }: ColorPickerProps) =>
             popover: {
                 position: 'absolute',
                 zIndex: '2',
+                padding: '14px',
+                borderRadius: '8px',
+                border: '1px solid #4b5563', // gray-600
+                background: '#1f2937', // gray-800
             },
             cover: {
                 position: 'fixed',

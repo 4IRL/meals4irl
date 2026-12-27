@@ -50,7 +50,7 @@ const ConfirmDialog = ({
     return (
         <div
             data-testid="confirm-dialog-backdrop"
-            className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50"
+            className="fixed inset-0 p-4 bg-black/75 flex items-center justify-center z-50"
             onClick={event => {
                 if (event.target === event.currentTarget && !loading) onCancel();
             }}
@@ -59,7 +59,7 @@ const ConfirmDialog = ({
                 role="alertdialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="bg-gray-800 text-white rounded-lg p-6 w-full max-w-md border border-gray-700 max-h-full overflow-y-auto"
+                className="bg-gray-800 text-white rounded-lg p-4 sm:p-6 w-full max-w-md border border-gray-700 max-h-full overflow-y-auto"
             >
                 <h3 id={titleId} className="text-xl font-bold mb-4">{title}</h3>
                 <div className="mb-6">{children}</div>
@@ -68,7 +68,7 @@ const ConfirmDialog = ({
                         ref={confirmRef}
                         type="button"
                         disabled={loading || confirmDisabled}
-                        className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="min-h-12 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                         onClick={onConfirm}
                     >
                         {loading && <CircularProgress size={16} color="inherit" />}
@@ -77,7 +77,7 @@ const ConfirmDialog = ({
                     <button
                         type="button"
                         disabled={loading}
-                        className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="min-h-12 bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
                         onClick={onCancel}
                     >
                         {cancelLabel}

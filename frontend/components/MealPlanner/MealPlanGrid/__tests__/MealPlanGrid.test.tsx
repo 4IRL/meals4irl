@@ -123,13 +123,13 @@ describe('MealPlanGrid day labels', () => {
     it('shows each day\'s date under its weekday and follows the selected week', () => {
         const { rerender } = renderGrid({ dateWeekStartsWith: new Date(2026, 8, 6) });
 
-        expect(screen.getByText('Sunday').nextElementSibling).toHaveTextContent('9/6');
-        expect(screen.getByText('Saturday').nextElementSibling).toHaveTextContent('9/12');
+        expect(screen.getByText('Sunday').parentElement?.nextElementSibling).toHaveTextContent('9/6');
+        expect(screen.getByText('Saturday').parentElement?.nextElementSibling).toHaveTextContent('9/12');
 
         rerender(grid({ dateWeekStartsWith: new Date(2026, 8, 13) }));
 
-        expect(screen.getByText('Sunday').nextElementSibling).toHaveTextContent('9/13');
-        expect(screen.getByText('Saturday').nextElementSibling).toHaveTextContent('9/19');
+        expect(screen.getByText('Sunday').parentElement?.nextElementSibling).toHaveTextContent('9/13');
+        expect(screen.getByText('Saturday').parentElement?.nextElementSibling).toHaveTextContent('9/19');
         expect(screen.queryByText('9/6')).not.toBeInTheDocument();
     });
 });

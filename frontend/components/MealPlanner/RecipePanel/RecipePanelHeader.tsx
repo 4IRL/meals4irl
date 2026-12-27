@@ -13,38 +13,38 @@ interface RecipePanelHeaderProps {
 const RecipePanelHeader = ({ hidePanel, changeMeal, toggleCanonical, showCanonical, recipeTitle, recipeKindColor, onEdit }: RecipePanelHeaderProps) => {
 
     return (
-        <div className="flex justify-between items-center mb-6">
-            <div className="flex items-center">
-                <div className={`w-6 h-6 rounded-md ${recipeKindColor} mr-3`}></div>
-                <h2 className="text-xl font-bold">{recipeTitle}</h2>
+        <div className="flex flex-wrap justify-between items-center gap-2 mb-6">
+            <div className="flex items-center min-w-0">
+                <div className="shrink-0 w-6 h-6 rounded-md mr-3" style={{ backgroundColor: recipeKindColor }}></div>
+                <h2 className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">{recipeTitle}</h2>
                 <button
                     type="button"
                     onClick={onEdit}
-                    className="p-2 ml-2 rounded-full hover:bg-gray-700 flex items-center"
+                    className="shrink-0 p-2 ml-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 flex items-center"
                     title="Edit recipe"
                 >
                     <Edit size={20} />
                 </button>
             </div>
-            <div className="flex items-center">
+            <div className="flex items-center ml-auto">
                 <button
                     onClick={toggleCanonical}
                     aria-pressed={showCanonical}
-                    className={`p-2 mr-2 rounded-full hover:bg-gray-700 flex items-center ${showCanonical ? 'bg-gray-700 text-indigo-400' : ''}`}
+                    className={`p-2 mr-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 flex items-center ${showCanonical ? 'bg-gray-700 text-indigo-400' : ''}`}
                     title={showCanonical ? "Show structured view" : "Show canonical view"}
                 >
                     <FileText size={20} />
                 </button>
                 <button
                     onClick={changeMeal}
-                    className="p-2 mr-2 rounded-full hover:bg-gray-700 flex items-center"
+                    className="p-2 mr-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 flex items-center"
                     title="Change meal"
                 >
                     <ArrowLeftRight size={20} />
                 </button>
                 <button
                     onClick={() => hidePanel(false)}
-                    className="p-2 rounded-full hover:bg-gray-700"
+                    className="p-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 flex items-center"
                     title="Exit recipe panel"
                 >
                     <X size={24} />

@@ -1,6 +1,10 @@
 /* index.css */
 @import "tailwindcss";
 
+/* A phone or tablet tall enough for three-line planner rows with all seven days
+   on screen. */
+@custom-variant tall (@media (min-height: 656px) and (width < 64rem));
+
 :root {
   font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
@@ -25,7 +29,7 @@ html, body {
 
 body {
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* Element defaults sit in Tailwind's base layer so utility classes override

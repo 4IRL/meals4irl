@@ -399,7 +399,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 </div>
                 <button
                     type="button"
-                    className={`${TAP_TARGET} flex items-center justify-center gap-1 px-2 rounded-lg hover:bg-gray-700`}
+                    className={`${TAP_TARGET} shrink-0 flex items-center justify-center gap-1 px-2 rounded-lg hover:bg-gray-700`}
                     onClick={onDismissGenerateResult}
                 >
                     <X size={20} aria-hidden="true" />
@@ -418,7 +418,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 <p role="alert" className="text-red-400">Error: {error}</p>
                 <button
                     type="button"
-                    className={`${TAP_TARGET} px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700`}
+                    className={`${TAP_TARGET} shrink-0 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700`}
                     onClick={retryInitialLoad}
                 >
                     Retry
@@ -466,7 +466,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 key={storeId ?? 'all'}
                 type="button"
                 aria-pressed={pressed}
-                className={`${TAP_TARGET} px-4 rounded-full ${pressed ? 'bg-indigo-600' : 'bg-gray-700 hover:bg-gray-600'}`}
+                className={`${TAP_TARGET} px-4 max-w-full rounded-full [overflow-wrap:anywhere] ${pressed ? 'bg-indigo-600' : 'bg-gray-700 hover:bg-gray-600'}`}
                 onClick={() => selectStoreFilter(storeId)}
             >
                 {label}
@@ -475,7 +475,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     };
 
     return (
-        <div className="h-full flex flex-col overflow-hidden">
+        <div className="h-full flex flex-col overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
                 <h2 className="text-xl font-bold">Grocery List</h2>
             </div>
@@ -485,7 +485,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
             {error && <p role="alert" className="text-red-400 mb-2">Error: {error}</p>}
 
             {/* Always mounted, so screen readers announce changes (U8). */}
-            <div role="status" className="mb-2">
+            <div role="status" className="sticky top-0 z-[1] mb-2 bg-gray-900">
                 {undoError && <p className="text-red-400">Couldn't undo: {undoError}</p>}
                 {undo && (
                     <div className="flex items-center gap-2">
@@ -495,7 +495,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                         <button
                             type="button"
                             disabled={rowWritePending}
-                            className={`${TAP_TARGET} px-4 rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-40`}
+                            className={`${TAP_TARGET} shrink-0 px-4 rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-40`}
                             onClick={handleUndo}
                         >
                             Undo
@@ -520,7 +520,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                     <p className="text-red-400">Couldn't load products and ingredients.</p>
                     <button
                         type="button"
-                        className={`${TAP_TARGET} px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700`}
+                        className={`${TAP_TARGET} shrink-0 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700`}
                         onClick={loadCatalog}
                     >
                         Retry
@@ -533,7 +533,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 {stores.map(store => renderChip(store.name, store.id))}
             </div>
 
-            <div className="flex-grow min-h-0 overflow-y-auto">
+            <div className="shrink-0 lg:flex-1 lg:min-h-48 lg:overflow-y-auto">
                 {visibleLines.length === 0 ? renderEmptyState() : (
                     <ul aria-label="Grocery items" className="flex flex-col gap-2">
                         {visibleLines.map(line => {
@@ -554,21 +554,28 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                                         >
                                             <CheckIcon size={20} />
                                         </button>
-                                        <span className="flex-grow min-w-0 [overflow-wrap:anywhere]">
-                                            {name}
-                                        </span>
-                                        {store && (
-                                            <span
-                                                data-store-pill
-                                                className="px-2 py-0.5 rounded-full text-xs"
-                                                style={{ backgroundColor: store.color }}
-                                            >
-                                                {store.name}
+                                        {/* The name keeps a readable width; the rest wraps under it. */}
+                                        <div className="flex-1 min-w-0 flex flex-wrap items-center justify-end gap-2">
+                                            <span className="flex-1 min-w-40 [overflow-wrap:anywhere]">
+                                                {name}
                                             </span>
-                                        )}
-                                        <span className="text-gray-300 whitespace-nowrap">{lineQtyLabel(line)}</span>
-                                        {store && renderMoveButton(line, name, 'up')}
-                                        {store && renderMoveButton(line, name, 'down')}
+                                            {store && (
+                                                <span
+                                                    data-store-pill
+                                                    className="min-w-0 px-2 py-0.5 rounded-xl text-xs [overflow-wrap:anywhere]"
+                                                    style={{ backgroundColor: store.color }}
+                                                >
+                                                    {store.name}
+                                                </span>
+                                            )}
+                                            <span className="text-gray-300 whitespace-nowrap">{lineQtyLabel(line)}</span>
+                                            {store && (
+                                                <div className="flex gap-2">
+                                                    {renderMoveButton(line, name, 'up')}
+                                                    {renderMoveButton(line, name, 'down')}
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
                                     {rowError?.lineId === line.id && (
                                         <p className="text-red-400 text-sm">Error: {rowError.message}</p>

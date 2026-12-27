@@ -20,15 +20,7 @@ export type KnownDefect = {
 }
 
 /** At most one entry per (tab, project). */
-export const KNOWN_DEFECTS: KnownDefect[] = [
-  {
-    tab: 'Meals',
-    projects: ['iphone-webkit'],
-    kind: 'layout',
-    fixedBy: 'F47',
-    reason: 'offscreen: div "Dinner" @(295,230 70x64) is outside the visible span 36..354',
-  },
-]
+export const KNOWN_DEFECTS: KnownDefect[] = []
 
 // Fails the run at load on a malformed F-ID or a second entry for a (tab,
 // project), which `knownDefect`'s `find` would otherwise hide.

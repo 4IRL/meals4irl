@@ -70,7 +70,7 @@ const ScannerView = ({
                             Start it to begin scanning.
                         </p>
                         <button
-                            className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
+                            className="min-h-12 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
                             onClick={onStart}
                         >
                             <Camera size={18} className="mr-2" />
@@ -91,7 +91,7 @@ const ScannerView = ({
                 <span>{cameraActive ? 'Scanning — detection is automatic' : 'Camera off'}</span>
                 {cameraActive && (
                     <button
-                        className="ml-auto px-3 py-1 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors"
+                        className="ml-auto min-h-12 min-w-12 px-3 py-1 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors"
                         onClick={onStop}
                     >
                         Stop
