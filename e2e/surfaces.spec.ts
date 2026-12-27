@@ -4,6 +4,7 @@ import {
   LONG_NAME,
   UNBROKEN_NAME,
   checkSurface,
+  plannerCells,
   rewriteJson,
   stubCamera,
   stubWrite,
@@ -44,8 +45,6 @@ async function useStores(page: Page): Promise<void> {
     { id: 3, name: 'Costco', color: '#1565c0' },
   ])
 }
-
-const plannerCells = (page: Page) => page.locator('[data-day-row] > :not(:first-child) > .cursor-pointer')
 
 /** All seven days are on screen without scrolling, in rows of one height. */
 async function expectWholeWeek(page: Page): Promise<void> {
@@ -121,7 +120,14 @@ test('Planner errors', async ({ page }, testInfo) => {
 })
 
 test('Meal selection panel and leftovers', async ({ page }, testInfo) => {
-  await useLongRecipes(page)
+  await rewriteJson(page, '**/api/recipes/', (recipes: { id: number; title: string }[]) =>
+    Array.from({ length: 30 }, (_, index) => ({
+      ...recipes[index % recipes.length],
+      // Real ids first: the first meal is picked below.
+      id: index < recipes.length ? recipes[index].id : 9000 + index,
+      title: [`Recipe ${index}`, LONG_NAME, UNBROKEN_NAME][index % 3],
+    })),
+  )
   await stubWrite(page, 'POST', '**/api/meal_plan', (body: object) => ({ ...body, id: 9999, leftover: false }))
   await openApp(page)
   await openTab(page, 'Meals')
@@ -131,6 +137,19 @@ test('Meal selection panel and leftovers', async ({ page }, testInfo) => {
   await plannerCells(page).last().click()
   await expect(page.getByText('Select a Meal for')).toBeVisible()
   await checkSurface(page, testInfo, 'meal-selection', '#mealSelectionPanel')
+
+  // Only the list scrolls: its buttons stay at the bottom, however many recipes there are.
+  const scroll = await page.locator('#MealOptionList').evaluate(list => {
+    list.scrollTop = list.scrollHeight
+    return { list: list.scrollTop, panel: list.parentElement!.scrollHeight - list.parentElement!.clientHeight }
+  })
+  expect(scroll.list).toBeGreaterThan(0)
+  expect(scroll.panel).toBeLessThanOrEqual(0)
+  await expect(page.locator('#MealOptionList > *').last()).toBeInViewport({ ratio: 0.99 })
+  for (const name of ['Add New Recipe', 'Separate Meals']) {
+    await expect(page.getByRole('button', { name })).toBeInViewport({ ratio: 0.99 })
+  }
+  await checkSurface(page, testInfo, 'meal-selection-scrolled', '#mealSelectionPanel')
 
   await page.locator('#MealOptionList > *').first().click()
   await expect(page.getByRole('alertdialog')).toBeVisible()
@@ -331,15 +350,6 @@ test('Pantry item dialogs', async ({ page }, testInfo) => {
 
 test('Create modals', async ({ page }, testInfo) => {
   await openApp(page)
-  await openTab(page, 'Meals')
-  await page.getByRole('button', { name: 'Next week' }).click()
-  await expect(page.getByText('Loading meal plans...')).toHaveCount(0)
-  await plannerCells(page).last().click()
-  await page.getByRole('button', { name: 'Add New Recipe' }).click()
-  await checkSurface(page, testInfo, 'recipe-create', DIALOG)
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click()
-  await page.locator('#mealSelectionPanel').getByRole('button', { name: 'Close' }).click()
-
   await openTab(page, 'Utilities')
   await page.getByRole('button', { name: /Add.*User/ }).click()
   await checkSurface(page, testInfo, 'user-create', '.fixed.inset-0')

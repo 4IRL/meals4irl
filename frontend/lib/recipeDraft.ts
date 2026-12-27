@@ -106,6 +106,7 @@ export interface ReviewFlag {
 export interface ReviewState {
     draft: RecipeDraft;
     title: string;
+    abbreviation: string;
     recipeKindId: number | null;
     notes: string;
     lines: ReviewLine[];
@@ -276,6 +277,7 @@ export const startReview = (draft: RecipeDraft): ReviewState => {
     return {
         draft,
         title: draft.title ?? '',
+        abbreviation: '',
         recipeKindId: draft.recipeKindId,
         notes: draft.notes ?? '',
         lines,
@@ -735,6 +737,7 @@ export const toRecipeCreate = (state: ReviewState, today: string): RecipeCreateW
     const notes = [state.notes.trim(), foldedNotes(state).join('\n')].filter(Boolean).join('\n\n');
     return {
         title: state.title.trim(),
+        abbreviation: state.abbreviation.trim() || null,
         recipe_kind_id: state.recipeKindId,
         lastAssigned: today,
         notes: notes || null,

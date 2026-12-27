@@ -18,3 +18,11 @@ export const unitLabel = (unit: string): string => (unit === 'ea' || unit === 'x
 // A quantity with its unit; a count reads "3x" (never "3 ea"), a measure "2 cup" (F31).
 export const formatQtyUnit = (qty: number | string, unit: string): string =>
     unitLabel(unit) === 'x' ? `${qty}x` : `${qty} ${unit}`;
+
+
+// A recipe amount, to two decimals; one too small to show that way reads "<0.01", never "0".
+export const formatRecipeAmount = (qty: number, unit: string): string =>
+    formatQtyUnit(formatRecipeQty(qty), unit);
+
+export const formatRecipeQty = (qty: number): string =>
+    qty > 0 && formatQty(qty) === '0' ? '<0.01' : formatQty(qty);

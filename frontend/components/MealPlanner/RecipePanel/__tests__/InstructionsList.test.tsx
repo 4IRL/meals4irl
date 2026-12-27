@@ -1,7 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import InstructionsList from '@/components/MealPlanner/RecipePanel/InstructionsList';
+import { useRecipeUnits } from '@/components/MealPlanner/RecipePanel/useRecipeUnits';
 import { Recipe } from '@/types/MealPlanTypes';
+
+const Instructions = ({ recipe }: { recipe: Recipe }) => <InstructionsList recipe={recipe} units={useRecipeUnits(recipe)} />;
 
 describe('InstructionsList', () => {
     it('renders one <li> per instruction (not per ingredient)', () => {
@@ -21,7 +24,7 @@ describe('InstructionsList', () => {
             ],
         };
 
-        render(<InstructionsList recipe={recipe} />);
+        render(<Instructions recipe={recipe} />);
 
         const items = within(screen.getByRole('list')).getAllByRole('listitem');
         expect(items).toHaveLength(2);
@@ -41,15 +44,14 @@ describe('InstructionsList', () => {
             ],
         };
 
-        render(<InstructionsList recipe={recipe} />);
+        render(<Instructions recipe={recipe} />);
 
         // IngredientUnitConverter renders a `data-testid="ingredient-unit-<id>"`
         // node showing the resolved junction row's qty + unit.
         const converter = screen.getByTestId('ingredient-unit-11');
         expect(converter).toHaveTextContent('2 cup');
-        // Surrounding text segments still render.
-        expect(screen.getByText('Add')).toBeInTheDocument();
-        expect(screen.getByText('to the bowl.')).toBeInTheDocument();
+        // The step reads as one sentence, with the ingredient's name.
+        expect(screen.getByRole('listitem').textContent).toBe('Add 2 cup flour to the bowl.');
     });
 
     it('renders a ref segment with qty/unit overrides using the override values', () => {
@@ -67,7 +69,7 @@ describe('InstructionsList', () => {
             ],
         };
 
-        render(<InstructionsList recipe={recipe} />);
+        render(<Instructions recipe={recipe} />);
 
         const converter = screen.getByTestId('ingredient-unit-11');
         expect(converter).toHaveTextContent('2 tbsp');
@@ -100,7 +102,7 @@ describe('InstructionsList', () => {
         };
 
         try {
-            render(<InstructionsList recipe={recipe} />);
+            render(<Instructions recipe={recipe} />);
 
             const converters = screen.getAllByTestId('ingredient-unit-11');
             expect(converters).toHaveLength(2);
@@ -112,6 +114,23 @@ describe('InstructionsList', () => {
         } finally {
             consoleError.mockRestore();
         }
+    });
+
+    it('shows only the name of an ingredient that has no amount', () => {
+        const recipe: Recipe = {
+            id: 7,
+            title: 'To-taste Recipe',
+            recipe_kind_id: 1,
+            lastAssigned: '2025-01-01',
+            recipeIngredients: [
+                { id: 11, order: 1, ingredient_id: 1, ingredient: { id: 1, name: 'pepper' } },
+            ],
+            instructions: [{ order: 1, content: [{ t: 'text', v: 'Season with ' }, { t: 'ref', ri_id: 11 }, { t: 'text', v: '.' }] }],
+        };
+
+        render(<Instructions recipe={recipe} />);
+
+        expect(screen.getByRole('listitem').textContent).toBe('Season with pepper.');
     });
 
     it('renders an unresolved ref segment as a [missing ref N] fallback', () => {
@@ -129,7 +148,7 @@ describe('InstructionsList', () => {
             ],
         };
 
-        render(<InstructionsList recipe={recipe} />);
+        render(<Instructions recipe={recipe} />);
 
         expect(screen.getByText('[missing ref 99]')).toBeInTheDocument();
         // The resolved-ref converter must NOT render for the dangling id.
@@ -144,7 +163,7 @@ describe('InstructionsList', () => {
             lastAssigned: '2025-01-01',
         };
 
-        render(<InstructionsList recipe={recipe} />);
+        render(<Instructions recipe={recipe} />);
 
         const items = within(screen.getByRole('list')).queryAllByRole('listitem');
         expect(items).toHaveLength(0);

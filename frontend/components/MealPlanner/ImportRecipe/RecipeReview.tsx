@@ -1,5 +1,7 @@
 import { useId } from 'react';
 
+import { undefinedRecipeKindColor } from '@/assets/constants';
+import ColorPicker from '@/components/shared/ColorPicker';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { foldedNotes, KIND_ANCHOR, ReviewState, TITLE_ANCHOR } from '@/lib/recipeDraft';
 import type { Ingredient, RecipeKind } from '@/types/MealPlanTypes';
@@ -26,6 +28,8 @@ const RecipeReview = ({
     review, recipeKinds, catalog, update, titleError, clearTitleError, onRemoveLine, onRemoveStep, onBack
 }: RecipeReviewProps) => {
     const notesId = useId();
+    const abbreviationId = useId();
+    const kindColor = recipeKinds.find(kind => kind.id === review.recipeKindId)?.color ?? undefinedRecipeKindColor;
     const flags = review.flags.filter(({ place }) => place.kind === 'recipe');
     const folded = foldedNotes(review);
     const nothingRead = review.draft.recipeIngredients.length === 0 || review.draft.instructions.length === 0;
@@ -62,19 +66,34 @@ const RecipeReview = ({
                     )}
                 </div>
                 <div>
-                    <label htmlFor={KIND_ANCHOR} className={labelClasses}>Recipe kind</label>
-                    <select
-                        id={KIND_ANCHOR}
+                    <label htmlFor={abbreviationId} className={labelClasses}>Abbreviation (optional)</label>
+                    <input
+                        id={abbreviationId}
+                        type="text"
                         className={`${inputClasses} min-h-12`}
-                        value={review.recipeKindId ?? ''}
-                        onChange={event => {
-                            const recipeKindId = Number(event.target.value);
-                            update(state => ({ ...state, recipeKindId }));
-                        }}
-                    >
-                        <option value="" disabled>Choose a kind…</option>
-                        {recipeKinds.map(kind => <option key={kind.id} value={kind.id}>{kind.name}</option>)}
-                    </select>
+                        value={review.abbreviation}
+                        onChange={event => { const abbreviation = event.target.value; update(state => ({ ...state, abbreviation })); }}
+                    />
+                </div>
+                <div>
+                    <label htmlFor={KIND_ANCHOR} className={labelClasses}>Recipe kind</label>
+                    <div className="flex items-center gap-2">
+                        <select
+                            id={KIND_ANCHOR}
+                            className={`${inputClasses} min-h-12`}
+                            value={review.recipeKindId ?? ''}
+                            onChange={event => {
+                                const recipeKindId = Number(event.target.value);
+                                update(state => ({ ...state, recipeKindId }));
+                            }}
+                        >
+                            <option value="" disabled>Choose a kind…</option>
+                            {recipeKinds.map(kind => <option key={kind.id} value={kind.id}>{kind.name}</option>)}
+                        </select>
+                        <div data-testid="kind-color" className="shrink-0">
+                            <ColorPicker color={kindColor} pickerOn={false} />
+                        </div>
+                    </div>
                 </div>
                 {flags.map(flag => <FlagNotice key={flag.key} flag={flag} review={review} update={update} />)}
             </section>

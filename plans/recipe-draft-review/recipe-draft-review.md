@@ -1,7 +1,7 @@
 # Recipe draft review → save flow + extractor seam (F24)
 
 ## Summary
-"Import recipe" in the planner toolbar opens a full-screen, phone-first dialog: paste a recipe,
+"Add New Recipe" in the meal panel opens a full-screen, phone-first dialog: paste a recipe,
 review the draft, save it as a real Recipe. Behind it, `backend/services/ingest/` is the one
 interface every recipe source plugs into; pasted text is its first adapter. META-PLAN § F24; the
 rules are `docs/recipe-format.md` §5–§7. No AI service, no new dependency, no schema change.
@@ -37,8 +37,9 @@ itself: saving is blocked until every kind of flag can be resolved.
 - **DD-3: the seam** is `services/ingest/`: `extract_draft(kind, content, catalog)`, a registry
   `ADAPTERS` keyed by the draft's source kind, one module per adapter. `draft_from_lines` gives
   adapters the line grammar, catalog identification and ref recovery (spec §7).
-- **DD-4: entry point**: an "Import recipe" button beside "Generate grocery list". The meal panel that
-  holds "Add New Recipe" is a quarter of the screen wide on a phone.
+- **DD-4: entry point** (changed by the owner, 2026-12-27): "Add New Recipe" in the meal panel opens
+  the import; it replaces the create-recipe modal, and the planner toolbar has no button for it. The
+  modal's optional abbreviation moved to the review. `EditRecipeModal` keeps editing an existing recipe.
 - **DD-5: nothing is written before Save.** A new Ingredient is planned in review and created on Save,
   just before the recipe, so an abandoned review leaves no stray catalog rows. A retry after a failed
   save reuses the ones already created.
@@ -59,6 +60,9 @@ itself: saving is blocked until every kind of flag can be resolved.
 - **DD-12: step editing** covers text, amounts, linking, unlinking and removing a step. Reordering and
   adding steps stay with F39.
 - **DD-13: closing with work in progress** asks first, in the shared `ConfirmDialog`.
+- **DD-14: the saved recipe's panel** (owner, 2026-12-27): a step reads as plain text with each
+  ingredient's name. A unit picked on any amount covers that ingredient everywhere in the recipe, lines
+  and steps, to two decimals, and is not saved (`RecipePanel/useRecipeUnits.ts`). This is most of F49.
 - Applies U5–U7, U9, U11, U13–U16, invariants 7, 10, 13 and 14.
 
 ## Steps

@@ -133,7 +133,6 @@ export interface Recipe extends RecipeBase {
   id: number;
 }
 
-export type RecipeCreate = RecipeBase;
 
 // Wire mirror of backend `RefSegmentCreate`: a POST body points at a line by its position in
 // `recipeIngredients`, since the line has no `ri_id` yet. Null qty/unit: the line's whole amount.
@@ -151,6 +150,7 @@ export interface RecipeIngredientCreate {
 // Wire mirror of backend `RecipeCreateWithNested`: POST /recipe with its lines and steps.
 export interface RecipeCreateWithNested {
   title: string;
+  abbreviation: string | null;
   recipe_kind_id: number;
   lastAssigned: string;
   notes: string | null;

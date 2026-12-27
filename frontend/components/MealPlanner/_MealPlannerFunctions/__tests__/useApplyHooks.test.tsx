@@ -23,7 +23,7 @@ function makeProps(dateWeekStartsWith: Date) {
         setCellClickBool: setCellClickBool,
         showRecipePanel: false,
         showMealSelectionPanel: false,
-        showCreateRecipeModal: false,
+        editingRecipe: false,
         setRecipes: setRecipes,
         setRecipesError: setRecipesError,
         loadMealPlans: loadMealPlans,
@@ -38,7 +38,7 @@ let setRecipesError: Mock<Dispatch<SetStateAction<string | null>>>;
 let loadMealPlans: Mock<(args: { weekStart: Date; showLoading: boolean }) => Promise<unknown>>;
 let setShowMealSelectionPanel: Mock<Dispatch<SetStateAction<boolean>>>;
 let setShowRecipePanel: Mock<Dispatch<SetStateAction<boolean>>>;
-let setShowCreateRecipeModal: Mock<Dispatch<SetStateAction<boolean>>>;
+let closeRecipeEditor: Mock<() => void>;
 let panelSetters: PanelSetters;
 
 beforeEach(() => {
@@ -49,8 +49,8 @@ beforeEach(() => {
     loadMealPlans = vi.fn().mockResolvedValue(undefined);
     setShowMealSelectionPanel = vi.fn();
     setShowRecipePanel = vi.fn();
-    setShowCreateRecipeModal = vi.fn();
-    panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal };
+    closeRecipeEditor = vi.fn();
+    panelSetters = { setShowMealSelectionPanel, setShowRecipePanel, closeRecipeEditor };
 });
 
 afterEach(() => {
@@ -126,7 +126,7 @@ describe('useApplyHooks panel listeners', () => {
 
         expect(setShowMealSelectionPanel).toHaveBeenCalledWith(false);
         expect(setShowRecipePanel).toHaveBeenCalledWith(false);
-        expect(setShowCreateRecipeModal).toHaveBeenCalledWith(false);
+        expect(closeRecipeEditor).toHaveBeenCalled();
     });
 
     // The listener effects depend on the panelSetters object, so a stable

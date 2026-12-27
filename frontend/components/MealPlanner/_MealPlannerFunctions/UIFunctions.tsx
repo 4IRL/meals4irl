@@ -5,13 +5,13 @@ import { recipesAPI } from "@/api/recipesAPI";
 export type PanelSetters = {
     setShowMealSelectionPanel: Dispatch<SetStateAction<boolean>>;
     setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
-    setShowCreateRecipeModal: (show: boolean) => void;
+    closeRecipeEditor: () => void;
 };
 
-export const closeAllPanels = ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal }: PanelSetters): void => {
+export const closeAllPanels = ({ setShowMealSelectionPanel, setShowRecipePanel, closeRecipeEditor }: PanelSetters): void => {
     setShowMealSelectionPanel(false);
     setShowRecipePanel(false);
-    setShowCreateRecipeModal(false);
+    closeRecipeEditor();
 };
 
 export const handleChangeMeal = ({ setShowMealSelectionPanel, setShowRecipePanel }: Pick<PanelSetters, 'setShowMealSelectionPanel' | 'setShowRecipePanel'>): void => {

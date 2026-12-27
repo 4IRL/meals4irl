@@ -370,7 +370,7 @@ Each non-blank, non-heading Instructions line is one step (stripped, one leading
   - **A suffix naming more than one line** (`pepper` for `… freshly ground pepper` and `… cayenne pepper`) makes no
     ref: the span stays text and `REF_NAME_PARTIAL` lists the lines, with the `REF_UNIT_MISMATCH` list cap: `Step names
     '<written name>', which could be recipeIngredients[a] '<raw>', recipeIngredients[b] '<raw>'; kept as text.`
-- Converting units consistently across a line and every ref to it is a later feature, the recipe-panel unit toggle.
+- Converting units consistently across a line and every ref to it is the recipe panel's job (`useRecipeUnits.ts`), for display only.
 
 ### Catalog identification [12]
 

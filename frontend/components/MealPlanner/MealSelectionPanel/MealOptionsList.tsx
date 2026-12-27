@@ -10,7 +10,7 @@ interface MealOptionsListProps {
 function MealOptionsList({ selectMeal, getRecipeKindColor, recipes }: MealOptionsListProps) {
 
     return (
-        <div id="MealOptionList" className="mb-6 grid grid-cols-1 gap-2">
+        <div id="MealOptionList" className="mb-6 flex-1 min-h-0 overflow-y-auto grid grid-cols-1 content-start gap-2">
             {recipes.map((recipe: Recipe) => {
                 return (
                     <MealOptionListItem

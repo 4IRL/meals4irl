@@ -399,9 +399,9 @@ describe('saving', () => {
         const body = toRecipeCreate({
             ...startReview(recipeDraft({
                 recipeIngredients: [SALT], instructions: [draftStep([{ line: 0, qty: 1, unit: 'tsp' }])]
-            })), title: ' Brine ', recipeKindId: 4
+            })), title: ' Brine ', abbreviation: ' BR ', recipeKindId: 4
         }, TODAY);
-        expect(body).toMatchObject({ title: 'Brine', recipe_kind_id: 4, lastAssigned: TODAY, notes: null });
+        expect(body).toMatchObject({ title: 'Brine', abbreviation: 'BR', recipe_kind_id: 4, lastAssigned: TODAY, notes: null });
         expect(body.instructions[0].content).toEqual([{ t: 'ref', ingredient_index: 0, qty: 1, unit: 'tsp' }]);
     });
 

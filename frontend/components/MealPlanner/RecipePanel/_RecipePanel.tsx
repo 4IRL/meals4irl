@@ -5,6 +5,7 @@ import RecipePanelHeader from "./RecipePanelHeader";
 import IngredientsList from "./IngredientsList";
 import InstructionsList from "./InstructionsList";
 import CanonicalView from "./CanonicalView";
+import { useRecipeUnits } from "./useRecipeUnits";
 
 interface RecipePanelProps {
     hidePanel: (useState: boolean) => void;
@@ -16,6 +17,7 @@ interface RecipePanelProps {
 
 const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit }: RecipePanelProps) => {
     const [showCanonical, setShowCanonical] = useState(false);
+    const units = useRecipeUnits(recipe);
 
     return (
         <div id="recipePanel" className="fixed inset-x-0 bottom-0 h-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-t border-gray-700 rounded-t-xl">
@@ -41,10 +43,10 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
                         <p className="text-gray-300 mb-6">{recipe.notes}</p>
 
                         {/* Ingredients */}
-                        <IngredientsList recipe={recipe} />
+                        <IngredientsList recipe={recipe} units={units} />
 
                         {/* Instructions */}
-                        <InstructionsList recipe={recipe} />
+                        <InstructionsList recipe={recipe} units={units} />
                     </>
                 )}
             </div>

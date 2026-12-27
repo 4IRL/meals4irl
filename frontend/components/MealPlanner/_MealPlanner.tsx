@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Snackbar from '@mui/material/Snackbar';
-import { ChevronLeft, ChevronRight, ClipboardPaste, ShoppingCart } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ShoppingCart } from 'lucide-react';
 import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
@@ -10,7 +10,7 @@ import { toDateKey } from '@/lib/weeks';
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
 import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
 import RecipePanel from "./RecipePanel/_RecipePanel";
-import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal";
+import EditRecipeModal from "./EditRecipeModal/_EditRecipeModal";
 import ImportRecipe from "./ImportRecipe/_ImportRecipe";
 import { MealPlannerStates } from "./_MealPlannerStates";
 import LeftoverOfferDialog from "./LeftoverOfferDialog";
@@ -39,7 +39,6 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         leftoverOffer, setLeftoverOffer,
         leftoverSaving, setLeftoverSaving,
         showMealSelectionPanel, setShowMealSelectionPanel,
-        showCreateRecipeModal, setShowCreateRecipeModal,
         selectedCell, setSelectedCell,
         showRecipePanel, setShowRecipePanel,
         selectedRecipe, setSelectedRecipe,
@@ -72,7 +71,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     const [generateError, setGenerateError] = useState<string | null>(null);
 
     const [showImport, setShowImport] = useState<boolean>(false);
-    // The grid itself does not show a new recipe, so an import is confirmed with a toast. The
+    // The meal list can be scrolled away from a new recipe, so an import is confirmed with a toast. The
     // title outlives `open` so the text stays while the toast fades.
     const [importToast, setImportToast] = useState<{ open: boolean; title: string }>({ open: false, title: '' });
     const closeImportToast = () => setImportToast(toast => ({ ...toast, open: false }));
@@ -99,7 +98,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     // A week change (arrows, This week, idle reset, Sunday rollover) closes the side
     // panels, which hold the old week's cell, and clears the leftover notice and the
     // Generate error, which named the old week (DD-2, DD-19).
-    // The create-recipe modal stays: it blocks the idle reset and covers the arrows.
+    // The recipe import and editor stay: they block the idle reset and cover the arrows.
     useEffect(() => {
         setShowMealSelectionPanel(false);
         setShowRecipePanel(false);
@@ -107,25 +106,20 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         setGenerateError(null);
     }, [weekKey, setShowMealSelectionPanel, setShowRecipePanel, setLeftoverError, setGenerateError]);
 
-    // Every close of the recipe modal (X, Cancel, save, Escape, meal select)
-    // goes through this wrapper, so closing also leaves edit mode.
-    const setCreateRecipeModalShown = useCallback((show: boolean) => {
-        setShowCreateRecipeModal(show);
-        if (!show) setRecipeToEdit(null);
-    }, [setShowCreateRecipeModal, setRecipeToEdit]);
+    const closeRecipeEditor = useCallback(() => setRecipeToEdit(null), [setRecipeToEdit]);
 
     // Memoised so useApplyHooks can list it in its listener effects' deps without
     // re-subscribing every render (the setters inside are already stable).
     const panelSetters = useMemo(
-        () => ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal: setCreateRecipeModalShown }),
-        [setShowMealSelectionPanel, setShowRecipePanel, setCreateRecipeModalShown],
+        () => ({ setShowMealSelectionPanel, setShowRecipePanel, closeRecipeEditor }),
+        [setShowMealSelectionPanel, setShowRecipePanel, closeRecipeEditor],
     );
 
     useApplyHooks({
         setCellClickBool,
         showRecipePanel,
         showMealSelectionPanel,
-        showCreateRecipeModal,
+        editingRecipe: recipeToEdit !== null,
         setRecipes,
         setRecipesError,
         loadMealPlans,
@@ -143,9 +137,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     const boundRetryFetchMealPlans = () => loadMealPlans({ weekStart: week.start, showLoading: true });
     // Opens the modal over the still-open RecipePanel.
     const openRecipeEditor = () => {
-        if (!selectedRecipe) return;
-        setRecipeToEdit(selectedRecipe);
-        setShowCreateRecipeModal(true);
+        if (selectedRecipe) setRecipeToEdit(selectedRecipe);
     };
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
@@ -207,59 +199,48 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     </button>
                 </div>
             )}
-            {/* On a phone, Import takes a line of its own: the week selector and Generate fill the first. */}
-            <div className="flex flex-col gap-1 mb-2 sm:flex-row sm:items-center sm:gap-4 lg:mb-4">
-                <div className="flex items-center justify-between gap-1 sm:justify-start sm:gap-4">
-                    <div className="flex min-w-0 items-center gap-1 min-[360px]:shrink-0 sm:gap-2">
-                        <button
-                            type="button"
-                            aria-label="Previous week"
-                            onClick={week.previous}
-                            className="shrink-0 min-h-12 min-w-12 p-2 flex items-center justify-center rounded-lg hover:bg-gray-700"
-                        >
-                            <ChevronLeft size={20} aria-hidden="true" />
-                        </button>
-                        {/* Always mounted, so a week change is announced. */}
-                        <p id={weekLabelId} aria-live="polite" className="min-w-0 text-center text-sm font-medium max-[359px]:text-xs min-[360px]:whitespace-nowrap sm:min-w-32 sm:text-base">{week.label}</p>
-                        <button
-                            type="button"
-                            aria-label="Next week"
-                            onClick={week.next}
-                            ref={nextWeekButtonRef}
-                            className="shrink-0 min-h-12 min-w-12 p-2 flex items-center justify-center rounded-lg hover:bg-gray-700"
-                        >
-                            <ChevronRight size={20} aria-hidden="true" />
-                        </button>
-                        {!week.isCurrent && (
-                            <button
-                                type="button"
-                                ref={setThisWeekButton}
-                                // The button hides once the week resets, so focus moves to the next arrow.
-                                onClick={() => { week.reset(); nextWeekButtonRef.current?.focus(); }}
-                                className="shrink-0 min-h-12 min-w-12 w-12 px-1 text-xs leading-tight rounded-lg sm:w-auto sm:px-3 sm:text-base sm:whitespace-nowrap border border-gray-600 hover:bg-gray-700"
-                            >
-                                This week
-                            </button>
-                        )}
-                    </div>
+            <div className="flex items-center justify-between gap-1 mb-2 sm:justify-start sm:gap-4 lg:mb-4">
+                <div className="flex min-w-0 items-center gap-1 min-[360px]:shrink-0 sm:gap-2">
                     <button
                         type="button"
-                        disabled={generating}
-                        aria-describedby={weekLabelId}
-                        className="min-h-12 flex items-center gap-2 px-2 text-xs leading-tight rounded-lg sm:px-4 sm:text-base bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600"
-                        onClick={handleGenerateGroceryList}
+                        aria-label="Previous week"
+                        onClick={week.previous}
+                        className="shrink-0 min-h-12 min-w-12 p-2 flex items-center justify-center rounded-lg hover:bg-gray-700"
                     >
-                        <ShoppingCart size={20} className="shrink-0 max-[379px]:hidden" aria-hidden="true" />
-                        {generating ? 'Generating…' : 'Generate grocery list'}
+                        <ChevronLeft size={20} aria-hidden="true" />
                     </button>
+                    {/* Always mounted, so a week change is announced. */}
+                    <p id={weekLabelId} aria-live="polite" className="min-w-0 text-center text-sm font-medium max-[359px]:text-xs min-[360px]:whitespace-nowrap sm:min-w-32 sm:text-base">{week.label}</p>
+                    <button
+                        type="button"
+                        aria-label="Next week"
+                        onClick={week.next}
+                        ref={nextWeekButtonRef}
+                        className="shrink-0 min-h-12 min-w-12 p-2 flex items-center justify-center rounded-lg hover:bg-gray-700"
+                    >
+                        <ChevronRight size={20} aria-hidden="true" />
+                    </button>
+                    {!week.isCurrent && (
+                        <button
+                            type="button"
+                            ref={setThisWeekButton}
+                            // The button hides once the week resets, so focus moves to the next arrow.
+                            onClick={() => { week.reset(); nextWeekButtonRef.current?.focus(); }}
+                            className="shrink-0 min-h-12 min-w-12 w-12 px-1 text-xs leading-tight rounded-lg sm:w-auto sm:px-3 sm:text-base sm:whitespace-nowrap border border-gray-600 hover:bg-gray-700"
+                        >
+                            This week
+                        </button>
+                    )}
                 </div>
                 <button
                     type="button"
-                    className="min-h-12 flex items-center justify-center gap-2 px-4 rounded-lg border border-gray-600 hover:bg-gray-700"
-                    onClick={() => { closeImportToast(); setShowImport(true); }}
+                    disabled={generating}
+                    aria-describedby={weekLabelId}
+                    className="min-h-12 flex items-center gap-2 px-2 text-xs leading-tight rounded-lg sm:px-4 sm:text-base bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600"
+                    onClick={handleGenerateGroceryList}
                 >
-                    <ClipboardPaste size={20} aria-hidden="true" />
-                    Import recipe
+                    <ShoppingCart size={20} className="shrink-0 max-[379px]:hidden" aria-hidden="true" />
+                    {generating ? 'Generating…' : 'Generate grocery list'}
                 </button>
             </div>
             {generateError && (
@@ -283,7 +264,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                 <MealSelectionPanel
                     setShowMealSelectionPanel={setShowMealSelectionPanel}
                     selectMeal={boundSelectMeal}
-                    setShowCreateRecipeModal={setCreateRecipeModalShown}
+                    onAddRecipe={() => { closeImportToast(); setShowImport(true); }}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipes={recipes}
                     dayOfWeek={daysOfWeek[numDayOfWeek]}
@@ -293,6 +274,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
 
             {showRecipePanel && selectedRecipe && (
                 <RecipePanel
+                    key={selectedRecipe.id}
                     hidePanel={setShowRecipePanel}
                     changeMeal={boundHandleChangeMeal}
                     getRecipeKindColor={boundGetRecipeKindColor}
@@ -334,12 +316,12 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                 message={`Saved “${importToast.title}”`}
             />
 
-            {showCreateRecipeModal && (
-                <CreateRecipeModal
-                    setShowCreateRecipeModal={setCreateRecipeModalShown}
-                    fetchRecipes={boundFetchRecipes}
+            {recipeToEdit && (
+                <EditRecipeModal
+                    recipe={recipeToEdit}
                     recipeKinds={recipeKinds}
-                    recipeToEdit={recipeToEdit}
+                    onClose={closeRecipeEditor}
+                    fetchRecipes={boundFetchRecipes}
                     onRecipeSaved={setSelectedRecipe}
                 />
             )}

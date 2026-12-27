@@ -1,9 +1,9 @@
-import { Recipe, RecipeCreate, RecipeCreateWithNested, RecipeUpdate } from "@/types/MealPlanTypes";
+import { Recipe, RecipeCreateWithNested, RecipeUpdate } from "@/types/MealPlanTypes";
 import type { RecipeDraft, RecipeDraftRequest } from "@/types/RecipeDraftTypes";
 import { BaseAPI } from "./baseAPI";
 
 class RecipesAPI extends BaseAPI {
-    async createRecipe(recipeItem: RecipeCreate | RecipeCreateWithNested): Promise<Recipe> {
+    async createRecipe(recipeItem: RecipeCreateWithNested): Promise<Recipe> {
         return this.request<Recipe>('/recipe', {
             method: 'POST',
             body: JSON.stringify(recipeItem),

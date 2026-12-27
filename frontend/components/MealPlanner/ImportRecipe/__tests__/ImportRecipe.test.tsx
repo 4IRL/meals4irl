@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { APIError } from '@/api/baseAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
+import { undefinedRecipeKindColor } from '@/assets/constants';
 import ImportRecipe from '@/components/MealPlanner/ImportRecipe/_ImportRecipe';
 import { draftLine, draftStep, recipeDraft } from '@/test-utils/recipeDraft';
 import type { Ingredient, Recipe } from '@/types/MealPlanTypes';
@@ -28,7 +29,7 @@ const CATALOG: Ingredient[] = [
     { id: 2, name: 'salt' },
     { id: 3, name: 'olive oil' },
 ];
-const KINDS = [{ id: 7, name: 'Bread', color: '#ffffff' }];
+const KINDS = [{ id: 7, name: 'Bread', color: '#3366ff' }];
 const SAVED: Recipe = { id: 50, title: 'Flatbread', lastAssigned: '2026-01-01', recipe_kind_id: 7 };
 
 const FLOUR = draftLine({
@@ -60,6 +61,16 @@ beforeEach(() => {
     getIngredients.mockResolvedValue(CATALOG);
     getRecipes.mockResolvedValue([]);
     createRecipe.mockResolvedValue(SAVED);
+});
+
+describe('recipe kind', () => {
+    it('shows the color of the chosen kind', async () => {
+        const { user } = await renderReview(CLEAN);
+        const swatch = () => screen.getByTestId('kind-color').querySelector('[style*="28px"]');
+        expect(swatch()).toHaveStyle({ background: undefinedRecipeKindColor });
+        await chooseKind(user);
+        expect(swatch()).toHaveStyle({ background: KINDS[0].color });
+    });
 });
 
 describe('pasting', () => {

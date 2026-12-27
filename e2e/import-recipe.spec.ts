@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { openApp, openTab } from './support/app'
 import { expectCleanLayout } from './support/layout'
+import { checkSurface, plannerCells } from './support/surfaces'
 
 // The whole import flow (F24) against the real parser: paste, settle every flag, save. The recipe
 // lands in the throwaway database, under a title and a new ingredient no other project uses.
@@ -25,7 +26,11 @@ test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
   const spice = `spice blend ${title}`
   await openApp(page)
   await openTab(page, 'Meals')
-  await page.getByRole('button', { name: 'Import recipe' }).click()
+  // Next week has no meals, so its last cell is empty and opens the meal panel.
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await expect(page.getByText('Loading meal plans...')).toHaveCount(0)
+  await plannerCells(page).last().click()
+  await page.getByRole('button', { name: 'Add New Recipe' }).click()
   const dialog = page.getByRole('dialog', { name: 'Import recipe' })
   await expectCleanLayout(page, 'Import recipe: paste')
   await dialog.getByRole('textbox').fill(title + recipeText(spice))
@@ -84,4 +89,33 @@ test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
     [{ ri_id: flour.id, qty: 60, unit: 'g' }, { ri_id: blend.id, qty: null }],
   ])
   expect(saved.notes).toContain('Ingredients for Dough: ')
+
+  // Back in the meal panel, which now offers the recipe.
+  const mealPanel = page.locator('#mealSelectionPanel')
+  await mealPanel.getByPlaceholder('Search meals...').fill(title)
+  await expect(mealPanel.locator('#MealOptionList > *')).toHaveCount(1)
+  await mealPanel.getByRole('button', { name: 'Close' }).click()
+
+  // Read the saved recipe in a planned cell's panel, without planning it in the shared database.
+  await page.route(/\/api\/recipe\/\d+$/, async route =>
+    route.fulfill({ response: await route.fetch({ url: route.request().url().replace(/\d+$/, String(saved.id)) }) }))
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await expect(page.getByText('Loading meal plans...')).toHaveCount(0)
+  await plannerCells(page).filter({ hasNotText: 'Add Meal' }).first().click()
+  const recipePanel = page.locator('#recipePanel')
+  const items = recipePanel.getByRole('listitem')
+  const steps = items.filter({ hasText: /^(Mix|Dust)/ })
+  await expect(steps).toHaveText([
+    'Mix 180 g flour with 6 tsp salt.',
+    `Dust with 60 g flour, then add 1 tbsp ${spice}.`,
+  ])
+  // A unit picked on the ingredient line shows in the steps too, to two decimals.
+  await items.first().getByTestId(`ingredient-unit-${flour.id}`).click()
+  await recipePanel.getByLabel('Unit for flour').selectOption('ozm')
+  await expect(items.first()).toHaveText(/^6\.35 ozm flour/)
+  await expect(steps).toHaveText([
+    'Mix 6.35 ozm flour with 6 tsp salt.',
+    `Dust with 2.12 ozm flour, then add 1 tbsp ${spice}.`,
+  ])
+  await checkSurface(page, testInfo, 'imported-recipe', '#recipePanel')
 })

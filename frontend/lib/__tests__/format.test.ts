@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQty, formatQtyUnit, normalizeUnit, unitLabel } from '@/lib/format';
+import { formatQty, formatQtyUnit, formatRecipeAmount, normalizeUnit, unitLabel } from '@/lib/format';
 
 describe('formatQty', () => {
     it('leaves whole numbers bare', () => {
@@ -65,5 +65,14 @@ describe('formatQtyUnit', () => {
     it('separates a measure quantity from its unit with a space', () => {
         expect(formatQtyUnit(2, 'cup')).toBe('2 cup');
         expect(formatQtyUnit(1.5, 'fl oz')).toBe('1.5 fl oz');
+    });
+});
+
+describe('formatRecipeAmount', () => {
+    it.each([
+        [18.000048692208434, 'tsp', '18 tsp'], [1 / 3, 'cup', '0.33 cup'], [2, 'ea', '2x'], [0, 'g', '0 g'],
+        [0.0049, 'kg', '<0.01 kg']
+    ])('shows %s %s as "%s"', (qty, unit, text) => {
+        expect(formatRecipeAmount(qty, unit)).toBe(text);
     });
 });
