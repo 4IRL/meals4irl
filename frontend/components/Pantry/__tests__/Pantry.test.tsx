@@ -11,6 +11,7 @@ import { productsAPI } from '@/api/productsAPI';
 import { APIError } from '@/api/baseAPI';
 import { GroceryListItem, PantryItem, Product, Store } from '@/types/MealPlanTypes';
 import { chooseIngredient, inputDensity, typeIngredientSearch } from '@/test-utils/ingredientLinkQueries';
+import { stubPointer } from '@/test-utils/pointer';
 
 // _Pantry imports ScanModal, whose camera hooks are device-bound (and whose
 // detector lib kicks off a ponyfill import at module load) — mock them out.
@@ -161,6 +162,8 @@ function createDeferred<T>() {
 }
 
 beforeEach(() => {
+    // Row actions are then reachable by label without opening a menu.
+    stubPointer('touch');
     scanState.detected = null;
     // afterEach's clearAllMocks keeps implementations (Vitest 4), so reset the
     // grocery mocks explicitly; resetAllMocks would also wipe the productsAPI
@@ -463,7 +466,7 @@ describe('Pantry row actions', () => {
         expect(screen.getByText('Ragu Sauce')).toBeInTheDocument();
     });
 
-    it('enables "Add to Grocery List" with a per-row name and no placeholder attributes', async () => {
+    it('enables "Add to Grocery List" as an icon with a per-row name and a tooltip', async () => {
         await renderPantry();
 
         const sauceButton = await screen.findByRole('button', {
@@ -471,8 +474,10 @@ describe('Pantry row actions', () => {
         });
         expect(sauceButton).toBeEnabled();
         expect(sauceButton).not.toHaveAttribute('aria-disabled');
-        expect(sauceButton).not.toHaveAttribute('title');
-        expect(sauceButton).toHaveTextContent('Add to Grocery List');
+        expect(sauceButton).toHaveAttribute('title', 'Add to Grocery List');
+        // Icon only: the name comes from the aria-label.
+        expect(sauceButton).toHaveTextContent('');
+        expect(sauceButton.querySelector('svg')).toBeInTheDocument();
         expect(
             screen.getByRole('button', { name: 'Add to Grocery List: Black Beans' })
         ).toBeInTheDocument();

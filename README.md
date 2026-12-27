@@ -100,7 +100,7 @@ cd backend && .venv/bin/pytest    # backend suite (in-memory SQLite; never touch
 
 ## Visual checks (Playwright)
 
-A Playwright suite drives the real app on three device projects: `iphone-webkit` (iPhone 13, WebKit), `android-chromium` (Pixel 7, Chromium) and `kiosk-chromium` (a 1920×1080 touch kiosk, Chromium). On every tab (Meals, Pantry, Groceries, Utilities) it saves a full-page screenshot and runs a layout check (`expectCleanLayout` in `e2e/support/layout.ts`): no overlapping interactive elements, no sideways page or scroller overflow, no controls pushed off-screen. Run it for UI changes; it is not one of the quality gates above.
+A Playwright suite drives the real app on three device projects: `iphone-webkit` (iPhone 13, WebKit), `android-chromium` (Pixel 7, Chromium) and `kiosk-chromium` (a 1920×1080 touch kiosk, Chromium). On every tab (Meals, Pantry, Groceries, Utilities) it saves a full-page screenshot and runs a layout check (`expectCleanLayout` in `e2e/support/layout.ts`): no overlapping interactive elements, no sideways page or scroller overflow, no controls pushed off-screen. `e2e/surfaces.spec.ts` does the same for every panel and dialog (planner, Groceries, scan flow, modals) with long names, and also checks 48 px buttons, text that spills or sits under a button, and controls that cannot be scrolled into view (`checkSurface` in `e2e/support/surfaces.ts`). Run it for UI changes; it is not one of the quality gates above.
 
 ```sh
 npm run e2e                                  # whole suite, all three device projects
