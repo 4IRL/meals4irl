@@ -227,7 +227,7 @@ const IngredientLinkFields = ({
                         </p>
                         <button
                             type="button"
-                            className="bg-yellow-700 text-white px-3 py-1 rounded-lg hover:bg-yellow-600 transition-colors"
+                            className="min-h-12 bg-yellow-700 text-white px-3 py-1 rounded-lg hover:bg-yellow-600 transition-colors"
                             onClick={() => editMatchingIngredient(matchingIngredient)}
                         >
                             Edit existing ingredient

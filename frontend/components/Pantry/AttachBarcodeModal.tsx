@@ -163,13 +163,13 @@ const AttachBarcodeModal = ({ product, onClose, refreshPantry }: AttachBarcodeMo
         >
             {/* Header */}
             <div className="flex justify-between items-center p-4 border-b border-gray-700">
-                <h2 id={titleId} className="text-xl font-bold flex items-center [overflow-wrap:anywhere]">
-                    <ScanLine size={22} className="mr-2 text-indigo-400" />
+                <h2 id={titleId} className="min-w-0 text-xl font-bold flex items-center [overflow-wrap:anywhere]">
+                    <ScanLine size={22} className="shrink-0 mr-2 text-indigo-400" />
                     Attach barcode to {product.name}
                 </h2>
                 <button
                     aria-label="Close scanner"
-                    className="p-2 rounded-full hover:bg-gray-700 transition-colors disabled:opacity-50"
+                    className="shrink-0 min-h-12 min-w-12 flex items-center justify-center p-2 rounded-full hover:bg-gray-700 transition-colors disabled:opacity-50"
                     disabled={saving}
                     onClick={onClose}
                 >
@@ -203,7 +203,7 @@ const AttachBarcodeModal = ({ product, onClose, refreshPantry }: AttachBarcodeMo
                                 {error}
                             </p>
                         )}
-                        <div className="flex space-x-2">
+                        <div className="flex flex-wrap gap-2">
                             {owner ? (
                                 <button
                                     className={primaryButtonClass}

@@ -565,7 +565,7 @@ const ScanModal = ({
 
     const startOverButton = (
         <button
-            className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
+            className="min-h-12 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
             disabled={saving}
             onClick={startOver}
         >
@@ -584,7 +584,7 @@ const ScanModal = ({
                 </h2>
                 <button
                     aria-label={manual ? 'Close' : 'Close scanner'}
-                    className="p-2 rounded-full hover:bg-gray-700 transition-colors disabled:opacity-50"
+                    className="shrink-0 min-h-12 min-w-12 flex items-center justify-center p-2 rounded-full hover:bg-gray-700 transition-colors disabled:opacity-50"
                     disabled={saving}
                     onClick={onClose}
                 >
@@ -604,11 +604,11 @@ const ScanModal = ({
                 {justSaved && product ? (
                     <div className="bg-gray-800 rounded-lg p-6 text-center border border-gray-700">
                         <CheckCircle2 size={40} className="mx-auto mb-3 text-green-500" />
-                        <p className="font-medium mb-6">{product.name} added to the pantry.</p>
-                        <div className="flex justify-center space-x-2">
+                        <p className="font-medium mb-6 [overflow-wrap:anywhere]">{product.name} added to the pantry.</p>
+                        <div className="flex flex-wrap justify-center gap-2">
                             {startOverButton}
                             <button
-                                className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors"
+                                className="min-h-12 bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors"
                                 onClick={onClose}
                             >
                                 Done
@@ -675,12 +675,12 @@ const ScanModal = ({
                                     onRestore={restoreInstance}
                                     onAddInstance={addInstance}
                                 />
-                                <div className="mt-4 flex space-x-2">
+                                <div className="mt-4 flex flex-wrap gap-2">
                                     {startOverButton}
                                     {/* Hidden, not disabled, until the pickers' data loads. */}
                                     {refDataSettled && (
                                         <button
-                                            className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors flex items-center disabled:opacity-50"
+                                            className="min-h-12 bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors flex items-center disabled:opacity-50"
                                             disabled={saving}
                                             // An earlier message must not read as an edit failure.
                                             onClick={() => {

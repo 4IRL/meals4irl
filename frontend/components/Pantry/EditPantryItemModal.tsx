@@ -182,7 +182,7 @@ const EditPantryItemModal = ({
 
     return (
         <div
-            className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-20"
+            className="fixed inset-0 p-4 bg-black/75 flex items-center justify-center z-20"
             data-testid="edit-pantry-item-backdrop"
             onMouseDown={event => {
                 pressStartedOnBackdropRef.current = event.target === event.currentTarget;
@@ -197,7 +197,7 @@ const EditPantryItemModal = ({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby={titleId}
-                className="bg-gray-800 rounded-lg p-6 w-full max-w-md border border-gray-700 max-h-full overflow-y-auto"
+                className="bg-gray-800 rounded-lg p-4 sm:p-6 w-full max-w-md border border-gray-700 max-h-full overflow-y-auto"
             >
                 <form
                     // Validation is handled in handleSubmit with inline error text;
@@ -207,13 +207,13 @@ const EditPantryItemModal = ({
                 >
                     {/* Header */}
                     <div className="flex justify-between items-center mb-2">
-                        <h3 id={titleId} className="text-xl font-bold">
+                        <h3 id={titleId} className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">
                             Edit {item.product.name}
                         </h3>
                         <button
                             type="button"
                             aria-label="Close edit modal"
-                            className="p-2 rounded-full hover:bg-gray-700 disabled:opacity-50"
+                            className="shrink-0 min-h-12 min-w-12 flex items-center justify-center p-2 rounded-full hover:bg-gray-700 disabled:opacity-50"
                             disabled={saving}
                             onClick={onClose}
                         >
@@ -225,7 +225,7 @@ const EditPantryItemModal = ({
                     <p className="mb-4 text-sm font-medium text-gray-300">{productSummary}</p>
 
                     <div className="flex gap-4 mb-4">
-                        <div className="flex-1">
+                        <div className="flex-1 min-w-0">
                             <label htmlFor="edit-qty" className={labelClasses}>
                                 Quantity
                             </label>
@@ -268,7 +268,7 @@ const EditPantryItemModal = ({
                     </div>
 
                     <div className="flex gap-4 mb-4">
-                        <div className="flex-1">
+                        <div className="flex-1 min-w-0">
                             <label htmlFor="edit-last-stocked" className={labelClasses}>
                                 Stocked on
                             </label>
@@ -280,7 +280,7 @@ const EditPantryItemModal = ({
                                 onChange={event => setLastStocked(event.target.value)}
                             />
                         </div>
-                        <div className="flex-1">
+                        <div className="flex-1 min-w-0">
                             <label htmlFor="edit-expiry" className={labelClasses}>
                                 Expiry Date
                             </label>
@@ -325,14 +325,14 @@ const EditPantryItemModal = ({
                     <div className="flex justify-end">
                         <button
                             type="submit"
-                            className="bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                            className="min-h-12 bg-indigo-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
                             disabled={saving}
                         >
                             {saving ? 'Saving…' : 'Save Changes'}
                         </button>
                         <button
                             type="button"
-                            className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-50"
+                            className="min-h-12 bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-50"
                             disabled={saving}
                             onClick={onClose}
                         >

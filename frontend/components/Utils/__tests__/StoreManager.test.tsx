@@ -5,6 +5,7 @@ import StoreManager from '@/components/Utils/StoreManager';
 import { storesAPI } from '@/api/storesAPI';
 import { APIError } from '@/api/baseAPI';
 import { STORE_COLOR_PALETTE } from '@/lib/storeColors';
+import { stubPointer } from '@/test-utils/pointer';
 
 vi.mock('@/api/storesAPI', () => ({
     storesAPI: {
@@ -18,6 +19,8 @@ vi.mock('@/api/storesAPI', () => ({
 const mockedStores = vi.mocked(storesAPI);
 
 beforeEach(() => {
+    // Row actions are then reachable by label without opening a menu.
+    stubPointer('touch');
     // Costco first on purpose: the component must sort by name.
     mockedStores.getStores.mockResolvedValue([
         { id: 1, name: 'Costco', color: '#2e7d32' },

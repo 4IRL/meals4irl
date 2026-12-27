@@ -4,6 +4,7 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import RoomManager from '@/components/Utils/RoomManager';
 import { roomsAPI } from '@/api/roomsAPI';
 import { pantryAPI } from '@/api/pantryAPI';
+import { stubPointer } from '@/test-utils/pointer';
 
 vi.mock('@/api/roomsAPI', () => ({
     roomsAPI: {
@@ -21,6 +22,8 @@ const mockedRooms = vi.mocked(roomsAPI);
 const mockedPantry = vi.mocked(pantryAPI);
 
 beforeEach(() => {
+    // Row actions are then reachable by label without opening a menu.
+    stubPointer('touch');
     mockedRooms.getRooms.mockResolvedValue([
         { id: 1, name: 'Kitchen', parent_id: null },
         { id: 2, name: 'Freezer', parent_id: 1 }

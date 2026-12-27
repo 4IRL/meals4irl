@@ -31,14 +31,14 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
     });
 
     const getColumnWidth = (column: string): string => {
-        if (hiddenColumns[column]) return 'w-16';
-        return 'flex-1';
+        if (hiddenColumns[column]) return 'w-12 sm:w-16 shrink-0';
+        return 'flex-1 min-w-0';
     };
 
 
     return (
-        <div className="h-full flex flex-col overflow-hidden">
-            <div id="mealsHeader" className="flex mb-6 space-x-4">
+        <div className="flex-[1_0_auto] flex flex-col lg:flex-1 lg:min-h-0 lg:overflow-hidden">
+            <div id="mealsHeader" className="sticky top-0 z-[1] flex pb-2 gap-1 bg-gray-900 sm:gap-2 lg:pb-6">
                 {Object.keys(hiddenColumns).map((columnName: string, i: number) => (
                     <MealPlanHeader
                         key={i}
@@ -51,7 +51,7 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                 ))}
             </div>
 
-            <div className="flex-grow flex flex-col overflow-y-auto" style={{ gap: '0.5rem' }}>
+            <div className="flex-grow flex flex-col gap-1 lg:gap-2 lg:min-h-0 lg:overflow-y-auto">
                 {/* mealPlans still holds the last week that loaded, so on a failed
                     refetch the cells would show those meals under the newly-selected
                     week's dates. Show the failure instead of the wrong week. */}
@@ -60,7 +60,7 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                         <p role="alert" className="text-red-500 mb-2">
                             {`Couldn't load this week's meal plans: ${mealPlansError}`}
                         </p>
-                        <button type="button" className="underline" onClick={retryFetchMealPlans}>
+                        <button type="button" className="min-h-12 underline" onClick={retryFetchMealPlans}>
                             Retry
                         </button>
                     </div>
@@ -69,16 +69,19 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                 ) : (
                     /* Build each row */
                     daysOfWeek.map((dayOfWeek, dayIndex) => (
-                        <div key={`day-${dayIndex}`} className="flex space-x-2 flex-1 min-h-0">
+                        <div key={`day-${dayIndex}`} data-day-row className="flex gap-1 flex-1 min-h-11 tall:min-h-15 sm:gap-2">
                             {/* Day cell */}
                             <div className={`${getColumnWidth('Days')} transition-all duration-300 ease-in-out`}>
                                 {!hiddenColumns.Days && (
                                     <div
-                                        className="h-full cursor-pointer bg-gray-800 rounded-lg flex flex-col items-center justify-center border border-gray-700"
+                                        className="h-full leading-tight cursor-pointer bg-gray-800 rounded-lg flex flex-col items-center justify-center border border-gray-700"
                                     // onClick={}
                                     >
-                                        <p className="font-medium">{dayOfWeek}</p>
-                                        <p className="text-sm text-gray-400">{dayjs(addDays(dateWeekStartsWith, dayIndex)).format('M/D')}</p>
+                                        <p className="font-medium">
+                                            <span className="sm:hidden">{dayOfWeek.slice(0, 3)}</span>
+                                            <span className="hidden sm:inline">{dayOfWeek}</span>
+                                        </p>
+                                        <p className="text-sm leading-tight text-gray-400">{dayjs(addDays(dateWeekStartsWith, dayIndex)).format('M/D')}</p>
                                     </div>
                                 )}
                             </div>

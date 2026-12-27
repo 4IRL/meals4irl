@@ -169,6 +169,45 @@ test('a button past the edge of a clipping div inside the viewport is off-screen
   expect(kinds(await collectLayoutIssues(page))).toEqual(['offscreen'])
 })
 
+test('a row that clips itself is still cut by its scrolling pane', async ({ page }) => {
+  await render(
+    page,
+    `<div style="${at(0, 0, 200, 100)};overflow:auto"><div style="overflow:hidden;margin-top:80px">` +
+      `<button style="display:block;box-sizing:border-box;width:200px;height:60px">Row</button></div></div>` +
+      `<button style="${at(0, 100, 200, 40)}">Bar</button>`,
+  )
+  expect(await collectLayoutIssues(page)).toEqual([])
+})
+
+test('a button in a fixed layer is not clipped by the pane around it', async ({ page }) => {
+  await render(
+    page,
+    `<div style="${at(50, 0, 200, 100)};overflow:hidden">` +
+      `<div style="position:fixed;inset:0"><button style="${at(280, 10, 100, 40)}">Close</button></div></div>`,
+  )
+  expect(await collectLayoutIssues(page)).toEqual([])
+})
+
+test('a row scrolled under a sticky bar is not an overlap', async ({ page }) => {
+  await render(
+    page,
+    `<div style="${at(0, 0, 200, 100)};overflow-y:auto"><div style="position:sticky;top:0;z-index:1">` +
+      `<button style="display:block;width:200px;height:40px">Bar</button></div>` +
+      `<button style="display:block;width:200px;height:40px;margin-top:-30px">Row</button></div>`,
+  )
+  expect(await collectLayoutIssues(page)).toEqual([])
+})
+
+test('a selector limits the check to one dialog', async ({ page }) => {
+  await render(
+    page,
+    `<button style="${at(10, 10, 100, 40)}">Behind</button>` +
+      `<div id="dialog"><button style="${at(90, 10, 100, 40)}">In front</button></div>`,
+  )
+  expect(kinds(await collectLayoutIssues(page))).toEqual(['overlap'])
+  expect(await collectLayoutIssues(page, '#dialog')).toEqual([])
+})
+
 test('children of a cursor:pointer element are not counted separately', async ({ page }) => {
   await render(
     page,

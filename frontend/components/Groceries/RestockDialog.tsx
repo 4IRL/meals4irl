@@ -123,7 +123,7 @@ const RestockDialog = ({
                     <button
                         type="button"
                         disabled={pending}
-                        className={`${TAP_TARGET} px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50`}
+                        className={`${TAP_TARGET} shrink-0 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50`}
                         onClick={onRetryCatalog}
                     >
                         Retry
@@ -163,7 +163,7 @@ const RestockDialog = ({
     return (
         <div
             data-testid="restock-dialog-backdrop"
-            className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-30"
+            className="fixed inset-0 p-4 bg-black/75 flex items-center justify-center z-30"
             onClick={event => {
                 if (event.target === event.currentTarget && !pending) onCancel();
             }}
@@ -196,7 +196,7 @@ const RestockDialog = ({
                 </div>
                 {error && <p className="text-red-400 mb-4 [overflow-wrap:anywhere]">{error}</p>}
                 <div className="mb-4">{renderPickerArea()}</div>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <button
                         type="button"
                         disabled={pending}
