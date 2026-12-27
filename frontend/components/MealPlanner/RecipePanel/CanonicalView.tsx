@@ -41,7 +41,7 @@ function CanonicalView({ recipeId }: CanonicalViewProps) {
     }
 
     return (
-        <pre className="whitespace-pre-wrap font-mono text-sm text-gray-300">{text}</pre>
+        <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-sm text-gray-300">{text}</pre>
     );
 }
 

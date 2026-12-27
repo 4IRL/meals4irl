@@ -7,7 +7,7 @@ const BarcodeResult = ({ detected }: { detected: ScannedBarcode }) => (
         <span className="text-xs uppercase tracking-widest text-gray-400 mr-3">
             {detected.format.replace(/_/g, ' ')}
         </span>
-        <span className="font-mono text-lg">{detected.value}</span>
+        <span className="min-w-0 font-mono text-lg [overflow-wrap:anywhere]">{detected.value}</span>
     </div>
 );
 

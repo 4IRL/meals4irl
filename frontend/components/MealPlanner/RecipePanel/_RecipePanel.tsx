@@ -18,8 +18,8 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
     const [showCanonical, setShowCanonical] = useState(false);
 
     return (
-        <div className="fixed inset-x-0 bottom-0 h-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-t border-gray-700 rounded-t-xl">
-            <div className="p-6">
+        <div id="recipePanel" className="fixed inset-x-0 bottom-0 h-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-t border-gray-700 rounded-t-xl">
+            <div className="p-4 sm:p-6">
                 {/* Recipe Panel Header */}
                 <RecipePanelHeader
                     hidePanel={hidePanel}

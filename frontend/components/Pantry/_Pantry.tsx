@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X, Plus, Edit, ScanLine, ArchiveRestore, ShoppingCart } from 'lucide-react';
+import { Archive, ArchiveRestore, Pencil, Plus, ScanLine, ShoppingCart } from 'lucide-react';
 
 import PantrySearchBar from "./PantrySearchBar";
 import EditPantryItemModal from "./EditPantryItemModal";
 import ScanModal, { PantryItemModalMode } from "./ScanModal/_ScanModal";
 import AttachBarcodeModal from "./AttachBarcodeModal";
 import ConfirmDialog from "@/components/shared/ConfirmDialog";
+import SwipeableRow, { RowAction } from "@/components/shared/SwipeableRow";
 import { Ingredient, IngredientCreate, PantryItem, Room } from "@/types/MealPlanTypes";
 import { pantryAPI } from "@/api/pantryAPI";
 import { ingredientsAPI } from "@/api/ingredientsAPI";
@@ -25,9 +26,9 @@ const ALL_ROOMS = 'all';
 const UNASSIGNED = 'unassigned';
 
 // Shared by the header row and the item rows, so their columns line up from
-// `xl` up. Below it each item is a card: the cart button beside the name, details
-// and room lines, then the other buttons. Text wraps, never truncates (names differ at the end).
-const TABLE_COLUMNS = 'xl:grid-cols-[3rem_4rem_7rem_minmax(0,1fr)_10rem_6rem_11rem] xl:gap-x-4';
+// `xl` up. Below it each item is a card: the cart button at the left of the
+// name, details and room lines, any other button at the right. Text wraps, never truncates (names differ at the end).
+const TABLE_COLUMNS = 'xl:grid-cols-[3rem_4rem_7rem_minmax(0,1fr)_10rem_6rem_8rem] xl:gap-x-4';
 
 const HEADER_BUTTON = 'bg-indigo-600 text-white px-3 py-2 min-h-12 text-sm rounded-lg hover:bg-indigo-700 transition-colors flex items-center justify-center lg:px-4 lg:text-base';
 const ICON_BUTTON = 'min-h-12 min-w-12 shrink-0 p-2 rounded-lg transition-colors flex items-center justify-center disabled:opacity-50';
@@ -55,7 +56,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
     const [editItem, setEditItem] = useState<PantryItem | null>(null);
     // The row whose "Attach barcode" was clicked; null = closed.
     const [barcodeItem, setBarcodeItem] = useState<PantryItem | null>(null);
-    // The row whose X was clicked, awaiting the archive dialog's answer.
+    // The row being archived, awaiting the archive dialog's answer.
     const [archiveCandidate, setArchiveCandidate] = useState<PantryItem | null>(null);
     // Products with an unchecked grocery line (their row hides "Add to Grocery
     // List"); null = unknown (not loaded yet, or the last load failed), which
@@ -214,7 +215,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
         setActionBusy(false);
     };
 
-    // X button: asks first, then soft-deletes (listed:false) — rows are never DELETEd.
+    // Archive action: asks first, then soft-deletes (listed:false) — rows are never DELETEd.
     const archiveItem = (item: PantryItem) => {
         if (actionBusy) return;
         setArchiveCandidate(item);
@@ -368,11 +369,20 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                             rows (one per room, or added again by the scan flow). */}
                         {filteredPantryItems.map(item => {
                             const archived = item.listed === false;
+                            // An archived row has nothing to edit or archive; it keeps its Restore button.
+                            const actions: RowAction[] = archived ? [] : [
+                                { kind: 'edit', label: 'Edit item', text: 'Edit', Icon: Pencil, onSelect: () => setEditItem(item) },
+                                { kind: 'remove', label: 'Archive item', text: 'Archive', Icon: Archive, onSelect: () => archiveItem(item) },
+                            ];
                             return (
-                                <div
+                                <SwipeableRow
                                     key={item.id}
-                                    className={`grid grid-cols-[3rem_auto_auto_minmax(0,1fr)_auto] gap-x-3 gap-y-1 items-baseline py-3 border-b border-gray-700 last:border-b-0 text-sm xl:items-center xl:py-2 xl:text-base ${TABLE_COLUMNS}${archived ? ' text-gray-500' : ''}`}
+                                    rowName={item.product.name}
+                                    actions={actions}
+                                    disabled={actionBusy}
+                                    className={`grid grid-cols-[3rem_auto_auto_minmax(0,1fr)_auto_auto] gap-x-3 gap-y-1 items-baseline py-3 text-sm xl:items-center xl:py-2 xl:text-base ${TABLE_COLUMNS}${archived ? ' text-gray-500' : ''}`}
                                 >
+                                    {controls => (<>
                                     {/* Always rendered, so the text lines up on rows without the button. */}
                                     <div className="order-first row-span-2 self-center xl:order-none xl:row-span-1">
                                         {!archived && listedProductIds !== null && !listedProductIds.has(item.product_id) && (
@@ -401,7 +411,7 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                             </>
                                         )}
                                     </div>
-                                    <div className="order-2 col-span-full flex justify-end gap-2 mt-1 xl:order-none xl:col-span-1 xl:mt-0">
+                                    <div className={`flex justify-end gap-2 xl:order-none xl:col-start-auto xl:col-span-1 xl:row-start-auto xl:row-span-1 xl:mt-0 ${archived ? 'order-2 col-span-full mt-1' : 'col-start-6 row-start-1 row-span-2 self-center'}`}>
                                         {archived ? (
                                             <button
                                                 className="bg-gray-700 text-white px-4 py-2 min-h-12 rounded-lg hover:bg-gray-600 transition-colors flex items-center disabled:opacity-50"
@@ -411,39 +421,21 @@ const Pantry = ({checkDBForIngredient}: PantryProps) => {
                                                 <ArchiveRestore size={16} className="mr-2" />
                                                 Restore
                                             </button>
-                                        ) : (
-                                            <>
-                                                <button
-                                                    aria-label="Edit item"
-                                                    className={`${ICON_BUTTON} bg-gray-700 hover:bg-gray-600`}
-                                                    onClick={() => setEditItem(item)}
-                                                >
-                                                    <Edit size={16} />
-                                                </button>
-                                                {!item.product.barcode && (
-                                                    <button
-                                                        aria-label={`Attach barcode: ${item.product.name}`}
-                                                        title="Scan a barcode for this product"
-                                                        className={`${ICON_BUTTON} bg-gray-700 hover:bg-gray-600`}
-                                                        disabled={actionBusy}
-                                                        onClick={() => setBarcodeItem(item)}
-                                                    >
-                                                        <ScanLine size={16} />
-                                                    </button>
-                                                )}
-                                                <button
-                                                    aria-label="Archive item"
-                                                    title="Archive (soft-delete) this item"
-                                                    className={`${ICON_BUTTON} bg-red-500 hover:bg-red-600`}
-                                                    disabled={actionBusy}
-                                                    onClick={() => archiveItem(item)}
-                                                >
-                                                    <X size={16} />
-                                                </button>
-                                            </>
+                                        ) : !item.product.barcode && (
+                                            <button
+                                                aria-label={`Attach barcode: ${item.product.name}`}
+                                                title="Scan a barcode for this product"
+                                                className={`${ICON_BUTTON} bg-gray-700 hover:bg-gray-600`}
+                                                disabled={actionBusy}
+                                                onClick={() => setBarcodeItem(item)}
+                                            >
+                                                <ScanLine size={16} />
+                                            </button>
                                         )}
+                                        {controls}
                                     </div>
-                                </div>
+                                    </>)}
+                                </SwipeableRow>
                             );
                         })}
                     </div>

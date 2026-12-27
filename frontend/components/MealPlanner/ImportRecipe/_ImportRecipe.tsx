@@ -44,11 +44,13 @@ const savedEarlierError = (title: string): string =>
     + 'You can close this import and find it in your recipes.';
 
 // What the confirm dialog is asking about.
-type Pending = { kind: 'close' } | { kind: 'back' } | { kind: 'line' | 'step'; key: number };
+// `unanswered` is the last save that got no answer, as it stood when the question opened.
+type Pending = { kind: 'close'; unanswered: { title: string; reported: boolean } | null } | { kind: 'back' } | { kind: 'line' | 'step'; key: number };
 
 type ImportRecipeProps = {
     recipeKinds: RecipeKind[];
-    onClose: () => void;
+    // `maybeSaved`: a save got no answer, so the recipe list may have changed.
+    onClose: (maybeSaved: boolean) => void;
     onSaved: (title: string) => void;
 };
 
@@ -92,8 +94,8 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
         if (busy) return;
         // MUI keeps Escape from reaching the confirm dialog's own listener.
         if (pending) setPending(null);
-        else if (review || text.trim()) setPending({ kind: 'close' });
-        else onClose();
+        else if (review || text.trim()) setPending({ kind: 'close', unanswered: unansweredRef.current });
+        else onClose(unansweredRef.current !== null);
     };
 
     const readText = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -200,7 +202,7 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
     const confirmPending = () => {
         if (!pending) return;
         setPending(null);
-        if (pending.kind === 'close') onClose();
+        if (pending.kind === 'close') onClose(pending.unanswered !== null);
         else if (pending.kind === 'back') { setReview(null); setError(null); }
         else if (pending.kind === 'line') update(state => removeLine(state, pending.key));
         else update(state => removeStep(state, pending.key));
@@ -224,6 +226,17 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
         }
         if (pending?.kind === 'back') {
             return { title: 'Go back to the text?', body: 'The changes made in this review will be lost.', confirm: 'Go back' };
+        }
+        if (pending?.kind === 'close' && pending.unanswered) {
+            const { title, reported } = pending.unanswered;
+            return {
+                title: 'Discard this import?',
+                body: reported
+                    ? `“${title}” is already saved. Changes made here since then will be lost.`
+                    : `“${title}” may already be saved, because the last save got no clear answer. `
+                        + 'Look for it in your recipes before you import it again.',
+                confirm: 'Discard'
+            };
         }
         return { title: 'Discard this import?', body: 'The recipe has not been saved.', confirm: 'Discard' };
     };

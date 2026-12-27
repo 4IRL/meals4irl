@@ -37,7 +37,8 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCrea
 
     return (
         <div
-            className="fixed inset-y-0 right-0 w-1/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 p-6 overflow-auto border-l border-gray-700"
+            id="mealSelectionPanel"
+            className="fixed inset-y-0 right-0 w-full sm:w-96 xl:w-1/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 p-6 overflow-auto border-l border-gray-700"
             ref={ref}
         >
             {/* Meal Selection Panel Header */}

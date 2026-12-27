@@ -21,7 +21,10 @@ async function rewriteJson(page: Page, url: string, rewrite: (body: never) => un
  */
 async function textUnderButtons(page: Page, container: string): Promise<string[]> {
   return page.locator(container).evaluate(root => {
-    const buttons = [...root.querySelectorAll('button')]
+    // The buttons behind an unswiped row are hidden until it is swiped.
+    const buttons = [...root.querySelectorAll('button')].filter(
+      button => getComputedStyle(button).visibility !== 'hidden',
+    )
     const hits: string[] = []
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -48,10 +51,19 @@ async function expectTouchTargets(page: Page, container: string): Promise<void> 
   const small = await page.locator(`${container} button`).evaluateAll(buttons =>
     buttons
       .map(button => ({ name: button.getAttribute('aria-label') ?? button.textContent, box: button.getBoundingClientRect() }))
-      .filter(({ box }) => box.width < 48 || box.height < 48)
+      // 1x1 px: a swipe row's keyboard-only buttons, hidden until focused.
+      .filter(({ box }) => box.width > 1 && (box.width < 48 || box.height < 48))
       .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
   )
   expect(small, 'buttons under 48x48 px').toEqual([])
+}
+
+// Every list has rows with these names, so the Rooms and Stores rows, the last two,
+// are picked by their position from the end.
+async function runRowAction(page: Page, label: string, fromLast = 1): Promise<void> {
+  // The keyboard-only button: focus shows it, Enter presses it.
+  const buttons = page.getByRole('button', { name: label, exact: true })
+  await buttons.nth(-fromLast).press('Enter')
 }
 
 test('Pantry rows stay clean with long names', async ({ page }) => {
@@ -86,9 +98,9 @@ test('Pantry rows stay clean with long names', async ({ page }) => {
   for (const { button, row } of lefts) expect(button).toBe(row)
 
   // The list scrolls inside the pane, so its last row can be reached.
-  const lastArchive = page.getByRole('button', { name: 'Archive item' }).last()
-  await lastArchive.scrollIntoViewIfNeeded()
-  await expect(lastArchive).toBeInViewport({ ratio: 1 })
+  const lastRow = page.getByText(UNBROKEN_NAME).last()
+  await lastRow.scrollIntoViewIfNeeded()
+  await expect(lastRow).toBeInViewport({ ratio: 1 })
 })
 
 test('Utilities rows stay clean with long names', async ({ page }) => {
@@ -118,13 +130,13 @@ test('Utilities rows stay clean with long names', async ({ page }) => {
 
   // The layout check compares only controls on screen, so scroll to the
   // managers, then open their inline edit and delete-confirm rows.
-  await page.getByRole('button', { name: `Rename ${LONG_NAME}` }).click()
-  await page.getByRole('button', { name: `Delete ${UNBROKEN_NAME}` }).first().click()
+  await runRowAction(page, `Rename ${LONG_NAME}`)
+  await runRowAction(page, `Delete ${UNBROKEN_NAME}`, 2)
   await check('Rooms confirming a delete')
-  await page.getByRole('button', { name: `Rename ${LONG_NAME}` }).click()
-  await page.getByRole('button', { name: `Edit ${LONG_NAME}` }).click()
+  await runRowAction(page, `Rename ${LONG_NAME}`)
+  await runRowAction(page, `Edit ${LONG_NAME}`)
   await check('Rooms and Stores editing')
-  await page.getByRole('button', { name: `Delete ${UNBROKEN_NAME}` }).last().click()
+  await runRowAction(page, `Delete ${UNBROKEN_NAME}`)
   await check('Stores confirming a delete')
 })
 

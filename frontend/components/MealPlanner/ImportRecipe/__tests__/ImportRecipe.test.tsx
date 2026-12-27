@@ -326,6 +326,29 @@ describe('a save whose answer never arrives', () => {
         expect(createRecipe).toHaveBeenCalledTimes(2);
     });
 
+    it('is not called unsaved when the import is closed', async () => {
+        const { user, onClose } = await renderReview(CLEAN);
+        await chooseKind(user);
+        createRecipe.mockRejectedValueOnce(LOST);
+        getRecipes.mockResolvedValueOnce([]).mockRejectedValueOnce(LOST).mockResolvedValue([SAVED]);
+        await user.click(saveButton());
+        await screen.findByRole('alert');
+        await user.click(screen.getByRole('button', { name: 'Close' }));
+        const question = screen.getByRole('alertdialog', { name: 'Discard this import?' });
+        expect(question).toHaveTextContent('“Flatbread” may already be saved');
+        expect(question).not.toHaveTextContent('has not been saved');
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+        // Once a retry has found it, the question says so.
+        await user.type(screen.getByLabelText('Title'), ' 2');
+        await user.click(saveButton());
+        await screen.findByText(/was already saved when the connection dropped/);
+        await user.click(screen.getByRole('button', { name: 'Close' }));
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('“Flatbread” is already saved.');
+        await user.click(screen.getByRole('button', { name: 'Discard' }));
+        expect(onClose).toHaveBeenCalledWith(true);
+    });
+
     it('is recognized when the first save finishes only during the retry (409)', async () => {
         const { user, onSaved } = await renderReview(CLEAN);
         await chooseKind(user);

@@ -57,7 +57,7 @@ const ProductEditForm = ({
             <div className="flex justify-end">
                 <button
                     type="button"
-                    className="bg-gray-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-50"
+                    className="min-h-12 bg-gray-600 text-white px-4 py-2 mr-2 rounded-lg hover:bg-gray-500 transition-colors disabled:opacity-50"
                     disabled={saving}
                     onClick={onCancel}
                 >
@@ -65,7 +65,7 @@ const ProductEditForm = ({
                 </button>
                 <button
                     type="submit"
-                    className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                    className="min-h-12 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
                     disabled={saving}
                 >
                     {saving ? 'Saving…' : 'Save'}

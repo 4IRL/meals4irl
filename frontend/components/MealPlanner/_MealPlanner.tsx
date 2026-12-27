@@ -192,78 +192,81 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     };
 
     return (
-        <div id="mealPlanContainer" className="flex flex-col h-full w-full p-6 bg-gray-900 text-white">
+        <div id="mealPlanContainer" className="flex flex-col h-full w-full overflow-y-auto sm:p-6 lg:overflow-visible bg-gray-900 text-white">
             {/* Rendered above the grid rather than inside it: the meal plans may have
                 loaded fine, and the recipe list also feeds the selection panel. */}
             {recipesError && (
                 <div className="flex items-center justify-center gap-4 mb-4 text-center">
-                    <p role="alert" className="text-red-500">
+                    <p role="alert" className="min-w-0 text-red-500 [overflow-wrap:anywhere]">
                         {`Couldn't load recipes: ${recipesError}`}
                     </p>
                     {/* aria-label distinguishes this from the grid's own meal-plan Retry
                         button: both can be on screen at once when the backend is down. */}
-                    <button type="button" className="underline" onClick={boundFetchRecipes} aria-label="Retry loading recipes">
+                    <button type="button" className="min-h-12 shrink-0 underline" onClick={boundFetchRecipes} aria-label="Retry loading recipes">
                         Retry
                     </button>
                 </div>
             )}
-            <div className="flex flex-wrap items-center gap-4 mb-4">
-                <div className="flex items-center gap-2">
-                    <button
-                        type="button"
-                        aria-label="Previous week"
-                        onClick={week.previous}
-                        className="min-h-12 min-w-12 flex items-center justify-center rounded-lg hover:bg-gray-700"
-                    >
-                        <ChevronLeft size={20} aria-hidden="true" />
-                    </button>
-                    {/* Always mounted, so a week change is announced. */}
-                    <p id={weekLabelId} aria-live="polite" className="min-w-32 text-center font-medium">{week.label}</p>
-                    <button
-                        type="button"
-                        aria-label="Next week"
-                        onClick={week.next}
-                        ref={nextWeekButtonRef}
-                        className="min-h-12 min-w-12 flex items-center justify-center rounded-lg hover:bg-gray-700"
-                    >
-                        <ChevronRight size={20} aria-hidden="true" />
-                    </button>
-                    {!week.isCurrent && (
+            {/* On a phone, Import takes a line of its own: the week selector and Generate fill the first. */}
+            <div className="flex flex-col gap-1 mb-2 sm:flex-row sm:items-center sm:gap-4 lg:mb-4">
+                <div className="flex items-center justify-between gap-1 sm:justify-start sm:gap-4">
+                    <div className="flex min-w-0 items-center gap-1 min-[360px]:shrink-0 sm:gap-2">
                         <button
                             type="button"
-                            ref={setThisWeekButton}
-                            // The button hides once the week resets, so focus moves to the next arrow.
-                            onClick={() => { week.reset(); nextWeekButtonRef.current?.focus(); }}
-                            className="min-h-12 min-w-12 px-4 rounded-lg border border-gray-600 hover:bg-gray-700"
+                            aria-label="Previous week"
+                            onClick={week.previous}
+                            className="shrink-0 min-h-12 min-w-12 p-2 flex items-center justify-center rounded-lg hover:bg-gray-700"
                         >
-                            This week
+                            <ChevronLeft size={20} aria-hidden="true" />
                         </button>
-                    )}
+                        {/* Always mounted, so a week change is announced. */}
+                        <p id={weekLabelId} aria-live="polite" className="min-w-0 text-center text-sm font-medium max-[359px]:text-xs min-[360px]:whitespace-nowrap sm:min-w-32 sm:text-base">{week.label}</p>
+                        <button
+                            type="button"
+                            aria-label="Next week"
+                            onClick={week.next}
+                            ref={nextWeekButtonRef}
+                            className="shrink-0 min-h-12 min-w-12 p-2 flex items-center justify-center rounded-lg hover:bg-gray-700"
+                        >
+                            <ChevronRight size={20} aria-hidden="true" />
+                        </button>
+                        {!week.isCurrent && (
+                            <button
+                                type="button"
+                                ref={setThisWeekButton}
+                                // The button hides once the week resets, so focus moves to the next arrow.
+                                onClick={() => { week.reset(); nextWeekButtonRef.current?.focus(); }}
+                                className="shrink-0 min-h-12 min-w-12 w-12 px-1 text-xs leading-tight rounded-lg sm:w-auto sm:px-3 sm:text-base sm:whitespace-nowrap border border-gray-600 hover:bg-gray-700"
+                            >
+                                This week
+                            </button>
+                        )}
+                    </div>
+                    <button
+                        type="button"
+                        disabled={generating}
+                        aria-describedby={weekLabelId}
+                        className="min-h-12 flex items-center gap-2 px-2 text-xs leading-tight rounded-lg sm:px-4 sm:text-base bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600"
+                        onClick={handleGenerateGroceryList}
+                    >
+                        <ShoppingCart size={20} className="shrink-0 max-[379px]:hidden" aria-hidden="true" />
+                        {generating ? 'Generating…' : 'Generate grocery list'}
+                    </button>
                 </div>
                 <button
                     type="button"
-                    disabled={generating}
-                    aria-describedby={weekLabelId}
-                    className="min-h-12 flex items-center gap-2 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600"
-                    onClick={handleGenerateGroceryList}
-                >
-                    <ShoppingCart size={20} aria-hidden="true" />
-                    {generating ? 'Generating…' : 'Generate grocery list'}
-                </button>
-                <button
-                    type="button"
-                    className="min-h-12 flex items-center gap-2 px-4 rounded-lg border border-gray-600 hover:bg-gray-700"
+                    className="min-h-12 flex items-center justify-center gap-2 px-4 rounded-lg border border-gray-600 hover:bg-gray-700"
                     onClick={() => { closeImportToast(); setShowImport(true); }}
                 >
                     <ClipboardPaste size={20} aria-hidden="true" />
                     Import recipe
                 </button>
-                {generateError && (
-                    <p role="alert" className="text-red-500">
-                        {`Couldn't generate the grocery list: ${generateError}`}
-                    </p>
-                )}
             </div>
+            {generateError && (
+                <p role="alert" className="mb-4 text-red-500 [overflow-wrap:anywhere]">
+                    {`Couldn't generate the grocery list: ${generateError}`}
+                </p>
+            )}
             {leftoverError && <p role="alert" className="mb-4 text-red-500">{leftoverError}</p>}
             <MealPlanGrid
                 getRecipeFromId={boundGetRecipeFromId}
@@ -312,7 +315,11 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
             {showImport && (
                 <ImportRecipe
                     recipeKinds={recipeKinds}
-                    onClose={() => setShowImport(false)}
+                    onClose={maybeSaved => {
+                        setShowImport(false);
+                        // A save that got no answer may have worked: show the recipe if it did.
+                        if (maybeSaved) boundFetchRecipes();
+                    }}
                     onSaved={title => {
                         setShowImport(false);
                         setImportToast({ open: true, title });
