@@ -38,10 +38,14 @@ An ``'ea'`` ``volumeUnit`` is no longer normalized: F31 made it a valid unit
 Run from ``backend/`` (matching the lifespan's DB path convention):
 
     .venv/bin/python scripts/migrate_unit_strings.py
+
+With ``M4I_DB_PATH`` set (the deployed container sets it), this and the rebuild scripts act
+on that file, and on the ``.bak`` beside it, instead.
 """
 import os
 import sqlite3
 import sys
+from collections.abc import Mapping
 from contextlib import closing
 from typing import NamedTuple
 from urllib.parse import quote
@@ -98,6 +102,22 @@ MIGRATION_STATEMENTS: list[MigrationStatement] = [
         "UPDATE product SET containerUnit = 'ea' WHERE containerUnit = 'each'",
     ),
 ]
+
+
+def target_db_path(env: Mapping[str, str] = os.environ) -> str:
+    """The database the scripts act on: M4I_DB_PATH when set (the container sets it), else
+    ``M4I.db`` in the current directory."""
+    return env.get("M4I_DB_PATH", "").strip() or "M4I.db"
+
+
+def require_target_db(run_hint: str) -> str:
+    """Return ``target_db_path()``, exiting when no file is there."""
+    db_path = target_db_path()
+    if os.path.exists(db_path):
+        return db_path
+    if db_path != "M4I.db":
+        sys.exit(f"{db_path} (from M4I_DB_PATH) not found.")
+    sys.exit(f"M4I.db not found in the current directory. {run_hint}")
 
 
 def assert_recent_backup(db_path: str = "M4I.db", backup_path: str = "M4I.db.bak") -> None:
@@ -196,11 +216,9 @@ def run_migration(engine: Engine) -> dict[str, int]:
 
 
 if __name__ == "__main__":
-    if not os.path.exists("M4I.db"):
-        sys.exit(
-            "M4I.db not found in the current directory. Run this script from "
-            "backend/ (e.g. `.venv/bin/python scripts/migrate_unit_strings.py`) "
-            "so it targets the real database file."
-        )
-    assert_recent_backup()
-    run_migration(create_engine("sqlite:///M4I.db"))
+    target = require_target_db(
+        "Run this script from backend/ (e.g. `.venv/bin/python scripts/migrate_unit_strings.py`) "
+        "so it targets the real database file."
+    )
+    assert_recent_backup(target, f"{target}.bak")
+    run_migration(create_engine(f"sqlite:///{target}"))

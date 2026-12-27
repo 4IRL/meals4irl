@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
 
 import models  # noqa: F401 — ensures all table models are registered in SQLModel metadata
-from database import create_db_and_tables, engine
+from database import create_db_and_tables, engine, ensure_required_database
 from models import (
     Ingredient, PantryItem, Product, RecipeIngredientLink, RecipeInstruction, RecipeKind, Recipe, Room, User, MealPlan,
 )
@@ -287,6 +287,7 @@ def needs_seed(session: Session) -> bool:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Application startup...")
+    ensure_required_database()
     create_db_and_tables()
     with Session(engine) as session:
         if needs_seed(session):

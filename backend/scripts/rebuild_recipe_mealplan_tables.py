@@ -45,7 +45,7 @@ from contextlib import closing
 from typing import Literal
 from urllib.parse import quote
 
-from scripts.migrate_unit_strings import assert_recent_backup
+from scripts.migrate_unit_strings import assert_recent_backup, require_target_db
 
 # Exactly the text create_all emits for Recipe (sqlite dialect, 2026-10-21), with the table
 # named recipe_new for the copy-then-rename.
@@ -291,12 +291,8 @@ def rebuild_recipe_mealplan_tables(db_path: str) -> bool:
 
 def main() -> None:
     """Check DB present; rebuild_recipe_mealplan_tables owns the state checks and backup gate."""
-    if not os.path.exists("M4I.db"):
-        sys.exit(
-            "M4I.db not found in the current directory. Run from backend/ as "
-            ".venv/bin/python -m scripts.rebuild_recipe_mealplan_tables."
-        )
-    rebuild_recipe_mealplan_tables("M4I.db")
+    db_path = require_target_db("Run from backend/ as .venv/bin/python -m scripts.rebuild_recipe_mealplan_tables.")
+    rebuild_recipe_mealplan_tables(db_path)
 
 
 if __name__ == "__main__":

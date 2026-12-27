@@ -1,0 +1,22 @@
+# docker/smoke-test.sh only. `app` repeats the snippet of homelab's caddy/Caddyfile, which
+# serves the real site; keep the two the same.
+{
+	admin off
+	auto_https off
+}
+
+(app) {
+	encode
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:{args[1]}
+	}
+	handle {
+		root {args[0]}
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+http://127.0.0.1:{$SMOKE_CADDY_PORT} {
+	import app /web/dist {$M4I_PORT}
+}

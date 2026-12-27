@@ -48,7 +48,7 @@ from contextlib import closing
 from typing import Literal
 from urllib.parse import quote
 
-from scripts.migrate_unit_strings import assert_recent_backup
+from scripts.migrate_unit_strings import assert_recent_backup, require_target_db
 from scripts.rebuild_product_table import product_rebuild_state
 
 # Exactly the text create_all emits for the slimmed PantryItem (sqlite dialect, 2026-10-18),
@@ -335,12 +335,8 @@ def rebuild_pantryitem_table(db_path: str) -> bool:
 
 def main() -> None:
     """Check DB present; rebuild_pantryitem_table owns the state checks and backup gate."""
-    if not os.path.exists("M4I.db"):
-        sys.exit(
-            "M4I.db not found in the current directory. Run from backend/ as "
-            ".venv/bin/python -m scripts.rebuild_pantryitem_table."
-        )
-    rebuild_pantryitem_table("M4I.db")
+    db_path = require_target_db("Run from backend/ as .venv/bin/python -m scripts.rebuild_pantryitem_table.")
+    rebuild_pantryitem_table(db_path)
 
 
 if __name__ == "__main__":

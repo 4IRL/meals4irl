@@ -43,7 +43,7 @@ from contextlib import closing
 from typing import Literal
 from urllib.parse import quote
 
-from scripts.migrate_unit_strings import assert_recent_backup
+from scripts.migrate_unit_strings import assert_recent_backup, require_target_db
 
 # Exactly the text create_all emits for Store (CreateTable(Store.__table__) on the sqlite
 # dialect, 2026-10-18), plus IF NOT EXISTS so a store table made by an early backend start
@@ -218,17 +218,13 @@ def rebuild_product_table(db_path: str) -> bool:
 
 def main() -> None:
     """Check DB present and table present; rebuild_product_table owns the state and backup gate."""
-    if not os.path.exists("M4I.db"):
-        sys.exit(
-            "M4I.db not found in the current directory. Run from backend/ as "
-            ".venv/bin/python -m scripts.rebuild_product_table."
-        )
+    db_path = require_target_db("Run from backend/ as .venv/bin/python -m scripts.rebuild_product_table.")
     # A database the backend has never started on has no product table; there is nothing to
     # migrate, so this is a clean exit 0, not an error.
-    if not _product_column_names("M4I.db"):
+    if not _product_column_names(db_path):
         print("no product table yet; create_all will build the F18 shape")
         return
-    rebuild_product_table("M4I.db")
+    rebuild_product_table(db_path)
 
 
 if __name__ == "__main__":
