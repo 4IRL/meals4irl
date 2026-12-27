@@ -1,13 +1,16 @@
 import { useEffect, useState } from "react";
-import { Edit, Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { RecipeKind, User } from '@/types/MealPlanTypes';
+import { recipeKindsAPI } from '@/api/recipeKindsAPI';
+import { usersAPI } from '@/api/usersAPI';
 
 import CreateRecipeKindModal from "./CreateRecipeKindModal";
-import ColorPicker from "@/components/shared/ColorPicker";
 import CreateUserModal from "./CreateUserModal";
+import NamedRowList from "./NamedRowList";
 import RoomManager from "./RoomManager";
 import StoreManager from "./StoreManager";
+import SwipeStyleSetting from "./SwipeStyleSetting";
 
 interface UtilsProps {
     fetchUsers: () => void;
@@ -71,6 +74,8 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
     return (
         <div id="utilsContainer" className="flex flex-col h-full w-full sm:p-6 bg-gray-900 text-white">
             <div className="h-full flex flex-col overflow-y-auto">
+                <SwipeStyleSetting />
+
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-xl font-bold">Users</h2>
                     <button className="bg-indigo-600 text-white px-4 py-2 min-h-12 rounded-lg hover:bg-indigo-700 transition-colors flex items-center"
@@ -81,28 +86,19 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
                     </button>
                 </div>
 
-                <div className="bg-gray-800 rounded-lg p-4 mb-4">
-                    <div>
-                        <div className="flex justify-between gap-4 font-medium text-gray-300 pb-2 border-b border-gray-700">
-                            <div>Name</div>
-                            <div className="text-right">Actions</div>
-                        </div>
-
-                        {users.map(user => (
-                            <div key={user.id} className="flex items-center gap-2 py-2 border-b border-gray-700 last:border-b-0">
-                                <div className="flex-1 min-w-0 break-words font-medium">{user.name}</div>
-                                <div className="flex justify-end gap-2">
-                                    <button className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
-                                        <Edit size={16} />
-                                    </button>
-                                    <button className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors">
-                                        <X size={16} />
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+                <NamedRowList
+                    rows={users}
+                    noun="user"
+                    keepLast
+                    onSave={async (id, changes) => {
+                        await usersAPI.updateUser(id, changes);
+                        fetchUsers();
+                    }}
+                    onDelete={async id => {
+                        await usersAPI.deleteUser(id);
+                        fetchUsers();
+                    }}
+                />
 
                 <div className="flex justify-between items-center mb-6">
                     <h2 className="text-xl font-bold">Meal Kinds</h2>
@@ -114,32 +110,18 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
                     </button>
                 </div>
 
-                <div className="bg-gray-800 rounded-lg p-4 mb-4">
-                    <div>
-                        <div className="flex justify-between gap-4 font-medium text-gray-300 pb-2 border-b border-gray-700">
-                            <div>Name</div>
-                            <div className="text-right">Actions</div>
-                        </div>
-
-                        {recipeKinds.map(kind => (
-                            <div key={kind.id} className="flex items-center gap-2 py-2 border-b border-gray-700 last:border-b-0">
-                                <div className="flex-1 min-w-0 break-words font-medium">{kind.name}</div>
-                                <ColorPicker
-                                    pickerOn={false}
-                                    color={kind.color}
-                                />
-                                <div className="flex justify-end gap-2">
-                                    <button className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-gray-700 rounded-lg hover:bg-gray-600 transition-colors">
-                                        <Edit size={16} />
-                                    </button>
-                                    <button className="min-h-12 min-w-12 shrink-0 flex items-center justify-center p-2 bg-red-500 rounded-lg hover:bg-red-600 transition-colors">
-                                        <X size={16} />
-                                    </button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+                <NamedRowList
+                    rows={recipeKinds}
+                    noun="meal kind"
+                    onSave={async (id, changes) => {
+                        await recipeKindsAPI.updateRecipeKind(id, changes);
+                        fetchRecipeKinds();
+                    }}
+                    onDelete={async id => {
+                        await recipeKindsAPI.deleteRecipeKind(id);
+                        fetchRecipeKinds();
+                    }}
+                />
 
                 {/* Rooms (pantry storage locations) */}
                 <RoomManager />
