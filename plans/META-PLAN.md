@@ -198,7 +198,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F51 — Strip tracking params from source URLs** | pending | `feature/source-url-cleanup` | — |
 | **F52 — Pluralize unit words** | pending | `feature/unit-plurals` | — |
 | **F53 — Prep-word extraction** | pending | `feature/prep-word-extraction` | — |
-| **F54 — Deployment package** | pending | `feature/deploy-package` | — |
+| **F54 — Deployment package** | in-review | `feature/deploy-package` | [#86](https://github.com/4IRL/meals4irl/pull/86) |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
