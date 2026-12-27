@@ -73,13 +73,13 @@ phones reach it through a household VPN, with no public exposure.
 
 ## Current state
 
-*As of 2026-10-13.*
+*As of 2026-12-27.*
 
 | # | Capability | State | Delivered by |
 |---|---|---|---|
 | 1 | Recipes linked to store products | partial — products link to ingredients and recipes are authored in-app; the upload → draft-review flow does not exist yet | Phases 1, 3, 5 |
-| 2 | Weekly meal plan | partial — planner works on a desktop browser; no kiosk deployment or cook mode | Phase 4 |
-| 3 | Grocery list from the week | none — unit conversion is in place, the engine and real grocery tab are not | Phase 3 |
+| 2 | Weekly meal plan | partial — the planner works in a browser, with a layout for phones and the kiosk's screen size; no kiosk deployment or cook mode | Phase 4 |
+| 3 | Grocery list from the week | partial — generating, store order, check-off and pantry restock work in the app and its tests; not yet shown on a real week's shopping, and not reachable from the store | Phases 3, 4 |
 | 4 | Pantry by barcode scan | partial — scan flow, rooms and archive-at-zero ship and work from a phone on the household LAN over HTTPS against the dev box; no household-server deployment, VPN or PWA yet | Phase 4 |
 
 ## Principles & constraints
@@ -185,9 +185,10 @@ household boundary. 5 and 6 are ordered by household impact, not dependency.
 
 ## Maintaining this file
 
-- **Who updates it:** the META-PLAN fold-back that merges a phase's last remaining feature
-  flips that phase's status, refreshes the Current-state rows it changed, and collapses
-  the finished phase to one line, in the same PR. Vision changes are made deliberately by
+- **Who updates it:** every `/run-feature` fold-back refreshes the Current-state rows its
+  feature changed or first proved, and the *As of* date. The one that merges a phase's last
+  remaining feature also checks the rows of every capability the phase advances, flips its
+  status and collapses it to one line, in the same PR. Vision changes are made deliberately by
   the owner, never as a side effect of a feature session.
 - **History policy:** this file is forward-looking. Pivots, superseded designs and the
   story of how the plan changed live in git history and decision records, not here.
