@@ -65,9 +65,9 @@ Two features here, 4 points in all, beside the `homelab` work that runs in paral
 1. **F54** (M): the container image, the compose file, `M4I_DB_PATH` in the scripts, and a rehearsed
    database move, all proven on a development machine. No prerequisite, in this repo or outside it.
 2. **F16** (M, ★FOCUS): go-live on `milarachi-factory`: the first deploy, the real database move, and
-   the phone checks. Needs F54, `homelab#F4` (HTTPS) and a nightly backup of this app with
-   a rehearsed restore, which `homelab` still has to split from its F7. What each must deliver is
-   F16's table *What `homelab` must have ready*.
+   the phone checks. Needs F54, `homelab#F4` (HTTPS) and `homelab#F17` (a nightly backup of this
+   app with a rehearsed restore). What each must deliver is F16's table *What `homelab` must have
+   ready*.
 
 **What really blocks F16:** those three, and nothing else in this repo. **Deferred, by the same
 owner decision:** every other row. F17 (deploy-on-merge) comes right after go-live, which uses the
@@ -87,7 +87,7 @@ database once F16 has shipped, so it costs one more backed-up manual step, not a
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
 | 1 | **F54** — Deployment package: container, compose file and rehearsed database move | M | — | 4 |
-| ★ 2 | **F16** — Household deployment at `meals.milarachi.app` (go-live) **[FOCUS]** | M | F54, homelab#F4 (HTTPS on milarachi-factory); cond: homelab's nightly off-site backup of this app has run and its restore is rehearsed (no F-ID there yet, to be split from its F7) | 4 |
+| ★ 2 | **F16** — Household deployment at `meals.milarachi.app` (go-live) **[FOCUS]** | M | F54, homelab#F4 (HTTPS on milarachi-factory), homelab#F17 (nightly off-site backup of this app, restore rehearsed) | 4 |
 | 3 | **F24** — Recipe draft review → save flow + extractor seam | L | soft: F38, F39 | 5 |
 | 4 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
 | 5 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
@@ -806,8 +806,8 @@ private tier, app contract) and the 2026-10-13 rollout record (step 5; deploymen
 the app on the household server, and the rollout record's own gate, the grocery chain, closed with
 F14 (#68).
 
-**Dependencies.** F54 (hard: the package). `homelab#F4` (hard) and `homelab`'s backup of
-this app (hard; a `cond:` until `homelab` gives it an F-ID): the table. **Not all of `homelab` Phase
+**Dependencies.** F54 (hard: the package). `homelab#F4` and `homelab#F17` (hard: the table;
+that F17 is `homelab`'s, not this repo's). **Not all of `homelab` Phase
 2** (owner, 2026-12-27): the real data moves once HTTPS works and a restore has been rehearsed; the
 deploy poller, the canary app, the second backup copy on `c4i` and the development box come later.
 
@@ -820,11 +820,11 @@ deploy poller, the canary app, the second backup copy on `c4i` and the developme
 | The site file `caddy/sites/meals.caddy`: `import app <folder of the built frontend> <backend port>` | a small `homelab` change, once F54 fixes the folder and port | not started |
 | A DNS-only `A` record `meals` holding the server's Tailscale address | the owner, in Cloudflare | not started |
 | A persistent home for the database: `/srv/meals4irl/data` on the server's own disk, writable by the container, outside Caddy's folder and the development user's reach | agreed with `homelab`; F54 fixes the ownership. SQLite is one file, so there is no database server to install | not started |
-| A small nightly job that takes an online backup of that file, sends it off-site, makes a failure visible to the owner, and has a rehearsed restore | a slice `homelab` splits from its F7, free of its F6 (poller and alerts), F8 (`c4i`) and the canary app | no F-ID yet |
+| A small nightly job that takes an online backup of that file, sends it off-site, makes a failure visible to the owner, and has a rehearsed restore | `homelab#F17`, free of its F6 (poller and alerts), F8 (`c4i`) and the canary app. The date of the owner's drill, recorded in its plan, is this feature's go-ahead | planned (homelab #23, open) |
 | Phones on Tailscale resolve the name at home: the router may drop answers holding 100.x addresses | `homelab#F4`'s drill shows it, with `canary.milarachi.app` | unknown |
 
 The backup row is met on a throwaway copy, before any real data is on the server. Not needed:
-`homelab`'s F5, F6, F8–F13 and F16, the rest of its F7, the canary app, the kitchen kiosk `m4i`, and
+`homelab`'s F5–F13 and F16, the canary app, the kitchen kiosk `m4i`, and
 Pi-hole unless the last row fails.
 
 **Sizing.** unscored (intake estimate M); split check pending.
@@ -842,7 +842,8 @@ Pi-hole unless the last row fails.
   `ok`, row counts per table equal the source's) before the container first starts there. In the same
   PR, invariant 1, `CLAUDE.md` and the owner's meals4irl-clone memory say `milarachi-factory`'s
   database is authoritative and the WSL copy is a development snapshot (rollout §6).
-- The app's database is in the nightly backup, and one restore of it has been checked.
+- The app's database is switched on in `homelab#F17`'s list of backup sources, the first nightly run
+  has succeeded, and one restore of the real database has been checked.
 - `dev:lan`, `dev:all:lan`, `@vitejs/plugin-basic-ssl`, the `lan` branch of `vite.config.ts` (with its
   `lanExposureWarning` plugin), its tests in `viteConfig.test.ts` and README's "Mobile dev (LAN +
   HTTPS)" are gone, and no `package.json` script binds Vite beyond localhost.
@@ -855,11 +856,10 @@ Pi-hole unless the last row fails.
 
 **Test-suite deltas.** `viteConfig.test.ts` loses its lan-mode cases.
 
-**Open risks / decisions.** (a) `homelab`'s ROADMAP still says this app's real data moves only after
-all of its Phase 2 backup and restore drills pass. The owner's 2026-12-27 decision relaxes that, so
-`homelab` has to amend it and split its F7; until then the two repos disagree. (b) The router's
+**Open risks / decisions.** (a) The router's
 DNS-rebinding protection; the planned answer is Pi-hole split DNS on `c4i` (rollout §5), a later
-`homelab` phase, so a failure in `homelab#F4`'s drill needs an interim answer. (c) Going back: before the household writes to the server's copy, going back is pointing at
+`homelab` phase, so a failure in `homelab#F4`'s drill needs an interim answer.
+(b) Going back: before the household writes to the server's copy, going back is pointing at
 the WSL copy again; afterwards it is a restore, so the plan names that moment.
 
 ---
@@ -1985,7 +1985,8 @@ hands out `dist/`; Caddy runs outside Docker as user `caddy` and must be able to
 (b) A bind mount of `/srv/meals4irl/data` (recommended: backups need a stable host path) or a named
 volume, and which user id owns it. (c) The Caddy site file lives in `homelab`
 (`caddy/sites/<app>.caddy`; its setup deletes any site not in that repo), not here as F16's 2026-10-14
-intake decided; report the folder and port to `homelab` for it. (d) The memory limit: `homelab` says
+intake decided; report the folder and port to `homelab` for it, and
+the database's full path to `homelab#F17`. (d) The memory limit: `homelab` says
 start at 1 GB, then set about twice the measured peak.
 
 **Session.** `/run-feature F54` on branch `feature/deploy-package`; plan at
@@ -2005,7 +2006,7 @@ Day notes:      F15                                  (independent; Phase 6, runn
 Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
 Users:          F22                                  (independent; Phase 6, runnable anytime)
 Stores:         F43                                  (independent; Phase 3, runnable anytime; F19 #52 merged)
-Deployment:     F54 ──► ★ F16 ──► F17                (Phase 4; F16 also waits on homelab#F4 and its backup,
+Deployment:     F54 ──► ★ F16 ──► F17                (Phase 4; F16 also waits on homelab#F4 and homelab#F17,
                                                       F17 on homelab#F6)
                 F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
                 F16 ──► F42                          (login; cond: public-tier hosting decision + Cloudflare Tunnel)
