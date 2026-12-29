@@ -95,6 +95,12 @@ test('lines are changed, added, reordered and removed in one save', async ({ pag
   await page.keyboard.press('Enter')
   await expect(dialog.getByRole('status')).toContainText('is now 1 of 4')
   await page.keyboard.press('Enter')
+  // Moving down takes the row out of the page and puts it back, which would drop the focus.
+  const down = rows.nth(0).getByRole('button', { name: /^Move .* down$/ })
+  await down.focus()
+  await page.keyboard.press('Enter')
+  await expect(rows.nth(1).getByRole('button', { name: /^Move .* down$/ })).toBeFocused()
+  await rows.nth(1).getByRole('button', { name: /^Move .* up$/ }).click()
 
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(dialog).toHaveCount(0)

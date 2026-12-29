@@ -221,7 +221,8 @@ describe('a save that does not go through', () => {
         act(() => { fireEvent.submit(form!); fireEvent.submit(form!); });
         expect(updateRecipe).toHaveBeenCalledTimes(1);
         expect(screen.getByLabelText('Amount')).toBeDisabled();
-        await userEvent.keyboard('{Escape}');
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         expect(props.onClose).not.toHaveBeenCalled();
     });
 

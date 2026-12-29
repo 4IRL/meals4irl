@@ -31,6 +31,10 @@ describe('what a save sends', () => {
         expect(toLineSave(editLine(edit, 0, { qty: '4/2' }))).toBeNull();
     });
 
+    it('covers a removal of the last line alone', () => {
+        expect(toLineSave(removeLine(startLineEdit(LINES), 2))?.recipeIngredients.map(({ id }) => id)).toEqual([11, 12]);
+    });
+
     it('is the wanted lines in order and the lines as shown', () => {
         let edit = editLine(startLineEdit(LINES), 0, { qty: '1 1/2', modifiers: '  ' });
         edit = removeLine(edit, 2);
