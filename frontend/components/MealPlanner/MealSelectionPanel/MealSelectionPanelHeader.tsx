@@ -22,7 +22,7 @@ function MealSelectionPanelHeader({ showMealSelectionPanel, dayOfWeek, mealOfDay
                     <X size={24} />
                 </button>
             </div>
-            <div className="mealSelectionPanelSubheader mb-6 flex flex-wrap items-center justify-between gap-2 font-medium">
+            <div className="mealSelectionPanelSubheader mt-2 mb-6 flex flex-wrap items-center justify-between gap-2 font-medium">
                 <p>{dayOfWeek}'s {mealOfDay}</p>
                 {clearMeal && (
                     <button

@@ -18,7 +18,7 @@ export const createFakeMealPlans = (initial: MealPlan[] = []) => {
         rows: [...initial],
         writes: [] as MealPlanWrite[],
         // Decides each write; may also change `rows` first, as another device would.
-        onWrite: (_write: MealPlanWrite): Outcome => 'ok',
+        onWrite: (() => 'ok') as (write: MealPlanWrite) => Outcome,
         // Runs before each read; throw to fail it.
         onRead: () => {},
     };
