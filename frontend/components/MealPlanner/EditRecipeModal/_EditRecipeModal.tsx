@@ -1,4 +1,4 @@
-import { ChangeEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { ChangeEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Dialog from '@mui/material/Dialog';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { X } from 'lucide-react';
@@ -25,7 +25,7 @@ type EditRecipeModalProps = {
     recipeKinds: RecipeKind[];
     onClose: () => void;
     fetchRecipes: () => void;
-    // Receives the recipe as saved.
+    // Receives the recipe as saved; it can come after closing, when another recipe may be open.
     onRecipeSaved: (recipe: Recipe) => void;
 };
 
@@ -68,6 +68,16 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     const titleId = useId();
     const fullScreen = useMediaQuery('(max-width: 639px)');
     const visible = useVisibleViewport();
+    const visibleHeight = visible?.height ?? Infinity;
+    const lastHeightRef = useRef(visibleHeight);
+    // A keyboard that opens or grows shrinks the dialog around the field being edited, so bring the
+    // field back. Only then: at any other time where the user scrolled to stands.
+    useLayoutEffect(() => {
+        const shrank = visibleHeight < lastHeightRef.current;
+        lastHeightRef.current = visibleHeight;
+        const field = document.activeElement;
+        if (shrank && field?.closest('[data-scroller]')) field.scrollIntoView({ block: 'nearest' });
+    }, [visibleHeight]);
     const color = recipeKinds.find(kind => kind.id === formData.recipe_kind_id)?.color ?? undefinedRecipeKindColor;
 
     // Always read again: the open recipe may be hours old on a kiosk, or not have its lines yet.

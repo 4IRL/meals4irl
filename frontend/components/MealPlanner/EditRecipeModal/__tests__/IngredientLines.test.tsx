@@ -115,18 +115,25 @@ describe('editing lines', () => {
 
     it('moves a line by button, keeping focus and saying where it is', async () => {
         await open();
-        const down = () => screen.getByRole('button', { name: 'Move flour down' });
+        const down = () => screen.getByRole('button', { name: 'Move 2 cup flour down' });
         await userEvent.click(down());
         expect(down()).toHaveFocus();
         await userEvent.keyboard('{Enter}');
         expect(rowTexts()).toEqual(['1x salt', '3 tbsp oil', '2 cup flour']);
-        expect(screen.getByRole('status')).toHaveTextContent('flour is now 3 of 3.');
+        expect(screen.getByRole('status')).toHaveTextContent('2 cup flour is now 3 of 3.');
         expect(down()).toHaveFocus();
         expect(down()).toHaveAttribute('aria-disabled', 'true');
         await userEvent.keyboard('{Enter}');
         expect(rowTexts()[2]).toBe('2 cup flour');
         await save();
         expect(sentLines()?.map(sent => sent.id)).toEqual([12, 13, 11]);
+    });
+
+    it('tells the move buttons of two lines of one ingredient apart', async () => {
+        getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [line(11, 1, 2, 'cup'), line(12, 1, 5, 'g')] });
+        await open();
+        expect(screen.getAllByRole('button', { name: /^Move/ }).map(button => button.getAttribute('aria-label')))
+            .toEqual(['Move 2 cup flour up', 'Move 2 cup flour down', 'Move 5 g flour up', 'Move 5 g flour down']);
     });
 
     it('removes a line after asking', async () => {
@@ -167,13 +174,13 @@ describe('editing lines', () => {
 describe('closing', () => {
     it('asks before dropping changes, also on Escape, and Escape only closes the question', async () => {
         await open();
-        await press('Move salt up');
+        await press('Move 1x salt up');
         await userEvent.keyboard('{Escape}');
         expect(screen.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeInTheDocument();
         await userEvent.keyboard('{Escape}');
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
         expect(rowTexts()[0]).toBe('1x salt');
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Move salt up' })).toHaveFocus());
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Move 1x salt up' })).toHaveFocus());
         expect(props.onClose).not.toHaveBeenCalled();
 
         await press('Cancel');
@@ -185,8 +192,8 @@ describe('closing', () => {
     it('does not ask for a blank new line or a change taken back', async () => {
         await open();
         await press('Add ingredient');
-        await press('Move salt up');
-        await press('Move salt down');
+        await press('Move 1x salt up');
+        await press('Move 1x salt down');
         await press('Cancel');
         expect(props.onClose).toHaveBeenCalledTimes(1);
     });

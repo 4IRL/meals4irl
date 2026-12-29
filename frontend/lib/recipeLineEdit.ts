@@ -199,13 +199,27 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
     let unclaimed = latest.filter(({ id }) => !shown.has(id));
     let { nextKey } = edit;
 
+    // The new lines the unanswered save stored, by key. One can carry the id of a line shown here that
+    // another device removed, because SQLite reuses ids: its values then differ from the shown ones.
+    const saved = new Map<number, RecipeIngredient>();
+    for (const line of sent?.lines ?? []) {
+        if (line.stored) continue;
+        const wasSent = (candidate: RecipeIngredient) => sameAsStored(toUpdate(line), candidate);
+        const found = unclaimed.find(wasSent) ?? [...current.values()].find(candidate => {
+            const before = shown.get(candidate.id);
+            const kept = sent?.lines.find(({ stored }) => stored?.id === candidate.id);
+            return before && !sameAsStored(toBase(before), candidate)
+                && !(kept && sameAsStored(toUpdate(kept), candidate)) && wasSent(candidate);
+        });
+        if (!found) continue;
+        saved.set(line.key, found);
+        unclaimed = unclaimed.filter(candidate => candidate !== found);
+        if (shown.has(found.id)) current.delete(found.id);
+    }
+
     const mine = edit.lines.flatMap((line): EditLine[] => {
         if (!line.stored) {
-            const asSent = sent?.lines.find(({ key }) => key === line.key);
-            const saved = asSent && unclaimed.find(candidate => sameAsStored(toUpdate(asSent), candidate));
-            if (!saved) return [{ ...line, notice: null }];
-            unclaimed = unclaimed.filter(candidate => candidate !== saved);
-            return [{ ...line, stored: saved, notice: null }];
+            return [{ ...line, stored: saved.get(line.key) ?? null, notice: null }];
         }
         const now = current.get(line.stored.id);
         const changedHere = isLineChanged(line);

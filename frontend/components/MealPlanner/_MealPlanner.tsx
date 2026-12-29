@@ -322,7 +322,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     recipeKinds={recipeKinds}
                     onClose={closeRecipeEditor}
                     fetchRecipes={boundFetchRecipes}
-                    onRecipeSaved={setSelectedRecipe}
+                    onRecipeSaved={saved => setSelectedRecipe(shown => (shown?.id === saved.id ? saved : shown))}
                 />
             )}
         </div>

@@ -161,7 +161,7 @@ test('a save whose answer is lost is stored once', async ({ page }, testInfo) =>
   expect(await storedLines(page)).toHaveLength(5)
 })
 
-test('Save stays above the on-screen keyboard, and closing asks first', async ({ page }, testInfo) => {
+test('Save and the edited field stay above the on-screen keyboard, and closing asks first', async ({ page }, testInfo) => {
   // Playwright has no keyboard to open, so the browser's report of one is faked.
   await page.addInitScript(() => {
     const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 })
@@ -169,20 +169,38 @@ test('Save stays above the on-screen keyboard, and closing asks first', async ({
   })
   const { dialog, rows } = await openEditor(page, testInfo)
   await rows.nth(3).getByRole('button', { expanded: false }).click()
-  await page.evaluate(() => {
-    Object.assign(window.visualViewport!, { height: window.innerHeight - 300 })
-    window.visualViewport!.dispatchEvent(new Event('resize'))
-  })
-  const visibleHeight = page.viewportSize()!.height - 300
-  for (const control of [dialog.getByRole('button', { name: 'Save', exact: true }), dialog.getByLabel('Amount')]) {
-    await control.scrollIntoViewIfNeeded()
-    const box = await control.boundingBox()
-    expect(box!.y).toBeGreaterThanOrEqual(0)
-    expect(box!.y + box!.height).toBeLessThanOrEqual(visibleHeight)
+  const amount = dialog.getByLabel('Amount')
+  await amount.focus()
+  // At the bottom of its pane, where the keyboard will cover it.
+  await amount.evaluate(field => field.scrollIntoView({ block: 'end' }))
+  const report = (viewport: { height?: number; offsetTop?: number }, event: 'resize' | 'scroll') =>
+    page.evaluate(([values, type]) => {
+      Object.assign(window.visualViewport!, values)
+      window.visualViewport!.dispatchEvent(new Event(type))
+    }, [viewport, event] as const)
+  const visibleHeight = Math.floor(Math.min(page.viewportSize()!.height - 300, (await amount.boundingBox())!.y))
+  await report({ height: visibleHeight }, 'resize')
+  // Nothing here scrolls: the app has to bring the field back by itself.
+  for (const control of [dialog.getByRole('button', { name: 'Save', exact: true }), amount]) {
+    await expect
+      .poll(async () => {
+        const box = (await control.boundingBox())!
+        return box.y >= 0 && box.y + box.height <= visibleHeight
+      })
+      .toBe(true)
   }
+  await expect(amount).toBeInViewport({ ratio: 1 })
   await checkSurface(page, testInfo, 'recipe-line-keyboard', DIALOG)
 
-  await dialog.getByLabel('Amount').fill('9')
+  // The user scrolls away; the browser panning, or the keyboard closing, does not pull them back.
+  const pane = dialog.locator('[data-scroller]')
+  await pane.evaluate(element => { element.scrollTop = 0 })
+  await report({ offsetTop: 10 }, 'scroll')
+  await report({ height: visibleHeight + 40 }, 'resize')
+  await expect(dialog.getByLabel('Recipe Title')).toBeInViewport()
+  expect(await pane.evaluate(element => element.scrollTop)).toBe(0)
+
+  await amount.fill('9')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeVisible()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }).click()

@@ -51,7 +51,8 @@ const IngredientLineRow = ({
             <button
                 type="button"
                 id={moveId(line.key, by)}
-                aria-label={`Move ${name} ${by === 1 ? 'down' : 'up'}`}
+                // With the amount, since one ingredient can be on two lines.
+                aria-label={`Move ${lineText(line)} ${by === 1 ? 'down' : 'up'}`}
                 // Not `disabled`: a line that reaches the end would drop the keyboard's focus.
                 aria-disabled={!possible}
                 className={`${iconButtonClasses} aria-disabled:opacity-30`}

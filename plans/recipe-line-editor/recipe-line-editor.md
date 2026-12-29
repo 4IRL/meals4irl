@@ -21,7 +21,7 @@ The difference between the two is what the user changed, and only that is writte
 | A line in neither list (added elsewhere since) | Kept, after the line it followed |
 | A line only someone else changed, moved or removed | Their version stays |
 | A line changed or removed here and changed or removed elsewhere | 409, nothing saved |
-| The same save sent twice | The second changes nothing: a new line equal to one stored since is that line |
+| The same save sent twice | The second changes nothing: a new line equal to one stored since is that line, also under a shown id whose values changed |
 | Removing a line a step refers to | 409 naming the step, nothing saved |
 | Changing a line's ingredient to one of its own substitutes | 422, nothing saved |
 | Amount of 0, negative, not finite or over 1,000,000 on a new or changed line | 422, nothing saved |
@@ -29,6 +29,11 @@ The difference between the two is what the user changed, and only that is writte
 A kept line is updated in place, so its id, substitutes and step refs survive. Lines that change their
 place first move to free `order` numbers, because `UNIQUE(recipe_id, ingredient_id, order)` is checked
 row by row. The save takes SQLite's write lock before it reads, so two at once run one after the other.
+
+SQLite reuses the id of a removed line, so an id alone does not say that a stored line is the one that was
+shown: the save and `mergeLatest` compare the ingredient and the shown values too. Accepted: if another
+device changed a shown line to exactly what a new line here says, the two become one line, as when both
+add the same line.
 
 The modal reads the recipe again when it opens. After a 409, or a save that got no answer, it reads it
 once more and carries the edits over (`mergeLatest` in `frontend/lib/recipeLineEdit.ts`): a line changed
@@ -42,7 +47,22 @@ on both sides shows the other version, and saving again replaces it knowingly.
 - In `update_recipe`, save the steps between `save_lines` and `remove_lines`. `save_lines` returns the
   line id of every request entry (`SavedLines.ids`). `remove_lines` checks the steps as stored at that
   point, so one save can take a ref out of a step and remove its line.
+- Steps need the same "as shown" copy as lines (`instructionsBase`), merged the same way. Without it the
+  last device to save would overwrite the other's steps.
+- A step that names a line another device removed is refused and nothing is saved. `SavedLines.ids` is
+  `None` for that line.
+- A step's `ri_id` is checked against the line's shown values, not only its id: a removed line's id can
+  belong to another line by then.
 - The modal already holds the steps (`LinesData.steps`), and the canonical view's key covers them.
+
+## For F37 (substitutes)
+
+A line can still become its own substitute in a race. `create_line_substitute`
+(`backend/routers/recipes.py`) checks the line without taking the write lock first, as `update_recipe`
+does. The reviewer's reproduction: one request changes a line's ingredient to X while another adds X as
+that line's substitute; 12 of 25 tries ended with both stored. No screen adds substitutes yet. Fix it in
+or before F37: take the lock before reading the line, and test it with two connections, as
+`test_a_double_tap_in_flight_adds_one_line` does.
 
 ## Decisions
 

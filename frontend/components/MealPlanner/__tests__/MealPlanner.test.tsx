@@ -474,6 +474,40 @@ describe('MealPlanner recipe edit wiring', () => {
 
         expect(await screen.findByRole('heading', { level: 2, name: 'Cod Bake' })).toBeInTheDocument();
     });
+
+    // Discarding after a save with no answer reads the recipe again; that answer can come late.
+    it.each([
+        ['another recipe is open by then', true], ['it is still open', false],
+    ])('a late re-read after Discard, when %s', async (_when, switched) => {
+        const salt = { id: 1, order: 0, ingredient_id: 1, qty: 1, unit: 'g', ingredient: { id: 1, name: 'salt' } };
+        const cod = { ...RECIPE, recipeIngredients: [salt, { ...salt, id: 2, order: 1, qty: 2 }] };
+        const other = { ...RECIPE, id: 2, title: 'Soup' };
+        getRecipes.mockResolvedValue([RECIPE, other]);
+        const getRecipe = vi.mocked(recipesAPI.getRecipe);
+        getRecipe.mockImplementation(async id => (id === 1 ? cod : other));
+        getMealPlansDateBounded.mockResolvedValue([
+            { id: 1, date: new Date(), mealOfDay: 'Dinner', recipe_id: 1, user_id: 1, leftover: false },
+            { id: 2, date: new Date(), mealOfDay: 'Lunch', recipe_id: 2, user_id: 1, leftover: false },
+        ]);
+        await openEditor();
+        await userEvent.click(await screen.findByRole('button', { name: 'Move 1 g salt down' }));
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockRejectedValueOnce(new Error('network'));
+        await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await screen.findByText(/may already be saved/);
+
+        let answer: (recipe: Recipe) => void = () => undefined;
+        getRecipe.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+        await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+        if (switched) {
+            await userEvent.keyboard('{Escape}');
+            await userEvent.click(await screen.findByText('Soup'));
+            await screen.findByRole('heading', { level: 2, name: 'Soup' });
+        }
+        await act(async () => answer({ ...cod, title: 'Cod Bake' }));
+        expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(switched ? 'Soup' : 'Cod Bake');
+    });
 });
 
 describe('week selector', () => {

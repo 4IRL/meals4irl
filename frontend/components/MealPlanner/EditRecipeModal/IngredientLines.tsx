@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 
 import { secondaryButtonClasses } from '@/components/shared/buttonStyles';
-import { addLine, editedLineName, editLine, LineEdit, moveLine, stepsUsing } from '@/lib/recipeLineEdit';
+import { addLine, editLine, LineEdit, lineText, moveLine, stepsUsing } from '@/lib/recipeLineEdit';
 import type { Ingredient, RecipeInstruction } from '@/types/MealPlanTypes';
 
 import IngredientLineRow from './IngredientLineRow';
@@ -44,7 +44,7 @@ const IngredientLines = ({ edit, steps, catalog, openKey, showErrors, update, on
         const button = document.getElementById(id);
         if (button) movedRef.current = { id, top: button.getBoundingClientRect().top };
         update(state => moveLine(state, key, by));
-        setAnnouncement(`${editedLineName(edit.lines[index])} is now ${index + by + 1} of ${edit.lines.length}.`);
+        setAnnouncement(`${lineText(edit.lines[index])} is now ${index + by + 1} of ${edit.lines.length}.`);
     };
 
     return (

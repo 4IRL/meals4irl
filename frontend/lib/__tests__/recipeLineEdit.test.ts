@@ -168,6 +168,22 @@ describe('a save that got no answer', () => {
         expect(toLineSave(merged)?.recipeIngredients[2]).toMatchObject({ id: 14, qty: 2 });
     });
 
+    it.each(['kept', 'removed'])('recognises its new line under the reused id of a line %s here', mine => {
+        const started = startLineEdit(LINES);
+        const added = withButter(mine === 'kept' ? started : removeLine(started, 2));
+        // Another device removed line 13 before the save, so the new line got its id.
+        const merged = mergeLatest(added, [LINES[0], LINES[1], stored(13, 4)], added);
+        expect(texts(merged)).toEqual(['2 cup flour', '1x salt', '1 g butter']);
+        expect(isEdited(merged)).toBe(false);
+    });
+
+    it('does not take a shown line for its new one when that did not change, or changed as asked', () => {
+        const same = editLine(addLine(startLineEdit(LINES)), 3, { ingredient: { id: 3, name: 'oil', qualifiers: [] }, qty: '3', unit: 'tbsp' });
+        expect(mergeLatest(same, LINES, same).lines).toHaveLength(4);
+        const both = editLine(editLine(same, 2, { qty: '7' }), 3, { qty: '7' });
+        expect(mergeLatest(both, [LINES[0], LINES[1], stored(13, 3, 7, 'tbsp')], both).lines).toHaveLength(4);
+    });
+
     it('keeps every edit when it did not work', () => {
         const merged = mergeLatest(sent, LINES, sent);
         expect(toLineSave(merged)).toEqual(toLineSave(sent));

@@ -294,6 +294,36 @@ def test_a_reused_line_id_is_not_taken_for_the_old_line(bread):
     _assert_refused(bread, before, _save(bread, base[:2], base), 409, "changed on another device")
 
 
+@pytest.mark.parametrize("mine", ["kept", "removed"])
+@pytest.mark.parametrize("new_ingredient", [BUTTER, OIL])
+def test_a_resend_knows_its_new_line_under_a_reused_id(bread, mine, new_ingredient):
+    base = _shown(bread)
+    assert _save(bread, base[:2], base).status_code == 200  # another device removes line 3
+    new = {"ingredient_id": new_ingredient, "qty": 5, "unit": "g"}
+    wanted = [base[0], new, base[1], *(base[2:] if mine == "kept" else [])]
+    first = _save(bread, wanted, base)
+    assert [line["id"] for line in first.json()["recipeIngredients"]] == [1, 3, 2]
+    second = _save(bread, wanted, base)
+    assert second.status_code == 200
+    assert second.json() == first.json()
+
+
+def test_a_new_line_is_not_taken_for_a_shown_one_that_did_not_change(bread):
+    base = _shown(bread)
+    copy = {key: value for key, value in base[1].items() if key != "id"}
+    assert _save(bread, [*base, copy], base).status_code == 200
+    assert len(_shown(bread)) == 4
+
+
+def test_a_new_line_equal_to_a_change_made_here_and_elsewhere_is_added(bread):
+    base = _shown(bread)
+    changed = {**base[1], "qty": 5}
+    assert _save(bread, [base[0], changed, base[2]], base).status_code == 200
+    copy = {key: value for key, value in changed.items() if key != "id"}
+    assert _save(bread, [base[0], changed, base[2], copy], base).status_code == 200
+    assert [line["qty"] for line in _shown(bread)] == [2, 5, 3, 5]
+
+
 def test_a_line_of_another_recipe_is_refused_on_both_sides(bread):
     bread.post(
         "/recipe",

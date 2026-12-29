@@ -129,6 +129,37 @@ def save_lines(
     base_by_id = {line.id: line for line in base}
     kept_ids = [entry.id for entry in wanted if entry.id is not None]
 
+    targets = [
+        _Values(
+            _find_or_create_ingredient(session, entry.newIngredient)
+            if entry.newIngredient is not None
+            else entry.ingredient_id,
+            entry.qty,
+            entry.unit,
+            entry.modifiers,
+        )
+        for entry in wanted
+    ]
+    kept_targets = {entry.id: target for entry, target in zip(wanted, targets) if entry.id is not None}
+
+    # Lines stored since the client read the recipe: another device's, or this very save's when its
+    # answer was lost. An identical new line is that one, not a second one. SQLite reuses the id of a
+    # removed line, so one of them can also carry a shown id, with other values than those shown.
+    unseen = [line for line in stored if line.id not in base_by_id] + [
+        line
+        for line in stored
+        if line.id in base_by_id
+        and _values(line) not in (_values(base_by_id[line.id]), kept_targets.get(line.id))
+    ]
+    twins: dict[int, RecipeIngredientLink] = {}
+    for position, (entry, target) in enumerate(zip(wanted, targets)):
+        line = next((line for line in unseen if _values(line) == target), None)
+        if entry.id is None and line is not None:
+            twins[position] = line
+            unseen = [candidate for candidate in unseen if candidate is not line]
+            # Not the line that was shown under this id: that one is gone.
+            stored_by_id.pop(line.id)
+
     removed: list[RecipeIngredientLink] = []
     for shown in base:
         line = stored_by_id.get(shown.id)
@@ -138,23 +169,12 @@ def save_lines(
             raise _changed_elsewhere(session, line.ingredient_id)
         removed.append(line)
 
-    # Lines stored since the client read the recipe: another device's, or this very save's when its
-    # answer was lost. An identical new line is that one, not a second one.
-    unseen = [line for line in stored if line.id not in base_by_id]
     placed: list[RecipeIngredientLink | None] = []
     changes: dict[int, _Values] = {}
-    for entry in wanted:
-        ingredient_id = (
-            _find_or_create_ingredient(session, entry.newIngredient)
-            if entry.newIngredient is not None
-            else entry.ingredient_id
-        )
-        target = _Values(ingredient_id, entry.qty, entry.unit, entry.modifiers)
+    for position, (entry, target) in enumerate(zip(wanted, targets)):
         if entry.id is None:
-            line = next((line for line in unseen if _values(line) == target), None)
-            if line is not None:
-                unseen = [candidate for candidate in unseen if candidate is not line]
-            else:
+            line = twins.get(position)
+            if line is None:
                 _check_qty(session, target)
                 line = RecipeIngredientLink(recipe_id=recipe_id, order=0, **target._asdict())
             placed.append(line)
@@ -169,8 +189,8 @@ def save_lines(
         if target.qty != shown.qty:
             _check_qty(session, target)
         # No database CHECK can see this (models/recipe_ingredient_substitute.py).
-        if session.get(RecipeIngredientSubstitute, (line.id, ingredient_id)) is not None:
-            name = _ingredient_name(session, ingredient_id)
+        if session.get(RecipeIngredientSubstitute, (line.id, target.ingredient_id)) is not None:
+            name = _ingredient_name(session, target.ingredient_id)
             raise LineSaveError(
                 422,
                 f"{name} is already a substitute for {_ingredient_name(session, line.ingredient_id)} "
