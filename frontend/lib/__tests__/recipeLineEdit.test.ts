@@ -179,9 +179,11 @@ describe('a save that got no answer', () => {
 
     it('does not take a shown line for its new one when that did not change, or changed as asked', () => {
         const same = editLine(addLine(startLineEdit(LINES)), 3, { ingredient: { id: 3, name: 'oil', qualifiers: [] }, qty: '3', unit: 'tbsp' });
-        expect(mergeLatest(same, LINES, same).lines).toHaveLength(4);
+        expect(ids(mergeLatest(same, LINES, same))).toEqual([11, 12, 13, null]);
+        const replaced = removeLine(same, 2);
+        expect(ids(mergeLatest(replaced, LINES, replaced))).toEqual([11, 12, null]);
         const both = editLine(editLine(same, 2, { qty: '7' }), 3, { qty: '7' });
-        expect(mergeLatest(both, [LINES[0], LINES[1], stored(13, 3, 7, 'tbsp')], both).lines).toHaveLength(4);
+        expect(ids(mergeLatest(both, [LINES[0], LINES[1], stored(13, 3, 7, 'tbsp')], both))).toEqual([11, 12, 13, null]);
     });
 
     it('keeps every edit when it did not work', () => {
