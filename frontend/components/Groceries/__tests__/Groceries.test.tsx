@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, afterEach, beforeEach } from 'vitest';
 
 import Groceries from '@/components/Groceries/_Groceries';
+import { APIError } from '@/api/baseAPI';
 import { groceryAPI } from '@/api/groceryAPI';
 import { storesAPI } from '@/api/storesAPI';
 import { productsAPI } from '@/api/productsAPI';
@@ -24,6 +25,7 @@ vi.mock('@/api/groceryAPI', () => ({
         getGroceryItems: vi.fn(),
         createGroceryItem: vi.fn(),
         updateGroceryItem: vi.fn(),
+        deleteGroceryItem: vi.fn(),
         generateGroceryList: vi.fn()
     }
 }));
@@ -139,6 +141,7 @@ beforeEach(() => {
     mockedGrocery.getGroceryItems.mockResolvedValue(fixtureList);
     mockedGrocery.updateGroceryItem.mockResolvedValue({ ...milkLine, checked: true });
     mockedGrocery.createGroceryItem.mockResolvedValue(milkLine);
+    mockedGrocery.deleteGroceryItem.mockResolvedValue(milkLine);
     mockedProducts.updateProduct.mockResolvedValue(milk);
     mockedProducts.createProduct.mockResolvedValue(milk);
 });
@@ -664,6 +667,525 @@ describe('Groceries tab: check-off with Undo, and reorder', () => {
         screen.getAllByRole('button', { name: /^Move / }).forEach(move => expect(move).toBeDisabled());
         expect(await rowFor('Bread')).toBeInTheDocument();
         expect(await rowFor('Candle')).toBeInTheDocument();
+    });
+});
+
+describe('Groceries tab: delete with Undo', () => {
+    // A server whose list loses a line once its DELETE succeeds.
+    let serverLines: GroceryListItem[];
+
+    beforeEach(() => {
+        mockedProducts.getProducts.mockResolvedValue(catalogFixture);
+        serverLines = fixtureList;
+        mockedGrocery.getGroceryItems.mockImplementation(async () => serverLines);
+        mockedGrocery.deleteGroceryItem.mockImplementation(async lineId => {
+            serverLines = serverLines.filter(line => line.id !== lineId);
+            return milkLine;
+        });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    // Lets resolved requests and the renders after them settle.
+    const settle = async () => {
+        for (let turn = 0; turn < 10; turn++) await act(async () => {});
+    };
+
+    const renderLoaded = async () => {
+        const rendered = renderGroceries();
+        await settle();
+        return rendered;
+    };
+
+    const click = async (name: string) => {
+        fireEvent.click(button(name));
+        await settle();
+    };
+
+    const advance = async (ms: number) => {
+        act(() => { vi.advanceTimersByTime(ms); });
+        await settle();
+    };
+
+    const isListed = (name: string) => screen.queryByRole('button', { name: `Check off ${name}` }) !== null;
+
+    const status = () => screen.getByRole('status');
+
+    it('gives every line a 48px delete button', async () => {
+        await renderLoaded();
+
+        const deletes = screen.getAllByRole('button', { name: /^Delete / });
+        expect(deletes).toHaveLength(fixtureList.length);
+        deletes.forEach(deleteButton => expect(deleteButton).toHaveClass('min-h-12', 'min-w-12'));
+    });
+
+    it('hides the line at once and sends the DELETE only when the 15 s window closes', async () => {
+        await renderLoaded();
+
+        await click(`Delete ${milkName}`);
+        expect(isListed(milkName)).toBe(false);
+        expect(within(status()).getByText(`Deleted ${milkName}`)).toBeInTheDocument();
+        expect(button('Undo')).toBeEnabled();
+
+        await advance(14_999);
+        expect(mockedGrocery.deleteGroceryItem).not.toHaveBeenCalled();
+        await advance(1);
+
+        expect(mockedGrocery.deleteGroceryItem.mock.calls).toEqual([[milkLine.id]]);
+        expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+        expect(isListed(milkName)).toBe(false);
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+        expect(button(`Check off ${breadName}`)).toBeEnabled();
+    });
+
+    it('Undo brings the line back and never sends anything', async () => {
+        await renderLoaded();
+        // Not rowNames: its findBy polls on the faked timers.
+        const names = () => screen.getAllByRole('button', { name: /^Check off / }).map(row => row.getAttribute('aria-label'));
+        const before = names();
+
+        await click(`Delete ${milkName}`);
+        await click('Undo');
+
+        expect(names()).toEqual(before);
+        expect(status()).toBeEmptyDOMElement();
+        await advance(60_000);
+        expect(mockedGrocery.deleteGroceryItem).not.toHaveBeenCalled();
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+        expect(mockedGrocery.createGroceryItem).not.toHaveBeenCalled();
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+    });
+
+    it('a second delete sends the first and takes over the Undo', async () => {
+        await renderLoaded();
+
+        await click(`Delete ${milkName}`);
+        await advance(10_000);
+        await click(`Delete ${breadName}`);
+
+        expect(mockedGrocery.deleteGroceryItem.mock.calls).toEqual([[milkLine.id]]);
+        expect(within(status()).getByText(`Deleted ${breadName}`)).toBeInTheDocument();
+        expect(isListed(milkName)).toBe(false);
+        // The reload after the first DELETE still returns the second line.
+        expect(serverLines).toContain(breadLine);
+        expect(isListed(breadName)).toBe(false);
+
+        // A full window of its own, not the rest of the first one's.
+        await advance(14_999);
+        expect(mockedGrocery.deleteGroceryItem).toHaveBeenCalledTimes(1);
+        await click('Undo');
+        expect(isListed(breadName)).toBe(true);
+        expect(isListed(milkName)).toBe(false);
+    });
+
+    it('a check-off sends the waiting DELETE and takes over the Undo', async () => {
+        await renderLoaded();
+
+        await click(`Delete ${milkName}`);
+        await click(`Check off ${breadName}`);
+
+        expect(mockedGrocery.updateGroceryItem.mock.calls).toEqual([[breadLine.id, { checked: true }]]);
+        expect(mockedGrocery.deleteGroceryItem.mock.calls).toEqual([[milkLine.id]]);
+        expect(within(status()).getByText(`Checked off ${breadName} · added to pantry`)).toBeInTheDocument();
+        await click('Undo');
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenLastCalledWith(breadLine.id, { checked: false });
+    });
+
+    it('a failed check-off leaves the delete and its Undo waiting', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new Error('cannot check'));
+        await click(`Check off ${breadName}`);
+
+        expect(mockedGrocery.deleteGroceryItem).not.toHaveBeenCalled();
+        expect(isListed(milkName)).toBe(false);
+        await click('Undo');
+        expect(isListed(milkName)).toBe(true);
+    });
+
+    it('a delete replaces a check-off\'s Undo', async () => {
+        await renderLoaded();
+        await click(`Check off ${breadName}`);
+        await click(`Delete ${milkName}`);
+
+        expect(within(status()).getByText(`Deleted ${milkName}`)).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+        await click('Undo');
+        expect(mockedGrocery.updateGroceryItem).toHaveBeenCalledTimes(1);
+    });
+
+    it('a move keeps the line hidden through its reload and leaves the Undo standing', async () => {
+        await renderLoaded();
+        await click(`Delete ${eggsName}`);
+        await click(`Move ${breadName} up`);
+
+        expect(mockedProducts.updateProduct).toHaveBeenCalled();
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+        expect(isListed(eggsName)).toBe(false);
+        expect(mockedGrocery.deleteGroceryItem).not.toHaveBeenCalled();
+        await click('Undo');
+        expect(isListed(eggsName)).toBe(true);
+    });
+
+    it('a new generate result keeps the line hidden', async () => {
+        const { rerender } = await renderLoaded();
+        await click(`Delete ${milkName}`);
+        rerender(
+            <Groceries
+                generateResult={{ lines: [milkLine], manualConflicts: [], unresolved: [], sufficient: false, reset: [] }}
+                onDismissGenerateResult={vi.fn()}
+            />
+        );
+        await settle();
+
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(2);
+        expect(isListed(milkName)).toBe(false);
+    });
+
+    it('a failed DELETE names the line in the status region and brings it back', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        mockedGrocery.deleteGroceryItem.mockRejectedValueOnce(new Error('database is locked'));
+        await advance(15_000);
+
+        expect(within(status()).getByText(`Couldn't delete ${milkName}: database is locked`)).toBeInTheDocument();
+        expect(isListed(milkName)).toBe(true);
+        expect(button(`Delete ${milkName}`)).toBeEnabled();
+
+        await click(`Delete ${milkName}`);
+        expect(screen.queryByText(/Couldn't delete/)).not.toBeInTheDocument();
+    });
+
+    it('treats a 404 as deleted', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        serverLines = serverLines.filter(line => line.id !== milkLine.id);
+        mockedGrocery.deleteGroceryItem.mockRejectedValueOnce(new APIError('Grocery item not found.', 404));
+        await advance(15_000);
+
+        expect(status()).toBeEmptyDOMElement();
+        expect(isListed(milkName)).toBe(false);
+    });
+
+    it('keeps a deleted line off the list when the reload after it fails', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        mockedGrocery.getGroceryItems.mockRejectedValueOnce(new Error('offline'));
+        await advance(15_000);
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Error: offline');
+        expect(isListed(milkName)).toBe(false);
+        expect(isListed(breadName)).toBe(true);
+    });
+
+    it('shows a later line that reuses the deleted line\'s id', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        await advance(15_000);
+        serverLines = [...serverLines, productLine(milkLine.id, butter, 1)];
+        // Any later action reloads the list.
+        await click(`Check off ${eggsName}`);
+
+        expect(isListed(productLabel(butter))).toBe(true);
+    });
+
+    it('locks every row action and Undo while the DELETE is in flight', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.deleteGroceryItem.mockReturnValueOnce(pending.promise);
+        await click(`Delete ${breadName}`);
+
+        expect(button('Undo')).toBeDisabled();
+        screen.getAllByRole('button', { name: /^(Check off |Move |Delete |Edit quantity )/ })
+            .forEach(rowButton => expect(rowButton).toBeDisabled());
+
+        await act(async () => { pending.resolve(milkLine); });
+        await settle();
+        expect(button('Undo')).toBeEnabled();
+        expect(button(`Delete ${eggsName}`)).toBeEnabled();
+    });
+
+    it('stays locked until both a check-off and an overlapping DELETE have settled', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        const checkOff = createDeferred<GroceryListItem>();
+        const deletion = createDeferred<GroceryListItem>();
+        mockedGrocery.updateGroceryItem.mockReturnValueOnce(checkOff.promise);
+        mockedGrocery.deleteGroceryItem.mockReturnValueOnce(deletion.promise);
+        await click(`Check off ${breadName}`);
+        await advance(15_000);
+        expect(mockedGrocery.deleteGroceryItem).toHaveBeenCalledTimes(1);
+
+        await act(async () => { checkOff.resolve(breadLine); });
+        await settle();
+        expect(button(`Delete ${eggsName}`)).toBeDisabled();
+        await act(async () => { deletion.resolve(milkLine); });
+        await settle();
+        expect(button(`Delete ${eggsName}`)).toBeEnabled();
+        expect(mockedGrocery.deleteGroceryItem).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ['pagehide', () => window.dispatchEvent(new Event('pagehide'))],
+        ['visibilitychange', () => document.dispatchEvent(new Event('visibilitychange'))]
+    ])('sends the DELETE once when %s hides the page, and ends the Undo', async (_name, leave) => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+        act(() => { leave(); leave(); });
+        await settle();
+        visibility.mockRestore();
+
+        expect(mockedGrocery.deleteGroceryItem.mock.calls).toEqual([[milkLine.id]]);
+        expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    });
+
+    it('a page that becomes visible again sends nothing', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        document.dispatchEvent(new Event('visibilitychange'));
+        await settle();
+
+        expect(mockedGrocery.deleteGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('leaving the tab sends the DELETE and leaves no timer', async () => {
+        const { unmount } = await renderLoaded();
+        await click(`Delete ${milkName}`);
+        unmount();
+        await settle();
+
+        expect(mockedGrocery.deleteGroceryItem.mock.calls).toEqual([[milkLine.id]]);
+        expect(vi.getTimerCount()).toBe(0);
+        // No reload for a tab that is gone.
+        expect(mockedGrocery.getGroceryItems).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaving after an Undo sends nothing', async () => {
+        const { unmount } = await renderLoaded();
+        await click(`Delete ${milkName}`);
+        await click('Undo');
+        act(() => { window.dispatchEvent(new Event('pagehide')); });
+        await settle();
+        unmount();
+        await settle();
+
+        expect(mockedGrocery.deleteGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('an Undo tap that lands just after the window closed does not bring the line back', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.deleteGroceryItem.mockReturnValueOnce(pending.promise);
+        const undoButton = button('Undo');
+        // One batch: the tap runs before the timer's re-render.
+        act(() => {
+            vi.advanceTimersByTime(15_000);
+            undoButton.click();
+        });
+        await settle();
+
+        expect(mockedGrocery.deleteGroceryItem.mock.calls).toEqual([[milkLine.id]]);
+        expect(isListed(milkName)).toBe(false);
+        await act(async () => { pending.resolve(milkLine); });
+    });
+
+    it.each([
+        ['returns focus to the quantity button once the lock lifts', false],
+        ['drops that focus when the user has moved on', true]
+    ])('Cancel during another line\'s DELETE %s', async (_name, movesOn) => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        const qtyButton = screen.getByRole('button', { name: `Edit quantity of ${breadName}: 1x` });
+        fireEvent.click(qtyButton);
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.deleteGroceryItem.mockReturnValueOnce(pending.promise);
+        await advance(15_000);
+        await click('Cancel');
+        expect(qtyButton).toBeDisabled();
+        const search = screen.getByLabelText('Add an item');
+        if (movesOn) act(() => search.focus());
+
+        await act(async () => { pending.resolve(milkLine); });
+        await settle();
+        expect(qtyButton).toBeEnabled();
+        expect(movesOn ? search : qtyButton).toHaveFocus();
+    });
+
+    it('re-adding the deleted item waits for the DELETE, then posts', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.deleteGroceryItem.mockReturnValueOnce(pending.promise);
+        fireEvent.change(screen.getByLabelText('Add an item'), { target: { value: 'milk' } });
+        fireEvent.click(within(screen.getByRole('list', { name: 'Matches' })).getByRole('button', { name: /Milk/ }));
+        await click('Add');
+
+        expect(mockedGrocery.deleteGroceryItem.mock.calls).toEqual([[milkLine.id]]);
+        expect(mockedGrocery.createGroceryItem).not.toHaveBeenCalled();
+        await act(async () => { pending.resolve(milkLine); });
+        await settle();
+        expect(mockedGrocery.createGroceryItem).toHaveBeenCalledWith({ product_id: milk.id, qty: 1 });
+        await advance(60_000);
+        expect(mockedGrocery.deleteGroceryItem).toHaveBeenCalledTimes(1);
+    });
+
+    it('another line\'s DELETE never disables an open restock dialog', async () => {
+        await renderLoaded();
+        await click(`Delete ${milkName}`);
+        await click(`Check off ${groceryLineName(flourLine)}`);
+        mockedGrocery.deleteGroceryItem.mockReturnValueOnce(createDeferred<GroceryListItem>().promise);
+        await advance(15_000);
+
+        expect(mockedGrocery.deleteGroceryItem).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Containers bought')).toBeEnabled();
+        expect(screen.getByLabelText('Containers bought')).toHaveFocus();
+    });
+});
+
+describe('Groceries tab: quantity edit', () => {
+    const flourName = groceryLineName(flourLine);
+    const qtyButton = (name: string) => screen.getByRole('button', { name: new RegExp(`^Edit quantity of ${name.replace(/[()]/g, '\\$&')}: `) });
+
+    const openEditor = async (user: ReturnType<typeof userEvent.setup>, name: string, label: string) => {
+        renderGroceries();
+        await rowFor('Milk');
+        await user.click(qtyButton(name));
+        return screen.getByLabelText(label);
+    };
+
+    it('opens an editor on the current quantity, focused and selected', async () => {
+        const user = userEvent.setup();
+        const input = await openEditor(user, milkName, 'Containers') as HTMLInputElement;
+
+        expect(input).toHaveValue('2');
+        expect(input).toHaveFocus();
+        expect(input.selectionEnd).toBe(1);
+        expect(qtyButton(milkName)).toHaveAttribute('aria-expanded', 'true');
+        ['Save', 'Cancel'].forEach(name => expect(button(name)).toHaveClass('min-h-12', 'min-w-12'));
+    });
+
+    it('saves qty alone, reloads, closes and returns focus', async () => {
+        const user = userEvent.setup();
+        const input = await openEditor(user, milkName, 'Containers');
+        mockedGrocery.getGroceryItems.mockResolvedValue(
+            fixtureList.map(line => (line.id === milkLine.id ? { ...milkLine, qty: 5, source: 'manual' } : line))
+        );
+        await user.clear(input);
+        await user.type(input, ' 5 {Enter}');
+
+        expect(mockedGrocery.updateGroceryItem.mock.calls).toEqual([[milkLine.id, { qty: 5 }]]);
+        expect(await screen.findByText('5x')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Containers')).not.toBeInTheDocument();
+        await waitFor(() => expect(qtyButton(milkName)).toHaveFocus());
+    });
+
+    it('never sends the unit of an ingredient line, which the label shows', async () => {
+        const user = userEvent.setup();
+        const input = await openEditor(user, flourName, 'Quantity (cup)');
+        await user.clear(input);
+        await user.type(input, '2.5');
+        await user.click(button('Save'));
+
+        expect(mockedGrocery.updateGroceryItem.mock.calls).toEqual([[flourLine.id, { qty: 2.5 }]]);
+    });
+
+    it('labels a count unit x, never ea', async () => {
+        const user = userEvent.setup();
+        expect(await openEditor(user, 'egg', 'Quantity (x)')).toHaveValue('3');
+    });
+
+    it.each(['', '   ', '0', '-1', 'abc', '1e999', '0x10', 'Infinity'])('refuses %j before any request', async value => {
+        const user = userEvent.setup();
+        const input = await openEditor(user, milkName, 'Containers');
+        fireEvent.change(input, { target: { value } });
+        await user.click(button('Save'));
+
+        expect(screen.getByRole('alert')).toHaveTextContent('Enter a quantity above 0.');
+        expect(input).toHaveAttribute('aria-invalid', 'true');
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+        await user.type(input, '7');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('a failed PUT keeps the editor, its input and the error', async () => {
+        const user = userEvent.setup();
+        const input = await openEditor(user, milkName, 'Containers');
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new Error('cannot save'));
+        await user.clear(input);
+        await user.type(input, '9');
+        await user.click(button('Save'));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('cannot save');
+        expect(screen.getByLabelText('Containers')).toHaveValue('9');
+        expect(button('Save')).toBeEnabled();
+    });
+
+    it('Escape and Cancel close it with no request and return focus', async () => {
+        const user = userEvent.setup();
+        await openEditor(user, milkName, 'Containers');
+        await user.keyboard('{Escape}');
+        expect(screen.queryByLabelText('Containers')).not.toBeInTheDocument();
+        expect(qtyButton(milkName)).toHaveFocus();
+
+        await user.click(qtyButton(milkName));
+        await user.click(button('Cancel'));
+        expect(screen.queryByLabelText('Containers')).not.toBeInTheDocument();
+        expect(mockedGrocery.updateGroceryItem).not.toHaveBeenCalled();
+    });
+
+    it('locks the line\'s check-off while its editor is open, and only that one', async () => {
+        const user = userEvent.setup();
+        await openEditor(user, milkName, 'Containers');
+
+        expect(button(`Check off ${milkName}`)).toBeDisabled();
+        expect(button(`Check off ${breadName}`)).toBeEnabled();
+        await user.click(button('Cancel'));
+        expect(button(`Check off ${milkName}`)).toBeEnabled();
+    });
+
+    it('locks every row action while the save is in flight', async () => {
+        const user = userEvent.setup();
+        const input = await openEditor(user, milkName, 'Containers');
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.updateGroceryItem.mockReturnValueOnce(pending.promise);
+        await user.click(button('Save'));
+
+        screen.getAllByRole('button', { name: /^(Check off |Move |Delete |Edit quantity |Save|Cancel)/ })
+            .forEach(rowButton => expect(rowButton).toBeDisabled());
+        expect(input).toHaveAttribute('readonly');
+        await act(async () => { pending.resolve(milkLine); });
+        await waitFor(() => expect(button(`Delete ${milkName}`)).toBeEnabled());
+    });
+
+    it('a save leaves focus where the user moved it meanwhile', async () => {
+        const user = userEvent.setup();
+        await openEditor(user, milkName, 'Containers');
+        const search = await screen.findByLabelText('Add an item');
+        const pending = createDeferred<GroceryListItem>();
+        mockedGrocery.updateGroceryItem.mockReturnValueOnce(pending.promise);
+        await user.click(button('Save'));
+        await user.click(search);
+        await act(async () => { pending.resolve(milkLine); });
+
+        await waitFor(() => expect(screen.queryByLabelText('Containers')).not.toBeInTheDocument());
+        expect(button(`Delete ${milkName}`)).toBeEnabled();
+        expect(search).toHaveFocus();
+    });
+
+    it('a deleted line comes back from Undo with its editor closed', async () => {
+        const user = userEvent.setup();
+        await openEditor(user, milkName, 'Containers');
+        await user.click(button(`Delete ${milkName}`));
+        await user.click(button('Undo'));
+
+        expect(button(`Check off ${milkName}`)).toBeEnabled();
+        expect(screen.queryByLabelText('Containers')).not.toBeInTheDocument();
     });
 });
 

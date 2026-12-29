@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Circle, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Circle, Pencil, Trash2, X } from 'lucide-react';
 
+import { APIError } from '@/api/baseAPI';
 import { groceryAPI } from '@/api/groceryAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { productsAPI } from '@/api/productsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import GroceryAddForm from '@/components/Groceries/GroceryAddForm';
+import GroceryQtyForm from '@/components/Groceries/GroceryQtyForm';
 import RestockDialog, { CreateAndStockResult } from '@/components/Groceries/RestockDialog';
 import { ProductCreatePayload } from '@/components/Pantry/ScanModal/ProductCreateForm';
 import { formatQty, formatQtyUnit } from '@/lib/format';
@@ -31,10 +33,24 @@ import {
 // Every tap target on the tab is at least 48 x 48 px (DD-13).
 const TAP_TARGET = 'min-h-12 min-w-12';
 
-// How long a check-off stays undoable (U2).
+// How long a check-off or a delete stays undoable (U2).
 const UNDO_WINDOW_MS = 15_000;
 
 type Catalog = { products: Product[]; ingredients: Ingredient[] };
+
+// The last action's Undo offer. A check-off is undone by a PUT; a delete has
+// sent nothing yet, so its Undo only shows the line again (F34).
+type UndoOffer =
+    // restocked: the check-off added stock to the pantry (DD-8).
+    | { kind: 'check-off'; lineId: number; name: string; restocked: boolean }
+    | { kind: 'delete'; lineId: number; name: string };
+
+const undoOfferText = (offer: UndoOffer): string =>
+    offer.kind === 'delete'
+        ? `Deleted ${offer.name}`
+        : `Checked off ${offer.name}${offer.restocked ? ' · added to pantry' : ''}`;
+
+const qtyButtonId = (lineId: number): string => `grocery-qty-button-${lineId}`;
 
 const errorMessage = (err: unknown, fallback: string): string =>
     err instanceof Error ? err.message : fallback;
@@ -80,18 +96,29 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     // Cleared only by a successful load, so a Retry in flight never re-enables
     // moves on a stale catalog (DD-37).
     const [catalogError, setCatalogError] = useState<string | null>(null);
-    // Tab-wide lock while a check-off, Undo or move and its reload run (DD-17).
-    const [rowWritePending, setRowWritePending] = useState<boolean>(false);
+    // Tab-wide lock while a check-off, Undo, move, delete or qty save and its
+    // reload run (DD-17). A count, since a delete whose Undo window closes can
+    // overlap another action.
+    const [pendingWrites, setPendingWrites] = useState<number>(0);
+    const rowWritePending = pendingWrites > 0;
     // The line whose check-off is in flight, for its icon.
     const [checkingLineId, setCheckingLineId] = useState<number | null>(null);
     const [rowError, setRowError] = useState<{ lineId: number; message: string } | null>(null);
-    // restocked: the check-off added stock to the pantry (DD-8).
-    const [undo, setUndo] = useState<{ lineId: number; name: string; restocked: boolean } | null>(null);
-    const [undoError, setUndoError] = useState<string | null>(null);
+    const [undo, setUndo] = useState<UndoOffer | null>(null);
+    // A failed Undo or delete, shown in the status region.
+    const [statusError, setStatusError] = useState<string | null>(null);
+    // Deleted lines whose DELETE is waiting or in flight: kept out of view
+    // whatever a reload returns (F34).
+    const [hiddenLineIds, setHiddenLineIds] = useState<number[]>([]);
+    // The line whose quantity editor is open.
+    const [qtyEditLineId, setQtyEditLineId] = useState<number | null>(null);
     // The ingredient line whose check-off dialog is open (DD-1), and the
     // error of its last action.
     const [restockLine, setRestockLine] = useState<GroceryListItem | null>(null);
     const [dialogError, setDialogError] = useState<string | null>(null);
+    // The dialog's own action is in flight. Separate from the row lock, so
+    // another line's delayed DELETE never disables a field being typed in.
+    const [dialogPending, setDialogPending] = useState<boolean>(false);
 
     // Only the latest in-flight load may write state (as _Pantry's fetchSeqRef).
     const fetchSeqRef = useRef(0);
@@ -99,6 +126,16 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // A check-off that resolves after unmount must not arm a new Undo timer.
     const mountedRef = useRef(true);
+    // The deleted line whose DELETE waits for its Undo window. Whoever takes it
+    // out of the ref decides its fate, so it is never sent twice or after Undo.
+    const pendingDeleteRef = useRef<GroceryListItem | null>(null);
+    // Settles once every DELETE sent so far has.
+    const deletesSettledRef = useRef<Promise<unknown>>(Promise.resolve());
+    // The line whose qty button takes focus once the lock lifts (U9).
+    const focusQtyButtonRef = useRef<number | null>(null);
+
+    const beginWrite = useCallback(() => setPendingWrites(count => count + 1), []);
+    const endWrite = useCallback(() => setPendingWrites(count => count - 1), []);
 
     const loadList = useCallback(async () => {
         const fetchSeq = ++fetchSeqRef.current;
@@ -167,19 +204,110 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         if (generateResult !== null) loadList();
     }, [generateResult, loadList]);
 
-    const clearUndoTimer = () => {
+    const clearUndoTimer = useCallback(() => {
         if (undoTimerRef.current !== null) {
             clearTimeout(undoTimerRef.current);
             undoTimerRef.current = null;
         }
+    }, []);
+
+    const takePendingDelete = useCallback((): GroceryListItem | null => {
+        const line = pendingDeleteRef.current;
+        pendingDeleteRef.current = null;
+        return line;
+    }, []);
+
+    // Sends a deleted line's DELETE and reloads; a failure brings the line back.
+    const sendDelete = useCallback((line: GroceryListItem): Promise<void> => {
+        const send = async () => {
+            beginWrite();
+            try {
+                let failure: string | null = null;
+                try {
+                    await groceryAPI.deleteGroceryItem(line.id);
+                } catch (err) {
+                    // A 404 means the line is already gone, as asked.
+                    if (!(err instanceof APIError && err.status === 404)) {
+                        console.error('Delete grocery item error:', err);
+                        failure = errorMessage(err, 'unknown error');
+                    }
+                }
+                if (!mountedRef.current) return;
+                if (failure !== null) setStatusError(`Couldn't delete ${groceryLineName(line)}: ${failure}`);
+                // Dropped here too, in case the reload fails; un-hidden either
+                // way, since SQLite may give a later line the same id.
+                else setLines(current => current.filter(candidate => candidate.id !== line.id));
+                setHiddenLineIds(current => current.filter(lineId => lineId !== line.id));
+                await loadList();
+            } finally {
+                endWrite();
+            }
+        };
+        const sent = send();
+        deletesSettledRef.current = Promise.all([deletesSettledRef.current, sent]);
+        return sent;
+    }, [beginWrite, endWrite, loadList]);
+
+    // Ends a waiting delete's Undo window now; does nothing without one.
+    const flushPendingDelete = useCallback(() => {
+        const line = takePendingDelete();
+        if (line === null) return;
+        clearUndoTimer();
+        setUndo(null);
+        void sendDelete(line);
+    }, [clearUndoTimer, sendDelete, takePendingDelete]);
+
+    // Replaces the previous offer and its timer (U3). The caller first takes
+    // any delete the previous offer was holding back.
+    const offerUndo = (offer: UndoOffer) => {
+        clearUndoTimer();
+        setUndo(offer);
+        undoTimerRef.current = setTimeout(() => {
+            undoTimerRef.current = null;
+            setUndo(null);
+            flushPendingDelete();
+        }, UNDO_WINDOW_MS);
     };
 
+    // Leaving the tab ends the Undo offer, so a waiting delete is sent.
     useEffect(() => {
         mountedRef.current = true;
         return () => {
             mountedRef.current = false;
             clearUndoTimer();
+            flushPendingDelete();
         };
+    }, [clearUndoTimer, flushPendingDelete]);
+
+    // So does hiding or closing the page, which may never come back.
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (document.visibilityState === 'hidden') flushPendingDelete();
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('pagehide', flushPendingDelete);
+        return () => {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('pagehide', flushPendingDelete);
+        };
+    }, [flushPendingDelete]);
+
+    // Closing the qty editor returns focus to the button that opened it, which
+    // is disabled until the lock lifts.
+    useEffect(() => {
+        if (rowWritePending || focusQtyButtonRef.current === null) return;
+        document.getElementById(qtyButtonId(focusQtyButtonRef.current))?.focus();
+        focusQtyButtonRef.current = null;
+    }, [rowWritePending, qtyEditLineId]);
+
+    // Unless the user has moved on meanwhile: any new input drops that focus.
+    // Captured on window, so the key that closes the editor is seen before it
+    // asks for the focus.
+    useEffect(() => {
+        const dropFocus = () => { focusQtyButtonRef.current = null; };
+        const events = ['pointerdown', 'keydown', 'focusin'] as const;
+        events.forEach(name => window.addEventListener(name, dropFocus, true));
+        return () => events.forEach(name => window.removeEventListener(name, dropFocus, true));
     }, []);
 
     // Checks a line off; a product line restocks its own Product, an ingredient
@@ -190,38 +318,37 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         restock?: { productId: number; qty: number }
     ): Promise<string | null> => {
         setRowError(null);
-        setUndoError(null);
-        setRowWritePending(true);
+        setStatusError(null);
+        beginWrite();
         setCheckingLineId(line.id);
         let failure: string | null = null;
+        let replacedDelete: GroceryListItem | null = null;
         try {
             try {
                 await groceryAPI.updateGroceryItem(line.id, {
                     checked: true,
                     ...(restock && { restock_product_id: restock.productId, restockQty: restock.qty })
                 });
-                // A newer check-off replaces the previous offer and its timer (U3).
-                clearUndoTimer();
                 if (mountedRef.current) {
-                    setUndo({
+                    replacedDelete = takePendingDelete();
+                    offerUndo({
+                        kind: 'check-off',
                         lineId: line.id,
                         name: groceryLineName(line),
                         restocked: line.product_id !== null || restock !== undefined
                     });
-                    undoTimerRef.current = setTimeout(() => {
-                        undoTimerRef.current = null;
-                        setUndo(null);
-                    }, UNDO_WINDOW_MS);
                 }
             } catch (err) {
                 console.error('Check off grocery item error:', err);
                 failure = errorMessage(err, 'Failed to check off the item');
             }
-            // Reloaded on failure too, so the row reflects the server (DD-33).
-            await loadList();
+            // Reloaded on failure too, so the row reflects the server (DD-33);
+            // sendDelete reloads by itself.
+            if (replacedDelete !== null) await sendDelete(replacedDelete);
+            else await loadList();
         } finally {
             setCheckingLineId(null);
-            setRowWritePending(false);
+            endWrite();
         }
         return failure;
     };
@@ -244,7 +371,9 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         restock?: { productId: number; qty: number }
     ): Promise<void> => {
         setDialogError(null);
+        setDialogPending(true);
         const message = await handleCheckOff(line, restock);
+        setDialogPending(false);
         if (message) setDialogError(message);
         else setRestockLine(null);
     };
@@ -255,7 +384,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         qty: number
     ): Promise<CreateAndStockResult> => {
         setDialogError(null);
-        setRowWritePending(true);
+        setDialogPending(true);
+        beginWrite();
         try {
             let created: Product;
             try {
@@ -282,7 +412,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
             setRestockLine(null);
             return 'ok';
         } finally {
-            setRowWritePending(false);
+            setDialogPending(false);
+            endWrite();
         }
     };
 
@@ -297,20 +428,80 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     const handleUndo = async () => {
         if (!undo) return;
         setRowError(null);
-        setRowWritePending(true);
+        if (undo.kind === 'delete') {
+            // A tap can land after the window closed but before the re-render:
+            // that DELETE is already sent, so the line stays hidden.
+            if (pendingDeleteRef.current?.id !== undo.lineId) return;
+            // Nothing was sent, so the line just comes back as it was.
+            takePendingDelete();
+            clearUndoTimer();
+            setUndo(null);
+            setHiddenLineIds(current => current.filter(lineId => lineId !== undo.lineId));
+            return;
+        }
+        beginWrite();
         try {
             try {
                 await groceryAPI.updateGroceryItem(undo.lineId, { checked: false });
             } catch (err) {
                 console.error('Undo check-off error:', err);
-                setUndoError(errorMessage(err, 'Failed to undo'));
+                setStatusError(`Couldn't undo: ${errorMessage(err, 'Failed to undo')}`);
             }
             // Either way the offer ends (U3).
             clearUndoTimer();
             setUndo(null);
             await loadList();
         } finally {
-            setRowWritePending(false);
+            endWrite();
+        }
+    };
+
+    // Hides the line at once; its DELETE waits for the Undo window (F34).
+    const handleDelete = (line: GroceryListItem) => {
+        setRowError(null);
+        setStatusError(null);
+        const replacedDelete = takePendingDelete();
+        pendingDeleteRef.current = line;
+        setHiddenLineIds(current => [...current, line.id]);
+        setQtyEditLineId(current => (current === line.id ? null : current));
+        offerUndo({ kind: 'delete', lineId: line.id, name: groceryLineName(line) });
+        if (replacedDelete !== null) void sendDelete(replacedDelete);
+    };
+
+    // A re-add of the deleted item must reach the server after the DELETE, or
+    // the DELETE would remove the re-added line.
+    const settleDeletes = async () => {
+        flushPendingDelete();
+        await deletesSettledRef.current;
+    };
+
+    const closeQtyEdit = (lineId: number) => {
+        focusQtyButtonRef.current = lineId;
+        setQtyEditLineId(null);
+    };
+
+    // Sends qty alone: never `unit`, and never `checked`, which would restock
+    // (F14). Returns the error message, or null on success.
+    const handleSaveQty = async (line: GroceryListItem, qty: number): Promise<string | null> => {
+        setRowError(null);
+        setStatusError(null);
+        // Asked for before the request, so input during it drops the focus.
+        focusQtyButtonRef.current = line.id;
+        beginWrite();
+        try {
+            let failure: string | null = null;
+            try {
+                await groceryAPI.updateGroceryItem(line.id, { qty });
+            } catch (err) {
+                console.error('Update grocery quantity error:', err);
+                failure = errorMessage(err, 'Failed to save the quantity');
+            }
+            await loadList();
+            if (failure === null) setQtyEditLineId(null);
+            else focusQtyButtonRef.current = null;
+            return failure;
+        } finally {
+            endWrite();
         }
     };
 
@@ -320,7 +511,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         const updates = planMove(sorted, line.id, direction, stores, catalog.products);
         if (!updates) return;
         setRowError(null);
-        setRowWritePending(true);
+        beginWrite();
         try {
             const results = await Promise.allSettled(
                 updates.map(update => productsAPI.updateProduct(update.productId, { storeOrder: update.storeOrder }))
@@ -334,7 +525,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
             // values and a partial renumber is reconciled (DD-31, DD-37).
             await Promise.allSettled([loadList(), loadCatalog()]);
         } finally {
-            setRowWritePending(false);
+            endWrite();
         }
     };
 
@@ -430,7 +621,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     const storesById = new Map(stores.map(store => [store.id, store]));
     // Guards the render between a reload and the filter reset in loadList.
     const activeFilter = storeFilter !== null && storesById.has(storeFilter) ? storeFilter : null;
-    const sortedLines = sortGroceryLines(lines, stores);
+    const listedLines = lines.filter(line => !hiddenLineIds.includes(line.id));
+    const sortedLines = sortGroceryLines(listedLines, stores);
     const visibleLines = filterGroceryLines(sortedLines, activeFilter, stores);
     const movesEnabled = catalog !== null && catalogError === null && !rowWritePending;
 
@@ -453,7 +645,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
 
     const renderEmptyState = () => {
         // A non-empty list only filters down to nothing under a store filter.
-        if (lines.length === 0 || activeFilter === null) {
+        if (listedLines.length === 0 || activeFilter === null) {
             return <p className="text-gray-400">No grocery items yet.</p>;
         }
         return <p className="text-gray-400">Nothing for {storesById.get(activeFilter)?.name} on the list.</p>;
@@ -486,11 +678,11 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
 
             {/* Always mounted, so screen readers announce changes (U8). */}
             <div role="status" className="sticky top-0 z-[1] mb-2 bg-gray-900">
-                {undoError && <p className="text-red-400">Couldn't undo: {undoError}</p>}
+                {statusError && <p className="text-red-400 [overflow-wrap:anywhere]">{statusError}</p>}
                 {undo && (
                     <div className="flex items-center gap-2">
                         <span className="flex-grow min-w-0 [overflow-wrap:anywhere]">
-                            Checked off {undo.name}{undo.restocked ? ' · added to pantry' : ''}
+                            {undoOfferText(undo)}
                         </span>
                         <button
                             type="button"
@@ -510,7 +702,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 <GroceryAddForm
                     products={catalog.products}
                     ingredients={catalog.ingredients}
-                    lines={lines}
+                    lines={listedLines}
+                    beforeAdd={settleDeletes}
                     onAdded={loadList}
                 />
             )}
@@ -542,41 +735,73 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                                 : undefined;
                             const name = groceryLineName(line);
                             const CheckIcon = checkingLineId === line.id ? CheckCircle2 : Circle;
+                            const editingQty = qtyEditLineId === line.id;
                             return (
                                 <li key={line.id} className="flex flex-col gap-1 p-3 rounded-lg bg-gray-800">
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            type="button"
-                                            aria-label={`Check off ${name}`}
-                                            disabled={rowWritePending}
-                                            className={`${TAP_TARGET} flex items-center justify-center rounded-lg hover:bg-gray-700 disabled:opacity-40 disabled:hover:bg-transparent`}
-                                            onClick={() => handleRowCheckOff(line)}
-                                        >
-                                            <CheckIcon size={20} />
-                                        </button>
-                                        {/* The name keeps a readable width; the rest wraps under it. */}
-                                        <div className="flex-1 min-w-0 flex flex-wrap items-center justify-end gap-2">
-                                            <span className="flex-1 min-w-40 [overflow-wrap:anywhere]">
-                                                {name}
-                                            </span>
-                                            {store && (
-                                                <span
-                                                    data-store-pill
-                                                    className="min-w-0 px-2 py-0.5 rounded-xl text-xs [overflow-wrap:anywhere]"
-                                                    style={{ backgroundColor: store.color }}
-                                                >
-                                                    {store.name}
+                                    {/* On a phone the controls wrap below a store line's name. */}
+                                    <div className="flex flex-wrap items-center gap-x-2">
+                                        <div className="flex items-center gap-2 flex-grow basis-44 min-w-0">
+                                            {/* Locked while this line's editor is open, so a typed but
+                                                unsaved quantity is never stocked as the old one. */}
+                                            <button
+                                                type="button"
+                                                aria-label={`Check off ${name}`}
+                                                disabled={rowWritePending || editingQty}
+                                                className={`${TAP_TARGET} shrink-0 flex items-center justify-center rounded-lg hover:bg-gray-700 disabled:opacity-40 disabled:hover:bg-transparent`}
+                                                onClick={() => handleRowCheckOff(line)}
+                                            >
+                                                <CheckIcon size={20} />
+                                            </button>
+                                            {/* The name keeps a readable width; a long store name wraps under it. */}
+                                            <div className="flex-1 min-w-0 flex flex-wrap items-center justify-end gap-2">
+                                                <span className="flex-1 min-w-28 [overflow-wrap:anywhere]">
+                                                    {name}
                                                 </span>
-                                            )}
-                                            <span className="text-gray-300 whitespace-nowrap">{lineQtyLabel(line)}</span>
-                                            {store && (
-                                                <div className="flex gap-2">
-                                                    {renderMoveButton(line, name, 'up')}
-                                                    {renderMoveButton(line, name, 'down')}
-                                                </div>
-                                            )}
+                                                {store && (
+                                                    <span
+                                                        data-store-pill
+                                                        className="min-w-0 px-2 py-0.5 rounded-xl text-xs [overflow-wrap:anywhere]"
+                                                        style={{ backgroundColor: store.color }}
+                                                    >
+                                                        {store.name}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center justify-end ml-auto">
+                                            <button
+                                                type="button"
+                                                id={qtyButtonId(line.id)}
+                                                aria-label={`Edit quantity of ${name}: ${lineQtyLabel(line)}`}
+                                                aria-expanded={editingQty}
+                                                disabled={rowWritePending}
+                                                className={`${TAP_TARGET} flex items-center justify-center gap-2 px-2 rounded-lg text-gray-300 whitespace-nowrap hover:bg-gray-700 disabled:opacity-40 disabled:hover:bg-transparent`}
+                                                onClick={() => setQtyEditLineId(editingQty ? null : line.id)}
+                                            >
+                                                <span>{lineQtyLabel(line)}</span>
+                                                <Pencil size={16} aria-hidden="true" />
+                                            </button>
+                                            {store && renderMoveButton(line, name, 'up')}
+                                            {store && renderMoveButton(line, name, 'down')}
+                                            <button
+                                                type="button"
+                                                aria-label={`Delete ${name}`}
+                                                disabled={rowWritePending}
+                                                className={`${TAP_TARGET} flex items-center justify-center rounded-lg hover:bg-gray-700 disabled:opacity-40 disabled:hover:bg-transparent`}
+                                                onClick={() => handleDelete(line)}
+                                            >
+                                                <Trash2 size={20} aria-hidden="true" />
+                                            </button>
                                         </div>
                                     </div>
+                                    {editingQty && (
+                                        <GroceryQtyForm
+                                            line={line}
+                                            locked={rowWritePending}
+                                            onSave={qty => handleSaveQty(line, qty)}
+                                            onCancel={() => closeQtyEdit(line.id)}
+                                        />
+                                    )}
                                     {rowError?.lineId === line.id && (
                                         <p className="text-red-400 text-sm">Error: {rowError.message}</p>
                                     )}
@@ -595,7 +820,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                     catalogLoading={catalog === null && catalogError === null}
                     catalogFailed={catalogError !== null}
                     onRetryCatalog={loadCatalog}
-                    pending={rowWritePending}
+                    pending={dialogPending}
                     error={dialogError}
                     onStock={(productId, qty) => checkOffFromDialog(restockLine, { productId, qty })}
                     onCreateAndStock={(payload, qty) => createAndStock(restockLine, payload, qty)}

@@ -95,12 +95,13 @@ describe('groceryAPI requests', () => {
         expect(JSON.parse(options?.body as string)).toEqual(update);
     });
 
-    it('deleteGroceryItem sends DELETE to /grocery_item/{id} with no body', async () => {
+    it('deleteGroceryItem sends a keepalive DELETE to /grocery_item/{id} with no body', async () => {
         await groceryAPI.deleteGroceryItem(5);
 
         const [url, options] = fetchMock.mock.calls[0];
         expect(url).toBe('/api/grocery_item/5');
         expect(options?.method).toBe('DELETE');
+        expect(options?.keepalive).toBe(true);
         expect(options?.body).toBeUndefined();
     });
 
