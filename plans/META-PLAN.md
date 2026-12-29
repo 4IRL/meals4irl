@@ -43,17 +43,15 @@
 
 ## Where the work stands
 
-**★FOCUS: `F24` — Recipe draft review → save flow + extractor seam** (runnable now; branch
-`feature/recipe-draft-review`). Owner decision, 2026-12-13: the recipe-ingestion MVP (ROADMAP
-Phase 5) is the focus, pulled ahead of Phase 4 by choice, not by dependency. See *Shortest
-path to the focus feature* below.
+**★FOCUS: `F16` — Household deployment at `meals.milarachi.app`** (owner, 2026-12-27: the app is
+essentially at MVP, and the household can use it once it is deployed with its database on the home
+server). F16 waits on `homelab`; its first half, **F54** (the deployment package), is runnable now
+and is the next session. See *Shortest path to the focus feature* below.
 
-ROADMAP Phase 3 is active and its grocery chain (F11–F14) is closed; the remaining work, by
-phase and order, is the Backlog summary below, and its shape is the diagram under
-*Dependencies & couplings*. F16 (Phase 4 go-live) waits only on the external `homelab` step 1
-(`milarachi-factory` bootstrap). Phase 4's
-kiosk mode and PWA work, and the rest of Phases 5–6, get F-IDs through `/new-feature` when they
-come up.
+F24 (#81), F34 (#82) and F43 (#83) are in review. None gates F16, and none is gated by it: go-live
+deploys whatever `main` holds that day. The rest, by order, is the Backlog summary, and its shape is
+the diagram under *Dependencies & couplings*. Phase 4's kiosk mode and PWA work, and the rest of
+Phases 5–6, get F-IDs through `/new-feature` when they come up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
@@ -62,26 +60,21 @@ Completed-feature contracts below.
 
 ### Shortest path to the focus feature
 
-The recipe-ingestion MVP is ROADMAP Phase 5's exit criterion: a paste → review → save round
-trip on a real phone. The draft format and wire contract shipped with F23 (#72), and the
-Playwright visual harness that checks F24's phone-first review screen on phone and kiosk
-viewports shipped with F44 (#74; `npm run e2e`, Completed-feature contracts); what remains is
-two features, 5 points in all, with no open prerequisite in this repo (F50's segment-index
-ref keys shipped with #76, so saved steps with two refs to one line render cleanly):
+Two features here, 4 points in all, beside the `homelab` work that runs in parallel:
 
-1. **F24** (L, ★FOCUS): the draft review → save flow and the extractor seam, on F23's shipped
-   draft contract, checked with F44's harness as it is built. Runnable now.
-2. **F25** (M): pasted text through a Claude-backed parser. Needs F24, and `cond:` an Anthropic
-   API key in the backend's environment. Without the key, `/recipe/draft` falls back to the
-   deterministic parser, so the round trip still works, but not LLM-backed.
+1. **F54** (M): the container image, the compose file, `M4I_DB_PATH` in the scripts, and a rehearsed
+   database move, all proven on a development machine. No prerequisite, in this repo or outside it.
+2. **F16** (M, ★FOCUS): go-live on `milarachi-factory`: the first deploy, the real database move, and
+   the phone checks. Needs F54, `homelab#F4` (HTTPS) and `homelab#F17` (a nightly backup of this
+   app with a rehearsed restore). What each must deliver is F16's table *What `homelab` must have
+   ready*.
 
-Off the MVP path: F24's soft preferences F38 and F39 (its review screen reuses their editors
-only if they have landed), the other sources F26–F28, and the share-sheet entry, which needs
-Phase 4's PWA (F24 risk (d): entry is in-app until then). F16 is not needed either: the phone
-check runs over `dev:lan` (Phase 2.5). Nor are the 2026-12-14 ingestion follow-ups F53 and
-F51 (after F25) or F48 (last). The Backlog summary puts F24 → F25 first, so
-`/run-feature` with no F-ID takes them in order, and ★FOCUS moves down this chain at each
-fold-back.
+**What really blocks F16:** those three, and nothing else in this repo. **Deferred, by the same
+owner decision:** every other row. F17 (deploy-on-merge) comes right after go-live, which uses the
+documented manual deploy; F42 (public access behind a login) is not needed while the app is
+tailnet-only; the recipe-import, recipe-editing, grocery and planner features improve an app that is
+already usable. A deferred feature that rebuilds a table (F22, F48) runs against the server's
+database once F16 has shipped, so it costs one more backed-up manual step, not a redesign.
 
 - **Do not** re-open a shipped feature's scope. Follow-up polish enters through
   `/new-feature` as a new F-ID; the shipped behavior is a Standing invariant.
@@ -93,32 +86,33 @@ fold-back.
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F24** — Recipe draft review → save flow + extractor seam **[FOCUS]** | L | soft: F38, F39 | 5 |
-| 2 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 3 | **F53** — Prep-word extraction in the recipe parser | M | — | 5 |
-| 4 | **F51** — Strip tracking params from recipe source URLs | S | F24 | 5 |
-| 5 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
-| 6 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
-| 7 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
-| 8 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
-| 9 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
-| 10 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
-| 11 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
-| 12 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 13 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
-| 14 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 15 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
-| 16 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 17 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 18 | **F22** — Permanent founding user | M | — | 6 |
-| 19 | **F49** — Recipe-panel unit toggle (line + every ref, partial amounts included) | M | soft: F24 | 6 |
-| 20 | **F52** — Pluralize unit words in display | S | — | 6 |
-| 21 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 22 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 23 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
-| 24 | **F48** — Optional Recipe columns for F23's draft-only fields | M | F24 | 5 |
+| 1 | **F54** — Deployment package: container, compose file and rehearsed database move | M | — | 4 |
+| ★ 2 | **F16** — Household deployment at `meals.milarachi.app` (go-live) **[FOCUS]** | M | F54, homelab#F4 (HTTPS on milarachi-factory), homelab#F17 (nightly off-site backup of this app, restore rehearsed) | 4 |
+| 3 | **F24** — Recipe draft review → save flow + extractor seam | L | soft: F38, F39 | 5 |
+| 4 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 5 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
+| 6 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16, homelab#F6 (the deploy poller) | 4 |
+| 7 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 8 | **F53** — Prep-word extraction in the recipe parser | M | — | 5 |
+| 9 | **F51** — Strip tracking params from recipe source URLs | S | F24 | 5 |
+| 10 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
+| 11 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
+| 12 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
+| 13 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
+| 14 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
+| 15 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 16 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
+| 17 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
+| 18 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 19 | **F22** — Permanent founding user | M | — | 6 |
+| 20 | **F49** — Recipe-panel unit toggle (line + every ref, partial amounts included) | M | soft: F24 | 6 |
+| 21 | **F52** — Pluralize unit words in display | S | — | 6 |
+| 22 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 23 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 24 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 25 | **F48** — Optional Recipe columns for F23's draft-only fields | M | F24 | 5 |
 
-**Effort tally (remaining).** 46 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 47 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -128,7 +122,7 @@ not on every reconcile.
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F54`
+**Next F-ID:** `F55`
 
 Each line keeps the owner's request as it was raised; the decisions taken at intake and
 any later amendments live in the feature's own section.
@@ -164,6 +158,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F51** (added 2026-12-14): Strip tracking query params (YouTube si=, utm_*) from recipe source URLs at ingest, and have review ask the user to confirm the stripped link still reaches the recipe/video; urls4irl has prior art.
 - [ ] **F52** (added 2026-12-14): Pluralize unit words for every quantity except 1 on ingest and display (2 cups, 1 cup); stored units stay singular enum values.
 - [ ] **F53** (added 2026-12-14): Prep-word extraction in the recipe parser: leading prep words stay in the ingredient name today ('freshly ground pepper', 'chopped fresh parsley'), and comma-part prep and temperatures land in qualifiers ('butterflied', 'pounded to 1/4-inch thickness', '800g water, 90F'), which blocks catalog matches; add a prep vocabulary (including temperatures) that moves them to the line's modifiers (DD-10: kind belongs to the Ingredient, prep to the line).
+- [ ] **F54** (added 2026-12-27): Deployment package, split from F16 when the owner made F16 the focus (2026-12-27): everything go-live needs that can be built and proven without the server, so it can run while `homelab` prepares it.
 
 ---
 
@@ -184,12 +179,12 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F17 — Deploy-on-merge** | pending | `feature/deploy-on-merge` | — |
 | **F21 — Planner outside-click via refs** | pending | `feature/planner-outside-click` | — |
 | **F22 — Permanent founding user** | pending | `feature/founding-user` | — |
-| **F24 — Recipe draft review → save** | pending | `feature/recipe-draft-review` | — |
+| **F24 — Recipe draft review → save** | in-review | `feature/recipe-draft-review` | [#81](https://github.com/4IRL/meals4irl/pull/81) |
 | **F25 — Ingest: pasted text** | pending | `feature/ingest-text` | — |
 | **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
 | **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
-| **F34 — Grocery line delete + qty edit** | pending | `feature/grocery-line-edit` | — |
+| **F34 — Grocery line delete + qty edit** | in-review | `feature/grocery-line-edit` | [#82](https://github.com/4IRL/meals4irl/pull/82) |
 | **F35 — Per-user meals (split slot)** | pending | `feature/planner-meal-split` | — |
 | **F36 — Clear a planned meal** | pending | `feature/planner-clear-meal` | — |
 | **F37 — Substitute swap UI** | pending | `feature/substitute-swap-ui` | — |
@@ -197,12 +192,13 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F39 — Recipe instruction editor** | pending | `feature/recipe-instruction-editor` | — |
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
-| **F43 — Distinct default store color** | pending | `feature/store-color-default` | — |
+| **F43 — Distinct default store color** | in-review | `feature/store-color-default` | [#83](https://github.com/4IRL/meals4irl/pull/83) |
 | **F48 — Optional Recipe columns (draft-only fields)** | pending | `feature/recipe-draft-columns` | — |
 | **F49 — Recipe-panel unit toggle** | pending | `feature/recipe-unit-toggle` | — |
 | **F51 — Strip tracking params from source URLs** | pending | `feature/source-url-cleanup` | — |
 | **F52 — Pluralize unit words** | pending | `feature/unit-plurals` | — |
 | **F53 — Prep-word extraction** | pending | `feature/prep-word-extraction` | — |
+| **F54 — Deployment package** | pending | `feature/deploy-package` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -574,7 +570,7 @@ the F12 result until dismissed. The tab neither deletes lines nor edits their qt
 both).
 
 **F14 — Restock on check-off** (#68). Targeted by F34 (adds delete and qty edit beside the
-check-off) and F16 (its first start creates `pantryrestock`). The contract: `PUT
+check-off) and F16 (its first start creates `pantryrestock` if the moved database lacks it). The contract: `PUT
 /grocery_item/{id}` takes request-only `restock_product_id` + `restockQty` (both or neither,
 only with `checked: true`, never stored; 422 on a product line; an unknown Product is a 409). A
 false→true change claims the line with a conditional `UPDATE … WHERE checked=0`, so only the
@@ -646,7 +642,7 @@ features run it.
 ## Deferred follow-ups (confirmed, unscheduled, no F-ID yet)
 
 - **"Migration pending" lifespan log** *(optional, from #30's push review)*: log at startup
-  when `product` lacks `store_id`, so a skipped rebuild script is visible (for F16/F17). S.
+  when `product` lacks `store_id`, so a skipped rebuild script is visible (for F54/F17). S.
 - **Open push-review minors from #36–#74**: every open finding, with its source review
   record, is in [`PUSH-REVIEW-FINDINGS.md`](PUSH-REVIEW-FINDINGS.md) (unticked = open); #72's
   (F23: recipe-draft parser cleanups and extra edge-case tests) are still in
@@ -688,7 +684,7 @@ features run it.
   not normalized; the API still lets `storeOrder` be set while `store_id` is null; per-FK 409
   messages would need `session.get` pre-checks.
 - **Phase 4 decomposition inputs** *(from the pre-adoption roadmap)*: the deployment half
-  is now F16 + F17, following the 2026-10-11 and 2026-10-13 hosting decisions (Caddy with
+  is now F54, F16 and F17, following the 2026-10-11 and 2026-10-13 hosting decisions (Caddy with
   Let's Encrypt via Cloudflare DNS-01, not `tailscale cert`; rejected earlier:
   `cloudflared` ingress rules alone, since they do not rewrite paths, and FastAPI serving
   the bundle). Nightly restic → R2 backups of the online-backup snapshots are `homelab`'s
@@ -789,95 +785,82 @@ edits the grid.
 
 ---
 
-## F16 — Household deployment at `meals.milarachi.app` · Phase 4 · Effort L · (added 2026-10-14)
+## F16 — Household deployment at `meals.milarachi.app` · Phase 4 · Effort M · ★FOCUS · (added 2026-10-14)
 
 **Goal.** The household's meals4irl runs on `milarachi-factory` (the Beelink mini PC) at
-`https://meals.milarachi.app`: Caddy serves the built bundle and strips `/api` in front
-of a loopback uvicorn container, the live `M4I.db` moves there, and phones scan over a
-real certificate at home and over cellular ([Feature list](#feature-list-intake-record)).
-Follows the 2026-10-11 hosting decision (names, TLS, private tier, app contract) and the
-2026-10-13 rollout record (step 5; deployment rules §3). Intake decisions, owner,
-2026-10-14: the backend runs in Docker per §3 (not a bare systemd unit); deploy-on-merge
-is F17; `dev:lan` and the self-signed plugin are removed outright; meals4irl ships its
-own Caddy site snippet, which `homelab`'s Caddyfile imports; `http://m4i.local/` serves meals
-(dropped 2026-11-18, below).
-Owner, 2026-11-18: the plain-http `.local` fallback is dropped. `m4i` is now the kiosk Pi's
-hostname, and `https://meals.milarachi.app` over Tailscale is the app's only name (the
-Feature-list intake line still lists `m4i.local`).
-Owner, 2026-12-10: removing `dev:lan` is also the accepted fix for the Vite dev server serving
-`M4I.db` and its backups to the LAN (Baseline, *Deployment*), so it must not be dropped from scope.
+`https://meals.milarachi.app`, on its real data: F54's package is deployed there, the live `M4I.db`
+moves over, and phones scan over a real certificate at home and over cellular
+([Feature list](#feature-list-intake-record)). Follows the 2026-10-11 hosting decision (names, TLS,
+private tier, app contract) and the 2026-10-13 rollout record (step 5; deployment rules §3).
+- Owner, 2026-10-14: the backend runs in Docker; deploy-on-merge is F17; `dev:lan` and the
+  self-signed plugin are removed outright.
+- Owner, 2026-11-18: no plain-http `.local` fallback. `m4i` is the kitchen kiosk Pi's hostname, not
+  the server's; `https://meals.milarachi.app` over Tailscale is the app's only name (the
+  Feature-list line still says otherwise).
+- Owner, 2026-12-10: removing `dev:lan` is also the accepted fix for the Vite dev server serving
+  `M4I.db` and its backups to the LAN (Baseline, *Deployment*), so it must not be dropped from scope.
+- 2026-12-27: what needs no server moved to F54. `dev:lan` goes here, not there: it is the only way
+  to use the app on a phone until go-live.
 
-**Rank rationale.** The first Phase 4 feature: the kiosk, PWA and in-store use all need the
-app on the household server. The rollout record gates it on the Phase 3 MVP: the grocery
-chain, which F14 closed (#68).
+**Rank rationale.** ★FOCUS by owner decision, 2026-12-27. The kiosk, PWA and in-store use all need
+the app on the household server, and the rollout record's own gate, the grocery chain, closed with
+F14 (#68).
 
-**Dependencies.** None open in this repo: F14, the grocery chain's last feature, merged
-(#68), as the rollout record's step 5 requires; the rest of Phase 3, recipe editing
-included, never gates it. External: `homelab` step 1 live on `milarachi-factory` (OS,
-Tailscale, Docker, Caddy built with `caddy-dns/cloudflare` and its root-only token, the
-`milarachi-factory` hostname), plus a working answer to the FiOS router's DNS-rebinding
-protection (Pi-hole Stage A is rollout step 4 and may not exist yet).
+**Dependencies.** F54 (hard: the package). `homelab#F4` and `homelab#F17` (hard: the table;
+that F17 is `homelab`'s, not this repo's). **Not all of `homelab` Phase
+2** (owner, 2026-12-27): the real data moves once HTTPS works and a restore has been rehearsed; the
+deploy poller, the canary app, the second backup copy on `c4i` and the development box come later.
 
-**Sizing.** unscored (intake estimate L); split check pending.
+**What `homelab` must have ready.** State as of 2026-12-27; recheck in `homelab`'s META-PLAN.
 
-**Assumed starting state** = **Baseline**, plus `homelab` step 1 live.
-Verify:
-- `grep -n 'DB_PATH_ENV_VAR = "M4I_DB_PATH"' backend/database.py` hits: the database-path
-  override F44 added (unset or blank means `backend/M4I.db`).
+| Needed for go-live | Where it comes from | State |
+|---|---|---|
+| Debian, Tailscale, Docker, swap and the container rules on `milarachi-factory` | `homelab` F1–F3 | shipped |
+| HTTPS: Caddy, its Cloudflare token, and firewall rules that keep the LAN out | `homelab#F4` | PR open (homelab #22), waiting for the owner's checks on the server |
+| The site file `caddy/sites/meals.caddy`: `import app <folder of the built frontend> <backend port>` | a small `homelab` change, once F54 fixes the folder and port | not started |
+| A DNS-only `A` record `meals` holding the server's Tailscale address | the owner, in Cloudflare | not started |
+| A persistent home for the database: `/srv/meals4irl/data` on the server's own disk, writable by the container, outside Caddy's folder and the development user's reach | agreed with `homelab`; F54 fixes the ownership. SQLite is one file, so there is no database server to install | not started |
+| A small nightly job that takes an online backup of that file, sends it off-site, makes a failure visible to the owner, and has a rehearsed restore | `homelab#F17`, free of its F6 (poller and alerts), F8 (`c4i`) and the canary app. The date of the owner's drill, recorded in its plan, is this feature's go-ahead | planned (homelab #23, open) |
+| Phones on Tailscale resolve the name at home: the router may drop answers holding 100.x addresses | `homelab#F4`'s drill shows it, with `canary.milarachi.app` | unknown |
+
+The backup row is met on a throwaway copy, before any real data is on the server. Not needed:
+`homelab`'s F5–F13 and F16, the canary app, the kitchen kiosk `m4i`, and
+Pi-hole unless the last row fails.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = F54's *Expected end state*, plus the table above. Verify:
 - `grep -n '"dev:lan"' package.json` and `grep -n basic-ssl vite.config.ts` both hit.
-- On `milarachi-factory`: `ssh milarachi-factory 'docker info && caddy list-modules | grep cloudflare'` succeeds, and
-  `tailscale status` lists `milarachi-factory`.
+- `ssh milarachi-factory status` and `ssh milarachi-factory service caddy` answer (the only kind of
+  command Claude's login there accepts), and the owner confirms the last backup and restore drill.
 
 **Expected end state** (repo-checkable, plus the recorded human gate):
-- A new `docker/Dockerfile` (the stale Flask copy was deleted in #36) builds the backend (Python 3 slim, `requirements/requirements.txt`,
-  uvicorn on `0.0.0.0` inside the container) and builds for amd64 (`milarachi-factory` is x86-64, like dev and CI); a compose file
-  (location left to F16's plan) publishes it on `127.0.0.1` only, with a memory limit,
-  `restart: unless-stopped` and a negative `oom_score_adj` (rule 7), and mounts the
-  database from `/srv/meals4irl/data` (rule 3).
-- The container sets `M4I_DB_PATH` (F44's override in `backend/database.py`; default the
-  current `backend/M4I.db`) to the mounted database, and README "Deployment" says so. The
-  migration and rebuild scripts ignore `M4I_DB_PATH` today, so the plan either runs them in
-  the data directory or teaches them the override.
-- A Caddy site snippet (file name and location left to F16's plan) holds a
-  `meals.milarachi.app` site (DNS-01 TLS through the host's Cloudflare token, never a
-  token in the repo), serving the built `dist/` and
-  `handle_path /api/*` → the loopback backend, so the bundle uses the same-origin `/api`
-  base with no `VITE_API_BASE_URL` (invariant 10). A test pins the `/api` strip and
-  loopback upstream, as `viteConfig.test.ts` does for the dev proxy.
-- `dev:lan`, `dev:all:lan`, `@vitejs/plugin-basic-ssl`, the `lan` branch of
-  `vite.config.ts` (with its `lanExposureWarning` plugin), its tests
-  in `viteConfig.test.ts` and README's "Mobile dev (LAN + HTTPS)" are gone; README gains
-  a "Deployment" section (first deploy from an `origin/main` checkout in `/srv/meals4irl`,
-  the documented break-glass path until F17, and the DB move).
-- No network-reachable server can serve the database: Caddy's file root is `dist/` only, the
-  database and its backups live outside it, and no `package.json` script binds Vite beyond
-  localhost.
-- **DB move:** an online backup of the WSL `M4I.db` is copied to `milarachi-factory`, restored into
-  `/srv/meals4irl/data`, and verified (`PRAGMA integrity_check` = `ok`, row counts per
-  table equal the source's) before the container first starts there. In the same PR,
-  invariant 1, `CLAUDE.md` and the owner's meals4irl-clone memory say `milarachi-factory`'s database
-  is authoritative and the WSL copy is a development snapshot (rollout §6).
-- The rollout record's registry row for meals4irl is reported to the owner for a
-  stronghold-session update (this repo never edits it).
-- **Human gate**, recorded in the plan's Status: camera scanning works on iOS Safari and
-  Android Chrome at `https://meals.milarachi.app`, on the LAN and over cellular with
-  Wi-Fi off (Tailscale on).
+- **First deploy**, by README "Deployment" from an `origin/main` checkout in `/srv/meals4irl`: the
+  documented manual path until F17.
+- **DB move**, by F54's rehearsed procedure: writing to the old copy stops first, an online backup of
+  the WSL `M4I.db` is restored into `/srv/meals4irl/data` and verified (`PRAGMA integrity_check` =
+  `ok`, row counts per table equal the source's) before the container first starts there. In the same
+  PR, invariant 1, `CLAUDE.md` and the owner's meals4irl-clone memory say `milarachi-factory`'s
+  database is authoritative and the WSL copy is a development snapshot (rollout §6).
+- The app's database is switched on in `homelab#F17`'s list of backup sources, the first nightly run
+  has succeeded, and one restore of the real database has been checked.
+- `dev:lan`, `dev:all:lan`, `@vitejs/plugin-basic-ssl`, the `lan` branch of `vite.config.ts` (with its
+  `lanExposureWarning` plugin), its tests in `viteConfig.test.ts` and README's "Mobile dev (LAN +
+  HTTPS)" are gone, and no `package.json` script binds Vite beyond localhost.
+- The rollout record's registry row for meals4irl is reported to the owner for a stronghold-session
+  update (this repo never edits it).
+- **Human gate**, recorded in the plan's Status: camera scanning works on iOS Safari and Android
+  Chrome at `https://meals.milarachi.app`, on the LAN and over cellular with Wi-Fi off (Tailscale on);
+  with Tailscale off the address does not open.
 - All suites green.
 
-**Test-suite deltas.** `viteConfig.test.ts` loses its lan-mode cases; a new test pins the
-Caddy snippet's `/api` handling; a backend test for the DB-path env var (default and
-override).
+**Test-suite deltas.** `viteConfig.test.ts` loses its lan-mode cases.
 
-**Open risks / decisions.** (a) The FiOS router's DNS-rebinding protection may drop
-answers pointing at 100.x addresses; the planned answer is Pi-hole split DNS on `c4i`
-(rollout §5), so check which is live before the exit check. (b) Whether the bundle is
-built on `milarachi-factory` or in an image stage (`milarachi-factory`'s memory budget, rule 7: 16 GB shared with a
-capped dev slice of about 11 GB).
-(c) Whether the database lives in a Docker named volume or a bind mount of
-`/srv/meals4irl/data` (rule 3 allows either; backups need a stable host path). (d) The
-F18/F7 table-rebuild scripts must run against `milarachi-factory`'s copy only after a backup there;
-moving the DB after Phase 3 means they have already run on WSL (F18's and F7's ran
-2026-10-18).
+**Open risks / decisions.** (a) The router's
+DNS-rebinding protection; the planned answer is Pi-hole split DNS on `c4i` (rollout §5), a later
+`homelab` phase, so a failure in `homelab#F4`'s drill needs an interim answer.
+(b) Going back: before the household writes to the server's copy, going back is pointing at
+the WSL copy again; afterwards it is a restore, so the plan names that moment.
 
 ---
 
@@ -891,8 +874,8 @@ and rolls back on failure, per the rollout record §3 rules 1–5
 **Rank rationale.** It retires F16's manual first deploy, so nothing runs from a hand
 checkout afterwards (rule 1).
 
-**Dependencies.** F16 (hard: the image, compose file and `/srv/meals4irl` layout).
-External: the `homelab` poller (systemd timer, `deploy` user, `flock`, check-run gate).
+**Dependencies.** F16 (hard: the deployed app and `/srv/meals4irl` layout; the image and compose
+file are F54's). `homelab#F6` (hard: the poller: systemd timer, `deploy` user, `flock`, check-run gate).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
@@ -926,7 +909,9 @@ check can poll its status code. (c) Where the migration list comes from
 required order is CLAUDE.md's live-database section (`migrate_unit_strings` →
 `rebuild_product_table` → `rebuild_pantryitem_table` → `rebuild_recipe_mealplan_tables`).
 (d) The script's contract with the poller (arguments, exit codes, log location) is
-`homelab`'s to define; match it, don't fork it.
+`homelab`'s to define; match it, don't fork it. (e) `homelab#F6` rules that table rebuilds and
+one-time value migrations go through the manual deploy with the app paused, never the poller, so the
+"runs every `backend/scripts/` migration" end state above has to be narrowed to match at planning.
 
 ---
 
@@ -1029,7 +1014,7 @@ in the DB (a partial unique index in the rebuild DDL) or in the app only.
 
 ---
 
-## F24 — Recipe draft review → save flow + extractor seam · Phase 5 · Effort L · ★FOCUS · (added 2026-10-19)
+## F24 — Recipe draft review → save flow + extractor seam · Phase 5 · Effort L · (added 2026-10-19)
 
 **Goal.** A phone-first flow that takes any F23 draft, lets the household review and fix it
 (title, kind, each ingredient matched to a catalog Ingredient or created, units, steps),
@@ -1094,7 +1079,7 @@ choice, and save blocked until every warning, partial ref and unmatched line is 
 **Open risks / decisions.** (a) The extractor decision above, including cost, terms, rate
 limits and running on `milarachi-factory` (x86-64; memory: 16 GB shared with a capped dev slice of
 about 11 GB). (b) Where an external service runs (a
-backend dependency or a sidecar container beside F16's). (c) Duplicate titles (`title` is
+backend dependency or a sidecar container beside F54's). (c) Duplicate titles (`title` is
 unique): rename or offer to update the existing recipe. (d) The ROADMAP exit criterion's
 share-sheet entry needs the Phase 4 PWA's share target; until then entry is in-app only.
 
@@ -1336,7 +1321,9 @@ recipe). (b) Sub-cell layout on the kiosk versus a phone. (c) Whether a cell cli
 panel for one user or the whole slot. (d) F15 also edits the grid; whichever lands second
 rebases, and the two never run in parallel worktrees. A new per-user dialog carries
 `aria-modal="true"` so it pauses the idle reset (F33, #69). (e) F21's outside-click must
-treat any new per-user picker as inside the panel.
+treat any new per-user picker as inside the panel. (f) With F24's PR (#81, open on 2026-12-27) the
+stub button is reported to open the recipe import until this feature replaces it; recheck the
+*Assumed starting state* once it merges.
 
 ---
 
@@ -1798,7 +1785,9 @@ ratio from one conversion (the ratio is linear within a unit pair). (b) Fraction
 (`5/3 tbsp`) versus decimals (`formatQty` rounds to 0.01). (c) F52 also changes the panel's
 unit display; run them one at a time. Ref converters are keyed by segment index, so lifting
 their unit state out also keeps a chosen unit across a segment reorder. (d) Whether
-the canonical view (`CanonicalView.tsx`) follows the toggle.
+the canonical view (`CanonicalView.tsx`) follows the toggle. (e) F24's PR (#81, open on 2026-12-27) is
+reported to cover most of this for the open recipe, unsaved: once it merges, check this end state
+against `main` and cut or close the feature.
 
 ---
 
@@ -1950,6 +1939,61 @@ deterministic rule stays the fallback.
 
 ---
 
+## F54 — Deployment package: container, compose file and rehearsed database move · Phase 4 · Effort M · (added 2026-12-27)
+
+**Goal.** Everything F16 needs that can be built without the server exists and is proven on a
+development machine, so go-live is a short, rehearsed job
+([Feature list](#feature-list-intake-record)). Split from F16 because the two sit behind different
+gates: this half has none, F16 waits on `homelab`. F16's owner decisions bind it.
+
+**Rank rationale.** The first step to ★FOCUS F16, and the only one that can start now.
+
+**Dependencies.** None. It fixes the folder and port that F16's `homelab` site file names.
+
+**Sizing.** unscored (intake estimate M); split check pending.
+
+**Assumed starting state** = **Baseline**. Verify:
+- `grep -n 'DB_PATH_ENV_VAR = "M4I_DB_PATH"' backend/database.py` hits (F44; unset or blank means
+  `backend/M4I.db`), and `ls docker` fails (the stale Flask Dockerfile went in #36).
+
+**Expected end state** (repo-checkable):
+- A `docker/Dockerfile` builds the backend (Python 3 slim, `requirements/requirements.txt`, uvicorn on
+  `0.0.0.0` inside the container) for amd64, and no database, `.env` or `.claude/` file can enter the
+  image or its build context.
+- A compose file follows `homelab`'s container rules: published on `127.0.0.1` only, `mem_limit`,
+  `restart: unless-stopped`, `oom_score_adj: -500`. It mounts `/srv/meals4irl/data` and sets
+  `M4I_DB_PATH` to the database in it. The data survives removing and recreating the container.
+- **The deployed app never starts on a missing or empty database.** Today a wrong path or an unmounted
+  folder makes the backend create a new file and fill it with sample data, which looks like lost data.
+  In the container it refuses to start and says why; development and `npm run e2e` still seed.
+- The scripts in `backend/scripts/` act on the `M4I_DB_PATH` database when it is set, with the same
+  fresh-backup gate beside that file (invariants 2–3).
+- The built frontend works behind a proxy that serves `dist/` and strips `/api`, as `homelab`'s `app`
+  Caddy snippet does (invariant 10), and a test pins the contract from this side. The database and its
+  backups live outside the served folder.
+- README "Deployment" covers the first deploy, the database move (online backup, copy,
+  `integrity_check`, row counts per table) and going back. The move has been rehearsed on throwaway
+  files, never the live `M4I.db`; the plan's Status has the output.
+- `dev:lan` still works; F16 removes it. All suites green.
+
+**Test-suite deltas.** Backend tests for the refusal to start and for the scripts' database path; a
+test of the `/api` contract; a container smoke check (build, start on a seeded throwaway database,
+`/healthz`, recreate, data still there), run by hand unless the plan finds it a home.
+
+**Open risks / decisions.** (a) Whether the frontend is built on the server or in an image stage that
+hands out `dist/`; Caddy runs outside Docker as user `caddy` and must be able to read the folder.
+(b) A bind mount of `/srv/meals4irl/data` (recommended: backups need a stable host path) or a named
+volume, and which user id owns it. (c) The Caddy site file lives in `homelab`
+(`caddy/sites/<app>.caddy`; its setup deletes any site not in that repo), not here as F16's 2026-10-14
+intake decided; report the folder and port to `homelab` for it, and
+the database's full path to `homelab#F17`. (d) The memory limit: `homelab` says
+start at 1 GB, then set about twice the measured peak.
+
+**Session.** `/run-feature F54` on branch `feature/deploy-package`; plan at
+`plans/deploy-package/deploy-package.md`.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
@@ -1962,10 +2006,11 @@ Day notes:      F15                                  (independent; Phase 6, runn
 Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
 Users:          F22                                  (independent; Phase 6, runnable anytime)
 Stores:         F43                                  (independent; Phase 3, runnable anytime; F19 #52 merged)
-Deployment:     F16 ──► F17                          (Phase 4; ext. gate: homelab step 1 live; F14 merged, #68)
+Deployment:     F54 ──► ★ F16 ──► F17                (Phase 4; F16 also waits on homelab#F4 and homelab#F17,
+                                                      F17 on homelab#F6)
                 F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
                 F16 ──► F42                          (login; cond: public-tier hosting decision + Cloudflare Tunnel)
-Ingestion:    ★ F24 ──┬─► F25 (text; cond: Anthropic API key)   (Phase 5; on F23's draft contract, #72 merged)
+Ingestion:      F24 ──┬─► F25 (text; cond: Anthropic API key)   (Phase 5; on F23's draft contract, #72 merged)
                       ├─► F26 (URLs)    ┐
                       ├─► F27 (videos)  ├─ soft: F25's Claude client
                       ├─► F28 (photos)  ┘
@@ -1977,12 +2022,12 @@ Recipe polish:  F24 ··► F49                          (Phase 6 unit toggle; s
                 F52                                  (Phase 6 unit plurals; independent)
 ```
 
-- **Hard chains:** F16 → {F17, F42}; F38 → {F37, F39};
+- **Hard chains:** F54 → F16 → {F17, F42}; F38 → {F37, F39};
   F24 → {F25, F26, F27, F28, F48, F51}.
 - **Soft preferences:** F15, F21, F22, F36, F38 and F43 are free-floating and can run in a
-  worktree beside the ingestion chain. F41 prefers F37 first (recipes need substitutes), and
-  F24 prefers F38 and F39 first (their editors). F24 is ★FOCUS (it uses F44's harness);
-  the ingestion MVP stays ahead of the rest of Phase 4 (owner, 2026-12-13).
+  worktree beside F54. F41 prefers F37 first (recipes need substitutes), and
+  F24 prefers F38 and F39 first (their editors). F16 is ★FOCUS (owner,
+  2026-12-27) and F54 runs first; no ingestion, recipe, grocery or planner feature gates either.
   F26–F28 prefer F25 first, for its Claude client. F35 prefers F36 first (its replace-on-pick
   rule). F49 prefers F24 first (partial-amount refs reach saved recipes only through it).
   F52 and F53 are free-floating.
@@ -1997,7 +2042,7 @@ Recipe polish:  F24 ··► F49                          (Phase 6 unit toggle; s
   the spec in its own PR (spec §9). Saving goes through the existing recipe POST (`recipeIngredients`, invariant 7), and
   any new `Recipe` column (source URL, servings, times, image) needs a recipe-table rebuild
   script (invariants 2–3), which F17's deploy script then runs. A sidecar extractor (F27,
-  possibly F26) joins F16's compose file and `milarachi-factory`'s memory budget. Every API key comes
+  possibly F26) joins F54's compose file and `milarachi-factory`'s memory budget. Every API key comes
   from the host environment, never the repo, and missing keys degrade to the deterministic
   parser or manual entry (ROADMAP *External dependencies*). F53 changes the F23 draft output
   (names, qualifiers, modifiers), so it amends `docs/recipe-format.md`, the schema snapshot if
@@ -2042,7 +2087,7 @@ Recipe polish:  F24 ··► F49                          (Phase 6 unit toggle; s
   `_Groceries.tsx`'s check-off state and row lock (`rowWritePending`).
 - **Couplings to honor (API clients):** every new client (e.g. F15's `DailyNoteAPI`) keeps
   invariant 10.
-- **Couplings to honor (deployment):** F16's Caddy snippet is the production form of
+- **Couplings to honor (deployment):** `homelab`'s `app` Caddy snippet is the production form of
   invariant 10's dev proxy, so both strip `/api` the same way. F18/F7's table-rebuild
   scripts and F29's recipe/mealplan rebuild are what F17's deploy script runs after its pre-deploy
   backup, so they must stay idempotent and back-up-gated. After F16, the authoritative
