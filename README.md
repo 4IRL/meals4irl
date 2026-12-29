@@ -109,50 +109,33 @@ m4i() { sudo docker compose -f docker/compose.yaml "$@"; }
 
 Log in as the server's admin account. HTTPS must already work there (`homelab` README, "HTTPS with Caddy").
 
-1. **Make a deploy key.** This repo is private, so the server needs its own read-only key:
-
-   ```sh
-   ssh-keygen -t ed25519 -f ~/.ssh/meals4irl_deploy -N '' -C 'milarachi-factory meals4irl deploy key'
-   cat ~/.ssh/meals4irl_deploy.pub
-   ```
-
-   Add the printed line under the repo's [Deploy keys](https://github.com/4IRL/meals4irl/settings/keys), with "Allow write access" left unticked. Then add this to `~/.ssh/config`. The alias keeps it apart from `homelab`'s key:
-
-   ```text
-   Host github-meals4irl
-       HostName github.com
-       User git
-       IdentityFile ~/.ssh/meals4irl_deploy
-       IdentitiesOnly yes
-   ```
-
-2. **Clone and make the folders.** The server needs no Node or Python:
+1. **Clone and make the folders.** The server needs no Node or Python:
 
    ```sh
    sudo install -d -o "$(id -un)" -g "$(id -gn)" /srv/meals4irl
-   git clone github-meals4irl:4IRL/meals4irl.git /srv/meals4irl && cd /srv/meals4irl
+   git clone https://github.com/4IRL/meals4irl.git /srv/meals4irl && cd /srv/meals4irl
    sudo install -d -m 700 -o 10001 -g 10001 data
    sudo install -d -m 755 web
    ```
 
-3. **Build both images** and publish the frontend to `web/dist`. Define `m4i` from above first:
+2. **Build both images** and publish the frontend to `web/dist`. Define `m4i` from above first:
 
    ```sh
    m4i --profile publish build
    m4i run --rm web
    ```
 
-4. **Give it a database.** Until there is one, the backend refuses to start and says so in `m4i logs api`. Real data waits for `homelab`'s backup drill (its README, "Nightly backup"):
+3. **Give it a database.** Until there is one, the backend refuses to start and says so in `m4i logs api`. Real data waits for `homelab`'s backup drill (its README, "Nightly backup"):
    - before the drill, use [sample data](#trying-it-on-sample-data);
    - after it, [move the real database](#moving-the-database).
-5. **Start it and check it:**
+4. **Start it and check it:**
 
    ```sh
    m4i up -d api
    curl -s http://127.0.0.1:18000/healthz      # "database":"ok"; it can take a few seconds
    ```
 
-6. **Open `https://meals.milarachi.app`** on a device with Tailscale on. The address comes from `homelab`: its `caddy/sites/meals.caddy` and the `meals` DNS record.
+5. **Open `https://meals.milarachi.app`** on a device with Tailscale on. The address comes from `homelab`: its `caddy/sites/meals.caddy` and the `meals` DNS record.
 
 ### Trying it on sample data
 
@@ -316,3 +299,7 @@ The two examples below predate Phase 1's ship (2026-07-24) and real household da
 - *(Historical)* The `backend/consolidation` PR is one such schema-changing commit — it renames the link tables (`recipe_ingredient` → `recipeingredientlink`, `recipe_instruction` → `recipeinstructionlink`), tightens several FK columns to NOT NULL, and drops several phantom columns. A pre-existing `M4I.db` will not be migrated; at the time, the instruction was to delete it before running.
 
 - *(Historical)* The `backend/recipe-database-formatting-and-seeding` branch is another such schema-changing commit. Most notably, `Ingredient.qualifiers` changed from a plain-TEXT scalar string to a **JSON-encoded `list[str]`** column (DD-18); it also restructures the recipe-ingredient junction to a surrogate `id` primary key (unique on `(recipe_id, ingredient_id, order)`). Because `create_all` never alters an existing column, old rows keep plain-string `qualifiers` values that are not valid JSON and fail to deserialize on read. At the time, the instruction was that a pre-existing `M4I.db` **must be deleted and recreated** — a plain `create_all` run was not enough.
+
+## License
+
+[GPLv3](LICENSE)
