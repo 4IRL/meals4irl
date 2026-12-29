@@ -86,8 +86,8 @@ class StackedGroup(NamedTuple):
         return f"{slot}: keep {self.rows[-1]}; delete {', '.join(map(str, self.doomed))}"
 
 
-def find_stacked_groups(connection: sqlite3.Connection) -> list[StackedGroup]:
-    """Every date + mealOfDay + user holding more than one row, in date order."""
+def read_meal_rows(connection: sqlite3.Connection) -> list[MealRow]:
+    """Every planned meal by date, mealOfDay and user, oldest first."""
     columns = {column[1] for column in connection.execute("PRAGMA table_info(mealplan)")}
     if not columns:
         sys.exit("No mealplan table: this is not a meals4irl database.")
@@ -96,34 +96,51 @@ def find_stacked_groups(connection: sqlite3.Connection) -> list[StackedGroup]:
             f"mealplan has no {', '.join(sorted(REQUIRED_COLUMNS - columns))} column. "
             "Run scripts.rebuild_recipe_mealplan_tables first."
         )
-    grouped: dict[tuple[str, str, int], list[MealRow]] = {}
-    for values in connection.execute(
+    query = (
         'SELECT m.id, m.date, m."mealOfDay", m.user_id, m.recipe_id, m.leftover, u.name, r.title '
         'FROM mealplan m LEFT JOIN "user" u ON u.id = m.user_id LEFT JOIN recipe r ON r.id = m.recipe_id '
         'ORDER BY m.date, m."mealOfDay", m.user_id, m.id'
-    ):
-        row = MealRow(*values)
+    )
+    return [MealRow(*values) for values in connection.execute(query)]
+
+
+def find_stacked_groups(rows: list[MealRow]) -> list[StackedGroup]:
+    """Every date + mealOfDay + user holding more than one row, in date order."""
+    grouped: dict[tuple[str, str, int], list[MealRow]] = {}
+    for row in rows:
         grouped.setdefault((row.date, row.meal_of_day, row.user_id), []).append(row)
     return [StackedGroup(rows) for rows in grouped.values() if len(rows) > 1]
 
 
-def _print_groups(groups: list[StackedGroup]) -> None:
+def find_changing_cells(rows: list[MealRow], doomed: list[MealRow]) -> list[str]:
+    """The slots whose planner cell shows another meal once ``doomed`` is gone.
+
+    A cell shows the slot's oldest row, whoever's it is, so whole slots are compared.
+    """
+    doomed_ids = {row.id for row in doomed}
+    slots: dict[str, list[MealRow]] = {}
+    for row in sorted(rows):
+        slots.setdefault(f"{row.date} {row.meal_of_day}", []).append(row)
+    changing = []
+    for slot, slot_rows in sorted(slots.items()):
+        before = slot_rows[0]
+        after = next(row for row in slot_rows if row.id not in doomed_ids)
+        if (before.recipe_id, before.leftover) != (after.recipe_id, after.leftover):
+            changing.append(slot)
+    return changing
+
+
+def _print_groups(groups: list[StackedGroup], changing_cells: list[str]) -> None:
     clear_cut = [group for group in groups if not group.is_mixed]
     mixed = [group for group in groups if group.is_mixed]
     if clear_cut:
         print("Stacked meals, newest kept:")
         for group in clear_cut:
             print(f"  {group}")
-        # The grid shows the first of a slot's rows, which is the oldest.
-        swapped = {
-            f"{group.rows[0].date} {group.rows[0].meal_of_day}": None
-            for group in clear_cut
-            if group.rows[0].recipe_id != group.rows[-1].recipe_id
-        }
-        if swapped:
+        if changing_cells:
             print(
-                "The planner shows a stacked slot's oldest meal, so these cells can show another meal "
-                f"once the older rows are gone: {', '.join(swapped)}"
+                "The planner shows a stacked slot's oldest meal, so these cells show another meal "
+                f"once the older rows are gone: {', '.join(changing_cells)}"
             )
     if mixed:
         print("Left alone, a leftover beside a fresh meal (clear the slot or pick its meal again in the app):")
@@ -165,14 +182,15 @@ def _connect_read_only(path: str) -> sqlite3.Connection:
 def list_stacked_slots(db_path: str) -> int:
     """Print what a cleanup would keep and delete; returns the rows it would delete."""
     with closing(_connect_read_only(db_path)) as connection:
-        groups = find_stacked_groups(connection)
-    _print_groups(groups)
-    doomed_count = sum(len(group.doomed) for group in groups)
-    if doomed_count:
-        print(f"{doomed_count} row(s) would be deleted. Nothing was changed: back up, then add --delete.")
+        rows = read_meal_rows(connection)
+    groups = find_stacked_groups(rows)
+    doomed = [row for group in groups for row in group.doomed]
+    _print_groups(groups, find_changing_cells(rows, doomed))
+    if doomed:
+        print(f"{len(doomed)} row(s) would be deleted. Nothing was changed: back up, then add --delete.")
     else:
         print("Nothing to delete.")
-    return doomed_count
+    return len(doomed)
 
 
 def delete_stacked_rows(db_path: str) -> int:
@@ -185,20 +203,21 @@ def delete_stacked_rows(db_path: str) -> int:
     with closing(sqlite3.connect(db_path, isolation_level=None)) as connection:
         connection.execute("BEGIN IMMEDIATE")
         try:
-            groups = find_stacked_groups(connection)
+            rows = read_meal_rows(connection)
+            groups = find_stacked_groups(rows)
             doomed = [row for group in groups for row in group.doomed]
             if doomed:
                 assert_recent_backup(db_path, f"{db_path}.bak")
                 _assert_backup_holds(connection, db_path, f"{db_path}.bak", doomed)
                 for row in doomed:
                     connection.execute("DELETE FROM mealplan WHERE id = ?", (row.id,))
-                if any(group.doomed for group in find_stacked_groups(connection)):
+                if any(group.doomed for group in find_stacked_groups(read_meal_rows(connection))):
                     raise RuntimeError("stacked rows remain after the deletes; rolled back")
                 connection.execute("COMMIT")
         finally:
             if connection.in_transaction:
                 connection.execute("ROLLBACK")
-    _print_groups(groups)
+    _print_groups(groups, find_changing_cells(rows, doomed))
     print(f"Deleted {len(doomed)} row(s)." if doomed else "Nothing to delete.")
     return len(doomed)
 

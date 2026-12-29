@@ -40,11 +40,14 @@ steps. It reads the slot before and after; while the slot may still be empty, th
 another try. After a clear, the keyboard focus moves to Undo.
 
 **Left as is.**
+- A request the server runs only after the browser gave up on it can add the same meal twice.
+- Two devices clearing one slot at the same moment each offer Undo for the rows they deleted, so each
+  brings back its half.
 - Undo does not survive leaving the tab, which Generate also does.
 - For the grocery follow-up (already so on `main`): Generate only adds what is missing, so lines of a
   cleared or swapped meal stay, and it can say "Nothing to buy for this week." above them.
-- After the cleanup a stacked cell can show another meal: the grid shows the oldest row, the script
-  keeps the newest. The script's listing names those cells.
+- After the cleanup a stacked cell can show another meal: the grid shows the slot's oldest row, whoever's
+  it is, and the script keeps each person's newest. The script's listing names those cells.
 
 ## Files
 

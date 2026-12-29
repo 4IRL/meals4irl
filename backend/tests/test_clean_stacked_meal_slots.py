@@ -94,8 +94,28 @@ def test_listing_changes_nothing_and_needs_no_backup(db_path: Path, capsys: pyte
     assert "2026-08-31 Dinner, Sam: keep #7 Chili; delete #3 Fish Tacos, #5 Chili" in output
     assert "2026-08-31 Dinner, Alex: keep #6 Chili; delete #4 Fish Tacos" in output
     # Only slots whose kept meal differs from the oldest one, which the grid shows today.
-    assert "these cells can show another meal once the older rows are gone: 2026-08-31 Dinner, 2026-09-02 Lunch\n" in output
+    assert "these cells show another meal once the older rows are gone: 2026-08-31 Dinner, 2026-09-02 Lunch\n" in output
     assert "5 row(s) would be deleted. Nothing was changed" in output
+
+
+@pytest.mark.parametrize(
+    ("rows", "is_listed"),
+    [
+        # Sam: Soup, Alex: Chili, Sam: Soup again. The cell goes from Sam's Soup to Alex's Chili.
+        ([(1, "2026-09-07", "Dinner", 1, 1, 0), (2, "2026-09-07", "Dinner", 2, 4, 0),
+          (3, "2026-09-07", "Dinner", 1, 1, 0)], True),
+        # Alex's older Chili is the cell before and after, whatever becomes of Sam's rows.
+        ([(1, "2026-09-07", "Dinner", 2, 4, 0), (2, "2026-09-07", "Dinner", 1, 1, 0),
+          (3, "2026-09-07", "Dinner", 1, 2, 0)], False),
+    ],
+)
+def test_the_cells_that_will_change_are_judged_by_the_whole_slot(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], rows: list[Row], is_listed: bool
+) -> None:
+    assert list_stacked_slots(str(_make_database(tmp_path, rows))) == 1
+
+    output = capsys.readouterr().out
+    assert ("show another meal once the older rows are gone: 2026-09-07 Dinner" in output) is is_listed
 
 
 def test_delete_keeps_the_newest_row_of_each_stack_and_everything_else(db_path: Path) -> None:

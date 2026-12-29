@@ -326,9 +326,25 @@ describe('restoreSlot', () => {
         serve([]);
         server.fake.onRead = () => { throw new TypeError('Failed to fetch'); };
         expect(await undo(SOUP_FOR_BOTH)).toEqual({
-            error: "Couldn't reach the planner, so nothing was put back in Mon 1/5 Dinner. Try Undo again.", canRetry: true,
+            error: "Couldn't reach the planner to put Mon 1/5 Dinner back. Try Undo again.", canRetry: true,
         });
         expect(server.fake.writes).toEqual([]);
+    });
+
+    it('does not claim nothing came back when a second try cannot read what the first one added', async () => {
+        serve([]);
+        server.fake.onWrite = write => {
+            server.fake.onRead = () => { throw new TypeError('Failed to fetch'); };
+            return write.user_id === 1 ? 'ok' : 'refuse';
+        };
+        expect(await undo(SOUP_FOR_BOTH)).toMatchObject({ canRetry: true });
+        expect(meals()).toEqual(['1:1']);
+        const sent = server.fake.writes.length;
+
+        expect(await undo(SOUP_FOR_BOTH)).toEqual({
+            error: "Couldn't reach the planner to put Mon 1/5 Dinner back. Try Undo again.", canRetry: true,
+        });
+        expect(server.fake.writes).toHaveLength(sent);
     });
 
     it('can be tried again when nothing could be added', async () => {

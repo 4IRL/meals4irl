@@ -178,7 +178,7 @@ export const restoreSlot = async ({ slot, deleted, users, recipes }: RestoreSlot
     const done = { error: null, canRetry: false };
     const label = slotLabel(slot);
     const before = await tryReadSlot(slot);
-    if (before === null) return { error: `Couldn't reach the planner, so nothing was put back in ${label}. Try Undo again.`, canRetry: true };
+    if (before === null) return { error: `Couldn't reach the planner to put ${label} back. Try Undo again.`, canRetry: true };
     // An earlier attempt whose answers were lost may have worked.
     if (sameMeals(before, deleted)) return done;
     if (before.length > 0) return { error: `Couldn't undo: ${label} is now ${describeSlot(before, recipes, users)}.`, canRetry: false };
