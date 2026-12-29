@@ -4,25 +4,42 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Store } from '@/types/MealPlanTypes';
 import SwipeableRow, { RowAction } from '@/components/shared/SwipeableRow';
 import { storesAPI } from '@/api/storesAPI';
+import { nextStoreColor, storesUsingColor } from '@/lib/storeColors';
 
 // Stores section for the Utilities tab, styled like RoomManager. A refused
 // delete (409: Products still use the store) shows the backend's detail as-is.
 
-const DEFAULT_STORE_COLOR = '#2e7d32';
-
 const byName = (storeA: Store, storeB: Store): number => storeA.name.localeCompare(storeB.name);
+
+// Always mounted, so a screen reader announces the hint when it fills in.
+const DuplicateColorHint = ({ id, users }: { id: string; users: Store[] }) => (
+    <p
+        id={id}
+        role="status"
+        className={
+            users.length > 0
+                ? 'w-full text-sm text-amber-500 [overflow-wrap:anywhere]'
+                : 'sr-only'
+        }
+    >
+        {users.length > 0 && `Color already used by ${users.map(store => store.name).join(', ')}`}
+    </p>
+);
 
 const StoreManager = () => {
     const [stores, setStores] = useState<Store[]>([]);
     const [newStoreName, setNewStoreName] = useState<string>('');
-    const [newStoreColor, setNewStoreColor] = useState<string>(DEFAULT_STORE_COLOR);
+    // null until the user picks a color; an add or a delete sets it back to null.
+    const [pickedColor, setPickedColor] = useState<string | null>(null);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [editName, setEditName] = useState<string>('');
-    const [editColor, setEditColor] = useState<string>(DEFAULT_STORE_COLOR);
+    const [editColor, setEditColor] = useState<string>('');
     const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
     const [saving, setSaving] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
     const [loadFailed, setLoadFailed] = useState<boolean>(false);
+
+    const newStoreColor = pickedColor ?? nextStoreColor(stores);
 
     useEffect(() => {
         const loadStores = async () => {
@@ -48,8 +65,8 @@ const StoreManager = () => {
                 color: newStoreColor
             });
             setStores(previous => [...previous, created].sort(byName));
-            // Keep the color so several stores can be added in one shade.
             setNewStoreName('');
+            setPickedColor(null);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to create store');
         } finally {
@@ -98,6 +115,7 @@ const StoreManager = () => {
         try {
             await storesAPI.deleteStore(storeId);
             setStores(previous => previous.filter(store => store.id !== storeId));
+            setPickedColor(null);
             setConfirmDeleteId(null);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to delete store');
@@ -132,9 +150,10 @@ const StoreManager = () => {
                     <input
                         type="color"
                         aria-label="New store color"
+                        aria-describedby="new-store-color-hint"
                         className="h-10 w-12 p-1 border rounded-lg bg-gray-700 border-gray-600 cursor-pointer"
                         value={newStoreColor}
-                        onChange={event => setNewStoreColor(event.target.value)}
+                        onChange={event => setPickedColor(event.target.value)}
                     />
                     <button
                         className="bg-indigo-600 text-white px-4 py-2 min-h-12 rounded-lg hover:bg-indigo-700 transition-colors flex items-center disabled:opacity-50"
@@ -144,6 +163,10 @@ const StoreManager = () => {
                         <Plus size={18} className="mr-2" />
                         Add Store
                     </button>
+                    <DuplicateColorHint
+                        id="new-store-color-hint"
+                        users={storesUsingColor(stores, newStoreColor)}
+                    />
                 </div>
 
                 {error && <p className="text-red-500 text-sm mt-2">{error}</p>}
@@ -165,7 +188,7 @@ const StoreManager = () => {
                                 rowName={store.name}
                                 actions={actions}
                                 disabled={saving}
-                                className="flex items-center gap-2 py-2"
+                                className={`flex items-center gap-2 py-2 ${isEditing ? 'flex-wrap' : ''}`}
                             >
                                 {controls => isEditing ? (
                                     <>
@@ -184,6 +207,7 @@ const StoreManager = () => {
                                         <input
                                             type="color"
                                             aria-label="Store color"
+                                            aria-describedby="edit-store-color-hint"
                                             className="h-10 w-12 p-1 border rounded-lg bg-gray-700 border-gray-600 cursor-pointer"
                                             value={editColor}
                                             onChange={event => setEditColor(event.target.value)}
@@ -203,6 +227,10 @@ const StoreManager = () => {
                                         >
                                             <X size={16} />
                                         </button>
+                                        <DuplicateColorHint
+                                            id="edit-store-color-hint"
+                                            users={storesUsingColor(stores, editColor, store.id)}
+                                        />
                                     </>
                                 ) : isConfirmingDelete ? (
                                     <>
