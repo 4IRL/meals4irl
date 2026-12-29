@@ -167,10 +167,10 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         setData({ ...current, edit, steps: latest.instructions ?? [] });
         return { latest, edit };
     };
-    const isSaved = ({ latest, edit }: { latest: Recipe; edit: LineEdit }): boolean =>
-        !isEdited(edit) && Object.entries(changedFields).every(([field, value]) =>
-            (latest[field as keyof RecipeUpdate & keyof Recipe] ?? '') === (typeof value === 'string' ? value.trim() : value));
     const hasNotice = (edit: LineEdit): boolean => edit.lines.some(line => line.notice !== null);
+    const isSaved = ({ latest, edit }: { latest: Recipe; edit: LineEdit }): boolean =>
+        !isEdited(edit) && !hasNotice(edit) && Object.entries(changedFields).every(([field, value]) =>
+            (latest[field as keyof RecipeUpdate & keyof Recipe] ?? '') === (typeof value === 'string' ? value.trim() : value));
 
     const save = async (): Promise<void> => {
         let current = data;

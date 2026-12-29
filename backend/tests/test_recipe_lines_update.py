@@ -294,18 +294,16 @@ def test_a_reused_line_id_is_not_taken_for_the_old_line(bread):
     _assert_refused(bread, before, _save(bread, base[:2], base), 409, "changed on another device")
 
 
-@pytest.mark.parametrize("mine", ["kept", "removed"])
-@pytest.mark.parametrize("new_ingredient", [BUTTER, OIL])
-def test_a_resend_knows_its_new_line_under_a_reused_id(bread, mine, new_ingredient):
+def test_a_new_line_equal_to_what_someone_else_made_of_a_shown_one_is_added(bread):
     base = _shown(bread)
-    assert _save(bread, base[:2], base).status_code == 200  # another device removes line 3
-    new = {"ingredient_id": new_ingredient, "qty": 5, "unit": "g"}
-    wanted = [base[0], new, base[1], *(base[2:] if mine == "kept" else [])]
-    first = _save(bread, wanted, base)
-    assert [line["id"] for line in first.json()["recipeIngredients"]] == [1, 3, 2]
-    second = _save(bread, wanted, base)
-    assert second.status_code == 200
-    assert second.json() == first.json()
+    assert _save(bread, [{**base[0], "qty": 3}, *base[1:]], base).status_code == 200
+    mine = {"ingredient_id": FLOUR, "qty": 3, "unit": "cup", "modifiers": "sifted"}
+    response = _save(bread, [*base, mine], base)
+    assert response.status_code == 200
+    lines = response.json()["recipeIngredients"]
+    assert [(line["id"], line["ingredient_id"], line["qty"]) for line in lines] == [
+        (1, FLOUR, 3), (2, SALT, 1), (3, OIL, 3), (4, FLOUR, 3),
+    ]
 
 
 def test_a_new_line_is_not_taken_for_a_shown_one_that_did_not_change(bread):

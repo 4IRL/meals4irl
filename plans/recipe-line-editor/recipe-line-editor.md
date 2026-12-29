@@ -21,7 +21,7 @@ The difference between the two is what the user changed, and only that is writte
 | A line in neither list (added elsewhere since) | Kept, after the line it followed |
 | A line only someone else changed, moved or removed | Their version stays |
 | A line changed or removed here and changed or removed elsewhere | 409, nothing saved |
-| The same save sent twice | The second changes nothing: a new line equal to one stored since is that line, also under a shown id whose values changed |
+| The same save sent twice | The second changes nothing: a new line equal to one stored since is that line |
 | Removing a line a step refers to | 409 naming the step, nothing saved |
 | Changing a line's ingredient to one of its own substitutes | 422, nothing saved |
 | Amount of 0, negative, not finite or over 1,000,000 on a new or changed line | 422, nothing saved |
@@ -31,9 +31,15 @@ place first move to free `order` numbers, because `UNIQUE(recipe_id, ingredient_
 row by row. The save takes SQLite's write lock before it reads, so two at once run one after the other.
 
 SQLite reuses the id of a removed line, so an id alone does not say that a stored line is the one that was
-shown: the save and `mergeLatest` compare the ingredient and the shown values too. Accepted: if another
-device changed a shown line to exactly what a new line here says, the two become one line, as when both
-add the same line.
+shown. After a save with no answer the modal always reads the recipe before it sends again, and
+`mergeLatest` compares the ingredient and the shown values too. If the match is under a shown id, another
+device may instead have changed that line to the same, so the modal asks the user to check and does not
+call the save done.
+
+The backend never takes a line under a shown id for a new one, or a line the user typed could vanish from
+a save that worked. The limit that remains: a client that sends the same body again without reading first
+can double a new line, if another device had removed the newest shown line and the new one got its id. The
+modal never does that, so the tests for such a blind resend were removed.
 
 The modal reads the recipe again when it opens. After a 409, or a save that got no answer, it reads it
 once more and carries the edits over (`mergeLatest` in `frontend/lib/recipeLineEdit.ts`): a line changed

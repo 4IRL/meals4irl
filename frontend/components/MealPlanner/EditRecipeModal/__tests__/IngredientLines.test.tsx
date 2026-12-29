@@ -278,6 +278,18 @@ describe('a save that does not go through', () => {
         expect(screen.getByLabelText('Amount')).toHaveValue('4');
     });
 
+    it('does not call a lost save done when a line may be missing', async () => {
+        await open();
+        await addButter();
+        // The save never arrived, and another device made the same line out of the oil.
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [...BREAD.recipeIngredients!.slice(0, 2), line(13, 4, null, null)] });
+        await save();
+        expect(await screen.findByText(/^This recipe was changed on another device/)).toBeInTheDocument();
+        expect(screen.getByText(/Check that none is missing/)).toBeInTheDocument();
+        expect(props.onClose).not.toHaveBeenCalled();
+    });
+
     it('while it stays unknown, Save checks first and adds nothing twice', async () => {
         await open();
         await addButter();

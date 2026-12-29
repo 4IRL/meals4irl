@@ -175,6 +175,7 @@ describe('a save that got no answer', () => {
         const merged = mergeLatest(added, [LINES[0], LINES[1], stored(13, 4)], added);
         expect(texts(merged)).toEqual(['2 cup flour', '1x salt', '1 g butter']);
         expect(isEdited(merged)).toBe(false);
+        expect(merged.lines[2].notice).toContain('Check that none is missing');
     });
 
     it('does not take a shown line for its new one when that did not change, or changed as asked', () => {
