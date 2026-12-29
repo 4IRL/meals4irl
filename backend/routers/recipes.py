@@ -31,7 +31,7 @@ from routers._utils import apply_update, is_fk_violation
 from services.canonical_recipe import render_canonical
 from services.ingest import extract_draft
 from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, load_catalog
-from services.recipe_lines import LineSaveError, remove_lines, save_lines
+from services.recipe_lines import LineSaveError, check_as_read, remove_lines, save_lines
 
 logger = logging.getLogger("uvicorn")
 
@@ -272,7 +272,7 @@ def update_recipe(
     recipe_data: RecipeUpdate,
 ):
     wanted, base = recipe_data.recipeIngredients, recipe_data.recipeIngredientsBase
-    if wanted is not None:
+    if wanted is not None or recipe_data.asRead is not None:
         # Takes SQLite's write lock before anything is read, so two saves of one recipe (a double
         # tap, two devices) run one after the other and the second sees what the first stored.
         session.connection().execute(
@@ -281,10 +281,14 @@ def update_recipe(
     recipe = session.get(Recipe, recipe_id)
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found.")
-    apply_update(
-        recipe, recipe_data, exclude=frozenset({"recipeIngredients", "recipeIngredientsBase"})
-    )
     try:
+        if recipe_data.asRead is not None:
+            check_as_read(session, recipe, recipe_data.asRead)
+        apply_update(
+            recipe,
+            recipe_data,
+            exclude=frozenset({"recipeIngredients", "recipeIngredientsBase", "asRead"}),
+        )
         session.add(recipe)
         if wanted is not None and base is not None:
             saved = save_lines(session, recipe_id, wanted, base)

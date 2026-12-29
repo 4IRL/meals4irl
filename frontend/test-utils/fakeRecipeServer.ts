@@ -18,7 +18,12 @@ export class FakeRecipeServer {
         return structuredClone(this.recipe);
     }
 
-    async put({ recipeIngredients: wanted, recipeIngredientsBase: base, ...fields }: RecipeUpdate): Promise<Recipe> {
+    async put({ recipeIngredients: wanted, recipeIngredientsBase: base, asRead, ...fields }: RecipeUpdate): Promise<Recipe> {
+        const { title, abbreviation, recipe_kind_id } = this.recipe;
+        const now = [title, abbreviation ?? null, recipe_kind_id, this.lines()];
+        if (asRead && JSON.stringify(now) !== JSON.stringify(
+            [asRead.title, asRead.abbreviation, asRead.recipe_kind_id, asRead.recipeIngredients]
+        )) throw new APIError('Nothing was saved: this recipe was changed since it was last read.', 409);
         const lines = wanted && base ? this.merge(wanted, base) : this.lines();
         this.recipe = {
             ...this.recipe,

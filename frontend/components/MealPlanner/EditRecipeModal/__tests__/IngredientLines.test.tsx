@@ -395,7 +395,47 @@ describe('a save that does not go through', () => {
         await save();
         expect(await screen.findByText(/^The title was changed since you opened this recipe, to “Toast”\. Check/)).toBeInTheDocument();
         await save();
-        expect(updateRecipe.mock.calls[1][1]).toEqual({ title: 'Loaf' });
+        // The lost save was not found, so it may still arrive: this one holds only for what was read.
+        expect(updateRecipe.mock.calls[1][1]).toEqual({
+            title: 'Loaf',
+            asRead: { title: 'Toast', abbreviation: null, recipe_kind_id: 2, recipeIngredients: expect.any(Array) }
+        });
+    });
+
+    it('of two lost saves only one is taken as found, so closing still asks the server', async () => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValue(new Error('network'));
+        await save();
+        await screen.findByText(/^Your changes are not all saved/);
+        getRecipe.mockResolvedValue(SAVED);
+        await save();
+        expect(await screen.findByText(/^What you see is stored, but an earlier save got no answer/)).toBeInTheDocument();
+        expect(props.onClose).not.toHaveBeenCalled();
+        updateRecipe.mockResolvedValue(SAVED);
+        await save();
+        expect(updateRecipe.mock.calls[2][1]).toEqual({ asRead: expect.anything() });
+        expect(props.onClose).toHaveBeenCalled();
+    });
+
+    it('a lost save that arrives after the check is not overlooked', async () => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        await save();
+        expect(await screen.findByText(/^Your changes are not all saved/)).toBeInTheDocument();
+        // Put back, so nothing differs from what was read; and only now the lost save arrives.
+        await type('Amount', '1');
+        updateRecipe.mockRejectedValueOnce(new APIError('Nothing was saved: this recipe was changed since it was last read.', 409));
+        getRecipe.mockResolvedValue(SAVED);
+        await save();
+        expect(updateRecipe.mock.calls[1][1]).toEqual({ asRead: expect.objectContaining({ title: 'Bread' }) });
+        expect(await screen.findByText(/^Nothing was saved: this recipe was changed/)).toBeInTheDocument();
+        expect(screen.getByLabelText('Amount')).toHaveValue('1');
+        await save();
+        expect(sentLines(2)?.[1]).toMatchObject({ id: 12, qty: 1 });
+        expect(updateRecipe.mock.calls[2][1]).not.toHaveProperty('asRead');
+        expect(props.onClose).toHaveBeenCalled();
     });
 
     it('a change put back after a lost save is sent, and closing asks', async () => {

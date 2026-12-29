@@ -145,7 +145,7 @@ describe('carrying edits over to lines changed elsewhere', () => {
     it('keeps a removal, but shows the line again when it was changed elsewhere', () => {
         const merged = mergeLatest(removeLine(removeLine(startLineEdit(LINES), 0), 1), LATEST);
         expect(ids(merged)).toEqual([14, 11, 13]);
-        expect(merged.lines[1].notice).toContain('You removed this');
+        expect(merged.lines[1].notice).toContain('was not on this screen');
         expect(toLineSave(merged)?.recipeIngredientsBase).toHaveLength(4);
     });
 });
@@ -155,7 +155,7 @@ describe('a save that got no answer', () => {
     const SAVED = [stored(11, 1, 7, 'cup', 'sifted'), stored(12, 2, 1, 'x'), stored(14, 4)];
 
     it('leaves nothing to save once it turns out to have worked', () => {
-        const merged = mergeLatest(sent, SAVED, sent);
+        const merged = mergeLatest(sent, SAVED, [sent]);
         expect(isEdited(merged)).toBe(false);
         expect(ids(merged)).toEqual([11, 12, 14]);
     });
@@ -163,7 +163,7 @@ describe('a save that got no answer', () => {
     it('recognises its new line even if that was edited since, new ingredient included', () => {
         const key = sent.lines[2].key;
         const planned = editLine(sent, key, { ingredient: { id: null, name: 'Butter', qualifiers: [] } });
-        const merged = mergeLatest(editLine(planned, key, { qty: '2' }), SAVED, planned);
+        const merged = mergeLatest(editLine(planned, key, { qty: '2' }), SAVED, [planned]);
         expect(toLineSave(merged)?.recipeIngredients).toHaveLength(3);
         expect(toLineSave(merged)?.recipeIngredients[2]).toMatchObject({ id: 14, qty: 2 });
     });
@@ -173,14 +173,14 @@ describe('a save that got no answer', () => {
         ['changed by someone since', [...LINES, stored(14, 4, 9)]],
     ])('asks about a new line that may be stored %s', (_where, latest) => {
         const added = withButter(startLineEdit(LINES));
-        const merged = mergeLatest(added, latest, added);
+        const merged = mergeLatest(added, latest, [added]);
         // Both stay on screen: nothing tells whether the stored one is this one.
         expect(texts(merged).filter(text => text.endsWith('butter'))).toHaveLength(2);
         expect(merged.lines.find(line => !line.stored)?.notice).toContain('may be one of the other lines');
     });
 
     it('goes by the screen for a change put back since', () => {
-        const merged = mergeLatest(startLineEdit(LINES), [stored(11, 1, 7, 'cup', 'sifted'), ...LINES.slice(1)], editLine(startLineEdit(LINES), 0, { qty: '7' }));
+        const merged = mergeLatest(startLineEdit(LINES), [stored(11, 1, 7, 'cup', 'sifted'), ...LINES.slice(1)], [editLine(startLineEdit(LINES), 0, { qty: '7' })]);
         expect(toLineSave(merged)?.recipeIngredients[0]).toMatchObject({ id: 11, qty: 2 });
         expect(merged.lines[0].notice).toBeNull();
     });
@@ -188,28 +188,50 @@ describe('a save that got no answer', () => {
     it('keeps new lines in the order on screen when they moved since', () => {
         const butter = withButter(startLineEdit(LINES));
         const added = editLine(addLine(butter), butter.nextKey, { ingredient: { id: 5, name: 'egg', qualifiers: [] }, qty: '1', unit: 'g' });
-        const merged = mergeLatest(moveLine(added, butter.nextKey, -1), [...LINES, stored(14, 4), stored(15, 5)], added);
+        const merged = mergeLatest(moveLine(added, butter.nextKey, -1), [...LINES, stored(14, 4), stored(15, 5)], [added]);
         expect(ids(merged)).toEqual([11, 12, 13, 15, 14]);
         expect(isEdited(merged)).toBe(true);
     });
 
     it('shows a new line again that was stored but removed here since', () => {
         const added = withButter(startLineEdit(LINES));
-        const merged = mergeLatest(startLineEdit(LINES), [...LINES, stored(14, 4)], added);
-        expect(merged.lines[3]).toMatchObject({ stored: { id: 14 }, notice: expect.stringContaining('Remove it again') });
+        const merged = mergeLatest(startLineEdit(LINES), [...LINES, stored(14, 4)], [added]);
+        expect(merged.lines[3]).toMatchObject({ stored: { id: 14 }, notice: expect.stringContaining('was not on this screen') });
     });
 
     it('does not take a shown line for its new one when that did not change, or changed as asked', () => {
         const same = editLine(addLine(startLineEdit(LINES)), 3, { ingredient: { id: 3, name: 'oil', qualifiers: [] }, qty: '3', unit: 'tbsp' });
-        expect(ids(mergeLatest(same, LINES, same))).toEqual([11, 12, 13, null]);
+        expect(ids(mergeLatest(same, LINES, [same]))).toEqual([11, 12, 13, null]);
         const replaced = removeLine(same, 2);
-        expect(ids(mergeLatest(replaced, LINES, replaced))).toEqual([11, 12, null]);
+        expect(ids(mergeLatest(replaced, LINES, [replaced]))).toEqual([11, 12, null]);
         const both = editLine(editLine(same, 2, { qty: '7' }), 3, { qty: '7' });
-        expect(ids(mergeLatest(both, [LINES[0], LINES[1], stored(13, 3, 7, 'tbsp')], both))).toEqual([11, 12, 13, null]);
+        expect(ids(mergeLatest(both, [LINES[0], LINES[1], stored(13, 3, 7, 'tbsp')], [both]))).toEqual([11, 12, 13, null]);
+    });
+
+    it('marks an added line when a new line removed here since was not found', () => {
+        const added = withButter(startLineEdit(LINES));
+        // Perhaps the butter, stored and then changed by someone.
+        const merged = mergeLatest(startLineEdit(LINES), [...LINES, stored(14, 4, 6)], [added]);
+        expect(merged.lines[3].notice).toContain('was not on this screen');
+        expect(mergeLatest(startLineEdit(LINES), [...LINES, stored(14, 4, 6)], []).lines[3].notice).toBeNull();
+    });
+
+    it('takes no order read since a lost save for a move made here', () => {
+        const sent = editLine(startLineEdit(LINES), 0, { qty: '7' });
+        const read = mergeLatest(sent, [LINES[2], LINES[0], LINES[1]], [sent]);
+        expect(ids(read)).toEqual([13, 11, 12]);
+        expect(ids(mergeLatest(read, [LINES[1], LINES[2], LINES[0]], [sent]))).toEqual([12, 13, 11]);
+    });
+
+    it('names no removal for a line that got the id of a removed one', () => {
+        // Line 13 was removed on both devices; the other one then added egg, which got its id.
+        const merged = mergeLatest(removeLine(startLineEdit(LINES), 2), [LINES[0], LINES[1], stored(13, 5)]);
+        expect(texts(merged)[2]).toBe('1 g egg');
+        expect(merged.lines[2].notice).toBe('This is stored, but was not on this screen. Remove it if it should go.');
     });
 
     it('keeps every edit when it did not work', () => {
-        const merged = mergeLatest(sent, LINES, sent);
+        const merged = mergeLatest(sent, LINES, [sent]);
         expect(toLineSave(merged)).toEqual(toLineSave(sent));
         expect(merged.lines.every(({ notice }) => notice === null)).toBe(true);
     });

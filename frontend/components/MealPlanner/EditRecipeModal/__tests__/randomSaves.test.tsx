@@ -76,7 +76,11 @@ const playRound = async (seed: number): Promise<void> => {
     let unread: Shown | null = null;
     let theirs = new Set<string>();
     const everTheirs = new Set<string>();
-    let answer: 'ok' | 'lost' | 'never sent' = 'ok';
+    let answer: 'ok' | 'lost' | 'late' | 'never sent' = 'ok';
+    // Every save without an answer, with what was read when it was sent; and those still on their way.
+    let lost: { sent: Shown; read: Shown; done: boolean }[] = [];
+    const late: { body: RecipeUpdate; store: () => Promise<Recipe> }[] = [];
+    let everLost = false;
     let online = true;
     let puts = 0;
     let lastPutStored = false;
@@ -89,17 +93,38 @@ const playRound = async (seed: number): Promise<void> => {
         const recipe = await server.read();
         read = stateOf(recipe);
         unread = null;
+        lost = lost.filter(({ done }) => !done);
         theirs = new Set();
         return recipe;
     });
     vi.mocked(recipesAPI.updateRecipe).mockImplementation(async (_id: number, body: RecipeUpdate) => {
         puts += 1;
         lastPutStored = false;
-        if (answer === 'never sent') { unread = screen(); throw new Error('network'); }
-        const saved = await server.put(body);
-        lastPutStored = true;
-        if (answer === 'lost') { unread = screen(); throw new Error('network'); }
-        return saved;
+        const list = body.recipeIngredients?.map(line => ({
+            name: CATALOG[('ingredient_id' in line ? line.ingredient_id : 0) - 1].name, amount: `${line.qty} ${line.unit}`
+        }));
+        const sent: Shown = {
+            title: body.title ?? read.title,
+            kind: body.recipe_kind_id ?? read.kind,
+            lines: list ? linesOf(list) : read.lines,
+            order: list ? list.map(({ name }) => name) : read.order
+        };
+        const saving = { sent, read, done: false };
+        const store = async () => {
+            saving.done = true;
+            return server.put(body);
+        };
+        if (answer === 'never sent' || answer === 'late') {
+            if (answer === 'late') late.push({ body, store });
+        } else {
+            const saved = await store();
+            lastPutStored = true;
+            if (answer === 'ok') return saved;
+        }
+        unread = saving.sent;
+        lost.push(saving);
+        everLost = true;
+        throw new Error('network');
     });
 
     const listed = await server.read();
@@ -143,12 +168,12 @@ const playRound = async (seed: number): Promise<void> => {
         fireEvent.change(field('Amount'), { target: { value: String(qty) } });
         fireEvent.change(field('Unit'), { target: { value: unit } });
     };
-    // Changed here, in this device's eyes: on screen now, or in the save it does not know the fate of.
+    // Changed here, in this device's eyes: on screen now, or in a save it does not know the fate of.
     const touched = (what: (state: Shown) => unknown, now: Shown) =>
-        what(now) !== what(read) || (unread !== null && what(unread) !== what(read));
+        what(now) !== what(read) || lost.some(save => what(save.sent) !== what(save.read));
 
-    const isOrderTouched = (now: Shown) => now.lines !== null && [[now, read], [now, unread], [unread, read]]
-        .some(([first, second]) => first?.lines && second?.lines && common(first, second) !== common(second, first));
+    const isOrderTouched = (now: Shown) => now.lines !== null && [[now, read], ...(unread ? [[now, unread]] : []), ...lost.map(save => [save.sent, save.read])]
+        .some(([first, second]) => first.lines && second.lines && common(first, second) !== common(second, first));
 
     const checkMessages = async () => {
         const now = await stored();
@@ -159,6 +184,8 @@ const playRound = async (seed: number): Promise<void> => {
         check(unknown === (unread !== null), unread ? 'it does not say that the outcome is unknown' : 'it says unknown, but it knows');
         if (/^Could not save|^Nothing was saved|Nothing was changed/.test(alert)) check(!lastPutStored, 'it says not saved, but it is');
         if (/another device/.test(alert)) check(everTheirs.size > 0, 'it blames another device');
+        if (/What you see is stored/.test(alert)) check(JSON.stringify(now) === JSON.stringify(shown.lines ? shown : { ...now, title: shown.title, kind: shown.kind }) && everLost,
+            `it says all is stored, but it is not: ${JSON.stringify(shown)}`);
         if (/not all saved/.test(alert)) check(JSON.stringify({ ...now, order: 0 }) !== JSON.stringify({ ...shown, order: 0 })
             || now.order.join() !== shown.order.join(), 'it says not all saved, but it is');
         for (const row of rows()) {
@@ -173,7 +200,10 @@ const playRound = async (seed: number): Promise<void> => {
 
     const save = async () => {
         const before = screen();
-        const known = { read, unread };
+        const known = { read, unread, lost };
+        const sentBefore = (name: string) => lost.map(({ sent }) => at(sent.lines, name));
+        const sentSugar = lost.flatMap(({ sent }) => sent.lines?.sugar ?? []);
+        const ownWords = CATALOG.map(({ name }) => sentBefore(name));
         const untouchedBefore = await stored();
         const names = CATALOG.map(({ name }) => name);
         const mine = names.filter(name => before.lines && touched(({ lines }) => at(lines, name), before));
@@ -193,7 +223,7 @@ const playRound = async (seed: number): Promise<void> => {
             if (name === 'sugar') {
                 for (const amount of [...(before.lines?.sugar ?? []), ...(since.has(name) ? untouchedBefore.lines?.sugar ?? [] : [])]) {
                     // Their line may be the one the unanswered save sent.
-                    if (!(known.unread?.lines?.sugar ?? []).includes(amount) || before.lines?.sugar?.includes(amount)) {
+                    if (!sentSugar.includes(amount) || before.lines?.sugar?.includes(amount)) {
                         check(now.lines?.sugar?.includes(amount) ?? false, `sugar ${amount} vanished`);
                     }
                 }
@@ -210,7 +240,7 @@ const playRound = async (seed: number): Promise<void> => {
             check(at(now.lines, name) === expected, `${name} is stored as "${at(now.lines, name)}", not "${expected}"`);
             const other = at(untouchedBefore.lines, name);
             if (mine.includes(name) && other !== at(known.read.lines, name)) {
-                check(other === expected || other === at(known.unread?.lines ?? null, name), `their ${name} was replaced without a word`);
+                check(other === expected || ownWords[names.indexOf(name)].includes(other), `their ${name} was replaced without a word`);
             }
         }
         if (ordered) check(common(now, before) === common(before, now), 'the order is not the one shown');
@@ -231,7 +261,15 @@ const playRound = async (seed: number): Promise<void> => {
         log.push(`cancel: ${question?.textContent ?? 'closed'}`);
         if (closed) return check(!dirty, 'it closed without asking');
         check(question !== null, 'it neither closed nor asked');
-        check(/may already be saved|may be stored or not/.test(question!.textContent!) === (unread !== null), 'the question is not true');
+        const unsure = /may already be saved|may be stored or not/.test(question!.textContent!);
+        const now = JSON.stringify(await stored());
+        for (const { body } of late) {
+            const trial = new FakeRecipeServer(await server.read(), CATALOG);
+            const after = await trial.put(body).catch(() => null);
+            check(unsure || !after || JSON.stringify(stateOf(after)) === now, 'the question does not say that a save may still arrive');
+        }
+        check(unsure || unread === null, 'the question does not say that a save may be stored');
+        check(!unsure || everLost, 'the question is unsure without a reason');
         click(button(chance(0.2) ? 'Discard' : 'Keep editing', question!));
         await settle();
     };
@@ -268,9 +306,24 @@ const playRound = async (seed: number): Promise<void> => {
         log.push(`other device: ${what} -> ${JSON.stringify(after)}`);
     };
 
-    const edit = async () => {
+    const edit = async (takeBack = false) => {
         const what = pick(['amount', 'amount', 'amount', 'add', 'remove', 'move', 'title', 'kind']);
         const row = rows().length > 0 ? pick(rows()) : null;
+        const save = lost.at(-1);
+        if (save && takeBack) {
+            const changed = rows().filter(candidate => at(save.sent.lines, rowName(candidate)) !== at(save.read.lines, rowName(candidate)));
+            const candidate = changed.length > 0 ? pick(changed) : null;
+            if (candidate) {
+                const [qty, unit] = (save.read.lines?.[rowName(candidate)]?.[0] ?? `${pick(QTYS)} g`).split(' ');
+                setAmount(candidate, Number(qty), unit);
+            } else {
+                fireEvent.change(dialog().querySelector('#title')!, { target: { value: save.read.title } });
+                fireEvent.change(dialog().querySelector('#recipe_kind_id')!, { target: { value: save.read.kind } });
+            }
+            await settle();
+            log.push(`edit back: ${JSON.stringify(screen())}`);
+            return;
+        }
         if (what === 'title') fireEvent.change(dialog().querySelector('#title')!, { target: { value: pick(['Bread', 'Loaf', 'Toast']) } });
         else if (what === 'kind') fireEvent.change(dialog().querySelector('#recipe_kind_id')!, { target: { value: pick([1, 2]) } });
         else if (!button('Add ingredient')) { online = true; click(button('Retry')); await settle(); }
@@ -298,12 +351,25 @@ const playRound = async (seed: number): Promise<void> => {
 
     await settle();
     for (let step = 0; step < 14 && !closed; step += 1) {
+        if (late.length > 0 && chance(0.4)) {
+            await late.shift()!.store().catch(() => undefined);
+            log.push(`a late save arrives -> ${JSON.stringify(await stored())}`);
+        }
+        if (lost.length > 0 && chance(0.4)) {
+            // Take back what a save without an answer changed and save again: where most can go wrong.
+            await edit(true);
+            if (late.length > 0 && chance(0.6)) await late.shift()!.store().catch(() => undefined);
+            answer = 'ok';
+            online = true;
+            await save();
+            continue;
+        }
         const roll = random();
         if (roll < 0.45) await edit();
         else if (roll < 0.6) await otherDevice();
         else if (roll < 0.65) await cancel();
         else {
-            answer = pick(['ok', 'lost', 'lost', 'never sent']);
+            answer = pick(['ok', 'lost', 'late', 'late', 'never sent']);
             online = chance(0.6);
             await save();
         }
@@ -311,7 +377,7 @@ const playRound = async (seed: number): Promise<void> => {
     // With the connection back, saving ends it.
     answer = 'ok';
     online = true;
-    for (let tries = 0; tries < 4 && !closed; tries += 1) await save();
+    for (let tries = 0; tries < 6 && !closed; tries += 1) await save();
     check(closed, 'saving never ended');
 };
 

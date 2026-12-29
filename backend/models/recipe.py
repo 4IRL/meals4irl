@@ -109,12 +109,23 @@ class RecipeLineUpdate(SQLModel):
         return self
 
 
+class RecipeAsRead(SQLModel):
+    """What `PUT /recipe/{id}` can change, exactly as the client last read it, lines in order."""
+
+    title: str
+    abbreviation: str | None = None
+    recipe_kind_id: int
+    recipeIngredients: list[RecipeLineBase]
+
+
 class RecipeUpdate(SQLModel):
     """PUT /recipe/{id}: only the fields sent change.
 
     The ingredient lines are saved only when both lists are sent: `recipeIngredients` is what the
     user wants, `recipeIngredientsBase` what they were shown. The difference is what they changed
     (`services/recipe_lines.py`); a line in neither list is left alone, never removed.
+
+    With `asRead` the save, even an empty one, succeeds only if the recipe is still stored exactly so.
     """
 
     title: str | None = None
@@ -124,13 +135,14 @@ class RecipeUpdate(SQLModel):
     abbreviation: str | None = None
     recipeIngredients: list[RecipeLineUpdate] | None = None
     recipeIngredientsBase: list[RecipeLineBase] | None = None
+    asRead: RecipeAsRead | None = None
 
     # RecipeUpdate subclasses SQLModel directly (not RecipeBase), so PUT payloads
     # need the same abbreviation normalization applied explicitly.
     normalize_abbreviation = field_validator("abbreviation", mode="before")(_normalize_abbreviation)
 
     @field_validator(
-        "title", "recipe_kind_id", "recipeIngredients", "recipeIngredientsBase", mode="before"
+        "title", "recipe_kind_id", "recipeIngredients", "recipeIngredientsBase", "asRead", mode="before"
     )
     @classmethod
     def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:

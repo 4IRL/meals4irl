@@ -18,7 +18,7 @@ from typing import NamedTuple
 from sqlmodel import Session, select
 
 from models.ingredient import Ingredient
-from models.recipe import RecipeLineBase, RecipeLineNewIngredient, RecipeLineUpdate
+from models.recipe import Recipe, RecipeAsRead, RecipeLineBase, RecipeLineNewIngredient, RecipeLineUpdate
 from models.recipe_ingredient import RecipeIngredientLink
 from models.recipe_ingredient_substitute import RecipeIngredientSubstitute
 from models.recipe_instruction import RecipeInstruction
@@ -112,19 +112,35 @@ def _merge_order(
     return merged
 
 
-def save_lines(
-    session: Session,
-    recipe_id: int,
-    wanted: Sequence[RecipeLineUpdate],
-    base: Sequence[RecipeLineBase],
-) -> SavedLines:
-    stored = list(
+def _stored_lines(session: Session, recipe_id: int) -> list[RecipeIngredientLink]:
+    return list(
         session.exec(
             select(RecipeIngredientLink)
             .where(RecipeIngredientLink.recipe_id == recipe_id)
             .order_by(RecipeIngredientLink.order, RecipeIngredientLink.id)
         ).all()
     )
+
+
+def check_as_read(session: Session, recipe: Recipe, read: RecipeAsRead) -> None:
+    """Refuse the save unless the recipe is stored exactly as the client last read it. A client asks
+    for this while an earlier save of its own may still arrive."""
+    stored = [(line.id, *_values(line)) for line in _stored_lines(session, recipe.id)]
+    if (recipe.title, recipe.abbreviation, recipe.recipe_kind_id) != (
+        read.title,
+        read.abbreviation,
+        read.recipe_kind_id,
+    ) or stored != [(line.id, *_values(line)) for line in read.recipeIngredients]:
+        raise LineSaveError(409, "Nothing was saved: this recipe was changed since it was last read.")
+
+
+def save_lines(
+    session: Session,
+    recipe_id: int,
+    wanted: Sequence[RecipeLineUpdate],
+    base: Sequence[RecipeLineBase],
+) -> SavedLines:
+    stored = _stored_lines(session, recipe_id)
     stored_by_id = {line.id: line for line in stored}
     base_by_id = {line.id: line for line in base}
     kept_ids = [entry.id for entry in wanted if entry.id is not None]

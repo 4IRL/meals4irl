@@ -50,7 +50,7 @@ export const startLineEdit = (stored: RecipeIngredient[]): LineEdit => ({
     nextKey: stored.length
 });
 
-const toBase = ({ id, ingredient_id, qty, unit, modifiers }: RecipeIngredient): RecipeLineBase => ({
+export const toBase = ({ id, ingredient_id, qty, unit, modifiers }: RecipeIngredient): RecipeLineBase => ({
     id, ingredient_id, qty: qty ?? null, unit: unit ?? null, modifiers: modifiers ?? null
 });
 
@@ -188,31 +188,33 @@ const mergeOrder = (lead: EditLine[], other: EditLine[]): EditLine[] => {
 };
 
 const REMOVED_NOTICE = 'This was removed since you opened the recipe. Saving adds it back.';
-const STILL_STORED_NOTICE = 'You removed this, but it is stored. Remove it again if it should go.';
+// A line removed here, or one that got the id of a removed line.
+const STILL_STORED_NOTICE = 'This is stored, but was not on this screen. Remove it if it should go.';
 const MAYBE_STORED_NOTICE = 'This may be one of the other lines already, stored and then changed. Saving adds it as one more.';
 
 /**
  * Makes `latest`, the lines as stored now, the lines that were shown; the screen stays what is wanted.
- * A line changed on screen, or in `sent` (a save that got no answer), keeps what the screen says. Any
- * other takes its stored values. What is stored as it was shown or sent needs no word; anything else
+ * A line changed on screen, or in one of `sent` (saves that got no answer), keeps what the screen says.
+ * Any other takes its stored values. What is stored as it was shown or sent needs no word; anything else
  * that saving would replace gets a `notice`, so nothing is replaced unseen.
  */
-export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: LineEdit | null = null): LineEdit => {
+export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: LineEdit[] = []): LineEdit => {
     const before = new Map(edit.base.map(line => [line.id, line]));
     const now = new Map(latest.map(line => [line.id, line]));
     const differs = (line: EditLine, stored: RecipeIngredient) => isLineChanged({ ...line, stored });
-    const sentAs = (matches: (line: EditLine) => boolean) => sent?.lines.find(matches);
+    const sentAs = (matches: (line: EditLine) => boolean) => sent.flatMap(({ lines }) => lines.filter(matches));
     // Stored as it was neither shown nor sent.
     const isNews = (stored: RecipeIngredient) => {
         const shown = before.get(stored.id);
-        const asSent = sentAs(line => line.stored?.id === stored.id);
-        return !(shown && sameAsStored(toBase(shown), stored)) && !(asSent && !differs(asSent, stored));
+        return !(shown && sameAsStored(toBase(shown), stored))
+            && sentAs(line => line.stored?.id === stored.id).every(line => differs(line, stored));
     };
     let { nextKey } = edit;
 
     // The new lines `sent` stored, by key.
     const saved = new Map<number, RecipeIngredient>();
-    for (const line of sent?.lines.filter(({ stored }) => !stored) ?? []) {
+    for (const line of sentAs(({ stored }) => !stored)) {
+        if (saved.has(line.key) || edit.lines.some(({ key, stored }) => key === line.key && stored)) continue;
         const match = latest.find(candidate =>
             !before.has(candidate.id) && ![...saved.values()].includes(candidate) && !differs(line, candidate));
         if (match) saved.set(line.key, match);
@@ -224,10 +226,10 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
         if (!line.stored && !stored) {
             // It may be stored after all: changed by someone since, or under a shown id, as SQLite reuses
             // ids. Nothing tells, so if there is any line it could be, the user looks before it is added.
-            const maybe = asSent && latest.some(candidate => isNews(candidate) && ![...saved.values()].includes(candidate));
+            const maybe = asSent.length > 0 && latest.some(candidate => isNews(candidate) && ![...saved.values()].includes(candidate));
             return [{ ...line, notice: maybe ? MAYBE_STORED_NOTICE : null }];
         }
-        if (line.stored && !isLineChanged(line) && !(asSent && isLineChanged(asSent))) {
+        if (line.stored && !isLineChanged(line) && !asSent.some(isLineChanged)) {
             return stored ? [fromStored(stored, line.key)] : [];
         }
         if (!stored) return [{ ...line, stored: null, notice: REMOVED_NOTICE }];
@@ -241,17 +243,21 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
     });
 
     const onScreen = new Set([...edit.lines, ...mine].flatMap(({ stored }) => (stored ? [stored.id] : [])));
+    // A new line that was sent, removed here since and not found stored: any line added may be it, changed.
+    const untraced = sentAs(({ key, stored }) => !stored && !saved.has(key) && !edit.lines.some(line => line.key === key)).length > 0;
     // Lines added elsewhere, and lines removed here that turn out to be stored as news.
     const others = latest
         .filter(stored => !onScreen.has(stored.id) && isNews(stored))
         .map(stored => fromStored(stored, nextKey++,
-            before.has(stored.id) || [...saved.values()].includes(stored) ? STILL_STORED_NOTICE : null));
+            untraced || before.has(stored.id) || [...saved.values()].includes(stored) ? STILL_STORED_NOTICE : null));
 
     const byId = new Map([...mine, ...others].flatMap(line => (line.stored ? [[line.stored.id, line]] : [])));
     const theirOrder = latest.flatMap(({ id }) => byId.get(id) ?? []);
     const sharedKeys = (from: LineEdit, other: LineEdit) =>
         from.lines.map(({ key }) => key).filter(key => other.lines.some(line => line.key === key)).join();
-    const moved = isReordered(edit) || (sent && (isReordered(sent) || sharedKeys(edit, sent) !== sharedKeys(sent, edit)));
+    const moved = isReordered(edit)
+        // Against a save from before the last read, a difference may be the order that read brought.
+        || sent.some(save => isReordered(save) || (save.base === edit.base && sharedKeys(edit, save) !== sharedKeys(save, edit)));
     const merged = moved ? mergeOrder(mine, theirOrder) : mergeOrder(theirOrder, mine);
     return { base: latest, lines: merged, nextKey };
 };

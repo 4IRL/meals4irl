@@ -17,6 +17,7 @@ The difference between the two is what the user changed, and only that is writte
 
 | Case | Result |
 |---|---|
+| `asRead` sent and the recipe is not stored exactly so | 409, nothing saved |
 | Neither field sent | Lines untouched. One field alone, or `null`: 422 |
 | A line in neither list (added elsewhere since) | Kept, after the line it followed |
 | A line only someone else changed, moved or removed | Their version stays |
@@ -53,9 +54,27 @@ It asks once more than needed where the data cannot tell. Each costs one more pr
 - a new line not found stored while any other line is news: it may be that one (a reused id, or changed by
   someone since), so both stay on screen.
 
-Two limits remain. If another device removed the lost save's new line before the read, it looks as if the
-save never arrived, and it is added again as the screen shows. A save that reaches the backend only after
-the read is not seen by it; the next save is then refused or asks.
+- a line added elsewhere, when a new line of the lost save was removed here and is not found: it may be that
+  one, so it is marked before anything closes.
+
+**A lost save the read did not find may still arrive.** Until it is found, every Save goes to the backend,
+also with nothing different, and carries `asRead`: title, abbreviation, kind and lines, in order, as last
+read. `check_as_read` compares them inside the save's transaction, after the write lock, and refuses the save
+(409) if anything differs; the modal then reads again by the same rule. If several lost saves could be what
+is stored, only one is taken as found. The cost: while such a save is out, a change on another device also
+refuses the next Save once, even on a line not touched here.
+
+Two limits remain:
+
+- **A lost save that arrives after the next Save has succeeded is not stopped.** Its own check covers the
+  lines it changed or removed, as they were shown to it. So it is refused if the next Save left one of them
+  different, but it is stored if they are back as they were (1 g to 5 g lost, back to 1 g, saved, then 5 g
+  arrives). A new line it adds, or its title, abbreviation or kind, is stored whatever the next Save did.
+  Reproduced on the real backend with the write lock held for 4 s. Closing this needs the backend to know
+  that the lost save was given up, for example by an id the next Save withdraws, kept in the memory of the one
+  backend process; not built.
+- If another device removed the lost save's new line before the read, it looks as if the save never arrived,
+  and the line is added again as the screen shows.
 
 ## For F39 (steps in the same save)
 

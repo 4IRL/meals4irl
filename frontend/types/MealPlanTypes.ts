@@ -172,6 +172,16 @@ export interface RecipeUpdate {
   // all. The backend saves the difference, so lines changed elsewhere in the meantime survive.
   recipeIngredients?: RecipeLineUpdate[];
   recipeIngredientsBase?: RecipeLineBase[];
+  // The save succeeds only if the recipe is still stored exactly like this.
+  asRead?: RecipeAsRead;
+}
+
+// Wire mirror of backend `RecipeAsRead`.
+export interface RecipeAsRead {
+  title: string;
+  abbreviation: string | null;
+  recipe_kind_id: number;
+  recipeIngredients: RecipeLineBase[];
 }
 
 // Wire mirror of backend `RecipeLineBase`: a line as GET /recipe/{id} gave it.

@@ -2,6 +2,7 @@
 
 import os
 import random
+import sqlite3
 import threading
 from typing import Any
 
@@ -391,6 +392,50 @@ def test_a_new_line_equal_to_a_change_made_here_and_elsewhere_is_added(bread):
     assert [line["qty"] for line in _shown(bread)] == [2, 5, 3, 5]
 
 
+def _as_read(client: TestClient) -> dict[str, Any]:
+    recipe = _recipe(client)
+    return {key: recipe[key] for key in ("title", "abbreviation", "recipe_kind_id")} | {
+        "recipeIngredients": _shown(client)
+    }
+
+
+def test_a_save_as_read_goes_through_when_nothing_changed(bread):
+    before = _recipe(bread)
+    response = bread.put("/recipe/1", json={"asRead": _as_read(bread)})
+    assert (response.status_code, response.json()) == (200, before)
+    base = _shown(bread)
+    assert _save(bread, base[:2], base, asRead=_as_read(bread), title="Loaf").status_code == 200
+    assert (_recipe(bread)["title"], len(_shown(bread))) == ("Loaf", 2)
+
+
+@pytest.mark.parametrize(
+    "theirs",
+    [
+        {"title": "Loaf"},
+        {"abbreviation": "B"},
+        {"recipe_kind_id": 2},
+        lambda base: [{**base[0], "qty": 5}, *base[1:]],
+        lambda base: [base[1], base[0], base[2]],
+        lambda base: base[:2],
+        lambda base: [*base, {"ingredient_id": BUTTER}],
+    ],
+)
+def test_a_save_as_read_is_refused_after_any_change(bread, theirs):
+    bread.post("/recipe_kind", json={"name": "Fish", "color": "#3b82f6"})
+    read = _as_read(bread)
+    base = read["recipeIngredients"]
+    done = _save(bread, theirs(base), base) if callable(theirs) else bread.put("/recipe/1", json=theirs)
+    assert done.status_code == 200
+    before = _recipe(bread)
+    for body in ({}, {"title": "Mine"}):
+        response = bread.put("/recipe/1", json={**body, "asRead": read})
+        _assert_refused(bread, before, response, 409, "changed since it was last read")
+
+
+def test_an_explicit_null_as_read_is_not_a_way_around_the_check(bread):
+    assert bread.put("/recipe/1", json={"title": "X", "asRead": None}).status_code == 422
+
+
 def test_a_line_of_another_recipe_is_refused_on_both_sides(bread):
     bread.post(
         "/recipe",
@@ -516,5 +561,37 @@ def test_a_double_tap_in_flight_adds_one_line(tmp_path, monkeypatch):
             assert statuses == [200, 200]
             assert len(_shown(client)) == 3 + round_number
     finally:
+        app.dependency_overrides.pop(get_session, None)
+        engine.dispose()
+
+
+def test_a_save_as_read_waits_for_the_save_before_it(tmp_path):
+    """The check is made under the write lock: a save that is about to commit counts."""
+    path = tmp_path / "late.db"
+    engine = create_engine(f"sqlite:///{path}")
+    enable_sqlite_foreign_keys(engine)
+    SQLModel.metadata.create_all(engine)
+
+    def own_session():
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_session] = own_session
+    late = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    try:
+        client = TestClient(app)
+        _seed(client)
+        body = {"asRead": _as_read(client)}
+        late.execute("BEGIN IMMEDIATE")
+        late.execute("UPDATE recipeingredientlink SET qty = 5 WHERE id = 1")
+        answers: list[int] = []
+        save = threading.Thread(target=lambda: answers.append(client.put("/recipe/1", json=body).status_code))
+        save.start()
+        save.join(timeout=0.5)
+        late.execute("COMMIT")
+        save.join()
+        assert answers == [409]
+    finally:
+        late.close()
         app.dependency_overrides.pop(get_session, None)
         engine.dispose()

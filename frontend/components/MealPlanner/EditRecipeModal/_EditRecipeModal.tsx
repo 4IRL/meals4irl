@@ -13,7 +13,7 @@ import ColorPicker from '@/components/shared/ColorPicker';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { undefinedRecipeKindColor } from '@/assets/constants';
 import { useVisibleViewport } from '@/hooks/useVisibleViewport';
-import { hasNews, readAgain, RecipeEdit, startRecipeEdit, toRecipeSave } from '@/lib/recipeEdit';
+import { hasArrived, hasNews, readAgain, RecipeEdit, startRecipeEdit, toAsRead, toRecipeSave } from '@/lib/recipeEdit';
 import { editedLineName, isLineChanged, LineEdit, lineError, removeLine } from '@/lib/recipeLineEdit';
 
 import IngredientLines from './IngredientLines';
@@ -36,6 +36,7 @@ const refusalText = ({ message }: APIError): string => (/^[[{]|^HTTP error/.test
 const UNKNOWN_SAVE_ERROR = 'The last save got no answer, so it may be stored or not. '
     + 'Press Save to check first; until then nothing more is sent.';
 const NOT_ALL_SAVED_ERROR = 'Your changes are not all saved. They are still here; save again.';
+const MAY_ARRIVE_ERROR = 'What you see is stored, but an earlier save got no answer and may still arrive. Save again to make sure.';
 const CHANGED_SINCE_ERROR = 'Check the changes, then save again.';
 
 const focusLater = (id: string) => setTimeout(() => {
@@ -59,8 +60,11 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     // The control that opened the question, to return to when it is taken back.
     const askedFromRef = useRef<Element | null>(null);
     const savingRef = useRef(false);
-    // The last save that got no answer, as it was sent. While it is set nothing more may be sent.
-    const unansweredRef = useRef<RecipeEdit | null>(null);
+    // The saves that got no answer and were not found stored, as they were sent: one may still arrive.
+    const unansweredRef = useRef<RecipeEdit[]>([]);
+    // The recipe has not been read since the last of them. Until then nothing more may be sent.
+    const unreadRef = useRef(false);
+    const isInDoubt = () => unreadRef.current || unansweredRef.current.length > 0;
     const titleId = useId();
     const fullScreen = useMediaQuery('(max-width: 639px)');
     const visible = useVisibleViewport();
@@ -86,7 +90,10 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     const read = useCallback(async (): Promise<RecipeEdit> => {
         const latest = await recipesAPI.getRecipe(recipe.id);
         const sent = unansweredRef.current;
-        unansweredRef.current = null;
+        // Of several that could be what is stored, one is; the others may still arrive.
+        const arrived = sent.filter(save => hasArrived(save, latest)).at(-1);
+        unansweredRef.current = sent.filter(save => save !== arrived);
+        unreadRef.current = false;
         return updateEdit(current => readAgain(current, latest, sent));
     }, [recipe.id, updateEdit]);
 
@@ -130,7 +137,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         if (loading) return;
         // MUI keeps Escape from reaching the question's own listener.
         if (asking) takeBack();
-        else if (toRecipeSave(edit) || unansweredRef.current) ask({ kind: 'close' });
+        else if (toRecipeSave(edit) || isInDoubt()) ask({ kind: 'close' });
         else leave();
     };
 
@@ -138,7 +145,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     const leave = () => {
         if (edit.lines) onRecipeSaved(edit.shown);
         onClose();
-        if (unansweredRef.current) recipesAPI.getRecipe(recipe.id).then(onRecipeSaved).catch(() => undefined);
+        if (isInDoubt()) recipesAPI.getRecipe(recipe.id).then(onRecipeSaved).catch(() => undefined);
     };
 
     const removeAsked = (key: number) => {
@@ -164,13 +171,14 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         await fetchRecipes();
     };
 
-    // Reads what a save without an answer left behind. True when there is nothing to send now: all is
-    // stored, the user has to look first, or it is still unknown.
-    const settle = async (): Promise<boolean> => {
+    // Reads what is stored after a save that did not go through, which `failed` puts in words. True when
+    // that settles it: the user has to look first, it is still unknown, or all is stored for good.
+    const settle = async (failed: string): Promise<boolean> => {
         const current = await read().catch(() => null);
-        if (!current) setSaveError(UNKNOWN_SAVE_ERROR);
-        else if (hasNews(current)) setSaveError([...current.notices, CHANGED_SINCE_ERROR].join(' '));
-        else if (!toRecipeSave(current)) await finish(current.shown);
+        if (!current) setSaveError(failed);
+        else if (hasNews(current)) {
+            setSaveError([failed === UNKNOWN_SAVE_ERROR ? '' : failed, ...current.notices, CHANGED_SINCE_ERROR].join(' ').trim());
+        } else if (!toRecipeSave(current) && !isInDoubt()) await finish(current.shown);
         else return false;
         return true;
     };
@@ -178,21 +186,29 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     const save = async (): Promise<void> => {
         // Never beside another read, whose answer could be older than this save.
         await loadedRef.current;
-        if (unansweredRef.current && await settle()) return;
+        if (unreadRef.current && await settle(UNKNOWN_SAVE_ERROR)) return;
+        const body = {
+            ...toRecipeSave(editRef.current),
+            // An earlier save may arrive before this one, so this one only holds for what was read.
+            ...(isInDoubt() && { asRead: toAsRead(editRef.current) }),
+        };
         try {
             // A title another recipe has comes back as a 409 and shows through the catch.
-            await finish(await recipesAPI.updateRecipe(recipe.id, toRecipeSave(editRef.current) ?? {}));
+            await finish(await recipesAPI.updateRecipe(recipe.id, body));
         } catch (error) {
             console.error('Error handling recipe item:', error);
             if (error instanceof APIError && error.status < 500) {
-                setSaveError(refusalText(error));
-                // Show what changed since. Without it, the message still stands.
-                if (error.status === 409 && error.message !== DUPLICATE_TITLE_DETAIL) await read().catch(() => null);
+                const refusal = refusalText(error);
+                const isStale = error.status === 409 && error.message !== DUPLICATE_TITLE_DETAIL;
+                if (!isStale || !await settle(refusal)) setSaveError(refusal);
                 return;
             }
             // No answer, or a server error that may come from the proxy.
-            unansweredRef.current = editRef.current;
-            if (!await settle()) setSaveError(NOT_ALL_SAVED_ERROR);
+            if (toRecipeSave(editRef.current)) unansweredRef.current = [...unansweredRef.current, editRef.current];
+            unreadRef.current = true;
+            if (!await settle(UNKNOWN_SAVE_ERROR)) {
+                setSaveError(toRecipeSave(editRef.current) ? NOT_ALL_SAVED_ERROR : MAY_ARRIVE_ERROR);
+            }
         }
     };
 
@@ -391,7 +407,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                 <p>
                     {askedLine
                         ? `${editedLineName(askedLine)} will be taken out of the recipe when you save.`
-                        : unansweredRef.current
+                        : isInDoubt()
                             ? 'The last save got no answer, so it may be stored or not. Later changes are not saved.'
                             : 'The changes to this recipe have not been saved.'}
                 </p>
