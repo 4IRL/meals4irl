@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { APIError } from '@/api/baseAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import EditRecipeModal from '@/components/MealPlanner/EditRecipeModal/_EditRecipeModal';
@@ -76,7 +77,7 @@ const playRound = async (seed: number): Promise<void> => {
     let unread: Shown | null = null;
     let theirs = new Set<string>();
     const everTheirs = new Set<string>();
-    let answer: 'ok' | 'lost' | 'late' | 'never sent' = 'ok';
+    let answer: 'ok' | 'lost' | 'late' | 'never sent' | 'sent twice' = 'ok';
     // Every save without an answer, with what was read when it was sent; and those still on their way.
     let lost: { sent: Shown; read: Shown; done: boolean }[] = [];
     const late: { body: RecipeUpdate; store: () => Promise<Recipe> }[] = [];
@@ -120,6 +121,13 @@ const playRound = async (seed: number): Promise<void> => {
             const saved = await store();
             lastPutStored = true;
             if (answer === 'ok') return saved;
+            // As a browser does by itself when the connection closes: the page sees the second answer.
+            if (answer === 'sent twice') return store().catch((error: APIError) => {
+                unread = saving.sent;
+                lost.push(saving);
+                everLost = true;
+                throw error;
+            });
         }
         unread = saving.sent;
         lost.push(saving);
@@ -248,6 +256,12 @@ const playRound = async (seed: number): Promise<void> => {
         check(now.title === (fields.title ? before.title : untouchedBefore.title), `the title is stored as "${now.title}"`);
         check(now.kind === (fields.kind ? before.kind : untouchedBefore.kind), 'the wrong kind is stored');
         check(given !== null && JSON.stringify(stateOf(given)) === JSON.stringify(now), 'the open recipe is not shown as stored');
+        // It was called saved, so nothing that arrives now may change it.
+        for (const { store } of late) {
+            await store().catch(() => undefined);
+            const after = await stored();
+            check(JSON.stringify(after) === JSON.stringify(now), `a late save arrived after closing and stored ${JSON.stringify(after)}`);
+        }
     };
 
     const cancel = async () => {
@@ -351,14 +365,14 @@ const playRound = async (seed: number): Promise<void> => {
 
     await settle();
     for (let step = 0; step < 14 && !closed; step += 1) {
-        if (late.length > 0 && chance(0.4)) {
+        if (late.length > 0 && chance(0.25)) {
             await late.shift()!.store().catch(() => undefined);
             log.push(`a late save arrives -> ${JSON.stringify(await stored())}`);
         }
-        if (lost.length > 0 && chance(0.4)) {
+        if (lost.length > 0 && chance(0.5)) {
             // Take back what a save without an answer changed and save again: where most can go wrong.
             await edit(true);
-            if (late.length > 0 && chance(0.6)) await late.shift()!.store().catch(() => undefined);
+            if (late.length > 0 && chance(0.4)) await late.shift()!.store().catch(() => undefined);
             answer = 'ok';
             online = true;
             await save();
@@ -369,7 +383,7 @@ const playRound = async (seed: number): Promise<void> => {
         else if (roll < 0.6) await otherDevice();
         else if (roll < 0.65) await cancel();
         else {
-            answer = pick(['ok', 'lost', 'late', 'late', 'never sent']);
+            answer = pick(['ok', 'lost', 'late', 'late', 'late', 'never sent', 'sent twice']);
             online = chance(0.6);
             await save();
         }

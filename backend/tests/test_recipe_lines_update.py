@@ -17,6 +17,7 @@ from models.ingredient import Ingredient
 from models.recipe import RecipeLineBase, RecipeLineUpdate
 from models.recipe_ingredient import RecipeIngredientLink
 from services.recipe_lines import save_lines
+from services.spent_saves import MAX_SPENT_SAVES, _spent, is_spent, spend
 
 FLOUR, SALT, OIL, BUTTER = 1, 2, 3, 4
 Line = dict[str, Any]
@@ -434,6 +435,63 @@ def test_a_save_as_read_is_refused_after_any_change(bread, theirs):
 
 def test_an_explicit_null_as_read_is_not_a_way_around_the_check(bread):
     assert bread.put("/recipe/1", json={"title": "X", "asRead": None}).status_code == 422
+
+
+A_SAVE, ANOTHER_SAVE = "a" * 32, "b" * 32
+
+
+@pytest.fixture(name="spent", autouse=True)
+def spent_fixture():
+    _spent.clear()
+    return _spent
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_withdrawn_save_that_arrives_later_is_not_applied(bread, refused):
+    base = _shown(bread)
+    # The next save withdraws it, also when that save is itself refused.
+    read = {**_as_read(bread), "title": "Other"} if refused else _as_read(bread)
+    response = bread.put("/recipe/1", json={"saveId": ANOTHER_SAVE, "withdraws": [A_SAVE], "asRead": read})
+    assert response.status_code == (409 if refused else 200)
+    before = _recipe(bread)
+    late = [{**base[0], "qty": 5}, *base[1:], {"newIngredient": {"name": "egg"}}]
+    response = _save(bread, late, base, saveId=A_SAVE, title="Late", abbreviation="L")
+    _assert_refused(bread, before, response, 503, "already received or given up")
+    assert "egg" not in [ingredient["name"] for ingredient in bread.get("/ingredients/").json()]
+
+
+def test_a_save_sent_again_is_applied_once(bread):
+    base = _shown(bread)
+    # Another device removes the last line, so the new one gets its id.
+    assert _save(bread, base[:2], base).status_code == 200
+    wanted = [*base, {"ingredient_id": BUTTER, "qty": 1, "unit": "g"}]
+    assert _save(bread, wanted, base, saveId=A_SAVE).status_code == 200
+    before = _recipe(bread)
+    assert len(before["recipeIngredients"]) == 3
+    _assert_refused(bread, before, _save(bread, wanted, base, saveId=A_SAVE), 503, "already received")
+
+
+def test_spent_saves_are_bounded_oldest_first(spent):
+    spend(f"{number:032x}" for number in range(MAX_SPENT_SAVES + 1))
+    assert len(spent) == MAX_SPENT_SAVES
+    assert not is_spent(f"{0:032x}")
+    assert is_spent(f"{1:032x}")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"saveId": "a"},
+        {"saveId": "A" * 32},
+        {"saveId": "a" * 32 + "\n"},
+        {"withdraws": ["a" * 33]},
+        {"withdraws": ["a" * 32] * 201},
+        {"withdraws": None},
+    ],
+)
+def test_malformed_save_ids_are_rejected(bread, body, spent):
+    _assert_refused(bread, _recipe(bread), bread.put("/recipe/1", json={"title": "X", **body}), 422, "")
+    assert not spent
 
 
 def test_a_line_of_another_recipe_is_refused_on_both_sides(bread):

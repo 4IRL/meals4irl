@@ -1,7 +1,8 @@
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
-from pydantic import ValidationInfo, field_validator, model_validator
+from annotated_types import Len
+from pydantic import StringConstraints, ValidationInfo, field_validator, model_validator
 from sqlmodel import Relationship, Field, SQLModel
 
 from .ingredient import IngredientPublic
@@ -109,6 +110,10 @@ class RecipeLineUpdate(SQLModel):
         return self
 
 
+# Made by the client, new for every save it sends.
+SaveId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+
+
 class RecipeAsRead(SQLModel):
     """What `PUT /recipe/{id}` can change, exactly as the client last read it, lines in order."""
 
@@ -126,6 +131,8 @@ class RecipeUpdate(SQLModel):
     (`services/recipe_lines.py`); a line in neither list is left alone, never removed.
 
     With `asRead` the save, even an empty one, succeeds only if the recipe is still stored exactly so.
+    `withdraws` names earlier saves of this client that got no answer: any that arrives later is refused.
+    A `saveId` is applied at most once (`services/spent_saves.py`).
     """
 
     title: str | None = None
@@ -136,6 +143,8 @@ class RecipeUpdate(SQLModel):
     recipeIngredients: list[RecipeLineUpdate] | None = None
     recipeIngredientsBase: list[RecipeLineBase] | None = None
     asRead: RecipeAsRead | None = None
+    saveId: SaveId | None = None
+    withdraws: Annotated[list[SaveId], Len(max_length=200)] = Field(default_factory=list)
 
     # RecipeUpdate subclasses SQLModel directly (not RecipeBase), so PUT payloads
     # need the same abbreviation normalization applied explicitly.

@@ -11,6 +11,7 @@ import type { Ingredient, Recipe, RecipeIngredient } from '@/types/MealPlanTypes
 vi.mock('@/api/recipesAPI', () => ({ recipesAPI: { getRecipe: vi.fn(), updateRecipe: vi.fn() } }));
 vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() } }));
 const getRecipe = vi.mocked(recipesAPI.getRecipe);
+const SAVE_ID = expect.stringMatching(/^[0-9a-f]{32}$/);
 const updateRecipe = vi.mocked(recipesAPI.updateRecipe);
 
 const CATALOG: Ingredient[] = ['flour', 'salt', 'oil', 'butter'].map((name, index) => ({ id: index + 1, name }));
@@ -64,7 +65,7 @@ describe('editing lines', () => {
         expect(rowTexts()).toEqual(['2 cup flour', '1x salt', '3 tbsp oil']);
         await type('Recipe Title', 'Loaf');
         await save();
-        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf' });
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf', saveId: SAVE_ID });
     });
 
     it('sends the changed line and the lines as shown, without the title', async () => {
@@ -79,7 +80,7 @@ describe('editing lines', () => {
 
         await save();
         expect(updateRecipe).toHaveBeenCalledTimes(1);
-        expect(Object.keys(updateRecipe.mock.calls[0][1]).sort()).toEqual(['recipeIngredients', 'recipeIngredientsBase']);
+        expect(Object.keys(updateRecipe.mock.calls[0][1]).sort()).toEqual(['recipeIngredients', 'recipeIngredientsBase', 'saveId']);
         expect(sentLines()?.[1]).toEqual({ id: 12, ingredient_id: 2, qty: 1.5, unit: 'tsp', modifiers: 'fine' });
         expect(props.onRecipeSaved).toHaveBeenCalledWith(expect.objectContaining({ title: 'Saved' }));
         expect(props.onClose).toHaveBeenCalled();
@@ -224,7 +225,7 @@ describe('when loading fails', () => {
         await type('Recipe Title', 'Loaf');
         updateRecipe.mockRejectedValueOnce(new APIError('No.', 409));
         await save();
-        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf' });
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf', saveId: SAVE_ID });
         await press('Retry');
         expect(await screen.findByRole('button', { name: '1x salt' })).toBeInTheDocument();
     });
@@ -285,14 +286,15 @@ describe('a save that does not go through', () => {
         expect(await screen.findByText(/^Your changes are not all saved/)).toBeInTheDocument();
     });
 
-    it('a lost answer to a title alone is looked up: saved after all', async () => {
+    it('a lost answer to a title alone is looked up and confirmed: saved after all', async () => {
         await open();
         await type('Recipe Title', 'Loaf');
-        updateRecipe.mockRejectedValueOnce(new Error('network'));
-        getRecipe.mockResolvedValue({ ...BREAD, title: 'Loaf' });
+        const saved = { ...BREAD, title: 'Loaf' };
+        updateRecipe.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(saved);
+        getRecipe.mockResolvedValue(saved);
         await save();
         await waitFor(() => expect(props.onClose).toHaveBeenCalled());
-        expect(props.onRecipeSaved).toHaveBeenCalledWith(expect.objectContaining({ title: 'Loaf' }));
+        expect(props.onRecipeSaved).toHaveBeenCalledWith(saved);
     });
 
     it.each([['loaded', false], ['not loaded', true]])('a lost title answer that cannot be looked up, lines %s', async (_what, noLines) => {
@@ -311,8 +313,10 @@ describe('a save that does not go through', () => {
         getRecipe.mockResolvedValue({ ...BREAD, title: 'Loaf' });
         await save();
         await waitFor(() => expect(props.onClose).toHaveBeenCalled());
-        expect(updateRecipe).toHaveBeenCalledTimes(1);
-        expect(props.onRecipeSaved).toHaveBeenCalledWith(expect.objectContaining({ title: 'Loaf' }));
+        // Nothing left to change; it only makes sure that the lost one cannot arrive any more.
+        expect(updateRecipe.mock.calls[1][1]).toEqual({
+            asRead: expect.objectContaining({ title: 'Loaf' }), saveId: SAVE_ID, withdraws: [updateRecipe.mock.calls[0][1].saveId]
+        });
     });
 
     it('a duplicate title leaves the lines alone', async () => {
@@ -325,15 +329,16 @@ describe('a save that does not go through', () => {
         expect(screen.getByLabelText('Amount')).toHaveValue('4');
     });
 
-    it('a lost answer is looked up: saved after all', async () => {
+    it('a lost answer is looked up, and closing waits for the server to confirm it', async () => {
         await open();
         await editSalt();
-        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        updateRecipe.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce(SAVED);
         getRecipe.mockResolvedValue(SAVED);
         await save();
         await waitFor(() => expect(props.onClose).toHaveBeenCalled());
         expect(props.onRecipeSaved).toHaveBeenCalledWith(SAVED);
-        expect(updateRecipe).toHaveBeenCalledTimes(1);
+        expect(updateRecipe).toHaveBeenCalledTimes(2);
+        expect(updateRecipe.mock.calls[1][1]).not.toHaveProperty('recipeIngredients');
     });
 
     it('a lost answer is looked up: not saved', async () => {
@@ -398,11 +403,13 @@ describe('a save that does not go through', () => {
         // The lost save was not found, so it may still arrive: this one holds only for what was read.
         expect(updateRecipe.mock.calls[1][1]).toEqual({
             title: 'Loaf',
-            asRead: { title: 'Toast', abbreviation: null, recipe_kind_id: 2, recipeIngredients: expect.any(Array) }
+            asRead: { title: 'Toast', abbreviation: null, recipe_kind_id: 2, recipeIngredients: expect.any(Array) },
+            saveId: SAVE_ID,
+            withdraws: [updateRecipe.mock.calls[0][1].saveId]
         });
     });
 
-    it('of two lost saves only one is taken as found, so closing still asks the server', async () => {
+    it('withdraws every lost save, and says what is open when that is lost too', async () => {
         await open();
         await editSalt();
         updateRecipe.mockRejectedValue(new Error('network'));
@@ -410,11 +417,15 @@ describe('a save that does not go through', () => {
         await screen.findByText(/^Your changes are not all saved/);
         getRecipe.mockResolvedValue(SAVED);
         await save();
+        // The second save and the one that should confirm it, both lost.
         expect(await screen.findByText(/^What you see is stored, but an earlier save got no answer/)).toBeInTheDocument();
         expect(props.onClose).not.toHaveBeenCalled();
         updateRecipe.mockResolvedValue(SAVED);
         await save();
-        expect(updateRecipe.mock.calls[2][1]).toEqual({ asRead: expect.anything() });
+        const bodies = updateRecipe.mock.calls.map(([, body]) => body);
+        expect(bodies).toHaveLength(4);
+        expect(bodies[3]).toEqual({ asRead: expect.anything(), saveId: SAVE_ID, withdraws: bodies.slice(0, 3).map(({ saveId }) => saveId) });
+        expect(new Set(bodies.map(({ saveId }) => saveId)).size).toBe(4);
         expect(props.onClose).toHaveBeenCalled();
     });
 
@@ -429,7 +440,9 @@ describe('a save that does not go through', () => {
         updateRecipe.mockRejectedValueOnce(new APIError('Nothing was saved: this recipe was changed since it was last read.', 409));
         getRecipe.mockResolvedValue(SAVED);
         await save();
-        expect(updateRecipe.mock.calls[1][1]).toEqual({ asRead: expect.objectContaining({ title: 'Bread' }) });
+        expect(updateRecipe.mock.calls[1][1]).toEqual({
+            asRead: expect.objectContaining({ title: 'Bread' }), saveId: SAVE_ID, withdraws: [updateRecipe.mock.calls[0][1].saveId]
+        });
         expect(await screen.findByText(/^Nothing was saved: this recipe was changed/)).toBeInTheDocument();
         expect(screen.getByLabelText('Amount')).toHaveValue('1');
         await save();
@@ -463,7 +476,7 @@ describe('a save that does not go through', () => {
         await save();
         expect(updateRecipe).not.toHaveBeenCalled();
         await act(async () => answer(BREAD));
-        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf' });
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf', saveId: SAVE_ID });
     });
 
     it('discarding while it stays unknown shows the recipe as stored', async () => {

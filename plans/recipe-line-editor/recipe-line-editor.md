@@ -18,6 +18,7 @@ The difference between the two is what the user changed, and only that is writte
 | Case | Result |
 |---|---|
 | `asRead` sent and the recipe is not stored exactly so | 409, nothing saved |
+| `saveId` received before, or withdrawn by a later save | 503, not applied |
 | Neither field sent | Lines untouched. One field alone, or `null`: 422 |
 | A line in neither list (added elsewhere since) | Kept, after the line it followed |
 | A line only someone else changed, moved or removed | Their version stays |
@@ -57,22 +58,32 @@ It asks once more than needed where the data cannot tell. Each costs one more pr
 - a line added elsewhere, when a new line of the lost save was removed here and is not found: it may be that
   one, so it is marked before anything closes.
 
-**A lost save the read did not find may still arrive.** Until it is found, every Save goes to the backend,
-also with nothing different, and carries `asRead`: title, abbreviation, kind and lines, in order, as last
-read. `check_as_read` compares them inside the save's transaction, after the write lock, and refuses the save
-(409) if anything differs; the modal then reads again by the same rule. If several lost saves could be what
-is stored, only one is taken as found. The cost: while such a save is out, a change on another device also
-refuses the next Save once, even on a line not touched here.
+**A save without an answer may still arrive, whatever the read found.** So only an answer from the backend
+closes the modal. Every save carries a new `saveId`. Until the backend has answered, the next save also
+carries `withdraws`, the ids of all saves without an answer, and `asRead`: title, abbreviation, kind and
+lines, in order, as last read. When the read finds everything stored, that next save goes out by itself.
+Under the write lock `update_recipe` then does, in this order:
+
+1. It notes the withdrawn ids as spent, also when a later check refuses this save: the client has given the
+   others up either way, and shows their changes on screen.
+2. It answers 503 if this save's own id is spent, and else spends it. So a late save is never applied, and
+   one the browser sends twice (Chromium does when a connection closes) is applied once. It is not a 409,
+   because the first copy may be stored: the modal treats it as no answer and reads the recipe.
+3. `check_as_read` refuses the save (409) if anything differs from what was read. A withdrawn save that
+   arrived just before is noticed there, and the modal reads again by the same rule.
+
+The cost: while such a save is out, a change on another device also refuses the next Save once, even on a
+line not touched here.
+
+The spent ids are in memory only (`backend/services/spent_saves.py`, the newest 10,000). That needs **one
+backend process**, which is how it runs: `docker/Dockerfile` and `npm run dev:api` start one uvicorn without
+workers. A second process would not know the ids withdrawn in the first, and a late save it received would be
+applied. A restart forgets them too; it also ends the requests waiting in the old process, so only a save
+still on the network at that moment could be applied.
 
 Two limits remain:
 
-- **A lost save that arrives after the next Save has succeeded is not stopped.** Its own check covers the
-  lines it changed or removed, as they were shown to it. So it is refused if the next Save left one of them
-  different, but it is stored if they are back as they were (1 g to 5 g lost, back to 1 g, saved, then 5 g
-  arrives). A new line it adds, or its title, abbreviation or kind, is stored whatever the next Save did.
-  Reproduced on the real backend with the write lock held for 4 s. Closing this needs the backend to know
-  that the lost save was given up, for example by an id the next Save withdraws, kept in the memory of the one
-  backend process; not built.
+- Discarding does not withdraw a lost save. The question says that it may be stored or not.
 - If another device removed the lost save's new line before the read, it looks as if the save never arrived,
   and the line is added again as the screen shows.
 

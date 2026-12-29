@@ -148,9 +148,9 @@ test('a save whose answer is lost is stored once', async ({ page }, testInfo) =>
   // The request reaches the backend, the answer does not come back; then the connection stays down.
   let online = false
   await page.route(`**/api/recipe/${recipeId}`, async route => {
+    if (online) return route.continue()
     if (route.request().method() === 'PUT') await route.fetch()
-    if (online) await route.continue()
-    else await route.abort()
+    await route.abort()
   })
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('may be stored or not')

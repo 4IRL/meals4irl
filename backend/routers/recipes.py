@@ -32,6 +32,7 @@ from services.canonical_recipe import render_canonical
 from services.ingest import extract_draft
 from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, load_catalog
 from services.recipe_lines import LineSaveError, check_as_read, remove_lines, save_lines
+from services.spent_saves import is_spent, spend
 
 logger = logging.getLogger("uvicorn")
 
@@ -272,12 +273,18 @@ def update_recipe(
     recipe_data: RecipeUpdate,
 ):
     wanted, base = recipe_data.recipeIngredients, recipe_data.recipeIngredientsBase
-    if wanted is not None or recipe_data.asRead is not None:
-        # Takes SQLite's write lock before anything is read, so two saves of one recipe (a double
-        # tap, two devices) run one after the other and the second sees what the first stored.
-        session.connection().execute(
-            update(Recipe).where(Recipe.id == recipe_id).values(title=Recipe.title)
-        )
+    # Takes SQLite's write lock before anything is read, so two saves of one recipe (a double tap,
+    # two devices) run one after the other and the second sees what the first stored.
+    session.connection().execute(
+        update(Recipe).where(Recipe.id == recipe_id).values(title=Recipe.title)
+    )
+    # Before any check below: also when this save is refused, the client has given up the others.
+    spend(recipe_data.withdraws)
+    if recipe_data.saveId is not None:
+        if is_spent(recipe_data.saveId):
+            # Not a 4xx: that would say nothing was saved, but the first copy may have been.
+            raise HTTPException(status_code=503, detail="This save was already received or given up.")
+        spend([recipe_data.saveId])
     recipe = session.get(Recipe, recipe_id)
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found.")
@@ -287,7 +294,9 @@ def update_recipe(
         apply_update(
             recipe,
             recipe_data,
-            exclude=frozenset({"recipeIngredients", "recipeIngredientsBase", "asRead"}),
+            exclude=frozenset(
+                {"recipeIngredients", "recipeIngredientsBase", "asRead", "saveId", "withdraws"}
+            ),
         )
         session.add(recipe)
         if wanted is not None and base is not None:

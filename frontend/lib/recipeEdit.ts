@@ -68,12 +68,6 @@ export const readAgain = (edit: RecipeEdit, latest: Recipe, sent: RecipeEdit[]):
 };
 
 
-/** Whether `latest` holds all that a save without an answer sent. */
-export const hasArrived = (sent: RecipeEdit, latest: Recipe): boolean => {
-    const found = readAgain(sent, latest, [sent]);
-    return !toRecipeSave(found) && !hasNews(found);
-};
-
 export const toAsRead = ({ shown }: RecipeEdit): RecipeAsRead => ({
     title: shown.title,
     abbreviation: shown.abbreviation ?? null,

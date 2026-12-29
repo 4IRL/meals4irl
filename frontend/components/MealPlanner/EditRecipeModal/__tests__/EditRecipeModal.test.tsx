@@ -13,6 +13,7 @@ import { getCloseButton } from '@/test-utils/modalQueries';
 vi.mock('@/api/recipesAPI', () => ({ recipesAPI: { getRecipe: vi.fn(), updateRecipe: vi.fn() } }));
 vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn() } }));
 
+const SAVE_ID = expect.stringMatching(/^[0-9a-f]{32}$/);
 const updateRecipe = vi.mocked(recipesAPI.updateRecipe);
 
 const RECIPE_KINDS: RecipeKind[] = [{ id: 1, name: 'Fish', color: '#3366ff' }];
@@ -72,7 +73,7 @@ describe('EditRecipeModal', () => {
         await userEvent.click(getSaveButton());
 
         await waitFor(() => expect(fetchRecipes).toHaveBeenCalled());
-        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Cod Bake' });
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Cod Bake', saveId: SAVE_ID });
         expect(onRecipeSaved.mock.calls[0][0]).toBe(saved);
         expect(onClose).toHaveBeenCalled();
     });
@@ -84,7 +85,7 @@ describe('EditRecipeModal', () => {
         await userEvent.clear(getAbbreviationInput());
         await userEvent.click(getSaveButton());
 
-        await waitFor(() => expect(updateRecipe).toHaveBeenCalledWith(5, { abbreviation: '' }));
+        await waitFor(() => expect(updateRecipe).toHaveBeenCalledWith(5, { abbreviation: '', saveId: SAVE_ID }));
     });
 
     // Cancel and the X must carry type="button": inside the <form> they would submit otherwise.

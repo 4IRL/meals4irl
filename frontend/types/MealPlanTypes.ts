@@ -174,6 +174,10 @@ export interface RecipeUpdate {
   recipeIngredientsBase?: RecipeLineBase[];
   // The save succeeds only if the recipe is still stored exactly like this.
   asRead?: RecipeAsRead;
+  // 32 hex digits, new for every save; one that arrives twice is applied once.
+  saveId?: string;
+  // The ids of earlier saves that got no answer: any that arrives later is refused.
+  withdraws?: string[];
 }
 
 // Wire mirror of backend `RecipeAsRead`.

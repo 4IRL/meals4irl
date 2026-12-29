@@ -8,6 +8,8 @@ import type { Ingredient, Recipe, RecipeLineBase, RecipeLineUpdate, RecipeUpdate
 export class FakeRecipeServer {
     recipe: Recipe;
     private readonly catalog: Ingredient[];
+    // Saves received or withdrawn: not applied (again).
+    private readonly spent = new Set<string>();
 
     constructor(recipe: Recipe, catalog: Ingredient[]) {
         this.recipe = recipe;
@@ -18,7 +20,10 @@ export class FakeRecipeServer {
         return structuredClone(this.recipe);
     }
 
-    async put({ recipeIngredients: wanted, recipeIngredientsBase: base, asRead, ...fields }: RecipeUpdate): Promise<Recipe> {
+    async put({ recipeIngredients: wanted, recipeIngredientsBase: base, asRead, saveId, withdraws, ...fields }: RecipeUpdate): Promise<Recipe> {
+        withdraws?.forEach(id => this.spent.add(id));
+        if (saveId && this.spent.has(saveId)) throw new APIError('This save was already received or given up.', 503);
+        if (saveId) this.spent.add(saveId);
         const { title, abbreviation, recipe_kind_id } = this.recipe;
         const now = [title, abbreviation ?? null, recipe_kind_id, this.lines()];
         if (asRead && JSON.stringify(now) !== JSON.stringify(
