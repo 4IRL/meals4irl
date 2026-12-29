@@ -168,7 +168,25 @@ export interface RecipeUpdate {
   abbreviation?: string | null;
   notes?: string | null;
   lastAssigned?: string | null;
+  // The ingredient lines as the user wants them and as they were shown; sent together or not at
+  // all. The backend saves the difference, so lines changed elsewhere in the meantime survive.
+  recipeIngredients?: RecipeLineUpdate[];
+  recipeIngredientsBase?: RecipeLineBase[];
 }
+
+// Wire mirror of backend `RecipeLineBase`: a line as GET /recipe/{id} gave it.
+export interface RecipeLineBase {
+  id: number;
+  ingredient_id: number;
+  qty: number | null;
+  unit: string | null;
+  modifiers: string | null;
+}
+
+// Wire mirror of backend `RecipeLineUpdate`. No `id`: a line to add. An ingredient the catalog
+// lacks travels as `newIngredient` and is created in the same transaction as the line.
+export type RecipeLineUpdate = { id?: number; qty: number | null; unit: string | null; modifiers: string | null }
+  & ({ ingredient_id: number } | { newIngredient: { name: string; qualifiers: string[] } });
 
 interface MealPlanBase {
   date: Date;

@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+    addLine, editLine, isEdited, isLineChanged, LineEdit, lineError, lineText, lineUnits, mergeLatest, moveLine,
+    removeLine, startLineEdit, stepsUsing, toLineSave
+} from '@/lib/recipeLineEdit';
+import type { RecipeIngredient } from '@/types/MealPlanTypes';
+
+const NAMES: Record<number, string> = { 1: 'flour', 2: 'salt', 3: 'oil', 4: 'butter', 5: 'egg' };
+
+// Values as the API sends them: null, not undefined, for what is missing.
+const stored = (
+    id: number, ingredientId: number, qty: number | null = 1, unit: string | null = 'g', modifiers: string | null = null
+) => ({
+    id, order: id, ingredient_id: ingredientId, qty, unit, modifiers, ingredient: { id: ingredientId, name: NAMES[ingredientId] }
+}) as RecipeIngredient;
+
+const LINES = [stored(11, 1, 2, 'cup', 'sifted'), stored(12, 2, 1, 'x'), stored(13, 3, 3, 'tbsp')];
+const butter = { id: 4, name: 'butter', qualifiers: [] };
+const ids = (edit: LineEdit) => edit.lines.map(line => line.stored?.id ?? null);
+const texts = (edit: LineEdit) => edit.lines.map(lineText);
+const withButter = (edit: LineEdit, qty = '1') =>
+    editLine(addLine(edit), edit.nextKey, { ingredient: butter, qty, unit: 'g' });
+
+describe('what a save sends', () => {
+    it('is nothing when nothing changed, also after a change is taken back', () => {
+        const edit = startLineEdit(LINES);
+        expect(toLineSave(edit)).toBeNull();
+        expect(toLineSave(editLine(editLine(edit, 0, { qty: '9' }), 0, { qty: '2' }))).toBeNull();
+        expect(toLineSave(moveLine(moveLine(edit, 0, 1), 0, -1))).toBeNull();
+        expect(toLineSave(editLine(edit, 0, { qty: '4/2' }))).toBeNull();
+    });
+
+    it('is the wanted lines in order and the lines as shown', () => {
+        let edit = editLine(startLineEdit(LINES), 0, { qty: '1 1/2', modifiers: '  ' });
+        edit = removeLine(edit, 2);
+        edit = editLine(addLine(edit), 3, { ingredient: { id: null, name: 'egg', qualifiers: ['large'] }, unit: 'g' });
+        edit = moveLine(edit, 1, -1);
+
+        expect(toLineSave(edit)).toEqual({
+            recipeIngredients: [
+                { id: 12, ingredient_id: 2, qty: 1, unit: 'x', modifiers: null },
+                { id: 11, ingredient_id: 1, qty: 1.5, unit: 'cup', modifiers: null },
+                // No amount, so no unit either.
+                { newIngredient: { name: 'egg', qualifiers: ['large'] }, qty: null, unit: null, modifiers: null },
+            ],
+            recipeIngredientsBase: [
+                { id: 11, ingredient_id: 1, qty: 2, unit: 'cup', modifiers: 'sifted' },
+                { id: 12, ingredient_id: 2, qty: 1, unit: 'x', modifiers: null },
+                { id: 13, ingredient_id: 3, qty: 3, unit: 'tbsp', modifiers: null },
+            ],
+        });
+    });
+
+    it('keeps odd stored values exactly, whatever the form shows', () => {
+        const odd = [stored(1, 1, 1 / 3, 'cup'), stored(2, 2, 0, 'pinch'), stored(3, 3, null, 'g', ' raw '), stored(4, 4, 0.0004, null)];
+        const edit = startLineEdit(odd);
+        expect(edit.lines.map(({ qty }) => qty)).toEqual(['0.333', '0', '', '0.0004']);
+        expect(edit.lines.map(lineError)).toEqual([null, null, null, null]);
+        const saved = toLineSave(editLine(edit, 0, { modifiers: 'x' }))?.recipeIngredients;
+        expect(saved?.map(({ qty, unit, modifiers }) => [qty, unit, modifiers]))
+            .toEqual([[1 / 3, 'cup', 'x'], [0, 'pinch', null], [null, 'g', ' raw '], [0.0004, null, null]]);
+    });
+});
+
+describe('amounts and units', () => {
+    it.each([
+        ['1/2', 'cup', null], ['', '', null], ['', 'cup', null], ['1000000', 'g', null],
+        ['0', 'g', /amount such as/], ['-1', 'g', /amount such as/], ['1/0', 'g', /amount such as/], ['some', 'g', /amount such as/],
+        ['1000001', 'g', /at most 1,000,000/], ['9'.repeat(400), 'g', /amount such as/], ['5', '', /Choose a unit/],
+    ])('checks %s %s', (qty, unit, message) => {
+        const error = lineError(editLine(startLineEdit(LINES), 0, { qty, unit }).lines[0]);
+        if (message) expect(error).toMatch(message);
+        else expect(error).toBeNull();
+    });
+
+    it('offers an old free-text unit on its own line only, and a stored x once', () => {
+        const [plain, count, clove] = startLineEdit([stored(1, 1), stored(2, 2, 1, 'x'), stored(3, 3, 1, 'clove')]).lines;
+        expect(lineUnits(plain)).not.toContain('clove');
+        expect(lineUnits(clove)[0]).toBe('clove');
+        expect(lineUnits(count)).toContain('x');
+        expect(lineUnits(count)).not.toContain('ea');
+        expect(lineUnits({ ...count, unit: 'g' })).toContain('x');
+        expect(lineUnits({ ...clove, stored: null })).toContain('clove');
+    });
+
+    it('needs an ingredient, but a blank new line is no change', () => {
+        const edit = addLine(startLineEdit(LINES));
+        expect(lineError(edit.lines[3])).toMatch('Choose an ingredient');
+        expect(isLineChanged(edit.lines[3])).toBe(false);
+        expect(isEdited(edit)).toBe(false);
+    });
+});
+
+it('moves a line no further than the ends', () => {
+    const edit = startLineEdit(LINES);
+    expect(ids(moveLine(edit, 0, 1))).toEqual([12, 11, 13]);
+    expect(moveLine(edit, 0, -1)).toBe(edit);
+    expect(moveLine(edit, 2, 1)).toBe(edit);
+});
+
+describe('carrying edits over to lines changed elsewhere', () => {
+    const LATEST = [stored(14, 5), stored(11, 1, 9, 'cup'), stored(12, 2, 1, 'x'), stored(13, 3, 3, 'tbsp')];
+
+    it('takes what others did to lines not edited here and keeps the edits', () => {
+        const edit = withButter(editLine(startLineEdit(LINES), 1, { qty: '5' }));
+        const merged = mergeLatest(edit, LATEST);
+        expect(texts(merged)).toEqual(['1 g egg', '9 cup flour', '5x salt', '3 tbsp oil', '1 g butter']);
+        expect(merged.lines.map(({ notice }) => notice)).toEqual([null, null, null, null, null]);
+        expect(merged.base).toBe(LATEST);
+        expect(new Set(merged.lines.map(({ key }) => key)).size).toBe(5);
+        expect(merged.nextKey).toBeGreaterThan(Math.max(...merged.lines.map(({ key }) => key)));
+    });
+
+    it('keeps an order made here, with their new line in it', () => {
+        expect(ids(mergeLatest(moveLine(startLineEdit(LINES), 2, -1), LATEST))).toEqual([14, 11, 13, 12]);
+    });
+
+    it('explains a line changed on both sides, and a second save then replaces theirs', () => {
+        const merged = mergeLatest(editLine(startLineEdit(LINES), 0, { qty: '7' }), LATEST);
+        expect(merged.lines[1].notice).toContain('changed this to “9 cup flour”');
+        const save = toLineSave(merged);
+        expect(save?.recipeIngredients[1]).toMatchObject({ id: 11, qty: 7 });
+        expect(save?.recipeIngredientsBase[1]).toMatchObject({ id: 11, qty: 9 });
+    });
+
+    it('says nothing when both made the same change', () => {
+        const merged = mergeLatest(editLine(startLineEdit(LINES), 0, { qty: '9', modifiers: '' }), LATEST);
+        expect(merged.lines[1].notice).toBeNull();
+        expect(isEdited(merged)).toBe(false);
+    });
+
+    it('drops a line removed elsewhere, unless it was edited here', () => {
+        const latest = LINES.slice(1);
+        expect(ids(mergeLatest(startLineEdit(LINES), latest))).toEqual([12, 13]);
+        const merged = mergeLatest(editLine(startLineEdit(LINES), 0, { qty: '7' }), latest);
+        expect(merged.lines[0]).toMatchObject({ stored: null, qty: '7', notice: expect.stringContaining('adds it back') });
+        expect(toLineSave(merged)?.recipeIngredients[0]).not.toHaveProperty('id');
+    });
+
+    it('keeps a removal, but shows the line again when it was changed elsewhere', () => {
+        const merged = mergeLatest(removeLine(removeLine(startLineEdit(LINES), 0), 1), LATEST);
+        expect(ids(merged)).toEqual([14, 11, 13]);
+        expect(merged.lines[1].notice).toContain('You removed this');
+        expect(toLineSave(merged)?.recipeIngredientsBase).toHaveLength(4);
+    });
+});
+
+describe('a save that got no answer', () => {
+    const sent = removeLine(withButter(editLine(startLineEdit(LINES), 0, { qty: '7' })), 2);
+    const SAVED = [stored(11, 1, 7, 'cup', 'sifted'), stored(12, 2, 1, 'x'), stored(14, 4)];
+
+    it('leaves nothing to save once it turns out to have worked', () => {
+        const merged = mergeLatest(sent, SAVED, sent);
+        expect(isEdited(merged)).toBe(false);
+        expect(ids(merged)).toEqual([11, 12, 14]);
+    });
+
+    it('recognises its new line even if that was edited since, new ingredient included', () => {
+        const key = sent.lines[2].key;
+        const planned = editLine(sent, key, { ingredient: { id: null, name: 'Butter', qualifiers: [] } });
+        const merged = mergeLatest(editLine(planned, key, { qty: '2' }), SAVED, planned);
+        expect(toLineSave(merged)?.recipeIngredients).toHaveLength(3);
+        expect(toLineSave(merged)?.recipeIngredients[2]).toMatchObject({ id: 14, qty: 2 });
+    });
+
+    it('keeps every edit when it did not work', () => {
+        const merged = mergeLatest(sent, LINES, sent);
+        expect(toLineSave(merged)).toEqual(toLineSave(sent));
+        expect(merged.lines.every(({ notice }) => notice === null)).toBe(true);
+    });
+});
+
+it('names the steps that use a line, with their own amounts', () => {
+    const steps = [
+        { order: 0, content: [{ t: 'text' as const, v: 'Preheat.' }] },
+        { order: 1, content: [
+            { t: 'text' as const, v: 'Mix ' }, { t: 'ref' as const, ri_id: 11, qty: 0.5, unit: 'cup' },
+            { t: 'text' as const, v: ' with ' }, { t: 'ref' as const, ri_id: 12 },
+            { t: 'text' as const, v: ' until it comes together' },
+        ] },
+    ];
+    expect(stepsUsing(steps, LINES, 11)).toEqual([
+        { number: 2, words: 'Mix flour with salt until it comes toget…', amounts: ['0.5 cup'] },
+    ]);
+    expect(stepsUsing(steps, LINES, 12)[0].amounts).toEqual([]);
+    expect(stepsUsing(steps, LINES, 13)).toEqual([]);
+});

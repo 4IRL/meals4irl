@@ -5,11 +5,13 @@ import userEvent from '@testing-library/user-event';
 
 import EditRecipeModal from '@/components/MealPlanner/EditRecipeModal/_EditRecipeModal';
 import { Recipe, RecipeKind } from '@/types/MealPlanTypes';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import { APIError } from '@/api/baseAPI';
 import { getCloseButton } from '@/test-utils/modalQueries';
 
-vi.mock('@/api/recipesAPI', () => ({ recipesAPI: { updateRecipe: vi.fn() } }));
+vi.mock('@/api/recipesAPI', () => ({ recipesAPI: { getRecipe: vi.fn(), updateRecipe: vi.fn() } }));
+vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn() } }));
 
 const updateRecipe = vi.mocked(recipesAPI.updateRecipe);
 
@@ -37,6 +39,8 @@ const getSaveButton = () => screen.getByRole('button', { name: 'Save' });
 
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(recipesAPI.getRecipe).mockResolvedValue(RECIPE);
+    vi.mocked(ingredientsAPI.getIngredients).mockResolvedValue([]);
     onClose = vi.fn();
     fetchRecipes = vi.fn();
     onRecipeSaved = vi.fn();
@@ -68,7 +72,7 @@ describe('EditRecipeModal', () => {
         await userEvent.click(getSaveButton());
 
         await waitFor(() => expect(fetchRecipes).toHaveBeenCalled());
-        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Cod Bake', recipe_kind_id: 1, abbreviation: 'BC' });
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Cod Bake' });
         expect(onRecipeSaved.mock.calls[0][0]).toBe(saved);
         expect(onClose).toHaveBeenCalled();
     });
@@ -80,9 +84,7 @@ describe('EditRecipeModal', () => {
         await userEvent.clear(getAbbreviationInput());
         await userEvent.click(getSaveButton());
 
-        await waitFor(() => expect(updateRecipe).toHaveBeenCalledWith(
-            5, { title: 'Baked Cod', recipe_kind_id: 1, abbreviation: '' },
-        ));
+        await waitFor(() => expect(updateRecipe).toHaveBeenCalledWith(5, { abbreviation: '' }));
     });
 
     // Cancel and the X must carry type="button": inside the <form> they would submit otherwise.
