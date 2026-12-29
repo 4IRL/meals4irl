@@ -8,6 +8,7 @@ import SubmitButton from '@/components/shared/SubmitButton';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import { APIError } from '@/api/baseAPI';
+import { iconButtonClasses } from '@/components/shared/buttonStyles';
 import ColorPicker from '@/components/shared/ColorPicker';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { undefinedRecipeKindColor } from '@/assets/constants';
@@ -267,11 +268,11 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                     <button
                         type="button"
                         aria-label="Close"
-                        className="shrink-0 min-h-12 min-w-12 flex items-center justify-center p-2 rounded-full hover:bg-gray-700 disabled:opacity-50"
+                        className={iconButtonClasses}
                         onClick={requestClose}
                         disabled={loading}
                     >
-                        <X size={20} />
+                        <X size={20} aria-hidden="true" />
                     </button>
                 </div>
 

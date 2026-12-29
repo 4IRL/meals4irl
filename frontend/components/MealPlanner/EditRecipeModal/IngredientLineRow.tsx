@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import AmountFields from '@/components/MealPlanner/RecipeLine/AmountFields';
@@ -26,7 +26,7 @@ type IngredientLineRowProps = {
     onRemove: () => void;
 };
 
-const stepText = ({ number, words }: StepUse): string => (words ? `step ${number} (“${words}”)` : `step ${number}`);
+const stepText = ({ number, words }: StepUse): string => (words ? `Step ${number} (“${words}”)` : `Step ${number}`);
 
 // One ingredient line: a row with its move buttons, which opens to edit the line.
 const IngredientLineRow = ({
@@ -70,14 +70,17 @@ const IngredientLineRow = ({
                     id={rowId(line.key)}
                     aria-expanded={open}
                     aria-controls={open ? `${fieldId}-editor` : undefined}
-                    className="flex-1 min-w-0 min-h-12 px-3 py-2 rounded-lg bg-transparent text-left hover:bg-gray-700"
+                    className="flex flex-1 min-w-0 min-h-12 items-center gap-3 px-3 py-2 rounded-lg bg-transparent text-left hover:bg-gray-700"
                     onClick={() => { setPicking(false); setRefused(false); onOpen(!open); }}
                 >
-                    <span className="block">{lineText(line)}</span>
-                    {line.modifiers.trim() && <span className="block truncate text-sm text-gray-400">{line.modifiers}</span>}
-                    {isLineChanged(line) && (
-                        <span className="block text-sm text-indigo-300">{line.stored ? 'Changed' : 'New'}, not saved yet</span>
-                    )}
+                    <Pencil size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
+                    <span className="min-w-0">
+                        <span className="block">{lineText(line)}</span>
+                        {line.modifiers.trim() && <span className="block truncate text-sm text-gray-400">{line.modifiers}</span>}
+                        {isLineChanged(line) && (
+                            <span className="block text-sm text-indigo-300">{line.stored ? 'Changed' : 'New'}, not saved yet</span>
+                        )}
+                    </span>
                 </button>
                 {renderMove(-1)}
                 {renderMove(1)}
@@ -158,7 +161,7 @@ const IngredientLineRow = ({
                     )}
                     {refused && uses.length > 0 && (
                         <p role="alert" className="text-sm text-red-400">
-                            {`${name} can’t be removed while ${uses.map(stepText).join(' and ')} ${uses.length === 1 ? 'uses' : 'use'} it. `
+                            {`${uses.map(stepText).join(' and ')} ${uses.length === 1 ? 'uses' : 'use'} ${name}, so it can’t be removed. `
                                 + 'You can change its ingredient or amount instead.'}
                         </p>
                     )}

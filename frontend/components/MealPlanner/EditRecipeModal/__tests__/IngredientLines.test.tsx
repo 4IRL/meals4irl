@@ -1,0 +1,306 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { APIError } from '@/api/baseAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { recipesAPI } from '@/api/recipesAPI';
+import EditRecipeModal from '@/components/MealPlanner/EditRecipeModal/_EditRecipeModal';
+import type { Ingredient, Recipe, RecipeIngredient } from '@/types/MealPlanTypes';
+
+vi.mock('@/api/recipesAPI', () => ({ recipesAPI: { getRecipe: vi.fn(), updateRecipe: vi.fn() } }));
+vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() } }));
+const getRecipe = vi.mocked(recipesAPI.getRecipe);
+const updateRecipe = vi.mocked(recipesAPI.updateRecipe);
+
+const CATALOG: Ingredient[] = ['flour', 'salt', 'oil', 'butter'].map((name, index) => ({ id: index + 1, name }));
+// Values as the API sends them: null for what is missing.
+const line = (id: number, ingredientId: number, qty: number | null, unit: string | null) => ({
+    id, order: id, ingredient_id: ingredientId, qty, unit, modifiers: null, ingredient: CATALOG[ingredientId - 1]
+}) as unknown as RecipeIngredient;
+const LISTED: Recipe = { id: 5, title: 'Bread', recipe_kind_id: 1, abbreviation: null, lastAssigned: '2026-09-01' };
+const BREAD: Recipe = {
+    ...LISTED,
+    recipeIngredients: [line(11, 1, 2, 'cup'), line(12, 2, 1, 'x'), line(13, 3, 3, 'tbsp')],
+    instructions: [
+        { order: 0, content: [{ t: 'text', v: 'Preheat.' }] },
+        { order: 1, content: [{ t: 'text', v: 'Mix ' }, { t: 'ref', ri_id: 11, qty: 1, unit: 'cup' }, { t: 'text', v: ' in.' }] },
+    ],
+};
+
+const props = { onClose: vi.fn(), fetchRecipes: vi.fn(), onRecipeSaved: vi.fn() };
+const rows = () => within(screen.getByRole('list', { name: 'Ingredients' })).getAllByRole('listitem');
+const rowTexts = () => rows().map(row => row.querySelector('button')?.textContent);
+const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const save = () => press('Save');
+const type = async (label: string | RegExp, text: string) => {
+    await userEvent.clear(screen.getByLabelText(label));
+    if (text) await userEvent.type(screen.getByLabelText(label), text);
+};
+const sentLines = (call = 0) => updateRecipe.mock.calls[call][1].recipeIngredients;
+
+const open = async (recipe: Recipe = LISTED) => {
+    render(<EditRecipeModal recipe={recipe} recipeKinds={[{ id: 1, name: 'Baking', color: '#3366ff' }]} {...props} />);
+    await screen.findByRole('button', { name: 'Add ingredient' });
+};
+const addButter = async () => {
+    await press('Add ingredient');
+    await userEvent.click(screen.getByLabelText('Pick an ingredient'));
+    await userEvent.click(await screen.findByRole('option', { name: 'butter' }));
+};
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    getRecipe.mockReset().mockResolvedValue(BREAD);
+    updateRecipe.mockReset().mockResolvedValue({ ...BREAD, title: 'Saved' });
+    vi.mocked(ingredientsAPI.getIngredients).mockReset().mockResolvedValue(CATALOG);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('editing lines', () => {
+    it('loads the lines itself and sends none when only the title changed', async () => {
+        await open();
+        expect(rowTexts()).toEqual(['2 cup flour', '1x salt', '3 tbsp oil']);
+        await type('Recipe Title', 'Loaf');
+        await save();
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf' });
+    });
+
+    it('sends the changed line and the lines as shown, without the title', async () => {
+        await open();
+        await press('1x salt');
+        await type('Amount', '1 1/2');
+        await userEvent.selectOptions(screen.getByLabelText('Unit'), 'tsp');
+        await type(/Prep note/, 'fine{Enter}');
+        expect(screen.queryByLabelText('Amount')).not.toBeInTheDocument();
+        expect(updateRecipe).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: /^1 1\/2 tsp salt/ })).toHaveFocus();
+
+        await save();
+        expect(updateRecipe).toHaveBeenCalledTimes(1);
+        expect(Object.keys(updateRecipe.mock.calls[0][1]).sort()).toEqual(['recipeIngredients', 'recipeIngredientsBase']);
+        expect(sentLines()?.[1]).toEqual({ id: 12, ingredient_id: 2, qty: 1.5, unit: 'tsp', modifiers: 'fine' });
+        expect(props.onRecipeSaved).toHaveBeenCalledWith(expect.objectContaining({ title: 'Saved' }));
+        expect(props.onClose).toHaveBeenCalled();
+    });
+
+    it('changes the ingredient of a line in place', async () => {
+        await open();
+        await press('2 cup flour');
+        await press('Change the ingredient flour');
+        await userEvent.click(screen.getByLabelText('Pick an ingredient'));
+        await userEvent.click(await screen.findByRole('option', { name: 'butter' }));
+        expect(screen.getByLabelText('Amount')).toHaveFocus();
+        await save();
+        expect(sentLines()?.[0]).toEqual({ id: 11, ingredient_id: 4, qty: 2, unit: 'cup', modifiers: null });
+    });
+
+    it('adds a line, and plans a new ingredient named as typed without creating it', async () => {
+        await open();
+        await press('Add ingredient');
+        expect(screen.getByLabelText('Pick an ingredient')).toHaveFocus();
+        await userEvent.type(screen.getByLabelText('Pick an ingredient'), 'egg');
+        await press('Create new ingredient');
+        expect(screen.getByLabelText('New ingredient name')).toHaveValue('egg');
+        await userEvent.keyboard('{Enter}');
+        expect(updateRecipe).not.toHaveBeenCalled();
+        await press('Use new ingredient');
+        await userEvent.type(screen.getByLabelText('Amount'), '2');
+        await userEvent.selectOptions(screen.getByLabelText('Unit'), 'ea');
+        await save();
+        expect(sentLines()?.[3]).toEqual({ newIngredient: { name: 'egg', qualifiers: [] }, qty: 2, unit: 'ea', modifiers: null });
+        expect(ingredientsAPI.createIngredient).not.toHaveBeenCalled();
+    });
+
+    it('moves a line by button, keeping focus and saying where it is', async () => {
+        await open();
+        const down = () => screen.getByRole('button', { name: 'Move flour down' });
+        await userEvent.click(down());
+        expect(down()).toHaveFocus();
+        await userEvent.keyboard('{Enter}');
+        expect(rowTexts()).toEqual(['1x salt', '3 tbsp oil', '2 cup flour']);
+        expect(screen.getByRole('status')).toHaveTextContent('flour is now 3 of 3.');
+        expect(down()).toHaveFocus();
+        expect(down()).toHaveAttribute('aria-disabled', 'true');
+        await userEvent.keyboard('{Enter}');
+        expect(rowTexts()[2]).toBe('2 cup flour');
+        await save();
+        expect(sentLines()?.map(sent => sent.id)).toEqual([12, 13, 11]);
+    });
+
+    it('removes a line after asking', async () => {
+        await open();
+        await press('1x salt');
+        await press('Remove salt');
+        await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+        expect(rowTexts()).toEqual(['2 cup flour', '3 tbsp oil']);
+        await waitFor(() => expect(screen.getByRole('button', { name: '3 tbsp oil' })).toHaveFocus());
+        await save();
+        expect(sentLines()?.map(sent => sent.id)).toEqual([11, 13]);
+        expect(updateRecipe.mock.calls[0][1].recipeIngredientsBase).toHaveLength(3);
+    });
+
+    it('refuses to remove a line a step uses, naming the step', async () => {
+        await open();
+        await press('2 cup flour');
+        expect(screen.getByText(/step 2 keeps its own 1 cup/)).toBeInTheDocument();
+        await press('Remove flour');
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent('Step 2 (“Mix flour in.”) uses flour, so it can’t be removed.');
+        expect(rows()).toHaveLength(3);
+    });
+
+    it('opens the line that is wrong instead of saving', async () => {
+        await open();
+        await press('1x salt');
+        await type('Amount', '0');
+        await press('Done');
+        await save();
+        expect(updateRecipe).not.toHaveBeenCalled();
+        expect(screen.getByLabelText('Amount')).toBeInvalid();
+        expect(screen.getByText(/^Check salt:/)).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByRole('button', { name: /^0x salt/ })).toHaveFocus());
+    });
+});
+
+describe('closing', () => {
+    it('asks before dropping changes, also on Escape, and Escape only closes the question', async () => {
+        await open();
+        await press('Move salt up');
+        await userEvent.keyboard('{Escape}');
+        expect(screen.getByRole('alertdialog', { name: 'Discard your changes?' })).toBeInTheDocument();
+        await userEvent.keyboard('{Escape}');
+        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        expect(rowTexts()[0]).toBe('1x salt');
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Move salt up' })).toHaveFocus());
+        expect(props.onClose).not.toHaveBeenCalled();
+
+        await press('Cancel');
+        await press('Discard');
+        expect(props.onClose).toHaveBeenCalledTimes(1);
+        expect(updateRecipe).not.toHaveBeenCalled();
+    });
+
+    it('does not ask for a blank new line or a change taken back', async () => {
+        await open();
+        await press('Add ingredient');
+        await press('Move salt up');
+        await press('Move salt down');
+        await press('Cancel');
+        expect(props.onClose).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('when loading fails', () => {
+    it('offers Retry, and a title saved meanwhile sends no lines', async () => {
+        getRecipe.mockRejectedValueOnce(new Error('offline'));
+        render(<EditRecipeModal recipe={LISTED} recipeKinds={[]} {...props} />);
+        expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the ingredients.');
+        await type('Recipe Title', 'Loaf');
+        updateRecipe.mockRejectedValueOnce(new APIError('No.', 409));
+        await save();
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf' });
+        await press('Retry');
+        expect(await screen.findByRole('button', { name: '1x salt' })).toBeInTheDocument();
+    });
+});
+
+describe('a save that does not go through', () => {
+    const editSalt = async () => {
+        await press('1x salt');
+        await type('Amount', '4');
+    };
+    const SAVED = { ...BREAD, recipeIngredients: [line(11, 1, 2, 'cup'), line(12, 2, 4, 'x'), line(13, 3, 3, 'tbsp')] };
+
+    it('sends one request for two taps', async () => {
+        updateRecipe.mockReturnValue(new Promise(() => {}));
+        await open();
+        await editSalt();
+        const form = screen.getByRole('button', { name: 'Save' }).closest('form');
+        act(() => { fireEvent.submit(form!); fireEvent.submit(form!); });
+        expect(updateRecipe).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Amount')).toBeDisabled();
+        await userEvent.keyboard('{Escape}');
+        expect(props.onClose).not.toHaveBeenCalled();
+    });
+
+    it('a refusal keeps the edits and shows what another device changed', async () => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValueOnce(new APIError('Nothing was saved: salt was changed on another device.', 409));
+        getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [line(12, 2, 9, 'x'), line(11, 1, 5, 'cup')] });
+        await save();
+        expect(await screen.findByText(/Nothing was saved/)).toBeInTheDocument();
+        expect(rowTexts()).toEqual([expect.stringMatching(/^4x salt/), '5 cup flour']);
+        expect(screen.getByText(/changed this to “9x salt”/)).toBeInTheDocument();
+        await save();
+        expect(sentLines(1)?.[0]).toMatchObject({ id: 12, qty: 4 });
+        expect(updateRecipe.mock.calls[1][1].recipeIngredientsBase?.[0]).toMatchObject({ id: 12, qty: 9 });
+        expect(props.onClose).toHaveBeenCalled();
+    });
+
+    it('a duplicate title leaves the lines alone', async () => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValueOnce(new APIError('Recipe already exists.', 409));
+        await save();
+        expect(await screen.findByText('Recipe already exists.')).toBeInTheDocument();
+        expect(getRecipe).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Amount')).toHaveValue('4');
+    });
+
+    it('a lost answer is looked up: saved after all', async () => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockResolvedValue(SAVED);
+        await save();
+        await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+        expect(props.onRecipeSaved).toHaveBeenCalledWith(SAVED);
+        expect(updateRecipe).toHaveBeenCalledTimes(1);
+    });
+
+    it('a lost answer is looked up: not saved', async () => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValueOnce(new APIError('Bad gateway', 502));
+        await save();
+        expect(await screen.findByText(/Could not save the recipe. Your changes are still here/)).toBeInTheDocument();
+        expect(screen.getByLabelText('Amount')).toHaveValue('4');
+    });
+
+    it('while it stays unknown, Save checks first and adds nothing twice', async () => {
+        await open();
+        await addButter();
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockRejectedValue(new Error('network'));
+        await save();
+        expect(await screen.findByText(/may already be saved/)).toBeInTheDocument();
+        await save();
+        expect(updateRecipe).toHaveBeenCalledTimes(1);
+
+        // Back online: the first save did work, and the new line was edited since.
+        getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [...BREAD.recipeIngredients!, line(14, 4, null, null)] });
+        await type('Amount', '3');
+        await userEvent.selectOptions(screen.getByLabelText('Unit'), 'g');
+        await save();
+        expect(updateRecipe).toHaveBeenCalledTimes(2);
+        expect(sentLines(1)).toHaveLength(4);
+        expect(sentLines(1)?.[3]).toMatchObject({ id: 14, qty: 3, unit: 'g' });
+    });
+
+    it('discarding while it stays unknown shows the recipe as stored', async () => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockRejectedValueOnce(new Error('network'));
+        await save();
+        await screen.findByText(/may already be saved/);
+        getRecipe.mockResolvedValue(SAVED);
+        await press('Cancel');
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('these changes may already be saved');
+        await press('Discard');
+        await waitFor(() => expect(props.onRecipeSaved).toHaveBeenCalledWith(SAVED));
+    });
+});
