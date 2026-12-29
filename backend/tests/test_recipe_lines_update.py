@@ -232,12 +232,12 @@ def test_sending_a_save_twice_changes_nothing_the_second_time(bread, session):
 
 def test_two_people_changing_different_lines_both_keep_their_change(bread):
     base = _shown(bread)
-    assert _save(bread, [{**base[0], "qty": 9}, {"ingredient_id": BUTTER}, *base[1:]], base).status_code == 200
+    assert _save(bread, [{"ingredient_id": BUTTER}, {**base[0], "qty": 9}, *base[1:]], base).status_code == 200
     # The second one still has the old lines, and moves one, changes one and adds one.
     wanted = [base[1], base[0], {**base[2], "qty": 8}, {"ingredient_id": SALT, "qty": 7, "unit": "g"}]
     assert _save(bread, wanted, base).status_code == 200
     assert [(line["ingredient_id"], line["qty"]) for line in _shown(bread)] == [
-        (SALT, 1), (FLOUR, 9), (BUTTER, None), (OIL, 8), (SALT, 7),
+        (BUTTER, None), (SALT, 1), (FLOUR, 9), (OIL, 8), (SALT, 7),
     ]
 
 

@@ -1,6 +1,7 @@
 import { useId } from 'react';
 
 import { undefinedRecipeKindColor } from '@/assets/constants';
+import { secondaryButtonClasses } from '@/components/shared/buttonStyles';
 import ColorPicker from '@/components/shared/ColorPicker';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { foldedNotes, KIND_ANCHOR, ReviewState, TITLE_ANCHOR } from '@/lib/recipeDraft';
@@ -9,7 +10,7 @@ import type { Ingredient, RecipeKind } from '@/types/MealPlanTypes';
 import FlagNotice from './FlagNotice';
 import ReviewLineCard from './ReviewLineCard';
 import ReviewStepCard from './ReviewStepCard';
-import { cardClasses, secondaryButtonClasses } from './reviewStyles';
+import { cardClasses } from './reviewStyles';
 import type { UpdateReview } from './_ImportRecipe';
 
 type RecipeReviewProps = {

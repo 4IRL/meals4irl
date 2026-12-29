@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { X } from 'lucide-react';
 
+import { iconButtonClasses, secondaryButtonClasses } from '@/components/shared/buttonStyles';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { unitLabel } from '@/lib/format';
 import {
@@ -23,7 +24,7 @@ import {
 
 import ConfirmToggle from './ConfirmToggle';
 import FlagNotice from './FlagNotice';
-import { cardClasses, iconButtonClasses, openItemClasses, secondaryButtonClasses, settledItemClasses } from './reviewStyles';
+import { cardClasses, openItemClasses, settledItemClasses } from './reviewStyles';
 import type { UpdateReview } from './_ImportRecipe';
 
 // The amount one step uses of one ingredient, always in the ingredient line's own unit.

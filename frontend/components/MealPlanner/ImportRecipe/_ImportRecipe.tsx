@@ -7,6 +7,7 @@ import { X } from 'lucide-react';
 import { APIError } from '@/api/baseAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
+import { iconButtonClasses, primaryButtonClasses, secondaryButtonClasses } from '@/components/shared/buttonStyles';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import {
@@ -26,7 +27,6 @@ import {
 import type { Ingredient, Recipe, RecipeKind } from '@/types/MealPlanTypes';
 
 import RecipeReview from './RecipeReview';
-import { iconButtonClasses, primaryButtonClasses, secondaryButtonClasses } from './reviewStyles';
 
 export type UpdateReview = (change: (state: ReviewState) => ReviewState) => void;
 

@@ -600,7 +600,7 @@ export const confirmFlag = (state: ReviewState, flagKey: number, confirmed: bool
 
 // --- What is left to do ----------------------------------------------------------
 
-export const lineAmountError = (line: ReviewLine): string | null => {
+export const lineAmountError = (line: { qty: string; unit: string }): string | null => {
     const qty = parseAmount(line.qty);
     if (qty === null) return null;
     if (Number.isNaN(qty)) return 'Enter an amount such as 1.5 or 1 1/2, or leave it empty.';
