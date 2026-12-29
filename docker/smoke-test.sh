@@ -118,7 +118,7 @@ pass "data survives a new container"
 
 compose exec -T api python -m scripts.copy_database /data/M4I.db /data/M4I.db.bak --replace >/dev/null
 compose stop api >/dev/null 2>&1
-for script in migrate_unit_strings rebuild_product_table rebuild_pantryitem_table rebuild_recipe_mealplan_tables; do
+for script in migrate_unit_strings rebuild_product_table rebuild_pantryitem_table rebuild_recipe_mealplan_tables clean_stacked_meal_slots; do
 	compose run --rm --no-deps api python -m "scripts.$script" >"$WORK/script.txt" 2>&1 || fail "$script: $(cat "$WORK/script.txt")"
 done
 pass "the migration scripts act on the deployed database"

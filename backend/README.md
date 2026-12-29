@@ -27,6 +27,8 @@ Schema changes are additive (new tables) or go through a table-rebuild script. W
 
 `scripts/rebuild_pantryitem_table.py` (F7) runs the same way (`.venv/bin/python -m scripts.rebuild_pantryitem_table`), with the same fresh-`M4I.db.bak` gate, **before** starting the backend. So does `scripts/rebuild_recipe_mealplan_tables.py` (F29, `.venv/bin/python -m scripts.rebuild_recipe_mealplan_tables`); it conforms the existing data to the new schema and prints what it dropped or merged (stray indexes, triggers and columns are dropped; duplicate recipe titles are merged into the lowest id, with their meal plans repointed and the duplicates' own ingredient links and instructions dropped). On a database that predates F18/F7/F29, run them in order, `-m scripts.migrate_unit_strings` → `-m scripts.rebuild_product_table` → `-m scripts.rebuild_pantryitem_table` → `-m scripts.rebuild_recipe_mealplan_tables`, taking a fresh backup before each one that writes: each checks that `M4I.db.bak` is newer than `M4I.db`. Each is a no-op on an already-migrated database.
 
+`scripts/clean_stacked_meal_slots.py` (F36) is a one-time cleanup of planner slots that hold several meals for one person. `-m scripts.clean_stacked_meal_slots` only lists what it would keep (the newest) and delete; `--delete` does it, and refuses without a fresh `M4I.db.bak` that holds every row it deletes. It never deletes from a slot that mixes a leftover with a fresh meal: it lists the slot, to be cleared or picked again in the app. It runs last, after the rebuilds, with the backend stopped.
+
 ## Tests
 
 All tests live under `backend/tests/`. Run from the `backend/` directory:
