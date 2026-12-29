@@ -248,6 +248,26 @@ describe('a save that does not go through', () => {
         expect(props.onClose).toHaveBeenCalled();
     });
 
+    it.each([
+        ['field errors', new APIError('[{"type":"missing","loc":["body"]}]', 422)],
+        ['no text', new APIError('HTTP error! status: 400', 400)],
+    ])('says an unexpected refusal in plain words: %s', async (_what, error) => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValueOnce(error);
+        await save();
+        expect(await screen.findByText('The recipe could not be saved. Nothing was changed.')).toBeInTheDocument();
+        expect(screen.getByLabelText('Amount')).toHaveValue('4');
+    });
+
+    it('a server error on a title says no code', async () => {
+        await open();
+        await type('Recipe Title', 'Loaf');
+        updateRecipe.mockRejectedValueOnce(new APIError('HTTP error! status: 500', 500));
+        await save();
+        expect(await screen.findByText('Could not save the recipe.')).toBeInTheDocument();
+    });
+
     it('a duplicate title leaves the lines alone', async () => {
         await open();
         await editSalt();
@@ -286,8 +306,13 @@ describe('a save that does not go through', () => {
         getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [...BREAD.recipeIngredients!.slice(0, 2), line(13, 4, null, null)] });
         await save();
         expect(await screen.findByText(/^This recipe was changed on another device/)).toBeInTheDocument();
-        expect(screen.getByText(/Check that none is missing/)).toBeInTheDocument();
+        expect(screen.getByText(/your “3 tbsp oil” may be missing/)).toBeInTheDocument();
         expect(props.onClose).not.toHaveBeenCalled();
+
+        // Leaving now shows the stored lines in the open recipe, not the old ones.
+        await press('Cancel');
+        expect(props.onClose).toHaveBeenCalled();
+        expect(props.onRecipeSaved).toHaveBeenCalledWith(await getRecipe.mock.results.at(-1)?.value);
     });
 
     it('while it stays unknown, Save checks first and adds nothing twice', async () => {

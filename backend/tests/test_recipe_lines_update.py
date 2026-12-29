@@ -1,5 +1,7 @@
 """PUT /recipe/{id} with ingredient lines (F38): only what the user changed is saved, or nothing."""
 
+import os
+import random
 import threading
 from typing import Any
 
@@ -200,6 +202,73 @@ def test_a_new_line_takes_the_slot_of_a_removed_one_of_the_same_ingredient(bread
     assert _save(bread, [base[0], new, base[2]], base).status_code == 200
     # A fresh id: the removed line's is not handed on.
     assert [line["id"] for line in _shown(bread)] == [1, 4, 3]
+
+
+def test_remove_two_lines_and_add_one_of_the_same_ingredient(bread):
+    base = _shown(bread)
+    assert _save(bread, [*base, {"ingredient_id": BUTTER, "qty": 1, "unit": "g"}], base).status_code == 200
+    base = _shown(bread)
+    new = {"ingredient_id": SALT, "qty": 5, "unit": "g"}
+    response = _save(bread, [base[0], base[3], new], base)
+    assert response.status_code == 200, response.text
+    assert [(line["ingredient_id"], line["qty"]) for line in _shown(bread)] == [(FLOUR, 2), (BUTTER, 1), (SALT, 5)]
+
+
+def test_replace_a_line_above_a_gap(bread, session):
+    # An earlier removal left the numbers 0, 1, 3.
+    session.get(RecipeIngredientLink, 3).order = 3
+    session.commit()
+    base = _shown(bread)
+    response = _save(bread, [base[0], base[2], {"ingredient_id": SALT, "qty": 5, "unit": "g"}], base)
+    assert response.status_code == 200, response.text
+    assert [(line["ingredient_id"], line["qty"]) for line in _shown(bread)] == [(FLOUR, 2), (OIL, 3), (SALT, 5)]
+
+
+# More rounds by hand: RECIPE_LINE_ROUNDS=5000 .venv/bin/pytest tests/test_recipe_lines_update.py -k random
+RANDOM_ROUNDS = int(os.environ.get("RECIPE_LINE_ROUNDS", "200"))
+
+
+def test_random_edits_on_one_device_store_exactly_what_was_asked(client):
+    """Each round applies several edits at once to the recipe the earlier rounds left, gaps included."""
+    rng = random.Random(38)
+    client.post("/recipe_kind", json={"name": "Baking", "color": "#3b82f6"})
+    for name in ("flour", "salt", "oil", "butter"):
+        client.post("/ingredient", json={"name": name})
+    client.post("/recipe", json={"title": "Bread", "recipe_kind_id": 1})
+
+    def new_line() -> Line:
+        # Added at the end, as the modal does; a move can follow. Few values, so equal lines and several of one ingredient are common.
+        return {
+            "ingredient_id": rng.randint(1, 4), "qty": rng.randint(1, 3), "unit": rng.choice(["g", "cup"]),
+            "modifiers": None,
+        }
+
+    for round_number in range(RANDOM_ROUNDS):
+        base = _shown(client)
+        wanted = [dict(line) for line in base]
+        edits = [rng.choice(["add", "change", "move", "remove", "replace"]) for _ in range(rng.randint(1, 5))]
+        for edit in edits:
+            position = rng.randrange(len(wanted)) if wanted else None
+            if edit == "add" and len(wanted) < 8:
+                wanted.append(new_line())
+            elif position is None:
+                continue
+            elif edit == "change":
+                wanted[position].update(new_line())
+            elif edit == "move":
+                wanted.insert(rng.randrange(len(wanted)), wanted.pop(position))
+            elif edit == "remove":
+                wanted.pop(position)
+            elif edit == "replace":
+                wanted.append({**new_line(), "ingredient_id": wanted.pop(position)["ingredient_id"]})
+        context = f"round {round_number}: {edits}\nshown {base}\nwanted {wanted}"
+        response = _save(client, wanted, base)
+        assert response.status_code == 200, f"{response.text}\n{context}"
+        stored = _shown(client)
+        assert [{**line, "id": None} for line in stored] == [{**line, "id": None} for line in wanted], context
+        known = {line["id"] for line in base}
+        for line, asked in zip(stored, wanted):
+            assert line["id"] == asked["id"] if "id" in asked else line["id"] not in known, context
 
 
 def test_changed_ingredient_can_share_an_old_order(bread, session):

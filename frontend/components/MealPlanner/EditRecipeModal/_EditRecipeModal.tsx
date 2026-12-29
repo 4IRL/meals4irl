@@ -32,6 +32,9 @@ type EditRecipeModalProps = {
 // Backend detail of the duplicate-title 409; every other 409 of a save with lines means that they
 // changed on another device.
 const DUPLICATE_TITLE_DETAIL = 'Recipe already exists.';
+const REFUSED_ERROR = 'The recipe could not be saved. Nothing was changed.';
+// The backend's sentence for a refusal, unless it is a list of field errors or has no text of its own.
+const refusalText = ({ message }: APIError): string => (/^[[{]|^HTTP error/.test(message) ? REFUSED_ERROR : message);
 const UNKNOWN_SAVE_ERROR = 'The connection dropped while saving, so your changes may already be saved. '
     + 'Press Save again to check; nothing is saved twice.';
 const NOT_SAVED_ERROR = 'Could not save the recipe. Your changes are still here; try again.';
@@ -65,6 +68,8 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     const savingRef = useRef(false);
     // The lines of the last save whose answer never came: they may be stored.
     const unansweredRef = useRef<LineEdit | null>(null);
+    // The recipe as last read after a save that did not go through.
+    const latestRef = useRef<Recipe | null>(null);
     const titleId = useId();
     const fullScreen = useMediaQuery('(max-width: 639px)');
     const visible = useVisibleViewport();
@@ -128,12 +133,14 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         // MUI keeps Escape from reaching the question's own listener.
         if (asking) takeBack();
         else if (edited) ask({ kind: 'close' });
-        else onClose();
+        else leave();
     };
 
-    const discard = () => {
+    // Closes without saving. The open recipe then shows what is stored, as far as this modal learned it.
+    const leave = () => {
+        if (latestRef.current) onRecipeSaved(latestRef.current);
         onClose();
-        // The unanswered save may have worked: show the recipe as it is stored.
+        // The unanswered save may have worked.
         if (unansweredRef.current) recipesAPI.getRecipe(recipe.id).then(onRecipeSaved).catch(() => undefined);
     };
 
@@ -163,6 +170,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     // Reads the stored recipe and carries the edits over to it.
     const lookAgain = async (current: LinesData, sent: LineEdit | null): Promise<{ latest: Recipe; edit: LineEdit }> => {
         const latest = await recipesAPI.getRecipe(recipe.id);
+        latestRef.current = latest;
         const edit = mergeLatest(current.edit, latest.recipeIngredients ?? [], sent);
         setData({ ...current, edit, steps: latest.instructions ?? [] });
         return { latest, edit };
@@ -193,7 +201,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
             console.error('Error handling recipe item:', error);
             const refused = error instanceof APIError && error.status < 500;
             if (refused || !current || !lines) {
-                setSaveError(error instanceof APIError ? error.message : 'Could not save the recipe.');
+                setSaveError(refused ? refusalText(error) : 'Could not save the recipe.');
                 if (current && lines && refused && error.status === 409 && error.message !== DUPLICATE_TITLE_DETAIL) {
                     // Show what changed elsewhere. Without it, the message still stands.
                     await lookAgain(current, null).catch(() => undefined);
@@ -401,7 +409,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                 title={asking?.kind === 'remove' ? 'Remove ingredient?' : 'Discard your changes?'}
                 confirmLabel={asking?.kind === 'remove' ? 'Remove' : 'Discard'}
                 cancelLabel={asking?.kind === 'remove' ? 'Cancel' : 'Keep editing'}
-                onConfirm={() => { if (asking?.kind === 'remove') removeAsked(asking.key); else discard(); }}
+                onConfirm={() => { if (asking?.kind === 'remove') removeAsked(asking.key); else leave(); }}
                 onCancel={takeBack}
             >
                 <p>

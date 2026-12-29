@@ -220,13 +220,17 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
     const mine = edit.lines.flatMap((line): EditLine[] => {
         if (!line.stored) {
             const found = saved.get(line.key);
-            // Under a shown id it is either this line, or a shown one that another device changed to the
-            // same while the save was lost. Nothing tells them apart, so the user looks before it counts.
-            const unsure = found !== undefined && shown.has(found.id);
+            // Under a shown id it is either this line, or the shown one that another device changed to the
+            // same while the save was lost. Nothing tells them apart, so the user looks before it counts,
+            // unless the shown line was removed here anyway or its own row below speaks for it.
+            const before = found && shown.get(found.id);
+            const row = before && edit.lines.find(({ stored }) => stored?.id === before.id);
             return [{
                 ...line,
                 stored: found ?? null,
-                notice: unsure ? 'This line is stored, but another device may have changed one of yours to it. Check that none is missing.' : null
+                notice: before && row && !isLineChanged(row)
+                    ? `This is stored, but your “${storedText(before)}” may be missing: another device removed it or changed it to this. Add it again if you need it.`
+                    : null
             }];
         }
         const now = current.get(line.stored.id);

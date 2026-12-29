@@ -214,7 +214,8 @@ def _write(
         for line, order in zip(sequence, orders)
         if line.id is not None and (line.order != order or final_ingredient(line) != line.ingredient_id)
     ] + removed
-    free = max([last, len(sequence), *(line.order for line in removed)]) + 1
+    # Out of the way also means above every number given out below: a removed line stays until the end.
+    free = max([*orders, last, *(line.order for line in removed)]) + 1
     for offset, line in enumerate(leaving):
         line.order = free + offset
         session.add(line)

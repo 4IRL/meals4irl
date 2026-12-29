@@ -58,7 +58,7 @@ def _integrity_detail(exc: IntegrityError, fk_detail: str) -> str:
         return fk_detail
     if "UNIQUE constraint failed: recipe.title" in str(exc.orig):
         return "Recipe already exists."
-    return "Recipe violates a database constraint."
+    return "The recipe could not be saved. Nothing was changed."
 
 
 def _get_recipe_line(session: Session, recipe_id: int, line_id: int) -> RecipeIngredientLink:

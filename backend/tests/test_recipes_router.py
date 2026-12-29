@@ -442,7 +442,7 @@ def test_post_recipe_duplicate_ingredient_order_returns_generic_409(client):
     )
 
     assert response.status_code == 409
-    assert response.json() == {"detail": "Recipe violates a database constraint."}
+    assert response.json() == {"detail": "The recipe could not be saved. Nothing was changed."}
     assert client.get("/recipes/").json() == []
 
 
