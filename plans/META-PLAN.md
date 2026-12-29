@@ -97,31 +97,28 @@ fold-back.
 | 2 | **F25** — Ingest source: pasted text (LLM parser) | M | F24; cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
 | 3 | **F53** — Prep-word extraction in the recipe parser | M | — | 5 |
 | 4 | **F51** — Strip tracking params from recipe source URLs | S | F24 | 5 |
-| 5 | **F45** — Mobile layout fixes: Pantry rows + Utilities pane | S | — | 4 |
-| 6 | **F46** — Swipe to edit/delete on touch (Pantry + Utilities) | M | F45 | 4 |
-| 7 | **F47** — Mobile-viewport audit of the remaining screens | M | — | 4 |
-| 8 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
-| 9 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
-| 10 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
-| 11 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
-| 12 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
-| 13 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
-| 14 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
-| 15 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 16 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
-| 17 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
-| 18 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
-| 19 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
-| 20 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 21 | **F22** — Permanent founding user | M | — | 6 |
-| 22 | **F49** — Recipe-panel unit toggle (line + every ref, partial amounts included) | M | soft: F24 | 6 |
-| 23 | **F52** — Pluralize unit words in display | S | — | 6 |
-| 24 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
-| 25 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
-| 26 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
-| 27 | **F48** — Optional Recipe columns for F23's draft-only fields | M | F24 | 5 |
+| 5 | **F34** — Grocery line delete (delayed, with Undo) + qty edit | S | — | 3 |
+| 6 | **F36** — Clear a planned meal + replace-on-swap + stacked-slot cleanup | M | — | 3 |
+| 7 | **F38** — Recipe ingredient-line editor (create + edit) | M | — | 3 |
+| 8 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
+| 9 | **F39** — Recipe instruction editor (create + edit) | M | F38 | 3 |
+| 10 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
+| 11 | **F43** — Distinct default store color (palette, duplicate hint) | S | — | 3 |
+| 12 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 13 | **F35** — Per-user meals in the planner (split slot) | M | soft: F36 | 6 |
+| 14 | **F16** — Household deployment at `meals.milarachi.app` | L | homelab#P2 (rollout step 1: Caddy, poller, backups on milarachi-factory) | 4 |
+| 15 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
+| 16 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16 | 4 |
+| 17 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 18 | **F22** — Permanent founding user | M | — | 6 |
+| 19 | **F49** — Recipe-panel unit toggle (line + every ref, partial amounts included) | M | soft: F24 | 6 |
+| 20 | **F52** — Pluralize unit words in display | S | — | 6 |
+| 21 | **F26** — Ingest source: recipe website URLs | M | F24; soft: F25 | 5 |
+| 22 | **F27** — Ingest source: cooking videos | L | F24; soft: F25 | 5 |
+| 23 | **F28** — Ingest source: photos / screenshots | M | F24; soft: F25 | 5 |
+| 24 | **F48** — Optional Recipe columns for F23's draft-only fields | M | F24 | 5 |
 
-**Effort tally (remaining).** 51 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
+**Effort tally (remaining).** 46 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived
 from the feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step,
@@ -162,9 +159,6 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 - [ ] **F41** (added 2026-12-10): Grocery generation uses substitutes.
 - [ ] **F42** (added 2026-12-10): Capture the need to add login. Likely we can implement a similar Cloudflare methodology as `chores4irl`, serving only to authorized users.
 - [ ] **F43** (added 2026-12-13): default selected color should update to one that does not match an already-existing store color after the user adds a store. No two stores should have the same color unless the user explicitly re-assigns it to the same color.
-- [ ] **F45** (added 2026-12-13): the mobile UI needs cleaning up; Pantry buttons overlap or kick text to separate lines. Buttons overlap text on Utilities pane.
-- [ ] **F46** (added 2026-12-13): On mobile and kiosk, edit and delete behaviors should emulate swipes seen in `chores4irl`, rather than buttons that take up precious real estate.
-- [ ] **F47** (added 2026-12-13): Mobile-viewport audit of the remaining screens (Meals planner, Groceries, scan flow, modals) with F44's harness.
 - [ ] **F48** (added 2026-12-14): Optional Recipe columns for the F23 draft-only fields (recipeYield, times, multiple sources, ingredient/instruction groups, qtyMax/qtyText), chosen from docs/recipe-format.md's candidate-columns section and added through a table-rebuild script; until then F24 folds them into notes.
 - [ ] **F49** (added 2026-12-14): Recipe-panel unit toggle while cooking: switching a line's unit (density-backed) changes it on the line and on every instruction ref across the recipe, including partial-amount refs (5 tsp line → 5/3 tbsp; its 0.5 tsp ref → 1/6 tbsp); one unit stays authoritative.
 - [ ] **F51** (added 2026-12-14): Strip tracking query params (YouTube si=, utm_*) from recipe source URLs at ingest, and have review ask the user to confirm the stripped link still reaches the recipe/video; urls4irl has prior art.
@@ -204,9 +198,6 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
 | **F43 — Distinct default store color** | pending | `feature/store-color-default` | — |
-| **F45 — Mobile layout fixes (Pantry + Utilities)** | in-review | `claude/project-thread-l2060r` | [#78](https://github.com/4IRL/meals4irl/pull/78) |
-| **F46 — Swipe to edit/delete on touch** | in-review | `claude/project-thread-0t3elo` | [#79](https://github.com/4IRL/meals4irl/pull/79) |
-| **F47 — Mobile-viewport audit** | pending | `feature/mobile-audit` | — |
 | **F48 — Optional Recipe columns (draft-only fields)** | pending | `feature/recipe-draft-columns` | — |
 | **F49 — Recipe-panel unit toggle** | pending | `feature/recipe-unit-toggle` | — |
 | **F51 — Strip tracking params from source URLs** | pending | `feature/source-url-cleanup` | — |
@@ -226,7 +217,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #76 / `d6dbf67`)
+## Baseline: the codebase as it exists today (`main` at #80 / `135103d`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -294,6 +285,17 @@ sufficient, reset}`. CORS allows only the four
 `localhost` origins (invariant 10).
 
 **Key modules / UI.**
+- App shell: one dark theme whatever the device prefers. `frontend/index.css`'s element rules sit
+  in `@layer base`, so utility classes win; a button with no `bg-*` class is near-black. The
+  shell is `h-dvh`; below Tailwind's `lg` (1024 px) the navigation bar is at the bottom and the
+  planner and Groceries tabs scroll as a whole, from there up only their lists do. Buttons are at
+  least 48×48 px (`min-h-12 min-w-12`), and names in list rows wrap instead of truncating.
+- `frontend/components/shared/SwipeableRow.tsx`: a list row whose edit and remove actions sit
+  behind a swipe on a touch device (`hooks/useIsTouchDevice.ts`, `(pointer: coarse)`) and in a
+  "⋮" menu (`RowActionsMenu.tsx`) with a mouse; buttons shown on focus cover the keyboard. The
+  iPhone style reveals buttons to tap; in the Android style the swipe itself acts, so a `remove`
+  action must ask first. The style is picked in Utilities (`SwipeStyleSetting.tsx`) and saved per
+  device in `localStorage` (`m4i.swipeStyle`, `hooks/useSwipeStyle.ts`).
 - `frontend/components/M4I.tsx`: tab shell (Meals, Pantry, Groceries, Utils). It owns the
   planner's selected week (`hooks/usePlannerWeek.ts`; math and labels in `lib/weeks.ts`) and
   passes it as `week`, so every planner feature reads `week.start`, never "today's Sunday".
@@ -317,8 +319,9 @@ sufficient, reset}`. CORS allows only the four
   every segment by its index (`text-${index}`, `missing-${ri_id}-${index}`,
   `ref-${ri_id}-${index}`), so a step may ref one line twice; each ref's
   `IngredientUnitConverter` holds its own unit state, which a segment reorder remounts.
-  Previous/Next week arrows and "This week"; the grid's day cells
-  show a weekday and an `M/D` line, and the Days cell's `onClick` is unwired
+  Previous/Next week arrows and "This week"; the grid shows seven rows of one height, with recipe
+  titles cut to two or three lines, and its day cells
+  show a weekday (short on a phone) and an `M/D` line, and the Days cell's `onClick` is unwired
   (`// onClick={}`). The meal-plan fetch follows `week.start` with a ticket guard
   (`fetchSeqRef`); a week change closes the selection and recipe panels and clears the
   leftover and generate errors. `MealPlanCell` labels a leftover row "<abbreviation> LO" (the
@@ -337,18 +340,21 @@ sufficient, reset}`. CORS allows only the four
 - `frontend/components/shared/ConfirmDialog.tsx`: the app's one confirmation dialog
   (`role="alertdialog"`, `aria-modal`, z-50 above every modal, a `loading` state); it backs the
   leftover offer and the archive confirms (invariant 14).
-- `frontend/components/Pantry/`: the pantry table (rows carry Edit, Archive (X) or restore,
-  "Add to Grocery List", hidden while the Product has an unchecked line, and "Attach barcode"
-  on a barcode-less Product); search, room filter with a "No room (N)" option. `ScanModal/`
+- `frontend/components/Pantry/`: the pantry list, cards below `xl` (1280 px) and a table from there
+  up (`TABLE_COLUMNS`). Each row starts with a cart button ("Add to Grocery List"; its cell stays
+  empty while the Product has an unchecked line, and on archived rows); Edit and Archive are in
+  `SwipeableRow`, while Restore and "Attach barcode" (on a barcode-less Product) are visible
+  buttons; search, room filter with a "No room (N)" option. `ScanModal/`
   scans or picks a Product, or creates one (`ProductCreateForm.tsx`: optional store,
   ingredient existing / new / none); its "In Pantry" view offers "Edit product"
-  (`ProductEditForm.tsx`). The row's pencil (`EditPantryItemModal`) edits qty, room, dates and
+  (`ProductEditForm.tsx`). The row's Edit (`EditPantryItemModal`) edits qty, room, dates and
   the Product's store and ingredient (`ProductEditFields.tsx`, `lib/productSave.ts`).
   `AttachBarcodeModal.tsx` attaches a scanned code or moves it from its owner.
-- `frontend/components/Utils/`: users and recipe kinds (`_Utils.tsx`), `RoomManager`,
+- `frontend/components/Utils/`: users and recipe kinds (`_Utils.tsx`, rows in `NamedRowList.tsx`
+  with inline edit and delete confirm; the last user left cannot be deleted), `RoomManager`,
   `StoreManager` (color swatches, native color input, `DEFAULT_STORE_COLOR` as both
-  `useState` initialisers, inline edit and delete confirm); each row has Edit/Delete (X)
-  buttons. `usersAPI.deleteUser` exists with no UI.
+  `useState` initialisers, inline edit and delete confirm). Every row's Edit and
+  Delete are in `SwipeableRow`.
 - `backend/services/recipe_draft.py`: the recipe draft format (spec `docs/recipe-format.md`)
   and its deterministic parser behind `POST /recipe/draft`: the camelCase draft models
   (`RecipeDraftRequest.rawText`, 50k cap; `RecipeDraftResponse` with sources, grouped
@@ -364,7 +370,7 @@ sufficient, reset}`. CORS allows only the four
   startup warning, pinned by `frontend/__tests__/viteConfig.test.ts`. `npm run dev:all`
   runs uvicorn beside Vite.
 - Playwright visual harness (`npm run e2e`): root `playwright.config.ts` and `e2e/` (specs,
-  `e2e/support/`: `layout.ts`, `app.ts`, `known-defects.ts`, `start-backend.sh`), type-checked
+  `e2e/support/`: `layout.ts`, `surfaces.ts`, `app.ts`, `known-defects.ts`, `start-backend.sh`), type-checked
   through `shared/tsconfig.e2e.json` and linted; Vitest does not collect it. Projects `setup`,
   `iphone-webkit`, `android-chromium` and `kiosk-chromium`; the backend runs on a throwaway
   seeded database under the gitignored `tmp/e2e/` through `M4I_DB_PATH`, and captures land in
@@ -375,9 +381,9 @@ sufficient, reset}`. CORS allows only the four
   no-ops on the live DB. `app.py`'s `instantiate_db_users` seeds Emily and Rehan.
 
 **Tests & CI.** Backend 1037 passed / 5 skipped (the deferred DailyNote contracts in
-`backend/tests/test_deferred_features.py`); frontend 54 files / 810 tests; typecheck and
-lint at zero; `npm run e2e` green (67 tests, five of them expected failures: the
-`kind: 'layout'` entries of `e2e/support/known-defects.ts`). The Project facts `Verification`
+`backend/tests/test_deferred_features.py`); frontend 55 files / 836 tests; typecheck and
+lint at zero; `npm run e2e` green (139 tests, no known defects; last run with
+`iphone-webkit` in Chromium, see Deferred follow-ups). The Project facts `Verification`
 row does not run `npm run e2e`; UI features run it. No CI workflow and no `.github/`; `main` is protected and changes land by PR.
 
 **Deployment.** None. Dev only: uvicorn on `localhost:8000`, Vite on `localhost:5173`
@@ -608,9 +614,8 @@ except the `alt`, where review picks the stored measure; unmatched and unparsed 
 resolved before save; removing a line re-indexes refs and turns a ref to it into text;
 `POST /recipe` key mapping as in §6.
 
-**F44 — Playwright visual harness** (#74). Targeted by F45 (fixes the Pantry and Utilities
-defects and removes their entries), F46 (adds swipe specs), F47 (adds specs for the remaining
-surfaces and owns the Meals entry) and, softly, F24 (checks its review screen with it). The
+**F44 — Playwright visual harness** (#74). Targeted by F42 (must keep it running without
+Cloudflare) and, softly, by F24 (checks its review screen with it) and every later UI feature. The
 contract: `npm run e2e` (`playwright test`, `@playwright/test` 1.61.1) runs the root
 `playwright.config.ts` with projects `setup` (`e2e/seed.setup.ts`: generates the week of
 2025-10-05's grocery list so Groceries has rows), `iphone-webkit` (`devices['iPhone 13']`),
@@ -627,10 +632,13 @@ scroller overflow, off-screen controls; geometric only, never pixel diffs) and
 error or an alert) and `saveScreenshot`. `e2e/support/known-defects.ts` `KNOWN_DEFECTS` lists
 each known defect by tab and projects, with `kind: 'layout'` (the layout assertion runs as an
 expected failure, `test.fail`) or `'load'` (the tab is skipped as `test.fixme`) and the F-ID
-that fixes it in `fixedBy`, validated at load. The current entries are five `layout` ones:
-Meals on `iphone-webkit` (F47), Pantry on `iphone-webkit` and `android-chromium` (F45), and
-Utilities on `iphone-webkit` and `android-chromium` (F45); there is no `load` entry. A fix
-deletes its entry in the same PR. Screenshots go to
+that fixes it in `fixedBy`, validated at load. The list is empty today; a fix
+deletes its entry in the same PR. `e2e/surfaces.spec.ts` opens every panel and dialog with long
+names and runs `checkSurface` (`e2e/support/surfaces.ts`: the layout check plus 48 px buttons,
+text under a button or wider than its box, and controls no scroll can reach); a new screen adds
+its case there. `row-layout.spec.ts` and `swipe-rows.spec.ts` cover the Pantry and Utilities rows.
+Specs rewrite responses and stub writes (`rewriteJson`, `stubWrite`, `stubCamera`) so the shared
+database never changes. Screenshots go to
 `e2e-results/screenshots/<project>/<tab>.png` (gitignored, cleared each run), with video and
 traces kept on failure. `npm run e2e` is not part of the Project facts `Verification` row: UI
 features run it.
@@ -648,6 +656,14 @@ features run it.
   Promote what is still wanted through `/new-feature`. Accepted as is (#67): a reverse drag
   still closes the pantry-row modal, and a Product whose ingredient is missing from the list
   shows an empty "+ New ingredient" that blocks Save.
+- **Mobile layout checks on real devices** *(F45 #78, F46 #79, F47 #80)*: `npm run e2e` on a
+  machine with WebKit (the cloud runs used Chromium with the iPhone 13 profile), and both swipe
+  styles on a real iPhone and a real Android phone. Not confirmed by the owner yet; when they
+  are, tick the open Status items in `plans/mobile-layout-fixes/`, `plans/swipe-row-actions/` and
+  `plans/mobile-audit/`.
+- **Small defects seen in the F47 audit** *(#80, not layout)*: the meal selection panel shows
+  "Last assigned: 1/1/1970" for a recipe never assigned; the Add Kind modal is titled "Add New
+  Recipe"; a recipe line with no quantity shows "0 kg" in the recipe panel. S.
 - **Visual-harness hardening** *(F44 push review, #74)*: type `KnownDefect.projects` as the
   project-name union (export a `PROJECT_NAMES` tuple from `playwright.config.ts`) so a
   misspelled project fails typecheck; reject an empty `projects` in `known-defects.ts`'s
@@ -659,8 +675,7 @@ features run it.
   (they act on `M4I.db`, not the override); optionally scope `@types/node` to the e2e program
   so app code under `shared/tsconfig.app.json` does not see Node globals (accepted as is in
   F44's DD-1); `e2e/support/layout.ts`'s clip walk follows the DOM tree, not the
-  containing-block chain, to be fixed only on a real false positive. S. The light-color-scheme
-  button rules found by F44's screenshots are F45 risk (c), not here.
+  containing-block chain, to be fixed only on a real false positive. S.
 - **Duplicate "Sweet Cream Butter" Product #4** *(from F7 data fix 1, owner decision
   2026-10-18)*: it kept its barcode and ingredient #44 "Butter" (a near-duplicate of #4
   "butter") and now has no pantry rows; merge or delete it once a Product edit/merge path
@@ -681,7 +696,7 @@ features run it.
   cook mode whose "mark cooked" decrement clamps pantry stock at zero and flags
   shortfalls, wake lock; hardware research in `plans/kiosk/research-kiosk-hardware.md`)
   and the installable PWA with the rest of the all-functions-on-mobile audit (its first
-  slice, a layout audit with F44's harness, is F47; F45 and F46 are mobile usability fixes).
+  slice, the layout audit of every screen, shipped with F47, #80).
 - **Recipe-sufficiency views** *(owner idea, 2026-10-13; enter through `/new-feature`)*: a
   per-recipe indicator in the planner's recipe-selection pane (do pantry + grocery list
   cover it?) and a minimizable recipe explorer on the pantry tab (recipes makeable from the
@@ -1622,7 +1637,8 @@ stays: a request that skips Cloudflare has no token, so it would be refused. (d)
 past Access: loopback, not the public name. (f) Cross-site requests: Access signs in with a
 cookie, so check that another site cannot trigger writes. (g) `npm run e2e` (the F44 contract)
 must keep working without Cloudflare: the suite reaches the backend through Vite's `/api`
-proxy on `127.0.0.1:8000`, so the development setting must leave that path open.
+proxy on `127.0.0.1:8000`, so the development setting must leave that path open. (h) The swipe style
+is saved per device; it could follow a person only if the sign-in were linked to a user.
 
 ---
 
@@ -1679,152 +1695,6 @@ Utils surface and stay distinguishable as small swatches; whether `#2e7d32` stay
 (b) Whether the hint is inline text under the picker or a tooltip (it must be readable on a
 phone). (c) Whether a delete should reset a create-row color the user picked by hand
 (the expected end state says yes; revisit if it feels wrong in use).
-
----
-
-## F45 — Mobile layout fixes: Pantry rows + Utilities pane · Phase 4 · Effort S · (added 2026-12-13)
-
-**Goal.** On a phone, Pantry rows and the Utilities pane read cleanly: no button overlaps
-text, and no row's text is pushed onto separate lines by its buttons
-([Feature list](#feature-list-intake-record)). Owner report, 2026-12-13: Pantry buttons overlap
-or kick text to separate lines; buttons overlap text on the Utilities pane.
-
-**Rank rationale.** The defects the owner hits in daily phone use; first user of F44's gates.
-Runs before F46, which reworks the same rows.
-
-**Dependencies.** None open: F44's harness, whose layout gates verify the fix and whose
-`KNOWN_DEFECTS` entries for these defects are removed here, shipped (#74; Completed-feature
-contracts).
-
-**Sizing.** unscored (intake estimate S); split check pending.
-
-**Assumed starting state** = **Baseline**, with the F44 contract (Completed-feature
-contracts). Verify:
-- `grep -n "fixedBy: 'F45'" e2e/support/known-defects.ts` hits four `kind: 'layout'`
-  entries: Pantry and Utilities, each on `iphone-webkit` and `android-chromium`.
-- `frontend/components/Pantry/_Pantry.tsx` rows carry the Edit, restore and Archive (X)
-  buttons; `Utils/_Utils.tsx` (users, recipe kinds), `Utils/RoomManager.tsx` and
-  `Utils/StoreManager.tsx` rows carry Edit/Delete (X) buttons.
-
-**Expected end state** (repo-checkable):
-- F44's layout checks pass for Pantry and Utilities on every phone and kiosk project, with
-  the four F45 `KNOWN_DEFECTS` entries removed; screenshots in the plan's Status show the
-  fixed rows.
-- Row text truncates or wraps by a deliberate rule (the plan states it) and never sits under
-  a button; buttons keep a usable touch target.
-- No behavior change: existing Vitest for Pantry and Utils pass unchanged except for markup
-  assertions the plan names. All suites green.
-
-**Test-suite deltas.** F45's `KNOWN_DEFECTS` entries removed; any Vitest markup updates.
-
-**Open risks / decisions.** (a) Truncate with ellipsis versus wrap for long product and
-store names. (b) F43 also edits `Utils/StoreManager.tsx`; run them one at a time, not in
-parallel worktrees. (c) Light color scheme (observed in F44's screenshots, not a layout-check
-rule): Playwright's default `light` scheme triggers `frontend/index.css`'s un-layered
-`@media (prefers-color-scheme: light) { button { background-color: #f9f9f9 } }`, which, like
-the base `button { padding: 0.6em 1.2em; ... }`, outranks Tailwind v4's layered utilities; on
-a light-scheme device most buttons render near-white with their light text almost invisible,
-and the larger padding is a likely contributor to the Pantry and Utilities overflow. Decide
-whether to layer or remove those base rules here (they touch every button, so F47's audit
-re-checks the other screens).
-
----
-
-## F46 — Swipe to edit/delete on touch (Pantry + Utilities) · Phase 4 · Effort M · (added 2026-12-13)
-
-**Goal.** Pantry rows and the Utilities lists have no edit or delete buttons; a swipe takes their
-place, as in chores4irl, giving the row's text the full width
-([Feature list](#feature-list-intake-record)). Owner decisions, 2026-12-13: Pantry rows and the
-Utilities lists only; the Groceries tab keeps its buttons by design and needs no later
-reconciliation. Owner decisions, 2026-12-25: the buttons go at every width, not only on touch;
-iPhone and Android swipe styles are both available as a user setting; the Utilities "Actions"
-header goes.
-
-**Rank rationale.** Builds on F45's cleaned-up rows; the space it frees matters most on the
-phone. Verified with F44's touch-enabled projects.
-
-**Dependencies.** F45 (hard: the same rows).
-
-**Sizing.** unscored (intake estimate M); split check pending.
-
-**Assumed starting state** = F45's *Expected end state*; F45 also moved the Pantry row's Edit
-button into the Actions cell (`plans/mobile-layout-fixes/mobile-layout-fixes.md` DD-3). Verify:
-- `grep -rn "react-swipeable\|SwipeableRow\|useIsTouchDevice" frontend package.json` prints
-  nothing.
-
-**Expected end state** (repo-checkable):
-- `frontend/components/shared/SwipeableRow.tsx` and `RowActionsMenu.tsx`, with
-  `frontend/hooks/useIsTouchDevice.ts` and `useSwipeStyle.ts`, modelled on chores4irl. Touch-first
-  means `(pointer: coarse)`. No new dependency (Pointer Events).
-- iPhone style: a left swipe only reveals the Edit and Delete buttons; a tap runs one. Android
-  style: a right swipe deletes and a left swipe edits. Deleting always asks first. The style is
-  chosen on Utilities and saved per device, since the app has no sign-in (F42).
-- With a mouse, a "⋮" menu holds the actions. Every action is reachable by keyboard and screen
-  reader in either mode.
-- Applied to Pantry rows (Edit, Archive) and the Utilities lists (users, meal kinds, rooms,
-  stores). Users and meal kinds gain working edit and delete, which their buttons never had.
-  Pantry's cart, Attach barcode and Restore stay visible buttons.
-- F44's suite covers both styles on Pantry and Utilities, and its layout checks pass. Vitest
-  covers both pointer modes. All suites green.
-
-**Test-suite deltas.** `SwipeableRow.test.tsx`; Users and Meal Kinds rows in `Utils.test.tsx`;
-`e2e/swipe-rows.spec.ts`; `e2e/row-layout.spec.ts` reaches the managers' actions by keyboard.
-
-**Risks settled** in `plans/swipe-row-actions/swipe-row-actions.md`. Still open: F43 also edits
-`Utils/StoreManager.tsx`, so whichever merges second resolves the overlap.
-
----
-
-## F47 — Mobile-viewport audit of the remaining screens · Phase 4 · Effort M · (added 2026-12-13)
-
-**Goal.** Every screen outside Pantry rows and the Utilities pane gets the same phone and
-kiosk layout check: the Meals planner, the Groceries tab, the scan flow and the modals
-([Feature list](#feature-list-intake-record)). Owner decisions, 2026-12-13: the first slice of
-ROADMAP Phase 4's all-functions-on-mobile audit; findings are recorded and small layout defects
-fixed here, while anything larger enters through `/new-feature`.
-
-**Rank rationale.** Extends F44's coverage beyond the tabs' first screens, ahead of the
-kiosk and PWA work, which needs a known-good layout.
-
-**Dependencies.** None open: F44's harness shipped (#74; Completed-feature contracts). Soft:
-none; it may run beside F45/F46 only if it edits none of their files.
-
-**Sizing.** unscored (intake estimate M); split check pending.
-
-**Assumed starting state** = **Baseline**, with the F44 contract (Completed-feature
-contracts). Verify:
-- `grep -n "fixedBy: 'F47'" e2e/support/known-defects.ts` hits one `kind: 'layout'` entry:
-  Meals on `iphone-webkit` (the planner's Dinner column header is cut at the right edge of
-  the 390 px phone).
-
-**Expected end state** (repo-checkable):
-- F44 specs open each remaining surface on every phone and kiosk project and run the layout
-  checks: the planner grid and its panels, the Groceries tab with lines, the restock dialog,
-  the scan modal's states (camera access is not exercised), and the create/edit modals.
-- An audit record in the plan (surface × viewport, finding, fixed here or new F-ID proposed),
-  with screenshots referenced from the gitignored output.
-- Small defects fixed with their specs passing; larger ones left expected-fail citing the
-  follow-up the owner takes through `/new-feature`.
-- All suites green.
-
-**Test-suite deltas.** F44 specs for the surfaces above.
-
-**Open risks / decisions.** (a) The line between "small fix here" and "new F-ID". (b) The
-scan modal needs a camera stub or a manual-entry path to reach its later states. (c) The
-planner's grid may need a phone layout rather than a fix, which would be its own feature; the
-Meals `KNOWN_DEFECTS` entry is F47's to fix or re-cite. (d) `e2e-results/` is cleared at the
-start of every `npm run e2e` run, so the audit record names screenshot paths to regenerate,
-not earlier captures. (e) F45 moved `frontend/index.css`'s element rules into
-`@layer base` and made the app dark in either color scheme, so every screen's buttons now take
-their own utility colors and padding: re-check the other screens' buttons, including the size of
-the modals' `p-2` close buttons. (f) In a container without WebKit, Meals also failed on
-`android-chromium` (the same Dinner header); check whether the `KNOWN_DEFECTS` entry should
-cover it.
-
-**Outcome** (2026-12-26, `plans/mobile-audit/mobile-audit.md`): implemented on
-`claude/project-thread-5pdb7s`. The planner needed classes only, not a separate phone layout,
-so risk (c) needs no new feature. `KNOWN_DEFECTS` is empty. At the fold-back, also update the
-Status ledger row and the F44 contract's list of known defects.
 
 ---
 
@@ -2095,8 +1965,6 @@ Stores:         F43                                  (independent; Phase 3, runn
 Deployment:     F16 ──► F17                          (Phase 4; ext. gate: homelab step 1 live; F14 merged, #68)
                 F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
                 F16 ──► F42                          (login; cond: public-tier hosting decision + Cloudflare Tunnel)
-Mobile UI:      F45 ──► F46                          (Phase 4; on F44's harness, #74 merged)
-                F47                                  (Phase 4; on F44's harness, #74 merged)
 Ingestion:    ★ F24 ──┬─► F25 (text; cond: Anthropic API key)   (Phase 5; on F23's draft contract, #72 merged)
                       ├─► F26 (URLs)    ┐
                       ├─► F27 (videos)  ├─ soft: F25's Claude client
@@ -2110,7 +1978,7 @@ Recipe polish:  F24 ··► F49                          (Phase 6 unit toggle; s
 ```
 
 - **Hard chains:** F16 → {F17, F42}; F38 → {F37, F39};
-  F24 → {F25, F26, F27, F28, F48, F51}; F45 → F46.
+  F24 → {F25, F26, F27, F28, F48, F51}.
 - **Soft preferences:** F15, F21, F22, F36, F38 and F43 are free-floating and can run in a
   worktree beside the ingestion chain. F41 prefers F37 first (recipes need substitutes), and
   F24 prefers F38 and F39 first (their editors). F24 is ★FOCUS (it uses F44's harness);
@@ -2118,10 +1986,9 @@ Recipe polish:  F24 ··► F49                          (Phase 6 unit toggle; s
   F26–F28 prefer F25 first, for its Claude client. F35 prefers F36 first (its replace-on-pick
   rule). F49 prefers F24 first (partial-amount refs reach saved recipes only through it).
   F52 and F53 are free-floating.
-- **Couplings to honor (mobile UI):** F45 and F46 edit the same Pantry and Utilities rows;
-  F43 also edits `Utils/StoreManager.tsx`; run these one at a time, never in parallel
-  worktrees. F46 leaves the Groceries tab's buttons alone by owner decision (2026-12-13), so
-  F34's delete with Undo is unaffected. F44's harness must keep running once F42 adds
+- **Couplings to honor (mobile UI):** Pantry and Utilities rows keep edit and delete in
+  `SwipeableRow`, never as visible buttons; the Groceries tab keeps its buttons by owner decision
+  (2026-12-13), so F34's delete with Undo is unaffected. F44's harness must keep running once F42 adds
   Cloudflare Access (F42's development setting), and once F16 removes `dev:lan` (the harness
   uses plain `npm run dev` behind the `/api` proxy). Every later UI feature may add F44 specs
   for its own screens.
@@ -2165,7 +2032,7 @@ Recipe polish:  F24 ··► F49                          (Phase 6 unit toggle; s
   `milarachi-factory`'s `M4I.db`. Invariant 8's broadcast relies on F22's "never zero users".
 - **Couplings to honor (catalog):** the pantry table's rows (`_Pantry.tsx`) carry F13's "Add
   to Grocery List" (#56), F10's "Attach barcode" (#61) and F32's product edit (#67); keep all
-  three working (F45 and F46 rework these rows).
+  three working.
 - **Couplings to honor (grocery):** every grocery feature keeps the rules in Baseline
   *Interfaces* (and, while they remain, the F11–F14 contracts): one line per Product/Ingredient; generation writes
   only `generated` lines and never an unchecked `manual` one; only a PUT whose `checked`
