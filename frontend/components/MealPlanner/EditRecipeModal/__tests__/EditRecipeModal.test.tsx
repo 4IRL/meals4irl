@@ -132,7 +132,7 @@ describe('EditRecipeModal', () => {
         await userEvent.type(getTitleInput(), 's');
         await userEvent.click(getSaveButton());
 
-        expect(await screen.findByText(/^Could not save the recipe\./)).toBeInTheDocument();
+        expect(await screen.findByText(/^Your changes are not all saved/)).toBeInTheDocument();
         expect(getSaveButton()).not.toBeDisabled();
         expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });
@@ -148,6 +148,7 @@ describe('EditRecipeModal', () => {
     });
 
     it('rejects an unset recipe kind without sending a request', async () => {
+        vi.mocked(recipesAPI.getRecipe).mockResolvedValue({ ...RECIPE, recipe_kind_id: 0 });
         renderModal({ ...RECIPE, recipe_kind_id: 0 });
         await userEvent.click(getSaveButton());
 

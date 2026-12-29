@@ -3,7 +3,7 @@ import Dialog from '@mui/material/Dialog';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { X } from 'lucide-react';
 
-import { Ingredient, Recipe, RecipeInstruction, RecipeKind, RecipeUpdate } from '@/types/MealPlanTypes';
+import { Ingredient, Recipe, RecipeKind } from '@/types/MealPlanTypes';
 import SubmitButton from '@/components/shared/SubmitButton';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
@@ -13,9 +13,8 @@ import ColorPicker from '@/components/shared/ColorPicker';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { undefinedRecipeKindColor } from '@/assets/constants';
 import { useVisibleViewport } from '@/hooks/useVisibleViewport';
-import {
-    editedLineName, isEdited, isLineChanged, LineEdit, lineError, mergeLatest, removeLine, startLineEdit, toLineSave
-} from '@/lib/recipeLineEdit';
+import { hasNews, readAgain, RecipeEdit, startRecipeEdit, toRecipeSave } from '@/lib/recipeEdit';
+import { editedLineName, isLineChanged, LineEdit, lineError, removeLine } from '@/lib/recipeLineEdit';
 
 import IngredientLines from './IngredientLines';
 import { ADD_LINE_ID, rowId } from './lineIds';
@@ -29,18 +28,15 @@ type EditRecipeModalProps = {
     onRecipeSaved: (recipe: Recipe) => void;
 };
 
-// Backend detail of the duplicate-title 409; every other 409 of a save with lines means that they
-// changed on another device.
+// Backend detail of the duplicate-title 409; any other 409 can mean that the recipe changed since.
 const DUPLICATE_TITLE_DETAIL = 'Recipe already exists.';
 const REFUSED_ERROR = 'The recipe could not be saved. Nothing was changed.';
 // The backend's sentence for a refusal, unless it is a list of field errors or has no text of its own.
 const refusalText = ({ message }: APIError): string => (/^[[{]|^HTTP error/.test(message) ? REFUSED_ERROR : message);
-const UNKNOWN_SAVE_ERROR = 'The connection dropped while saving, so your changes may already be saved. '
-    + 'Press Save again to check; nothing is saved twice.';
-const NOT_SAVED_ERROR = 'Could not save the recipe. Your changes are still here; try again.';
-const CHANGED_ELSEWHERE_ERROR = 'This recipe was changed on another device. Check the marked ingredients, then save again.';
-
-type LinesData = { edit: LineEdit; steps: RecipeInstruction[]; catalog: Ingredient[] };
+const UNKNOWN_SAVE_ERROR = 'The last save got no answer, so it may be stored or not. '
+    + 'Press Save to check first; until then nothing more is sent.';
+const NOT_ALL_SAVED_ERROR = 'Your changes are not all saved. They are still here; save again.';
+const CHANGED_SINCE_ERROR = 'Check the changes, then save again.';
 
 const focusLater = (id: string) => setTimeout(() => {
     const element = document.getElementById(id);
@@ -50,13 +46,10 @@ const focusLater = (id: string) => setTimeout(() => {
 
 // Edits a recipe's title, abbreviation, kind and ingredient lines. New recipes come from ImportRecipe.
 const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeSaved }: EditRecipeModalProps) => {
-    const [formData, setFormData] = useState({
-        title: recipe.title,
-        abbreviation: recipe.abbreviation ?? '',
-        recipe_kind_id: recipe.recipe_kind_id,
-    });
-    // Null until loaded; the rest of the form can be saved without them.
-    const [data, setData] = useState<LinesData | null>(null);
+    const [edit, setEdit] = useState<RecipeEdit>(() => startRecipeEdit(recipe));
+    // The same, for what continues after a request.
+    const editRef = useRef(edit);
+    const [catalog, setCatalog] = useState<Ingredient[] | null>(null);
     const [loadError, setLoadError] = useState<boolean>(false);
     const [openKey, setOpenKey] = useState<number | null>(null);
     const [showErrors, setShowErrors] = useState<boolean>(false);
@@ -66,10 +59,8 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     // The control that opened the question, to return to when it is taken back.
     const askedFromRef = useRef<Element | null>(null);
     const savingRef = useRef(false);
-    // The last save whose answer never came, with the lines it sent: it may be stored.
-    const unansweredRef = useRef<{ sent: LineEdit | null } | null>(null);
-    // The recipe as last read after a save that did not go through.
-    const latestRef = useRef<Recipe | null>(null);
+    // The last save that got no answer, as it was sent. While it is set nothing more may be sent.
+    const unansweredRef = useRef<RecipeEdit | null>(null);
     const titleId = useId();
     const fullScreen = useMediaQuery('(max-width: 639px)');
     const visible = useVisibleViewport();
@@ -83,40 +74,47 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         const field = document.activeElement;
         if (shrank && field?.closest('[data-scroller]')) field.scrollIntoView({ block: 'nearest' });
     }, [visibleHeight]);
-    const color = recipeKinds.find(kind => kind.id === formData.recipe_kind_id)?.color ?? undefinedRecipeKindColor;
+    const color = recipeKinds.find(kind => kind.id === edit.fields.recipe_kind_id)?.color ?? undefinedRecipeKindColor;
 
-    // Always read again: the open recipe may be hours old on a kiosk, or not have its lines yet.
+    const updateEdit = useCallback((change: (edit: RecipeEdit) => RecipeEdit): RecipeEdit => {
+        editRef.current = change(editRef.current);
+        setEdit(editRef.current);
+        return editRef.current;
+    }, []);
+
+    // The one place that reads the recipe, which also settles a save that got no answer.
+    const read = useCallback(async (): Promise<RecipeEdit> => {
+        const latest = await recipesAPI.getRecipe(recipe.id);
+        const sent = unansweredRef.current;
+        unansweredRef.current = null;
+        return updateEdit(current => readAgain(current, latest, sent));
+    }, [recipe.id, updateEdit]);
+
+    // Read when it opens too: the open recipe may be hours old on a kiosk, or not have its lines yet.
     const load = useCallback(async () => {
         setLoadError(false);
         try {
-            const [latest, catalog] = await Promise.all([recipesAPI.getRecipe(recipe.id), ingredientsAPI.getIngredients()]);
-            setData({ edit: startLineEdit(latest.recipeIngredients ?? []), steps: latest.instructions ?? [], catalog });
+            const [ingredients] = await Promise.all([ingredientsAPI.getIngredients(), read()]);
+            setCatalog(ingredients);
+            setSaveError(null);
         } catch {
             // BaseAPI has logged it.
             setLoadError(true);
         }
-    }, [recipe.id]);
-    useEffect(() => { load(); }, [load]);
+    }, [read]);
+    const loadedRef = useRef<Promise<void> | null>(null);
+    useEffect(() => { loadedRef.current = load(); }, [load]);
 
     const updateFormData = (key: string, value: string | number) => {
         setSaveError(null);
-        setFormData(previous => ({ ...previous, [key]: value }));
+        updateEdit(current => ({ ...current, fields: { ...current.fields, [key]: value } }));
     };
     const handleInputChange = ({ target }: ChangeEvent<HTMLInputElement>) => updateFormData(target.name, target.value);
 
-    const updateLines = (change: (edit: LineEdit) => LineEdit) => {
+    const updateLines = (change: (lines: LineEdit) => LineEdit) => {
         setSaveError(null);
-        setData(previous => previous && { ...previous, edit: change(previous.edit) });
+        updateEdit(current => ({ ...current, lines: current.lines && change(current.lines) }));
     };
-
-    const title = formData.title.trim();
-    // Only what was changed here is sent, so a change made elsewhere meanwhile is not undone.
-    const changedFields: RecipeUpdate = {
-        ...(title !== recipe.title.trim() && { title }),
-        ...(formData.abbreviation.trim() !== (recipe.abbreviation ?? '') && { abbreviation: formData.abbreviation }),
-        ...(formData.recipe_kind_id !== recipe.recipe_kind_id && { recipe_kind_id: formData.recipe_kind_id }),
-    };
-    const edited = Object.keys(changedFields).length > 0 || (data !== null && isEdited(data.edit));
 
     const ask = (question: NonNullable<typeof asking>) => {
         askedFromRef.current = document.activeElement;
@@ -132,21 +130,20 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         if (loading) return;
         // MUI keeps Escape from reaching the question's own listener.
         if (asking) takeBack();
-        else if (edited) ask({ kind: 'close' });
+        else if (toRecipeSave(edit) || unansweredRef.current) ask({ kind: 'close' });
         else leave();
     };
 
     // Closes without saving. The open recipe then shows what is stored, as far as this modal learned it.
     const leave = () => {
-        if (latestRef.current) onRecipeSaved(latestRef.current);
+        if (edit.lines) onRecipeSaved(edit.shown);
         onClose();
-        // The unanswered save may have worked.
         if (unansweredRef.current) recipesAPI.getRecipe(recipe.id).then(onRecipeSaved).catch(() => undefined);
     };
 
     const removeAsked = (key: number) => {
-        const index = data?.edit.lines.findIndex(line => line.key === key) ?? -1;
-        const rest = data?.edit.lines.filter(line => line.key !== key) ?? [];
+        const index = edit.lines?.lines.findIndex(line => line.key === key) ?? -1;
+        const rest = edit.lines?.lines.filter(line => line.key !== key) ?? [];
         const next = rest[Math.min(index, rest.length - 1)];
         updateLines(state => removeLine(state, key));
         setAsking(null);
@@ -155,7 +152,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     };
 
     const requestRemove = (key: number) => {
-        const line = data?.edit.lines.find(candidate => candidate.key === key);
+        const line = edit.lines?.lines.find(candidate => candidate.key === key);
         // A line just added and still blank has nothing to lose.
         if (line && !line.stored && !isLineChanged(line)) removeAsked(key);
         else ask({ kind: 'remove', key });
@@ -167,57 +164,35 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         await fetchRecipes();
     };
 
-    // Reads the stored recipe and carries the edits over to it.
-    type Found = { latest: Recipe; edit: LineEdit | null };
-    const lookAgain = async (current: LinesData | null, sent: LineEdit | null): Promise<Found> => {
-        const latest = await recipesAPI.getRecipe(recipe.id);
-        latestRef.current = latest;
-        if (!current) return { latest, edit: null };
-        const edit = mergeLatest(current.edit, latest.recipeIngredients ?? [], sent);
-        setData({ ...current, edit, steps: latest.instructions ?? [] });
-        return { latest, edit };
+    // Reads what a save without an answer left behind. True when there is nothing to send now: all is
+    // stored, the user has to look first, or it is still unknown.
+    const settle = async (): Promise<boolean> => {
+        const current = await read().catch(() => null);
+        if (!current) setSaveError(UNKNOWN_SAVE_ERROR);
+        else if (hasNews(current)) setSaveError([...current.notices, CHANGED_SINCE_ERROR].join(' '));
+        else if (!toRecipeSave(current)) await finish(current.shown);
+        else return false;
+        return true;
     };
-    const hasNotice = (edit: LineEdit | null): boolean => edit !== null && edit.lines.some(line => line.notice !== null);
-    const isSaved = ({ latest, edit }: Found): boolean =>
-        !(edit && isEdited(edit)) && !hasNotice(edit) && Object.entries(changedFields).every(([field, value]) =>
-            (latest[field as keyof RecipeUpdate & keyof Recipe] ?? '') === (typeof value === 'string' ? value.trim() : value));
 
     const save = async (): Promise<void> => {
-        let current = data;
-        if (unansweredRef.current) {
-            try {
-                const found = await lookAgain(current, unansweredRef.current.sent);
-                unansweredRef.current = null;
-                if (isSaved(found)) return await finish(found.latest);
-                if (hasNotice(found.edit)) return setSaveError(CHANGED_ELSEWHERE_ERROR);
-                if (current && found.edit) current = { ...current, edit: found.edit };
-            } catch {
-                return setSaveError(UNKNOWN_SAVE_ERROR);
-            }
-        }
-        const lines = current && toLineSave(current.edit);
+        // Never beside another read, whose answer could be older than this save.
+        await loadedRef.current;
+        if (unansweredRef.current && await settle()) return;
         try {
             // A title another recipe has comes back as a 409 and shows through the catch.
-            await finish(await recipesAPI.updateRecipe(recipe.id, { ...changedFields, ...lines }));
+            await finish(await recipesAPI.updateRecipe(recipe.id, toRecipeSave(editRef.current) ?? {}));
         } catch (error) {
             console.error('Error handling recipe item:', error);
             if (error instanceof APIError && error.status < 500) {
                 setSaveError(refusalText(error));
-                if (lines && error.status === 409 && error.message !== DUPLICATE_TITLE_DETAIL) {
-                    // Show what changed elsewhere. Without it, the message still stands.
-                    await lookAgain(current, null).catch(() => undefined);
-                }
+                // Show what changed since. Without it, the message still stands.
+                if (error.status === 409 && error.message !== DUPLICATE_TITLE_DETAIL) await read().catch(() => null);
                 return;
             }
-            // No answer, or a server error that may come from the proxy: look instead of guessing.
-            try {
-                const found = await lookAgain(current, current && current.edit);
-                if (isSaved(found)) await finish(found.latest);
-                else setSaveError(hasNotice(found.edit) ? CHANGED_ELSEWHERE_ERROR : NOT_SAVED_ERROR);
-            } catch {
-                unansweredRef.current = { sent: current && current.edit };
-                setSaveError(UNKNOWN_SAVE_ERROR);
-            }
+            // No answer, or a server error that may come from the proxy.
+            unansweredRef.current = editRef.current;
+            if (!await settle()) setSaveError(NOT_ALL_SAVED_ERROR);
         }
     };
 
@@ -227,15 +202,15 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         setSaveError(null);
 
         // The form is noValidate, so these checks replace the browser's own.
-        if (!title) {
+        if (!edit.fields.title.trim()) {
             setSaveError('Enter a recipe title.');
             return;
         }
-        if (!formData.recipe_kind_id) {
+        if (!edit.fields.recipe_kind_id) {
             setSaveError('Choose a recipe kind.');
             return;
         }
-        const wrong = data?.edit.lines.find(line => lineError(line) !== null);
+        const wrong = edit.lines?.lines.find(line => lineError(line) !== null);
         if (wrong) {
             setShowErrors(true);
             setOpenKey(wrong.key);
@@ -255,7 +230,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         }
     };
 
-    const askedLine = asking?.kind === 'remove' ? data?.edit.lines.find(line => line.key === asking.key) : undefined;
+    const askedLine = asking?.kind === 'remove' ? edit.lines?.lines.find(line => line.key === asking.key) : undefined;
 
     return (
         <Dialog
@@ -309,7 +284,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                             id='title'
                             name='title'
                             className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                            value={formData.title}
+                            value={edit.fields.title}
                             onChange={handleInputChange}
                         />
                     </div>
@@ -325,7 +300,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                             id='abbreviation'
                             name='abbreviation'
                             className="w-full p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
-                            value={formData.abbreviation}
+                            value={edit.fields.abbreviation}
                             onChange={handleInputChange}
                         />
                     </div>
@@ -342,7 +317,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                                 name='recipe_kind_id'
                                 className="w-[calc(100%-30px)] p-2 border rounded-lg bg-gray-700 border-gray-600 text-white"
                                 onChange={event => updateFormData(event.target.name, Number(event.target.value))}
-                                value={formData.recipe_kind_id || ''}
+                                value={edit.fields.recipe_kind_id || ''}
                                 required
                             >
                                 <option value="" disabled hidden>Categorize this meal...</option>
@@ -364,11 +339,11 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                         </div>
                     </div>
 
-                        {data ? (
+                        {edit.lines && catalog ? (
                             <IngredientLines
-                                edit={data.edit}
-                                steps={data.steps}
-                                catalog={data.catalog}
+                                edit={edit.lines}
+                                steps={edit.shown.instructions ?? []}
+                                catalog={catalog}
                                 openKey={openKey}
                                 showErrors={showErrors}
                                 update={updateLines}
@@ -417,7 +392,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                     {askedLine
                         ? `${editedLineName(askedLine)} will be taken out of the recipe when you save.`
                         : unansweredRef.current
-                            ? 'The last save got no answer, so these changes may already be saved.'
+                            ? 'The last save got no answer, so it may be stored or not. Later changes are not saved.'
                             : 'The changes to this recipe have not been saved.'}
                 </p>
             </ConfirmDialog>

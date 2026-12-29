@@ -15,7 +15,7 @@ export interface EditLine {
     qty: string;
     unit: string;
     modifiers: string;
-    // What another device did to a line that is also changed here.
+    // What is stored instead of this line, when saving would replace something the user has not seen.
     notice: string | null;
 }
 
@@ -158,12 +158,13 @@ export const moveLine = (edit: LineEdit, key: number, by: -1 | 1): LineEdit => {
 
 const keptIds = (edit: LineEdit): number[] => edit.lines.flatMap(({ stored }) => (stored ? [stored.id] : []));
 
-export const isEdited = (edit: LineEdit): boolean => {
+const isReordered = (edit: LineEdit): boolean => {
     const ids = keptIds(edit);
-    return edit.lines.some(isLineChanged)
-        || ids.length !== edit.base.length
-        || ids.some((id, index) => id !== edit.base[index].id);
+    return ids.join() !== edit.base.map(({ id }) => id).filter(id => ids.includes(id)).join();
 };
+
+export const isEdited = (edit: LineEdit): boolean =>
+    edit.lines.some(isLineChanged) || keptIds(edit).length !== edit.base.length || isReordered(edit);
 
 /** The `PUT /recipe/{id}` fields that save the lines; none when nothing changed. */
 export const toLineSave = (
@@ -173,7 +174,7 @@ export const toLineSave = (
         ? { recipeIngredients: edit.lines.map(toUpdate), recipeIngredientsBase: edit.base.map(toBase) }
         : null;
 
-// --- What changed elsewhere ------------------------------------------------------
+// --- Reading the recipe again ------------------------------------------------------
 
 /** `lead`, plus each item only `other` has, right after the one it follows there. */
 const mergeOrder = (lead: EditLine[], other: EditLine[]): EditLine[] => {
@@ -186,86 +187,73 @@ const mergeOrder = (lead: EditLine[], other: EditLine[]): EditLine[] => {
     return merged;
 };
 
+const REMOVED_NOTICE = 'This was removed since you opened the recipe. Saving adds it back.';
+const STILL_STORED_NOTICE = 'You removed this, but it is stored. Remove it again if it should go.';
+const MAYBE_STORED_NOTICE = 'This may be one of the other lines already, stored and then changed. Saving adds it as one more.';
+
 /**
- * Carries the edits over to the lines as they are stored now. Lines not edited here take their
- * stored values. An edit to a line someone else also changed is kept and explained in its `notice`,
- * so that saving again replaces theirs knowingly.
- *
- * `sent` is a save that got no answer: a new line it did store is recognised, not added twice.
+ * Makes `latest`, the lines as stored now, the lines that were shown; the screen stays what is wanted.
+ * A line changed on screen, or in `sent` (a save that got no answer), keeps what the screen says. Any
+ * other takes its stored values. What is stored as it was shown or sent needs no word; anything else
+ * that saving would replace gets a `notice`, so nothing is replaced unseen.
  */
 export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: LineEdit | null = null): LineEdit => {
-    const shown = new Map(edit.base.map(line => [line.id, line]));
-    const current = new Map(latest.map(line => [line.id, line]));
-    let unclaimed = latest.filter(({ id }) => !shown.has(id));
+    const before = new Map(edit.base.map(line => [line.id, line]));
+    const now = new Map(latest.map(line => [line.id, line]));
+    const differs = (line: EditLine, stored: RecipeIngredient) => isLineChanged({ ...line, stored });
+    const sentAs = (matches: (line: EditLine) => boolean) => sent?.lines.find(matches);
+    // Stored as it was neither shown nor sent.
+    const isNews = (stored: RecipeIngredient) => {
+        const shown = before.get(stored.id);
+        const asSent = sentAs(line => line.stored?.id === stored.id);
+        return !(shown && sameAsStored(toBase(shown), stored)) && !(asSent && !differs(asSent, stored));
+    };
     let { nextKey } = edit;
 
-    // The new lines the unanswered save stored, by key. One can carry the id of a line shown here that
-    // another device removed, because SQLite reuses ids: its values then differ from the shown ones.
+    // The new lines `sent` stored, by key.
     const saved = new Map<number, RecipeIngredient>();
-    for (const line of sent?.lines ?? []) {
-        if (line.stored) continue;
-        const wasSent = (candidate: RecipeIngredient) => sameAsStored(toUpdate(line), candidate);
-        const found = unclaimed.find(wasSent) ?? [...current.values()].find(candidate => {
-            const before = shown.get(candidate.id);
-            const kept = sent?.lines.find(({ stored }) => stored?.id === candidate.id);
-            return before && !sameAsStored(toBase(before), candidate)
-                && !(kept && sameAsStored(toUpdate(kept), candidate)) && wasSent(candidate);
-        });
-        if (!found) continue;
-        saved.set(line.key, found);
-        unclaimed = unclaimed.filter(candidate => candidate !== found);
-        if (shown.has(found.id)) current.delete(found.id);
+    for (const line of sent?.lines.filter(({ stored }) => !stored) ?? []) {
+        const match = latest.find(candidate =>
+            !before.has(candidate.id) && ![...saved.values()].includes(candidate) && !differs(line, candidate));
+        if (match) saved.set(line.key, match);
     }
 
     const mine = edit.lines.flatMap((line): EditLine[] => {
-        if (!line.stored) {
-            const found = saved.get(line.key);
-            // Under a shown id it is either this line, or the shown one that another device changed to the
-            // same while the save was lost. Nothing tells them apart, so the user looks before it counts,
-            // unless the shown line was removed here anyway or its own row below speaks for it.
-            const before = found && shown.get(found.id);
-            const row = before && edit.lines.find(({ stored }) => stored?.id === before.id);
-            return [{
-                ...line,
-                stored: found ?? null,
-                notice: before && row && !isLineChanged(row)
-                    ? `This is stored, but your “${storedText(before)}” may be missing: another device removed it or changed it to this. Add it again if you need it.`
-                    : null
-            }];
+        const asSent = sentAs(({ key }) => key === line.key);
+        const stored = line.stored ? now.get(line.stored.id) : saved.get(line.key);
+        if (!line.stored && !stored) {
+            // It may be stored after all: changed by someone since, or under a shown id, as SQLite reuses
+            // ids. Nothing tells, so if there is any line it could be, the user looks before it is added.
+            const maybe = asSent && latest.some(candidate => isNews(candidate) && ![...saved.values()].includes(candidate));
+            return [{ ...line, notice: maybe ? MAYBE_STORED_NOTICE : null }];
         }
-        const now = current.get(line.stored.id);
-        const changedHere = isLineChanged(line);
-        if (!now) {
-            return changedHere
-                ? [{ ...line, stored: null, notice: 'Another device removed this ingredient. Saving adds it back.' }]
-                : [];
+        if (line.stored && !isLineChanged(line) && !(asSent && isLineChanged(asSent))) {
+            return stored ? [fromStored(stored, line.key)] : [];
         }
-        if (!changedHere) return [fromStored(now, line.key)];
-        const moved = { ...line, stored: now, notice: null };
-        if (sameAsStored(toBase(line.stored), now) || !isLineChanged(moved)) return [moved];
-        return [{ ...moved, notice: `Another device changed this to “${storedText(now)}”. Saving replaces that with yours.` }];
+        if (!stored) return [{ ...line, stored: null, notice: REMOVED_NOTICE }];
+        return [{
+            ...line,
+            stored,
+            notice: isNews(stored) && differs(line, stored)
+                ? `Stored now: “${storedText(stored)}”. Saving replaces that with this.`
+                : null
+        }];
     });
 
-    const kept = new Set(keptIds(edit));
-    const others = [
-        ...unclaimed.map(line => fromStored(line, nextKey++)),
-        // Removed here, but changed elsewhere since: shown again rather than lost.
-        ...edit.base.flatMap(before => {
-            const now = current.get(before.id);
-            return !now || kept.has(before.id) || sameAsStored(toBase(before), now) ? [] : [
-                fromStored(now, nextKey++, 'You removed this, but another device changed it. Remove it again if it should go.')
-            ];
-        })
-    ];
+    const onScreen = new Set([...edit.lines, ...mine].flatMap(({ stored }) => (stored ? [stored.id] : [])));
+    // Lines added elsewhere, and lines removed here that turn out to be stored as news.
+    const others = latest
+        .filter(stored => !onScreen.has(stored.id) && isNews(stored))
+        .map(stored => fromStored(stored, nextKey++,
+            before.has(stored.id) || [...saved.values()].includes(stored) ? STILL_STORED_NOTICE : null));
 
     const byId = new Map([...mine, ...others].flatMap(line => (line.stored ? [[line.stored.id, line]] : [])));
     const theirOrder = latest.flatMap(({ id }) => byId.get(id) ?? []);
-    const reordered = keptIds(edit).join() !== edit.base.filter(({ id }) => kept.has(id)).map(({ id }) => id).join();
-    return {
-        base: latest,
-        lines: reordered ? mergeOrder(mine, theirOrder) : mergeOrder(theirOrder, mine),
-        nextKey
-    };
+    const sharedKeys = (from: LineEdit, other: LineEdit) =>
+        from.lines.map(({ key }) => key).filter(key => other.lines.some(line => line.key === key)).join();
+    const moved = isReordered(edit) || (sent && (isReordered(sent) || sharedKeys(edit, sent) !== sharedKeys(sent, edit)));
+    const merged = moved ? mergeOrder(mine, theirOrder) : mergeOrder(theirOrder, mine);
+    return { base: latest, lines: merged, nextKey };
 };
 
 const storedText = (stored: RecipeIngredient): string => {

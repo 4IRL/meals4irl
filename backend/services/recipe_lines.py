@@ -63,7 +63,7 @@ def _ingredient_name(session: Session, ingredient_id: int) -> str:
 def _changed_elsewhere(session: Session, ingredient_id: int) -> LineSaveError:
     name = _ingredient_name(session, ingredient_id)
     return LineSaveError(
-        409, f"Nothing was saved: {name} was changed on another device since you opened this recipe."
+        409, f"Nothing was saved: {name} was changed since you opened this recipe."
     )
 
 

@@ -30,20 +30,32 @@ A kept line is updated in place, so its id, substitutes and step refs survive. L
 place first move to free `order` numbers, because `UNIQUE(recipe_id, ingredient_id, order)` is checked
 row by row. The save takes SQLite's write lock before it reads, so two at once run one after the other.
 
-SQLite reuses the id of a removed line, so an id alone does not say that a stored line is the one that was
-shown. After a save with no answer the modal always reads the recipe before it sends again, and
-`mergeLatest` compares the ingredient and the shown values too. If the match is under a shown id, another
-device may instead have changed that line to the same, so the modal asks the user to check and does not
-call the save done.
+SQLite reuses the id of a removed line. The backend never takes a line under a shown id for a new one, or a
+line the user typed could vanish from a save that worked. The limit: a client that sends the same body again
+without reading first can double a new line that got a reused id. The modal never does that.
 
-The backend never takes a line under a shown id for a new one, or a line the user typed could vanish from
-a save that worked. The limit that remains: a client that sends the same body again without reading first
-can double a new line, if another device had removed the newest shown line and the new one got its id. The
-modal never does that, so the tests for such a blind resend were removed.
+### The modal: one rule for every read
 
-The modal reads the recipe again when it opens. After a 409, or a save that got no answer, it reads it
-once more and carries the edits over (`mergeLatest` in `frontend/lib/recipeLineEdit.ts`): a line changed
-on both sides shows the other version, and saving again replaces it knowingly.
+After a save without an answer nothing is sent until the recipe is read again. What is stored then becomes
+"as shown", the screen stays "as wanted", and the normal comparison decides: nothing differs, close;
+something differs, send it (`readAgain` in `frontend/lib/recipeEdit.ts`, `mergeLatest` in
+`frontend/lib/recipeLineEdit.ts`). Opening the modal and a 409 go through the same read.
+
+- What the unanswered save changed stays as the screen says, also when it was put back since.
+- A line changed neither on screen nor in that save takes its stored values.
+- A line stored as it was shown or sent is no news. Anything else that saving would replace is named first,
+  without saying who changed it, and the next Save replaces it.
+
+It asks once more than needed where the data cannot tell. Each costs one more press of Save:
+
+- a new line that the lost save stored and that was changed since: "Stored now: …";
+- the same, removed since: it is shown again and has to be removed again;
+- a new line not found stored while any other line is news: it may be that one (a reused id, or changed by
+  someone since), so both stay on screen.
+
+Two limits remain. If another device removed the lost save's new line before the read, it looks as if the
+save never arrived, and it is added again as the screen shows. A save that reaches the backend only after
+the read is not seen by it; the next save is then refused or asks.
 
 ## For F39 (steps in the same save)
 
@@ -59,7 +71,7 @@ on both sides shows the other version, and saving again replaces it knowingly.
   `None` for that line.
 - A step's `ri_id` is checked against the line's shown values, not only its id: a removed line's id can
   belong to another line by then.
-- The modal already holds the steps (`LinesData.steps`), and the canonical view's key covers them.
+- The modal already holds the steps (`RecipeEdit.shown`), and the canonical view's key covers them.
 
 ## For F37 (substitutes)
 
@@ -96,7 +108,7 @@ form.
 ## Files
 
 - `backend/services/recipe_lines.py`, `backend/models/recipe.py`, `backend/routers/recipes.py`.
-- `frontend/lib/recipeLineEdit.ts` (pure state), `EditRecipeModal/` (`IngredientLines.tsx`,
+- `frontend/lib/recipeEdit.ts` and `recipeLineEdit.ts` (pure state), `EditRecipeModal/` (`IngredientLines.tsx`,
   `IngredientLineRow.tsx`), `frontend/hooks/useVisibleViewport.ts` (keeps Save above the keyboard).
 - `MealPlanner/RecipeLine/` (`IngredientPicker.tsx`, `AmountFields.tsx`) and `shared/buttonStyles.ts`:
   taken out of the import review, which uses them unchanged.
@@ -104,4 +116,6 @@ form.
 ## Tests
 
 `backend/tests/test_recipe_lines_update.py`, `recipeLineEdit.test.ts`, `IngredientLines.test.tsx`, and
-`e2e/recipe-lines.spec.ts` against the real backend.
+`e2e/recipe-lines.spec.ts` against the real backend. `randomSaves.test.tsx` plays random edits, saves, lost
+answers, failed reads and another device's changes through the modal and checks what is stored and said;
+`VITE_RANDOM_ROUNDS=3000 npx vitest run randomSaves` runs more.

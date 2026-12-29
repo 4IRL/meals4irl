@@ -122,12 +122,12 @@ describe('editing lines', () => {
         expect(screen.getByLabelText('New ingredient name')).toHaveFocus();
         expect(screen.queryByRole('button', { name: /^No such/ })).not.toBeInTheDocument();
 
-        // Searching again leads back to the form, with the name as edited.
+        // Searching for another one leads back to the form, with that name.
         await userEvent.type(screen.getByLabelText('New ingredient name'), 's');
         await userEvent.type(screen.getByLabelText('Pick an ingredient'), 'xyz');
         await press(/^No such ingredient/);
         expect(screen.getByLabelText('New ingredient name')).toHaveFocus();
-        expect(screen.getByLabelText('New ingredient name')).toHaveValue('eggs');
+        expect(screen.getByLabelText('New ingredient name')).toHaveValue('xyz');
     });
 
     it('moves a line by button, keeping focus and saying where it is', async () => {
@@ -242,7 +242,7 @@ describe('a save that does not go through', () => {
         await open();
         await editSalt();
         const form = screen.getByRole('button', { name: 'Save' }).closest('form');
-        act(() => { fireEvent.submit(form!); fireEvent.submit(form!); });
+        await act(async () => { fireEvent.submit(form!); fireEvent.submit(form!); });
         expect(updateRecipe).toHaveBeenCalledTimes(1);
         expect(screen.getByLabelText('Amount')).toBeDisabled();
         fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
@@ -253,12 +253,12 @@ describe('a save that does not go through', () => {
     it('a refusal keeps the edits and shows what another device changed', async () => {
         await open();
         await editSalt();
-        updateRecipe.mockRejectedValueOnce(new APIError('Nothing was saved: salt was changed on another device.', 409));
+        updateRecipe.mockRejectedValueOnce(new APIError('Nothing was saved: salt was changed since you opened this recipe.', 409));
         getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [line(12, 2, 9, 'x'), line(11, 1, 5, 'cup')] });
         await save();
         expect(await screen.findByText(/Nothing was saved/)).toBeInTheDocument();
         expect(rowTexts()).toEqual([expect.stringMatching(/^4x salt/), '5 cup flour']);
-        expect(screen.getByText(/changed this to “9x salt”/)).toBeInTheDocument();
+        expect(screen.getByText(/Stored now: “9x salt”/)).toBeInTheDocument();
         await save();
         expect(sentLines(1)?.[0]).toMatchObject({ id: 12, qty: 4 });
         expect(updateRecipe.mock.calls[1][1].recipeIngredientsBase?.[0]).toMatchObject({ id: 12, qty: 9 });
@@ -282,7 +282,7 @@ describe('a save that does not go through', () => {
         await type('Recipe Title', 'Loaf');
         updateRecipe.mockRejectedValueOnce(new APIError('HTTP error! status: 500', 500));
         await save();
-        expect(await screen.findByText('Could not save the recipe. Your changes are still here; try again.')).toBeInTheDocument();
+        expect(await screen.findByText(/^Your changes are not all saved/)).toBeInTheDocument();
     });
 
     it('a lost answer to a title alone is looked up: saved after all', async () => {
@@ -303,9 +303,9 @@ describe('a save that does not go through', () => {
         updateRecipe.mockRejectedValueOnce(new Error('network'));
         getRecipe.mockRejectedValue(new Error('network'));
         await save();
-        expect(await screen.findByText(/may already be saved. Press Save again to check/)).toBeInTheDocument();
+        expect(await screen.findByText(/may be stored or not. Press Save to check/)).toBeInTheDocument();
         await press('Cancel');
-        expect(screen.getByRole('alertdialog')).toHaveTextContent('these changes may already be saved');
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('it may be stored or not');
         await press('Keep editing');
 
         getRecipe.mockResolvedValue({ ...BREAD, title: 'Loaf' });
@@ -341,7 +341,7 @@ describe('a save that does not go through', () => {
         await editSalt();
         updateRecipe.mockRejectedValueOnce(new APIError('Bad gateway', 502));
         await save();
-        expect(await screen.findByText(/Could not save the recipe. Your changes are still here/)).toBeInTheDocument();
+        expect(await screen.findByText(/^Your changes are not all saved/)).toBeInTheDocument();
         expect(screen.getByLabelText('Amount')).toHaveValue('4');
     });
 
@@ -352,12 +352,13 @@ describe('a save that does not go through', () => {
         updateRecipe.mockRejectedValueOnce(new Error('network'));
         getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [...BREAD.recipeIngredients!.slice(0, 2), line(13, 4, null, null)] });
         await save();
-        expect(await screen.findByText(/^This recipe was changed on another device/)).toBeInTheDocument();
-        expect(screen.getByText(/your “3 tbsp oil” may be missing/)).toBeInTheDocument();
+        expect(await screen.findByText(/^Check the changes/)).toBeInTheDocument();
+        expect(screen.getByText(/may be one of the other lines already/)).toBeInTheDocument();
         expect(props.onClose).not.toHaveBeenCalled();
 
         // Leaving now shows the stored lines in the open recipe, not the old ones.
         await press('Cancel');
+        await press('Discard');
         expect(props.onClose).toHaveBeenCalled();
         expect(props.onRecipeSaved).toHaveBeenCalledWith(await getRecipe.mock.results.at(-1)?.value);
     });
@@ -368,18 +369,61 @@ describe('a save that does not go through', () => {
         updateRecipe.mockRejectedValueOnce(new Error('network'));
         getRecipe.mockRejectedValue(new Error('network'));
         await save();
-        expect(await screen.findByText(/may already be saved/)).toBeInTheDocument();
+        expect(await screen.findByText(/may be stored or not/)).toBeInTheDocument();
         await save();
         expect(updateRecipe).toHaveBeenCalledTimes(1);
 
-        // Back online: the first save did work, and the new line was edited since.
+        // Back online: the first save did work, and the new line was edited since. It is replaced, not
+        // doubled, once the user has seen what is stored.
         getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [...BREAD.recipeIngredients!, line(14, 4, null, null)] });
         await type('Amount', '3');
         await userEvent.selectOptions(screen.getByLabelText('Unit'), 'g');
         await save();
+        expect(updateRecipe).toHaveBeenCalledTimes(1);
+        expect(screen.getByText(/Stored now: “butter”/)).toBeInTheDocument();
+        await save();
         expect(updateRecipe).toHaveBeenCalledTimes(2);
         expect(sentLines(1)).toHaveLength(4);
         expect(sentLines(1)?.[3]).toMatchObject({ id: 14, qty: 3, unit: 'g' });
+    });
+
+    it('says it when a changed title is stored as neither shown nor sent, and then replaces it', async () => {
+        await open();
+        await type('Recipe Title', 'Loaf');
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockResolvedValue({ ...BREAD, title: 'Toast', recipe_kind_id: 2 });
+        await save();
+        expect(await screen.findByText(/^The title was changed since you opened this recipe, to “Toast”\. Check/)).toBeInTheDocument();
+        await save();
+        expect(updateRecipe.mock.calls[1][1]).toEqual({ title: 'Loaf' });
+    });
+
+    it('a change put back after a lost save is sent, and closing asks', async () => {
+        await open();
+        await editSalt();
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockRejectedValueOnce(new Error('network'));
+        await save();
+        await screen.findByText(/may be stored or not/);
+        await type('Amount', '1');
+        await press('Cancel');
+        await press('Keep editing');
+        getRecipe.mockResolvedValue(SAVED);
+        await save();
+        expect(sentLines(1)?.[1]).toMatchObject({ id: 12, qty: 1 });
+        expect(screen.queryByText(/Stored now/)).not.toBeInTheDocument();
+        expect(props.onClose).toHaveBeenCalled();
+    });
+
+    it('a save pressed while the recipe is still loading waits for it', async () => {
+        let answer: (recipe: Recipe) => void = () => undefined;
+        getRecipe.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+        render(<EditRecipeModal recipe={LISTED} recipeKinds={[]} {...props} />);
+        await type('Recipe Title', 'Loaf');
+        await save();
+        expect(updateRecipe).not.toHaveBeenCalled();
+        await act(async () => answer(BREAD));
+        expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf' });
     });
 
     it('discarding while it stays unknown shows the recipe as stored', async () => {
@@ -388,10 +432,10 @@ describe('a save that does not go through', () => {
         updateRecipe.mockRejectedValueOnce(new Error('network'));
         getRecipe.mockRejectedValueOnce(new Error('network'));
         await save();
-        await screen.findByText(/may already be saved/);
+        await screen.findByText(/may be stored or not/);
         getRecipe.mockResolvedValue(SAVED);
         await press('Cancel');
-        expect(screen.getByRole('alertdialog')).toHaveTextContent('these changes may already be saved');
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('it may be stored or not');
         await press('Discard');
         await waitFor(() => expect(props.onRecipeSaved).toHaveBeenCalledWith(SAVED));
     });

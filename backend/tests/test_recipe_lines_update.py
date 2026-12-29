@@ -350,7 +350,7 @@ def test_a_line_someone_else_changed(bread, mine, theirs):
     if (mine, theirs) == ("remove", "remove"):
         assert response.status_code == 200
     else:
-        _assert_refused(bread, before, response, 409, "oil was changed on another device")
+        _assert_refused(bread, before, response, 409, "oil was changed since")
 
 
 def test_a_reused_line_id_is_not_taken_for_the_old_line(bread):
@@ -360,7 +360,7 @@ def test_a_reused_line_id_is_not_taken_for_the_old_line(bread):
     assert _save(bread, [*now, {"ingredient_id": BUTTER, "qty": 1, "unit": "g"}], now).status_code == 200
     before = _recipe(bread)
     assert before["recipeIngredients"][2]["id"] == 3
-    _assert_refused(bread, before, _save(bread, base[:2], base), 409, "changed on another device")
+    _assert_refused(bread, before, _save(bread, base[:2], base), 409, "was changed since")
 
 
 def test_a_new_line_equal_to_what_someone_else_made_of_a_shown_one_is_added(bread):

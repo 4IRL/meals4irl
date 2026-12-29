@@ -1,0 +1,333 @@
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { ingredientsAPI } from '@/api/ingredientsAPI';
+import { recipesAPI } from '@/api/recipesAPI';
+import EditRecipeModal from '@/components/MealPlanner/EditRecipeModal/_EditRecipeModal';
+import { FakeRecipeServer } from '@/test-utils/fakeRecipeServer';
+import type { Ingredient, Recipe, RecipeIngredient, RecipeUpdate } from '@/types/MealPlanTypes';
+
+// The edit modal under random edits, saves, lost answers, failed reads and another device's changes.
+// Whenever it closes or says something, what it did and said is compared with what is stored.
+// More rounds by hand: VITE_RANDOM_ROUNDS=3000 npx vitest run randomSaves
+const ROUNDS = Number(import.meta.env.VITE_RANDOM_ROUNDS ?? 60);
+const FIRST_SEED = Number(import.meta.env.VITE_RANDOM_SEED ?? 1);
+// Counts failing rounds instead of stopping at the first.
+const COUNT = Boolean(import.meta.env.VITE_RANDOM_COUNT);
+
+vi.mock('@/api/recipesAPI', () => ({ recipesAPI: { getRecipe: vi.fn(), updateRecipe: vi.fn() } }));
+vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn() } }));
+
+const CATALOG: Ingredient[] = ['flour', 'salt', 'oil', 'butter', 'egg', 'milk', 'rice', 'sugar']
+    .map((name, index) => ({ id: index + 1, name }));
+// The other device adds milk and rice, this one butter and egg, and both add sugar: only sugar can be
+// one line or two when both add the same.
+const MINE = ['butter', 'egg', 'sugar'];
+const THEIRS = ['milk', 'rice', 'sugar'];
+const QTYS = [1, 5, 6];
+const UNITS = ['g', 'cup'];
+const KINDS = [{ id: 1, name: 'Baking', color: '#3366ff' }, { id: 2, name: 'Fish', color: '#33ff66' }];
+
+type Lines = Record<string, string[]>;
+type Shown = { title: string; kind: number; lines: Lines | null; order: string[] };
+
+const linesOf = (list: { name: string; amount: string }[]): Lines => {
+    const lines: Lines = {};
+    for (const { name, amount } of list) lines[name] = [...(lines[name] ?? []), amount].sort();
+    return lines;
+};
+const stateOf = (recipe: Recipe): Shown => {
+    const list = (recipe.recipeIngredients ?? []).map(({ qty, unit, ingredient }) => ({ name: ingredient.name, amount: `${qty} ${unit}` }));
+    return { title: recipe.title, kind: recipe.recipe_kind_id, lines: linesOf(list), order: list.map(({ name }) => name) };
+};
+// The order the first has the lines in that both have; an ingredient that is there twice says nothing.
+const common = (first: Shown, second: Shown): string => {
+    const once = ({ order }: Shown) => order.filter(name => order.indexOf(name) === order.lastIndexOf(name));
+    return once(first).filter(name => once(second).includes(name)).join();
+};
+const at = (lines: Lines | null, name: string): string => (lines?.[name] ?? []).join('+');
+
+const playRound = async (seed: number): Promise<void> => {
+    // mulberry32
+    let state = seed * 7919;
+    const random = () => {
+        state = (state + 0x6D2B79F5) | 0;
+        let value = Math.imul(state ^ (state >>> 15), 1 | state);
+        value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+    const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+    const chance = (probability: number) => random() < probability;
+
+    const log: string[] = [];
+    const check = (holds: boolean, what: string) => {
+        if (!holds) throw new Error(`seed ${seed}: ${what}\n${log.join('\n')}`);
+    };
+    const server = new FakeRecipeServer({ id: 5, title: 'Bread', recipe_kind_id: 1, abbreviation: null, lastAssigned: '2026-09-01' }, CATALOG);
+    await server.put({
+        recipeIngredients: [1, 2, 3].map(ingredient_id => ({ ingredient_id, qty: 1, unit: 'g', modifiers: null })),
+        recipeIngredientsBase: []
+    });
+    const stored = async () => stateOf(await server.read());
+
+    // What this device last read, what an unanswered save sent, and what the other device really changed:
+    // since that read, and in all.
+    let read = await stored();
+    let unread: Shown | null = null;
+    let theirs = new Set<string>();
+    const everTheirs = new Set<string>();
+    let answer: 'ok' | 'lost' | 'never sent' = 'ok';
+    let online = true;
+    let puts = 0;
+    let lastPutStored = false;
+    let closed = false;
+    let given: Recipe | null = null;
+
+    vi.mocked(ingredientsAPI.getIngredients).mockResolvedValue(CATALOG);
+    vi.mocked(recipesAPI.getRecipe).mockImplementation(async () => {
+        if (!online) throw new Error('offline');
+        const recipe = await server.read();
+        read = stateOf(recipe);
+        unread = null;
+        theirs = new Set();
+        return recipe;
+    });
+    vi.mocked(recipesAPI.updateRecipe).mockImplementation(async (_id: number, body: RecipeUpdate) => {
+        puts += 1;
+        lastPutStored = false;
+        if (answer === 'never sent') { unread = screen(); throw new Error('network'); }
+        const saved = await server.put(body);
+        lastPutStored = true;
+        if (answer === 'lost') { unread = screen(); throw new Error('network'); }
+        return saved;
+    });
+
+    const listed = await server.read();
+    if (chance(0.1)) online = false;
+    render(<EditRecipeModal
+        recipe={{ ...listed, recipeIngredients: undefined, instructions: undefined }}
+        recipeKinds={KINDS}
+        onClose={() => { closed = true; }}
+        fetchRecipes={() => undefined}
+        onRecipeSaved={recipe => { given = recipe; }}
+    />);
+
+    const dialog = () => document.querySelector('[role=dialog]')!;
+    const button = (name: string | RegExp, within: ParentNode = document) => [...within.querySelectorAll('button')].find(element => {
+        const label = element.getAttribute('aria-label') ?? element.textContent ?? '';
+        return typeof name === 'string' ? label === name : name.test(label);
+    });
+    const rows = () => [...dialog().querySelectorAll('li')].filter(row => row.querySelector('[id^=recipe-line-]'));
+    const rowName = (row: Element) => /[a-z]+$/.exec(row.querySelector('button span.block')?.textContent ?? '')![0];
+    const screen = (): Shown => {
+        const list = rows().map(row => {
+            const [, qty, unit, name] = /^(\d+) (\w+) (\w+)$/.exec(row.querySelector('button span.block')?.textContent ?? '')!;
+            return { name, amount: `${qty} ${unit}` };
+        });
+        return {
+            title: dialog().querySelector<HTMLInputElement>('#title')!.value,
+            kind: Number(dialog().querySelector<HTMLSelectElement>('#recipe_kind_id')!.value),
+            lines: button('Add ingredient') ? linesOf(list) : null,
+            order: list.map(({ name }) => name)
+        };
+    };
+    const settle = async () => {
+        do await act(async () => { await new Promise(resolve => setTimeout(resolve)); });
+        while (!closed && (dialog().querySelector('[role=progressbar]') || /Loading ingredients/.test(dialog().textContent ?? '')));
+    };
+    const click = (element: Element | undefined) => { check(element !== undefined, 'a button is missing'); fireEvent.click(element!); };
+    const setAmount = (row: Element, qty: number, unit: string) => {
+        if (!row.querySelector('select')) click(row.querySelector('button')!);
+        const field = (label: string) => document.getElementById([...row.querySelectorAll('label')]
+            .find(element => element.textContent === label)!.htmlFor)!;
+        fireEvent.change(field('Amount'), { target: { value: String(qty) } });
+        fireEvent.change(field('Unit'), { target: { value: unit } });
+    };
+    // Changed here, in this device's eyes: on screen now, or in the save it does not know the fate of.
+    const touched = (what: (state: Shown) => unknown, now: Shown) =>
+        what(now) !== what(read) || (unread !== null && what(unread) !== what(read));
+
+    const isOrderTouched = (now: Shown) => now.lines !== null && [[now, read], [now, unread], [unread, read]]
+        .some(([first, second]) => first?.lines && second?.lines && common(first, second) !== common(second, first));
+
+    const checkMessages = async () => {
+        const now = await stored();
+        const shown = screen();
+        const alert = dialog().querySelector('form > div:last-child [role=alert]')?.textContent ?? '';
+        if (alert) log.push(`  says: ${alert}`);
+        const unknown = /may already be saved|may be stored or not/.test(alert);
+        check(unknown === (unread !== null), unread ? 'it does not say that the outcome is unknown' : 'it says unknown, but it knows');
+        if (/^Could not save|^Nothing was saved|Nothing was changed/.test(alert)) check(!lastPutStored, 'it says not saved, but it is');
+        if (/another device/.test(alert)) check(everTheirs.size > 0, 'it blames another device');
+        if (/not all saved/.test(alert)) check(JSON.stringify({ ...now, order: 0 }) !== JSON.stringify({ ...shown, order: 0 })
+            || now.order.join() !== shown.order.join(), 'it says not all saved, but it is');
+        for (const row of rows()) {
+            const notice = [...row.querySelectorAll('p')].map(element => element.textContent ?? '').find(text => /stored|device|removed|changed/i.test(text));
+            if (!notice) continue;
+            log.push(`  row: ${notice}`);
+            if (/device/.test(notice)) check(everTheirs.has(rowName(row)), 'a row blames another device');
+            const quoted = /to “(\d+ \w+) (\w+)”/.exec(notice);
+            if (quoted) check(read.lines![quoted[2]]?.includes(quoted[1]) ?? false, 'a row quotes something not stored');
+        }
+    };
+
+    const save = async () => {
+        const before = screen();
+        const known = { read, unread };
+        const untouchedBefore = await stored();
+        const names = CATALOG.map(({ name }) => name);
+        const mine = names.filter(name => before.lines && touched(({ lines }) => at(lines, name), before));
+        const ordered = isOrderTouched(before);
+        const fields = { title: touched(({ title }) => title, before), kind: touched(({ kind }) => kind, before) };
+        const since = theirs;
+        puts = 0;
+        log.push(`save (${answer}, ${online ? 'online' : 'offline'}) with ${JSON.stringify(before)}`);
+        click(button('Save', dialog()));
+        await settle();
+        if (known.unread && !online) check(puts === 0, 'it sent a save before reading what the last one did');
+        const now = await stored();
+        log.push(`  stored ${JSON.stringify(now)}${closed ? ', closed' : ''}`);
+        if (!closed) return checkMessages();
+        for (const name of names) {
+            const expected = mine.includes(name) ? at(before.lines, name) : at(untouchedBefore.lines, name);
+            if (name === 'sugar') {
+                for (const amount of [...(before.lines?.sugar ?? []), ...(since.has(name) ? untouchedBefore.lines?.sugar ?? [] : [])]) {
+                    // Their line may be the one the unanswered save sent.
+                    if (!(known.unread?.lines?.sugar ?? []).includes(amount) || before.lines?.sugar?.includes(amount)) {
+                        check(now.lines?.sugar?.includes(amount) ?? false, `sugar ${amount} vanished`);
+                    }
+                }
+                continue;
+            }
+            check(at(now.lines, name) === expected, `${name} is stored as "${at(now.lines, name)}", not "${expected}"`);
+            const other = at(untouchedBefore.lines, name);
+            if (mine.includes(name) && other !== at(known.read.lines, name)) {
+                check(other === expected || other === at(known.unread?.lines ?? null, name), `their ${name} was replaced without a word`);
+            }
+        }
+        if (ordered) check(common(now, before) === common(before, now), 'the order is not the one shown');
+        else check(common(now, untouchedBefore) === common(untouchedBefore, now), 'their order is gone');
+        check(now.title === (fields.title ? before.title : untouchedBefore.title), `the title is stored as "${now.title}"`);
+        check(now.kind === (fields.kind ? before.kind : untouchedBefore.kind), 'the wrong kind is stored');
+        check(given !== null && JSON.stringify(stateOf(given)) === JSON.stringify(now), 'the open recipe is not shown as stored');
+    };
+
+    const cancel = async () => {
+        const before = screen();
+        const dirty = touched(({ title }) => title, before) || touched(({ kind }) => kind, before)
+            || isOrderTouched(before)
+            || (before.lines !== null && CATALOG.some(({ name }) => touched(({ lines }) => at(lines, name), before)));
+        click(button('Cancel', dialog()));
+        await settle();
+        const question = document.querySelector('[role=alertdialog]');
+        log.push(`cancel: ${question?.textContent ?? 'closed'}`);
+        if (closed) return check(!dirty, 'it closed without asking');
+        check(question !== null, 'it neither closed nor asked');
+        check(/may already be saved|may be stored or not/.test(question!.textContent!) === (unread !== null), 'the question is not true');
+        click(button(chance(0.2) ? 'Discard' : 'Keep editing', question!));
+        await settle();
+    };
+
+    const otherDevice = async () => {
+        const recipe = await server.read();
+        const before = stateOf(recipe);
+        const base = (recipe.recipeIngredients ?? []).map(({ id, ingredient_id, qty, unit, modifiers }: RecipeIngredient) =>
+            ({ id, ingredient_id, qty: qty ?? null, unit: unit ?? null, modifiers: modifiers ?? null }));
+        const wanted: NonNullable<RecipeUpdate['recipeIngredients']> = base.map(line => ({ ...line }));
+        const position = Math.floor(random() * wanted.length);
+        const what = pick(['change', 'change', 'remove', 'add', 'move', 'title', 'kind']);
+        const nameAt = () => CATALOG[base[position].ingredient_id - 1].name;
+        if (what === 'title') await server.put({ title: pick(['Bread', 'Loaf', 'Toast']) });
+        else if (what === 'kind') await server.put({ recipe_kind_id: pick([1, 2]) });
+        else if (what === 'add') {
+            const name = pick(THEIRS);
+            wanted.push({ ingredient_id: CATALOG.findIndex(ingredient => ingredient.name === name) + 1, qty: pick(QTYS), unit: pick(UNITS), modifiers: null });
+            await server.put({ recipeIngredients: wanted, recipeIngredientsBase: base });
+        } else if (what === 'move') {
+            wanted.push(...wanted.splice(position, 1));
+            await server.put({ recipeIngredients: wanted, recipeIngredientsBase: base });
+        } else if (wanted.length > 0) {
+            // Their hands stay off sugar, which cannot be told apart by name.
+            if (nameAt() === 'sugar') return;
+            if (what === 'remove') wanted.splice(position, 1);
+            else wanted[position].qty = pick(QTYS);
+            await server.put({ recipeIngredients: wanted, recipeIngredientsBase: base });
+        }
+        const after = await stored();
+        const changed = CATALOG.map(({ name }) => name).filter(name => at(before.lines, name) !== at(after.lines, name));
+        if (before.title !== after.title || before.kind !== after.kind || before.order.join() !== after.order.join()) changed.push(what);
+        for (const name of changed) { theirs.add(name); everTheirs.add(name); }
+        log.push(`other device: ${what} -> ${JSON.stringify(after)}`);
+    };
+
+    const edit = async () => {
+        const what = pick(['amount', 'amount', 'amount', 'add', 'remove', 'move', 'title', 'kind']);
+        const row = rows().length > 0 ? pick(rows()) : null;
+        if (what === 'title') fireEvent.change(dialog().querySelector('#title')!, { target: { value: pick(['Bread', 'Loaf', 'Toast']) } });
+        else if (what === 'kind') fireEvent.change(dialog().querySelector('#recipe_kind_id')!, { target: { value: pick([1, 2]) } });
+        else if (!button('Add ingredient')) { online = true; click(button('Retry')); await settle(); }
+        else if (what === 'add') {
+            const name = pick(MINE);
+            if (rows().some(candidate => rowName(candidate) === name)) return;
+            click(button('Add ingredient'));
+            const added = rows().at(-1)!;
+            const input = added.querySelector<HTMLInputElement>('input[role=combobox]')!;
+            fireEvent.change(input, { target: { value: name } });
+            click([...document.querySelectorAll('[role=option]')].find(option => option.textContent === name));
+            setAmount(added, pick(QTYS), pick(UNITS));
+        } else if (!row) return;
+        else if (what === 'amount') setAmount(row, pick(QTYS), chance(0.8) ? 'g' : 'cup');
+        else if (what === 'move') click(row.querySelector(`[id$=${pick(['up', 'down'])}]`)!);
+        else {
+            if (!row.querySelector('select')) click(row.querySelector('button')!);
+            click(button(/^Remove/, row));
+            const question = document.querySelector('[role=alertdialog]');
+            if (question) click(button('Remove', question));
+        }
+        await settle();
+        log.push(`edit ${what}: ${JSON.stringify(screen())}`);
+    };
+
+    await settle();
+    for (let step = 0; step < 14 && !closed; step += 1) {
+        const roll = random();
+        if (roll < 0.45) await edit();
+        else if (roll < 0.6) await otherDevice();
+        else if (roll < 0.65) await cancel();
+        else {
+            answer = pick(['ok', 'lost', 'lost', 'never sent']);
+            online = chance(0.6);
+            await save();
+        }
+    }
+    // With the connection back, saving ends it.
+    answer = 'ok';
+    online = true;
+    for (let tries = 0; tries < 4 && !closed; tries += 1) await save();
+    check(closed, 'saving never ended');
+};
+
+beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => undefined); });
+
+it('stores what the screen shows and says only what is true, whatever happens to the answers', async () => {
+    const failures: string[] = [];
+    for (let seed = FIRST_SEED; seed < FIRST_SEED + ROUNDS; seed += 1) {
+        try {
+            await playRound(seed);
+        } catch (error) {
+            if (!COUNT) throw error;
+            failures.push(String((error as Error).message));
+        } finally {
+            cleanup();
+        }
+    }
+    if (COUNT) {
+        const kinds = new Map<string, number>();
+        for (const failure of failures) {
+            const kind = failure.split('\n')[0].replace(/^seed \d+: /, '').replace(/"[^"]*"/g, '…');
+            kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+        }
+        process.stdout.write(`${failures.length} of ${ROUNDS} rounds failed\n${[...kinds].map(([kind, count]) => `${count}  ${kind}`).join('\n')}\n`);
+    }
+    expect(failures).toEqual([]);
+}, 60_000 + ROUNDS * 1000);

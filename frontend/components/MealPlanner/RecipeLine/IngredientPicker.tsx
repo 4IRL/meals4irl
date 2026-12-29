@@ -32,6 +32,7 @@ const IngredientPicker = ({ catalog, suggested, autoFocus = false, onPick }: Ing
 
     const startCreating = () => {
         if (creating) {
+            setName(typed);
             nameRef.current?.focus();
             return;
         }

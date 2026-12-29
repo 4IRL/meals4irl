@@ -494,7 +494,7 @@ describe('MealPlanner recipe edit wiring', () => {
         updateRecipe.mockRejectedValueOnce(new Error('network'));
         getRecipe.mockRejectedValueOnce(new Error('network'));
         await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-        await screen.findByText(/may already be saved/);
+        await screen.findByText(/may be stored or not/);
 
         let answer: (recipe: Recipe) => void = () => undefined;
         getRecipe.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));

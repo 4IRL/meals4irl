@@ -129,7 +129,7 @@ test('another device: other lines are kept, the same line is shown before it is 
   await dialog.getByLabel('Amount').fill('6')
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(dialog.getByRole('alert')).toContainText('Nothing was saved')
-  await expect(rows.nth(1)).toContainText('Another device changed this')
+  await expect(rows.nth(1)).toContainText('Stored now: “')
   await expect(rows.nth(0)).toContainText('8 cup')
   await checkSurface(page, testInfo, 'recipe-line-conflict', DIALOG)
   expect(amounts(await storedLines(page)).map(([, qty]) => qty)).toEqual([8, 8, 3, 5])
@@ -153,7 +153,7 @@ test('a save whose answer is lost is stored once', async ({ page }, testInfo) =>
     else await route.abort()
   })
   await dialog.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(dialog.getByRole('alert')).toContainText('may already be saved')
+  await expect(dialog.getByRole('alert')).toContainText('may be stored or not')
   expect(await storedLines(page)).toHaveLength(5)
 
   online = true
