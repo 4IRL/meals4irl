@@ -190,13 +190,23 @@ describe('replaceSlot', () => {
             notice: 'Mon 1/5 Dinner was changed on another device at the same time. It is now Tacos for Sam, Chili for Sam and Alex. Pick the meal again to keep only that one.',
         });
     });
+
+    it('warns when another device cleared the slot at the same moment', async () => {
+        serve(SOUP_FOR_BOTH);
+        let reads = 0;
+        server.fake.onRead = () => { if (++reads === 2) server.fake.rows = server.fake.rows.filter(row => row.id >= 90); };
+        expect(await pick(SOUP_FOR_BOTH)).toEqual({
+            saved: true,
+            notice: 'Mon 1/5 Dinner was changed on another device at the same time. It is now empty. Pick the meal again if you still want it.',
+        });
+    });
 });
 
 describe('clearSlot', () => {
     it("deletes every user's row of the slot and nothing else", async () => {
         const rows = [...SOUP_FOR_BOTH, mealRow(12, DAY, 'Dinner', 1, 2)];
         serve(rows);
-        expect(await clear(rows)).toEqual({ deleted: rows, error: null });
+        expect(await clear(rows)).toEqual({ deleted: rows, error: null, left: [] });
         expect(server.fake.writes).toEqual([10, 11, 12].map(id => ({ method: 'DELETE', id })));
         expect(meals()).toEqual([]);
     });
@@ -205,6 +215,7 @@ describe('clearSlot', () => {
         serve([mealRow(10, DAY, 'Dinner', 1, 2), mealRow(11, DAY, 'Dinner', 2, 2)]);
         expect(await clear(SOUP_FOR_BOTH)).toEqual({
             deleted: [],
+            left: null,
             error: 'Mon 1/5 Dinner was changed on another device, so it was left as it is. It is now Tacos.',
         });
         expect(server.fake.writes).toEqual([]);
@@ -215,6 +226,7 @@ describe('clearSlot', () => {
         server.fake.onWrite = write => (write.id === 11 ? 'refuse' : 'ok');
         expect(await clear(SOUP_FOR_BOTH)).toEqual({
             deleted: [SOUP_FOR_BOTH[0]],
+            left: [SOUP_FOR_BOTH[1]],
             error: 'Only part of Mon 1/5 Dinner was cleared. Still planned: Soup for Alex. Clear it again to finish.',
         });
     });
@@ -222,13 +234,15 @@ describe('clearSlot', () => {
     it('says the meal is still there when nothing could be deleted', async () => {
         serve(SOUP_FOR_BOTH);
         server.fake.onWrite = () => 'refuse';
-        expect(await clear(SOUP_FOR_BOTH)).toEqual({ deleted: [], error: "Couldn't clear Mon 1/5 Dinner. It is still Soup." });
+        expect(await clear(SOUP_FOR_BOTH)).toEqual({
+            deleted: [], left: SOUP_FOR_BOTH, error: "Couldn't clear Mon 1/5 Dinner. It is still Soup.",
+        });
     });
 
     it('counts a delete whose answer was lost as deleted, so Undo adds it back', async () => {
         serve(SOUP_FOR_BOTH);
         server.fake.onWrite = write => (write.id === 11 ? 'lose' : 'ok');
-        expect(await clear(SOUP_FOR_BOTH)).toEqual({ deleted: SOUP_FOR_BOTH, error: null });
+        expect(await clear(SOUP_FOR_BOTH)).toEqual({ deleted: SOUP_FOR_BOTH, error: null, left: [] });
     });
 
     it('leaves a row deleted by another device in between out of the Undo', async () => {
@@ -237,28 +251,103 @@ describe('clearSlot', () => {
             if (write.id === 10) server.fake.rows = server.fake.rows.filter(row => row.id !== 11);
             return 'ok';
         };
-        expect(await clear(SOUP_FOR_BOTH)).toEqual({ deleted: [SOUP_FOR_BOTH[0]], error: null });
+        expect(await clear(SOUP_FOR_BOTH)).toEqual({ deleted: [SOUP_FOR_BOTH[0]], error: null, left: [] });
     });
+});
+
+it('hands Undo the meal the server deleted, not the one it read, when another device swapped it in between', async () => {
+    serve(SOUP_FOR_BOTH);
+    server.fake.onWrite = () => {
+        server.fake.rows = server.fake.rows.map(row => (row.id === 10 ? { ...row, recipe_id: 2 } : row));
+        return 'ok';
+    };
+    expect((await clear(SOUP_FOR_BOTH)).deleted.map(row => row.recipe_id)).toEqual([2, 1]);
 });
 
 describe('restoreSlot', () => {
     const undo = (deleted: MealPlan[]) => restoreSlot({ slot, deleted, users, recipes });
 
+    const DONE = { error: null, canRetry: false };
+    const STACKED = [
+        mealRow(14, DAY, 'Dinner', 1, 2), mealRow(10, DAY, 'Dinner', 1, 1), mealRow(11, DAY, 'Dinner', 2, 1), mealRow(15, DAY, 'Dinner', 2, 2),
+    ];
+
     it('adds back every deleted row, leftovers included', async () => {
         serve([]);
-        expect(await undo([mealRow(10, DAY, 'Dinner', 1, 1, true), mealRow(11, DAY, 'Dinner', 2, 2)])).toBeNull();
+        expect(await undo([mealRow(10, DAY, 'Dinner', 1, 1, true), mealRow(11, DAY, 'Dinner', 2, 2)])).toEqual(DONE);
         expect(meals()).toEqual(['1:1+LO', '2:2']);
+    });
+
+    it('adds a stacked slot back oldest first, each row only after the one before is saved', async () => {
+        serve([]);
+        const create = server.api.createMealPlan;
+        let inFlight = 0;
+        vi.mocked(mealPlanAPI.createMealPlan).mockImplementation(async plan => {
+            expect(++inFlight).toBe(1);
+            await Promise.resolve();
+            const row = await create(plan);
+            inFlight--;
+            return row;
+        });
+        expect(await undo(STACKED)).toEqual(DONE);
+        expect(held().map(row => [row.user_id, row.recipe_id])).toEqual([[1, 1], [2, 1], [1, 2], [2, 2]]);
+    });
+
+    it('goes on after a row that fails, so the last pick still comes back', async () => {
+        serve([]);
+        let sent = 0;
+        server.fake.onWrite = () => (++sent === 1 ? 'refuse' : 'ok');
+        expect(await undo(STACKED)).toEqual({
+            error: "Couldn't undo all of it. Mon 1/5 Dinner is now Soup for Alex, Tacos for Sam and Alex. Pick the meal you want.",
+            canRetry: false,
+        });
+        expect(held().map(row => [row.user_id, row.recipe_id])).toEqual([[2, 1], [1, 2], [2, 2]]);
     });
 
     it('adds nothing to a slot that was filled since', async () => {
         serve([mealRow(20, DAY, 'Dinner', 1, 2), mealRow(21, DAY, 'Dinner', 2, 2)]);
-        expect(await undo(SOUP_FOR_BOTH)).toBe("Couldn't undo: Mon 1/5 Dinner is now Tacos.");
+        expect(await undo(SOUP_FOR_BOTH)).toEqual({ error: "Couldn't undo: Mon 1/5 Dinner is now Tacos.", canRetry: false });
         expect(server.fake.writes).toEqual([]);
     });
 
-    it('says what came back when only part of it could be added', async () => {
+    it('warns when another device filled the slot at the same moment', async () => {
         serve([]);
-        server.fake.onWrite = write => (write.user_id === 2 ? 'refuse' : 'ok');
-        expect(await undo(SOUP_FOR_BOTH)).toBe("Couldn't undo all of it. Mon 1/5 Dinner is now Soup for Sam.");
+        server.fake.onWrite = () => {
+            if (!server.fake.rows.some(row => row.id === 50)) server.fake.rows.push(mealRow(50, DAY, 'Dinner', 1, 2));
+            return 'ok';
+        };
+        expect(await undo(SOUP_FOR_BOTH)).toEqual({
+            error: 'Mon 1/5 Dinner was changed on another device at the same time. It is now Tacos for Sam, Soup for Sam and Alex. Pick the meal you want.',
+            canRetry: false,
+        });
+    });
+
+    it('can be tried again after a read that failed, and claims nothing about the slot', async () => {
+        serve([]);
+        server.fake.onRead = () => { throw new TypeError('Failed to fetch'); };
+        expect(await undo(SOUP_FOR_BOTH)).toEqual({
+            error: "Couldn't reach the planner, so nothing was put back in Mon 1/5 Dinner. Try Undo again.", canRetry: true,
+        });
+        expect(server.fake.writes).toEqual([]);
+    });
+
+    it('can be tried again when nothing could be added', async () => {
+        serve([]);
+        server.fake.onWrite = () => 'refuse';
+        expect(await undo(SOUP_FOR_BOTH)).toEqual({ error: "Couldn't undo. Mon 1/5 Dinner is still empty.", canRetry: true });
+    });
+
+    it('counts lost answers as done, also when only a second try can see it', async () => {
+        serve([]);
+        server.fake.onWrite = () => {
+            server.fake.onRead = () => { throw new TypeError('Failed to fetch'); };
+            return 'lose';
+        };
+        expect(await undo(SOUP_FOR_BOTH)).toEqual({
+            error: 'Lost the connection while putting Mon 1/5 Dinner back. Try Undo again to check it.', canRetry: true,
+        });
+        server.fake.onRead = () => {};
+        expect(await undo(SOUP_FOR_BOTH)).toEqual(DONE);
+        expect(meals()).toEqual(['1:1', '2:1']);
     });
 });

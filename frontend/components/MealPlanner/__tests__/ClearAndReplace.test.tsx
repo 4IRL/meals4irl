@@ -186,6 +186,7 @@ describe('Clear Assigned Meal', () => {
 
         await screen.findByText(/^Cleared /);
         expect(panel()).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Undo' })).not.toHaveFocus();
     });
 });
 
@@ -213,11 +214,50 @@ describe('Undo of a clear', () => {
         expect(server.fake.rows.filter(row => String(row.date) === day(0))).toHaveLength(2);
     });
 
-    it('says why above the grid when it fails', async () => {
+    it('says why above the grid when it fails, and stays so it can be tried again', async () => {
         const undo = await clearSunday();
         server.fake.onWrite = () => 'refuse';
         await userEvent.click(undo);
-        expect(await screen.findByRole('alert')).toHaveTextContent(`Couldn't undo all of it. ${label(0, 'Dinner')} is now empty.`);
+        expect(await screen.findByRole('alert')).toHaveTextContent(`Couldn't undo. ${label(0, 'Dinner')} is still empty.`);
+
+        server.fake.onWrite = () => 'ok';
+        await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        expect(await screen.findByTitle('Soup')).toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    });
+
+    it('has the keyboard focus after a clear', async () => {
+        const undo = await clearSunday();
+        await waitFor(() => expect(undo).toHaveFocus());
+    });
+
+    // Fails one user's delete, then clears the rest of whatever the panel shows.
+    const clearInTwoSteps = async (between: () => void = () => undefined) => {
+        await renderPlanner();
+        await openFilled('Soup');
+        server.fake.onWrite = write => (write.id === 2 ? 'refuse' : 'ok');
+        await userEvent.click(clearButton());
+        await screen.findByRole('alert');
+        server.fake.onWrite = () => 'ok';
+        between();
+        await userEvent.click(clearButton());
+    };
+
+    it('puts back everything cleared in two steps', async () => {
+        await clearInTwoSteps();
+        await screen.findByText(`Cleared ${label(0, 'Dinner')}: Soup`);
+        await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        await screen.findByTitle('Soup');
+        expect(server.fake.rows.filter(row => String(row.date) === day(0)).map(row => row.user_id)).toEqual([1, 2]);
+    });
+
+    it('leaves the first step out once another device has changed the slot in between', async () => {
+        await clearInTwoSteps(() => { server.fake.rows = server.fake.rows.map(row => (row.id === 2 ? { ...row, recipe_id: 2 } : row)); });
+        // The first tap only shows the change; the next clears what is there now.
+        await screen.findByText(/It is now Tacos for Alex/);
+        await userEvent.click(clearButton());
+        expect(await screen.findByText(`Cleared ${label(0, 'Dinner')}: Tacos for Alex`)).toBeInTheDocument();
     });
 
     it('is gone after 15 seconds and after the next pick', async () => {

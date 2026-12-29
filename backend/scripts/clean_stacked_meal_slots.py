@@ -24,8 +24,8 @@ Operator checklist, from ``backend/``:
 
          .venv/bin/python -m scripts.clean_stacked_meal_slots --delete
 
-     It refuses unless ``M4I.db.bak`` is fresh (``assert_recent_backup``) and holds every row
-     it is about to delete. The deletes are one transaction: any failure leaves the database
+     It refuses unless ``M4I.db.bak`` is fresh (``assert_recent_backup``), is a full copy and
+     holds every row it is about to delete. The deletes are one transaction: any failure leaves the database
      unchanged.
 
 A second run finds nothing to delete, writes nothing and needs no fresh backup. With
@@ -40,6 +40,7 @@ from contextlib import closing
 from typing import NamedTuple
 from urllib.parse import quote
 
+from scripts.copy_database import table_counts
 from scripts.migrate_unit_strings import assert_recent_backup, require_target_db
 
 REQUIRED_COLUMNS = {"id", "date", "mealOfDay", "user_id", "recipe_id", "leftover"}
@@ -113,16 +114,34 @@ def _print_groups(groups: list[StackedGroup]) -> None:
         print("Stacked meals, newest kept:")
         for group in clear_cut:
             print(f"  {group}")
+        # The grid shows the first of a slot's rows, which is the oldest.
+        swapped = {
+            f"{group.rows[0].date} {group.rows[0].meal_of_day}": None
+            for group in clear_cut
+            if group.rows[0].recipe_id != group.rows[-1].recipe_id
+        }
+        if swapped:
+            print(
+                "The planner shows a stacked slot's oldest meal, so these cells can show another meal "
+                f"once the older rows are gone: {', '.join(swapped)}"
+            )
     if mixed:
         print("Left alone, a leftover beside a fresh meal (clear the slot or pick its meal again in the app):")
         for group in mixed:
             print(f"  {group}")
 
 
-def _assert_backup_holds(backup_path: str, doomed: list[MealRow]) -> None:
-    """Exit unless every row about to be deleted is in the backup, unchanged."""
+def _assert_backup_holds(live: sqlite3.Connection, db_path: str, backup_path: str, doomed: list[MealRow]) -> None:
+    """Exit unless the backup is another file, whole, and holds every doomed row unchanged."""
+    if os.path.samefile(db_path, backup_path):
+        sys.exit(f"{backup_path} is the live database itself, not a copy. Nothing was deleted.")
     with closing(_connect_read_only(backup_path)) as backup:
         try:
+            if table_counts(backup) != table_counts(live):
+                sys.exit(
+                    f"{backup_path} is not a full copy: its tables or row counts differ. Re-run the SQLite "
+                    "online backup from README.md's \"Backups\" section. Nothing was deleted."
+                )
             saved = {
                 tuple(values)
                 for values in backup.execute(
@@ -170,7 +189,7 @@ def delete_stacked_rows(db_path: str) -> int:
             doomed = [row for group in groups for row in group.doomed]
             if doomed:
                 assert_recent_backup(db_path, f"{db_path}.bak")
-                _assert_backup_holds(f"{db_path}.bak", doomed)
+                _assert_backup_holds(connection, db_path, f"{db_path}.bak", doomed)
                 for row in doomed:
                     connection.execute("DELETE FROM mealplan WHERE id = ?", (row.id,))
                 if any(group.doomed for group in find_stacked_groups(connection)):

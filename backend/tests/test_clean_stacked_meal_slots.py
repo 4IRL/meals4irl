@@ -93,6 +93,8 @@ def test_listing_changes_nothing_and_needs_no_backup(db_path: Path, capsys: pyte
     output = capsys.readouterr().out
     assert "2026-08-31 Dinner, Sam: keep #7 Chili; delete #3 Fish Tacos, #5 Chili" in output
     assert "2026-08-31 Dinner, Alex: keep #6 Chili; delete #4 Fish Tacos" in output
+    # Only slots whose kept meal differs from the oldest one, which the grid shows today.
+    assert "these cells can show another meal once the older rows are gone: 2026-08-31 Dinner, 2026-09-02 Lunch\n" in output
     assert "5 row(s) would be deleted. Nothing was changed" in output
 
 
@@ -152,6 +154,31 @@ def test_delete_refuses_a_newer_backup_that_misses_a_doomed_row(db_path: Path) -
         backup.execute("UPDATE mealplan SET recipe_id = 1 WHERE id = 3")
 
     with pytest.raises(SystemExit, match="does not hold #3 Fish Tacos"):
+        delete_stacked_rows(str(db_path))
+    assert _rows(db_path) == sorted(ALL_ROWS)
+
+
+def test_delete_refuses_a_backup_that_is_not_a_full_copy(db_path: Path) -> None:
+    with closing(sqlite3.connect(db_path)) as source:
+        doomed_only = [row for row in _rows(db_path) if row[0] in DOOMED_IDS]
+        ddl = source.execute("SELECT sql FROM sqlite_master WHERE name = 'mealplan'").fetchone()[0]
+    with closing(sqlite3.connect(f"{db_path}.bak")) as backup, backup:
+        backup.execute(ddl)
+        backup.executemany(
+            'INSERT INTO mealplan (id, date, "mealOfDay", user_id, recipe_id, leftover) VALUES (?, ?, ?, ?, ?, ?)',
+            doomed_only,
+        )
+
+    with pytest.raises(SystemExit, match="is not a full copy"):
+        delete_stacked_rows(str(db_path))
+    assert _rows(db_path) == sorted(ALL_ROWS)
+
+
+@pytest.mark.parametrize("link", [os.symlink, os.link])
+def test_delete_refuses_a_backup_that_is_the_live_file(db_path: Path, link) -> None:
+    link(db_path, f"{db_path}.bak")
+
+    with pytest.raises(SystemExit, match="is the live database itself"):
         delete_stacked_rows(str(db_path))
     assert _rows(db_path) == sorted(ALL_ROWS)
 

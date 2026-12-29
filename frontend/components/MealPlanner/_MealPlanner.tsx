@@ -5,7 +5,7 @@ import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, MealPlan, MealPlanCellSelection, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
 import type { PlannerWeek } from '@/hooks/usePlannerWeek';
-import { describeSlot, slotLabel, slotRows } from '@/lib/mealSlots';
+import { describeSlot, sameSlotRows, slotLabel, slotRows } from '@/lib/mealSlots';
 import { toDateKey } from '@/lib/weeks';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
@@ -23,6 +23,9 @@ import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 
 // The same window as the Groceries tab's Undo (U2).
 const UNDO_WINDOW_MS = 15_000;
+
+// A clear that deleted only some of its rows; `left` are the ones that may remain.
+type PartialClear = { deleted: MealPlan[]; left: MealPlan[] };
 
 // A cleared slot and the rows its Undo adds back.
 type ClearUndo = { slot: MealPlanCellSelection; deleted: MealPlan[]; text: string };
@@ -103,6 +106,21 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         const timer = setTimeout(() => setClearUndo(null), UNDO_WINDOW_MS);
         return () => clearTimeout(timer);
     }, [clearUndo]);
+
+    // Clearing closes the panel that held the focus, so it moves to Undo, once per offer and
+    // only once the button is enabled. A panel opened since keeps it.
+    const undoButtonRef = useRef<HTMLButtonElement>(null);
+    const focusedOfferRef = useRef<ClearUndo | null>(null);
+    useEffect(() => {
+        if (!clearUndo || slotSaving || focusedOfferRef.current === clearUndo) return;
+        focusedOfferRef.current = clearUndo;
+        if (showMealSelectionPanel || showRecipePanel || document.activeElement !== document.body) return;
+        undoButtonRef.current?.focus({ preventScroll: true });
+    }, [clearUndo, slotSaving, showMealSelectionPanel, showRecipePanel]);
+
+    // Kept so that finishing a partly failed clear offers to undo all of it. Any other slot
+    // write drops it.
+    const partialClearRef = useRef<PartialClear | null>(null);
 
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
@@ -198,6 +216,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     // meal-plan error, since the cells really are stale at that point.
     const boundSelectMeal = (recipe_id: number, user_id?: number) => runSlotWrite(() => {
         setClearUndo(null);
+        partialClearRef.current = null;
         return handleMealSelect(
             { selectedCell, shownRows: selectedSlotRows, users, recipes, reloadMealPlans, ...guardsAtTap(), setSlotError, setLeftoverError, setLeftoverOffer, panelSetters },
             recipe_id,
@@ -213,7 +232,16 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         setSlotError(null);
         setLeftoverError(null);
         setClearUndo(null);
-        const { deleted, error } = await clearSlot({ slot, shownRows: selectedSlotRows, users, recipes });
+        const partial = partialClearRef.current;
+        partialClearRef.current = null;
+        const result = await clearSlot({ slot, shownRows: selectedSlotRows, users, recipes });
+        // The rest of a partly failed clear, if every row shown is one that clear left (row
+        // ids tell slots apart). A left row no longer shown was deleted after all.
+        const isShown = (row: MealPlan) => selectedSlotRows.some(shown => sameSlotRows([shown], [row]));
+        const isRest = partial !== null && partial.left.filter(isShown).length === selectedSlotRows.length;
+        const deleted = isRest ? [...partial.deleted, ...partial.left.filter(row => !isShown(row)), ...result.deleted] : result.deleted;
+        const { error, left } = result;
+        if (error !== null && left !== null) partialClearRef.current = { deleted, left };
         await reloadMealPlans();
         // Set after the reload, so the grid already shows the slot as it is.
         setSlotError(error);
@@ -228,9 +256,10 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     const undoClear = () => runSlotWrite(async () => {
         if (!clearUndo) return;
         setSlotError(null);
-        const error = await restoreSlot({ slot: clearUndo.slot, deleted: clearUndo.deleted, users, recipes });
-        // Either way the offer ends (U3).
-        setClearUndo(null);
+        partialClearRef.current = null;
+        const { error, canRetry } = await restoreSlot({ slot: clearUndo.slot, deleted: clearUndo.deleted, users, recipes });
+        // A new object restarts the 15 seconds.
+        setClearUndo(canRetry ? { ...clearUndo } : null);
         await reloadMealPlans();
         setSlotError(error);
     });
@@ -335,6 +364,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                         <span className="flex-grow min-w-0 [overflow-wrap:anywhere]">{clearUndo.text}</span>
                         <button
                             type="button"
+                            ref={undoButtonRef}
                             disabled={slotSaving}
                             className="min-h-12 min-w-12 shrink-0 px-4 rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-40"
                             onClick={undoClear}

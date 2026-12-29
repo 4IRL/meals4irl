@@ -11,13 +11,14 @@ import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import { LEFTOVER_LUNCH_FAILURE_MESSAGE } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+import { slotOfCreates } from '@/test-utils/fakeMealPlans';
 import { draftStep, recipeDraft } from '@/test-utils/recipeDraft';
 import { usePlannerWeek } from '@/hooks/usePlannerWeek';
 import { addWeeks, formatWeekRange, startOfWeek } from '@/lib/weeks';
 
 vi.mock('@/api/mealPlanAPI', () => ({
-    // Every slot here is empty; ClearAndReplace.test.tsx covers filled ones.
-    mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn(), getSlotMealPlans: vi.fn().mockResolvedValue([]) },
+    // Every slot here starts empty; ClearAndReplace.test.tsx covers filled ones.
+    mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn(), getSlotMealPlans: vi.fn() },
 }));
 vi.mock('@/api/recipesAPI', () => ({
     recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn(), updateRecipe: vi.fn(), draftRecipe: vi.fn(), createRecipe: vi.fn() },
@@ -94,6 +95,7 @@ beforeEach(() => {
     getMealPlansDateBounded.mockReset();
     getMealPlansDateBounded.mockResolvedValue([]);
     getRecipes.mockResolvedValue([]);
+    vi.mocked(mealPlanAPI.getSlotMealPlans).mockImplementation(slotOfCreates(() => createMealPlan.mock.calls.map(([plan]) => plan)));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 

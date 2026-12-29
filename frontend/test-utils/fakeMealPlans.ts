@@ -11,6 +11,11 @@ type Outcome = 'ok' | 'refuse' | 'lose';
 export const mealRow = (id: number, date: string, mealOfDay: string, user_id: number, recipe_id: number, leftover = false): MealPlan =>
     ({ id, date, mealOfDay, user_id, recipe_id, leftover }) as unknown as MealPlan;
 
+// For suites that mock createMealPlan one call at a time: getSlotMealPlans answering with the
+// rows posted so far, in a slot that started empty.
+export const slotOfCreates = (calls: () => MealPlanCreate[]) => async (date: Date, mealOfDay: string): Promise<MealPlan[]> =>
+    slotRows(calls().map((plan, i) => mealRow(i + 1, toDateKey(plan.date), plan.mealOfDay, plan.user_id!, plan.recipe_id, plan.leftover)), { date, mealOfDay });
+
 // An in-memory stand-in for mealPlanAPI that keeps its rows between calls, so a test checks
 // what the slot ends up holding and not only which requests were sent.
 export const createFakeMealPlans = (initial: MealPlan[] = []) => {

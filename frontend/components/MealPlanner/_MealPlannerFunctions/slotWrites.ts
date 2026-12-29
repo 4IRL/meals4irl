@@ -1,6 +1,6 @@
 import { APIError } from '@/api/baseAPI';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
-import { describeSlot, sameSlotRows, slotLabel } from '@/lib/mealSlots';
+import { describeSlot, sameMeals, sameSlotRows, slotLabel } from '@/lib/mealSlots';
 import type { MealPlan, MealPlanCellSelection, Recipe, User } from '@/types/MealPlanTypes';
 
 // Writes to one planner slot. The API has no transaction across rows, so each write:
@@ -27,7 +27,9 @@ type ReplaceSlotArgs = SlotWriteArgs & {
 
 // `error` is set when nothing or only part was saved; `notice` is a warning beside a saved meal.
 export type ReplaceSlotResult = { saved: true; notice: string | null } | { saved: false; error: string };
-export type ClearSlotResult = { deleted: MealPlan[]; error: string | null };
+// `left`: after an error, the rows that may still be in the slot; null when another device
+// changed it, so a later clear is not the rest of this one.
+export type ClearSlotResult = { deleted: MealPlan[]; error: string | null; left: MealPlan[] | null };
 
 const readSlot = (slot: MealPlanCellSelection): Promise<MealPlan[]> => mealPlanAPI.getSlotMealPlans(slot.date, slot.mealOfDay);
 // null when the slot could not be read.
@@ -40,16 +42,19 @@ const logFailures = (action: string, failures: unknown[]) =>
     // Logged in every build: these also cover failures BaseAPI never logs.
     failures.forEach(failure => console.error(`Error ${action}:`, failure));
 
-// Re-reads the slot before a write; the string is why the write must not run.
-const checkSlot = async ({ slot, shownRows, users, recipes }: SlotWriteArgs): Promise<MealPlan[] | string> => {
+// Re-reads the slot before a write; `error` is why the write must not run.
+const checkSlot = async ({ slot, shownRows, users, recipes }: SlotWriteArgs): Promise<MealPlan[] | { error: string; changed: boolean }> => {
     const rows = await tryReadSlot(slot);
-    if (rows === null) return `Couldn't reach the planner, so ${slotLabel(slot)} was not changed. Try again.`;
+    const stop = (error: string, changed: boolean) => ({ error, changed });
+    if (rows === null) return stop(`Couldn't reach the planner, so ${slotLabel(slot)} was not changed. Try again.`, false);
     if (sameSlotRows(rows, shownRows)) return rows;
-    return `${slotLabel(slot)} was changed on another device, so it was left as it is. It is now ${describeSlot(rows, recipes, users)}.`;
+    return stop(`${slotLabel(slot)} was changed on another device, so it was left as it is. It is now ${describeSlot(rows, recipes, users)}.`, true);
 };
 
 const unknownOutcome = (slot: MealPlanCellSelection): string =>
     `Lost the connection while changing ${slotLabel(slot)}. Check what it holds before trying again.`;
+
+const changedMeanwhile = (slot: MealPlanCellSelection): string => `${slotLabel(slot)} was changed on another device at the same time.`;
 
 // Puts a recipe in the slot, replacing what it held. The order never leaves a gap or a
 // second meal behind:
@@ -61,7 +66,7 @@ const unknownOutcome = (slot: MealPlanCellSelection): string =>
 export const replaceSlot = async (args: ReplaceSlotArgs): Promise<ReplaceSlotResult> => {
     const { slot, users, recipes, recipe_id, user_id } = args;
     const checked = await checkSlot(args);
-    if (typeof checked === 'string') return { saved: false, error: checked };
+    if ('error' in checked) return { saved: false, error: checked.error };
 
     const isTarget = (row: MealPlan) => user_id === undefined || row.user_id === user_id;
     const hasNewMeal = (row: MealPlan) => row.recipe_id === recipe_id && !row.leftover;
@@ -92,15 +97,14 @@ export const replaceSlot = async (args: ReplaceSlotArgs): Promise<ReplaceSlotRes
         await Promise.allSettled(surplus.map(row => mealPlanAPI.deleteMealPlan(row.id)))
     ));
 
-    // Two people filling one slot at the same moment can still both be saved.
+    // Another device writing at the same moment can still add a second meal, or clear this one.
     const after = await tryReadSlot(slot);
-    const other = after?.filter(isTarget).some(row => !hasNewMeal(row));
-    return {
-        saved: true,
-        notice: after && other
-            ? `${slotLabel(slot)} was changed on another device at the same time. It is now ${describeSlot(after, recipes, users)}. Pick the meal again to keep only that one.`
-            : null,
-    };
+    if (after === null) return { saved: true, notice: null };
+    const others = after.filter(isTarget).some(row => !hasNewMeal(row));
+    const missing = targetUserIds.some(id => !after.some(row => row.user_id === id));
+    if (!others && !missing) return { saved: true, notice: null };
+    const advice = others ? 'Pick the meal again to keep only that one.' : 'Pick the meal again if you still want it.';
+    return { saved: true, notice: `${changedMeanwhile(slot)} It is now ${describeSlot(after, recipes, users)}. ${advice}` };
 };
 
 type PutBackArgs = Omit<SlotWriteArgs, 'shownRows'> & {
@@ -137,24 +141,26 @@ const putBack = async ({ slot, users, recipes, before, created, now, recipe_id }
 export const clearSlot = async (args: SlotWriteArgs): Promise<ClearSlotResult> => {
     const { slot, users, recipes } = args;
     const checked = await checkSlot(args);
-    if (typeof checked === 'string') return { deleted: [], error: checked };
+    if ('error' in checked) return { deleted: [], error: checked.error, left: checked.changed ? null : args.shownRows };
 
     const results = await Promise.allSettled(checked.map(row => mealPlanAPI.deleteMealPlan(row.id)));
     const isGone = (result: PromiseSettledResult<unknown>) =>
         result.status === 'fulfilled' || (result.reason instanceof APIError && result.reason.status === 404);
     const unsure = checked.filter((_row, i) => !isGone(results[i]));
-    // A 404 row was deleted by someone else, so it is not this clear's to undo.
-    const deleted = checked.filter((_row, i) => results[i].status === 'fulfilled');
-    if (unsure.length === 0) return { deleted, error: null };
+    // The rows as the server deleted them, should one have changed since the read. A 404 row
+    // was deleted by someone else, so it is not this clear's to undo.
+    const deleted = results.flatMap(result => (result.status === 'fulfilled' ? [result.value] : []));
+    if (unsure.length === 0) return { deleted, error: null, left: [] };
 
     logFailures('clearing a planned meal', failuresOf(results));
     const now = await tryReadSlot(slot);
-    if (now === null) return { deleted, error: unknownOutcome(slot) };
+    if (now === null) return { deleted, error: unknownOutcome(slot), left: unsure };
     const left = unsure.filter(row => now.some(({ id }) => id === row.id));
     // A delete that got no answer may have worked.
-    if (left.length === 0) return { deleted: [...deleted, ...unsure], error: null };
+    if (left.length === 0) return { deleted: [...deleted, ...unsure], error: null, left: [] };
     return {
         deleted,
+        left,
         error: left.length === checked.length
             ? `Couldn't clear ${slotLabel(slot)}. It is still ${describeSlot(now, recipes, users)}.`
             : `Only part of ${slotLabel(slot)} was cleared. Still planned: ${describeSlot(now, recipes, users)}. Clear it again to finish.`,
@@ -163,21 +169,40 @@ export const clearSlot = async (args: SlotWriteArgs): Promise<ClearSlotResult> =
 
 type RestoreSlotArgs = Omit<SlotWriteArgs, 'shownRows'> & { deleted: MealPlan[] };
 
-// Undoes a clear by adding the deleted rows again, unless the slot was filled since.
-// Returns the error to show, or null.
-export const restoreSlot = async ({ slot, deleted, users, recipes }: RestoreSlotArgs): Promise<string | null> => {
-    const current = await tryReadSlot(slot);
-    if (current === null) return `Couldn't undo: ${slotLabel(slot)} is still cleared. Pick the meal again to put it back.`;
-    if (current.length > 0) return `Couldn't undo: ${slotLabel(slot)} is now ${describeSlot(current, recipes, users)}.`;
+// `canRetry`: the slot may still be empty, so the Undo offer should stay. A retry is safe
+// because every attempt reads the slot first.
+export type RestoreSlotResult = { error: string | null; canRetry: boolean };
 
-    const failures = failuresOf(await Promise.allSettled(deleted.map(({ recipe_id, user_id, leftover }) =>
-        mealPlanAPI.createMealPlan({ date: slot.date, mealOfDay: slot.mealOfDay, recipe_id, user_id, leftover })
-    )));
-    if (failures.length === 0) return null;
+// Undoes a clear by adding the deleted rows again, unless the slot was filled since.
+export const restoreSlot = async ({ slot, deleted, users, recipes }: RestoreSlotArgs): Promise<RestoreSlotResult> => {
+    const done = { error: null, canRetry: false };
+    const label = slotLabel(slot);
+    const before = await tryReadSlot(slot);
+    if (before === null) return { error: `Couldn't reach the planner, so nothing was put back in ${label}. Try Undo again.`, canRetry: true };
+    // An earlier attempt whose answers were lost may have worked.
+    if (sameMeals(before, deleted)) return done;
+    if (before.length > 0) return { error: `Couldn't undo: ${label} is now ${describeSlot(before, recipes, users)}.`, canRetry: false };
+
+    // One at a time, oldest first: in a slot stacked before F36 the newest id marks the last
+    // pick, which clean_stacked_meal_slots.py keeps. A failed row is skipped rather than
+    // stopping there, which would bring back only the old meals.
+    const failures: unknown[] = [];
+    for (const { recipe_id, user_id, leftover } of [...deleted].sort((a, b) => a.id - b.id)) {
+        try {
+            await mealPlanAPI.createMealPlan({ date: slot.date, mealOfDay: slot.mealOfDay, recipe_id, user_id, leftover });
+        } catch (error) {
+            failures.push(error);
+        }
+    }
     logFailures('undoing a clear', failures);
-    const now = await tryReadSlot(slot);
-    if (now === null) return unknownOutcome(slot);
-    // A create that got no answer may have worked.
-    if (now.length >= deleted.length) return null;
-    return `Couldn't undo all of it. ${slotLabel(slot)} is now ${describeSlot(now, recipes, users)}.`;
+
+    const after = await tryReadSlot(slot);
+    if (after === null) {
+        return failures.length === 0 ? done : { error: `Lost the connection while putting ${label} back. Try Undo again to check it.`, canRetry: true };
+    }
+    if (sameMeals(after, deleted)) return done;
+    const holds = describeSlot(after, recipes, users);
+    if (failures.length === 0) return { error: `${changedMeanwhile(slot)} It is now ${holds}. Pick the meal you want.`, canRetry: false };
+    if (after.length === 0) return { error: `Couldn't undo. ${label} is still empty.`, canRetry: true };
+    return { error: `Couldn't undo all of it. ${label} is now ${holds}. Pick the meal you want.`, canRetry: false };
 };

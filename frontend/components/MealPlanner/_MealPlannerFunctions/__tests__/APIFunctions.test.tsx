@@ -14,6 +14,7 @@ import {
 import type { LeftoverOffer } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
+import { slotOfCreates } from '@/test-utils/fakeMealPlans';
 
 vi.mock('@/api/mealPlanAPI', () => ({
     // Every slot here starts empty; slotWrites.test.ts covers filled ones.
@@ -55,7 +56,7 @@ beforeEach(() => {
     setLeftoverError = vi.fn();
     setLeftoverOffer = vi.fn();
     reloadMealPlans = vi.fn().mockResolvedValue(undefined);
-    vi.mocked(mealPlanAPI.getSlotMealPlans).mockResolvedValue([]);
+    vi.mocked(mealPlanAPI.getSlotMealPlans).mockImplementation(slotOfCreates(() => createMealPlan.mock.calls.map(([plan]) => plan)));
     // The failure paths log deliberately; keep the suite output readable.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -443,8 +444,18 @@ describe('handleMealSelect leftover offer', () => {
         expect(panelSetters.setShowMealSelectionPanel).not.toHaveBeenCalled();
     });
 
+    it('shows a warning and makes no offer when another device cleared the dinner at the same moment', async () => {
+        vi.mocked(mealPlanAPI.getSlotMealPlans).mockResolvedValue([]);
+
+        await selectMeal();
+
+        expect(setSlotError).toHaveBeenLastCalledWith(expect.stringContaining('It is now empty.'));
+        expect(offered()).toBeUndefined();
+    });
+
     it('shows why a pick failed after the reload, keeps the panel open and makes no offer', async () => {
         createMealPlan.mockRejectedValue(new Error('boom'));
+        vi.mocked(mealPlanAPI.getSlotMealPlans).mockResolvedValue([]);
 
         await selectMeal();
 

@@ -192,7 +192,8 @@ export const handleMealSelect = async (
         }
         let leftoverFailed = false;
         let offer: LeftoverOffer | null = null;
-        if (selectedCell.mealOfDay === 'Dinner') {
+        // With a notice, the dinner may already be gone or need another pick.
+        if (selectedCell.mealOfDay === 'Dinner' && !result.notice) {
             const dinnerUserIds = user_id !== undefined ? [user_id] : users.map((user: User) => user.id);
             // The no-duplicate rule lives only in the client: the mealplan table has no unique constraint.
             try {

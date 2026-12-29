@@ -18,6 +18,12 @@ export const slotRows = (plans: MealPlan[], slot: MealPlanCellSelection): MealPl
     return plans.filter(plan => plan.mealOfDay === slot.mealOfDay && planDateKey(plan) === dateKey);
 };
 
+// The same meals for the same users, whatever the row ids: rows added back get new ones.
+export const sameMeals = (rows: MealPlan[], others: MealPlan[]): boolean => {
+    const keys = (plans: MealPlan[]) => plans.map(row => `${row.user_id}:${row.recipe_id}:${row.leftover}`).sort().join();
+    return keys(rows) === keys(others);
+};
+
 // The same rows holding the same meals, in any order.
 export const sameSlotRows = (rows: MealPlan[], others: MealPlan[]): boolean => {
     const key = (row: MealPlan) => `${row.id}:${row.user_id}:${row.recipe_id}:${row.leftover}`;

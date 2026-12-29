@@ -33,6 +33,19 @@ A clear that fails partway leaves the deleted rows deleted (the feature's contra
 still planned. Two devices filling one empty slot at the same moment can still stack: there is no
 unique constraint. A read after the save finds it and says so.
 
+**Undo.** It adds the rows back one at a time, oldest id first, because the cleanup script takes a
+stacked slot's newest id for the last pick. A row that fails is skipped, not the ones after it, so the
+last pick still comes back; the message names what the slot holds. It covers a clear finished in two
+steps. It reads the slot before and after; while the slot may still be empty, the offer stays for
+another try. After a clear, the keyboard focus moves to Undo.
+
+**Left as is.**
+- Undo does not survive leaving the tab, which Generate also does.
+- For the grocery follow-up (already so on `main`): Generate only adds what is missing, so lines of a
+  cleared or swapped meal stay, and it can say "Nothing to buy for this week." above them.
+- After the cleanup a stacked cell can show another meal: the grid shows the oldest row, the script
+  keeps the newest. The script's listing names those cells.
+
 ## Files
 
 - `frontend/lib/mealSlots.ts`: a slot's rows by exact date, comparison and wording (pure).

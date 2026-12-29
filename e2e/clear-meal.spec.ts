@@ -90,6 +90,26 @@ test('swap, clear and undo a planned dinner', async ({ page, request }, testInfo
   expect(await groceries(request)).toEqual(listBefore)
 })
 
+test('undo of a stacked dinner keeps the order of its picks', async ({ page, request }) => {
+  const [first, second] = recipes
+  for (const recipe of [first, second, second]) for (const user of users) await plan(request, user.id, recipe.id)
+  const byId = (rows: Row[]) => rows.sort((a, b) => a.id - b.id).map(row => [row.user_id, row.recipe_id])
+  const planned = byId(await slot(request))
+  await openWeek(page)
+  // Several rounds: rows sent together land in the right order now and then.
+  for (let round = 0; round < 3; round++) {
+    await openDinner(page)
+    await page.getByRole('button', { name: 'Clear Assigned Meal' }).click()
+    const undo = page.getByRole('button', { name: 'Undo' })
+    await expect(undo).toBeFocused()
+    await undo.click()
+    await expect(undo).toHaveCount(0)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(byId(await slot(request))).toEqual(planned)
+    await expect(plannerCells(page).nth(SUNDAY_DINNER)).toHaveText(first.title)
+  }
+})
+
 test('a swap that fails for one person puts the old meal back', async ({ page, request }, testInfo) => {
   const [first, second] = recipes
   for (const user of users) await plan(request, user.id, first.id)
