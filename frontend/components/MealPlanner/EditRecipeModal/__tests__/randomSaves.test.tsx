@@ -199,6 +199,14 @@ const playRound = async (seed: number): Promise<void> => {
                 }
                 continue;
             }
+            const amounts = before.lines?.[name] ?? [];
+            if (amounts.length > 1 && since.has(name)) {
+                // Two lines, and the other device had a hand in one: what was changed here must be there.
+                for (const amount of amounts.filter(candidate => !known.read.lines?.[name]?.includes(candidate))) {
+                    check(now.lines?.[name]?.includes(amount) ?? false, `${name} ${amount} vanished`);
+                }
+                continue;
+            }
             check(at(now.lines, name) === expected, `${name} is stored as "${at(now.lines, name)}", not "${expected}"`);
             const other = at(untouchedBefore.lines, name);
             if (mine.includes(name) && other !== at(known.read.lines, name)) {
