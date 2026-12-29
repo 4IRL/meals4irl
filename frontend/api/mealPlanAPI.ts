@@ -1,5 +1,6 @@
 import dayjs from "dayjs";
 
+import { slotRows } from "@/lib/mealSlots";
 import { MealPlan, MealPlanCreate } from "@/types/MealPlanTypes";
 import { BaseAPI } from "./baseAPI";
 
@@ -24,6 +25,12 @@ class MealPlanAPI extends BaseAPI {
     async getMealPlansDateBounded(startDate: Date): Promise<MealPlan[]> {
         const formattedDateString = startDate.toLocaleDateString("en-CA");
         return this.request<MealPlan[]>(`/meal_plans/?start_date=${formattedDateString}`);
+    }
+
+    // One slot's rows as the server holds them now, every user's included. The API has
+    // no per-slot route, so this reads the seven days from `date` and keeps the slot.
+    async getSlotMealPlans(date: Date, mealOfDay: string): Promise<MealPlan[]> {
+        return slotRows(await this.getMealPlansDateBounded(date), { date, mealOfDay });
     }
 
     async getMealPlan(mealPlanId: number): Promise<MealPlan> {

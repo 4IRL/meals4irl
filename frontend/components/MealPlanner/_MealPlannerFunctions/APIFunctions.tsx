@@ -4,6 +4,7 @@ import { recipesAPI } from "@/api/recipesAPI";
 import { mealPlanAPI } from "@/api/mealPlanAPI";
 import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
 import type { ErrorSetter } from "@/types/SetterTypes";
+import { replaceSlot } from "./slotWrites";
 import { PanelSetters, closeAllPanels } from "./UIFunctions";
 
 // setError is required: the planner renders both recipe and meal-plan failures,
@@ -35,11 +36,19 @@ type HandleMealSelectArgs = {
     setLeftoverError: ErrorSetter;
     // Receives the leftover-lunch offer after a dinner; the planner shows it as a dialog.
     setLeftoverOffer: Dispatch<SetStateAction<LeftoverOffer | null>>;
+    // A pick that was not (fully) saved, or saved beside someone else's change.
+    setSlotError: ErrorSetter;
     selectedCell: MealPlan | MealPlanCellSelection | null;
+    // The selected slot's rows on screen at the tap; the pick replaces exactly these.
+    shownRows: MealPlan[];
     users: User[];
+    // For the messages only.
+    recipes: Recipe[];
     reloadMealPlans: ReloadMealPlans;
     // False once the planner has moved to another week since the tap.
     isWeekCurrent: () => boolean;
+    // False once another cell has been opened since the tap, whose panels must stay open.
+    isCellCurrent: () => boolean;
 };
 
 export const fetchRecipes = async ({ setRecipes, setLoading, setError }: FetchRecipesSetters) => {
@@ -161,39 +170,31 @@ export const addLeftoverLunches = async (
 };
 
 export const handleMealSelect = async (
-    { selectedCell, users, reloadMealPlans, isWeekCurrent, setLeftoverError, setLeftoverOffer, panelSetters }: HandleMealSelectArgs,
+    { selectedCell, shownRows, users, recipes, reloadMealPlans, isWeekCurrent, isCellCurrent, setSlotError, setLeftoverError, setLeftoverOffer, panelSetters }: HandleMealSelectArgs,
     recipe_id: number,
     user_id?: number
 ): Promise<void> => {
     if (!selectedCell) return;
-    // The user's next pick is the retry, so it clears the previous notice and
+    // The user's next pick is the retry, so it clears the previous notices and
     // any offer still open from an earlier dinner.
+    setSlotError(null);
     setLeftoverError(null);
     setLeftoverOffer(null);
 
     try {
-        if (user_id !== undefined) {
-            await mealPlanAPI.createMealPlan({
-                date: selectedCell.date,
-                mealOfDay: selectedCell.mealOfDay,
-                recipe_id,
-                user_id,
-            });
-        } else {
-            await Promise.all(users.map((user: User) =>
-                mealPlanAPI.createMealPlan({
-                    date: selectedCell.date,
-                    mealOfDay: selectedCell.mealOfDay,
-                    recipe_id,
-                    user_id: user.id,
-                })
-            ));
+        const slot = { date: selectedCell.date, mealOfDay: selectedCell.mealOfDay };
+        const result = await replaceSlot({ slot, shownRows, users, recipes, recipe_id, user_id });
+        if (!result.saved) {
+            // The panel stays open for a retry, and the reload shows what the slot really holds.
+            await reloadMealPlans();
+            setSlotError(result.error);
+            return;
         }
         let leftoverFailed = false;
         let offer: LeftoverOffer | null = null;
         if (selectedCell.mealOfDay === 'Dinner') {
             const dinnerUserIds = user_id !== undefined ? [user_id] : users.map((user: User) => user.id);
-            // The no-duplicate rule lives only here: the mealplan table has no unique constraint.
+            // The no-duplicate rule lives only in the client: the mealplan table has no unique constraint.
             try {
                 offer = await findLeftoverOffer(new Date(selectedCell.date), recipe_id, dinnerUserIds, users);
             } catch (error) {
@@ -205,12 +206,13 @@ export const handleMealSelect = async (
         await reloadMealPlans();
         // After the refetch, so the grid already shows the dinner behind the notice or dialog.
         if (leftoverFailed) setLeftoverError(LEFTOVER_LUNCH_FAILURE_MESSAGE);
+        if (result.notice) setSlotError(result.notice);
         // The user moved to another week while this pick saved: the reload above already
         // showed that week, and a real failure still shows, but the offer and the panel close
         // belong to the week that was tapped, so they would land on panels opened since.
         if (!isWeekCurrent()) return;
         if (offer) setLeftoverOffer(offer);
-        closeAllPanels(panelSetters);
+        if (isCellCurrent()) closeAllPanels(panelSetters);
     } catch (error) {
         // Logged in every build: this catch also sees non-API failures that BaseAPI
         // never logs, and nothing else surfaces them.

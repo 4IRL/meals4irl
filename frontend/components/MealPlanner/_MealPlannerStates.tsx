@@ -19,6 +19,9 @@ export const MealPlannerStates = () => {
     // A failed leftover-lunch offer: shown above the grid, which stays visible
     // because the dinner (and any lunches that did save) are real.
     const [leftoverError, setLeftoverError] = useState<string | null>(null);
+    // A pick, clear or Undo that did not (fully) go through. Shown in the open meal
+    // selection panel, which hides the grid on a phone, else above the grid.
+    const [slotError, setSlotError] = useState<string | null>(null);
     // The open "Add leftovers?" offer after a dinner pick; null = no dialog.
     const [leftoverOffer, setLeftoverOffer] = useState<LeftoverOffer | null>(null);
     const [leftoverSaving, setLeftoverSaving] = useState<boolean>(false);
@@ -52,6 +55,8 @@ export const MealPlannerStates = () => {
         setMealPlansError,
         leftoverError,
         setLeftoverError,
+        slotError,
+        setSlotError,
         leftoverOffer,
         setLeftoverOffer,
         leftoverSaving,

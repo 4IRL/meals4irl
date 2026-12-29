@@ -1,0 +1,264 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { mealPlanAPI } from '@/api/mealPlanAPI';
+import { clearSlot, replaceSlot, restoreSlot } from '@/components/MealPlanner/_MealPlannerFunctions/slotWrites';
+import { slotRows } from '@/lib/mealSlots';
+import { createFakeMealPlans, mealRow } from '@/test-utils/fakeMealPlans';
+import type { MealPlan, Recipe, User } from '@/types/MealPlanTypes';
+
+vi.mock('@/api/mealPlanAPI', () => ({
+    mealPlanAPI: { getSlotMealPlans: vi.fn(), createMealPlan: vi.fn(), updateMealPlan: vi.fn(), deleteMealPlan: vi.fn() },
+}));
+
+const users = [{ id: 1, name: 'Sam' }, { id: 2, name: 'Alex' }] as User[];
+const recipes = [{ id: 1, title: 'Soup' }, { id: 2, title: 'Tacos' }, { id: 3, title: 'Chili' }] as Recipe[];
+const slot = { date: new Date(2026, 0, 5), mealOfDay: 'Dinner' };
+const DAY = '2026-01-05';
+
+// Everything around the slot that no write may touch: the same day's other meals, the same
+// weekday a week either side, the next day, and the leftover Lunch a Dinner made.
+const NEIGHBOURS = [
+    mealRow(90, DAY, 'Lunch', 1, 1),
+    mealRow(91, DAY, 'Breakfast', 2, 1),
+    mealRow(92, '2025-12-29', 'Dinner', 1, 1),
+    mealRow(93, '2026-01-12', 'Dinner', 1, 1),
+    mealRow(94, '2026-01-06', 'Dinner', 1, 1),
+    mealRow(95, '2026-01-07', 'Lunch', 1, 1, true),
+];
+const SOUP_FOR_BOTH = [mealRow(10, DAY, 'Dinner', 1, 1), mealRow(11, DAY, 'Dinner', 2, 1)];
+
+let server: ReturnType<typeof createFakeMealPlans>;
+
+const serve = (rows: MealPlan[]) => {
+    server = createFakeMealPlans([...rows, ...NEIGHBOURS]);
+    vi.mocked(mealPlanAPI.getSlotMealPlans).mockImplementation(server.api.getSlotMealPlans);
+    vi.mocked(mealPlanAPI.createMealPlan).mockImplementation(server.api.createMealPlan);
+    vi.mocked(mealPlanAPI.updateMealPlan).mockImplementation(server.api.updateMealPlan);
+    vi.mocked(mealPlanAPI.deleteMealPlan).mockImplementation(server.api.deleteMealPlan);
+};
+const held = () => slotRows(server.fake.rows, slot);
+// 'user:recipe', with '+LO' for a leftover.
+const meals = () => held().map(row => `${row.user_id}:${row.recipe_id}${row.leftover ? '+LO' : ''}`).sort();
+const pick = (shownRows: MealPlan[], user_id?: number) => replaceSlot({ slot, shownRows, users, recipes, recipe_id: 3, user_id });
+const clear = (shownRows: MealPlan[]) => clearSlot({ slot, shownRows, users, recipes });
+
+beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => undefined); });
+
+afterEach(() => {
+    // Whatever a write did, its neighbours are as they were.
+    expect(server.fake.rows.filter(row => row.id >= 90 && row.id <= 95)).toEqual(NEIGHBOURS);
+    vi.restoreAllMocks();
+});
+
+describe('replaceSlot', () => {
+    it('leaves exactly the new meal, one row per user', async () => {
+        serve(SOUP_FOR_BOTH);
+        expect(await pick(SOUP_FOR_BOTH)).toEqual({ saved: true, notice: null });
+        expect(meals()).toEqual(['1:3', '2:3']);
+    });
+
+    it('fills an empty slot with one POST per user', async () => {
+        serve([]);
+        expect(await pick([])).toEqual({ saved: true, notice: null });
+        expect(server.fake.writes.map(({ method }) => method)).toEqual(['POST', 'POST']);
+        expect(meals()).toEqual(['1:3', '2:3']);
+    });
+
+    // The order of the writes: no gap, and nothing deleted until the new meal is everywhere.
+    it('never empties the slot on the way, and deletes a row only once it holds the new meal', async () => {
+        const stacked = [...SOUP_FOR_BOTH, mealRow(12, DAY, 'Dinner', 1, 2)];
+        serve(stacked);
+        server.fake.onWrite = write => {
+            for (const user of users) expect(held().some(row => row.user_id === user.id)).toBe(true);
+            if (write.method === 'DELETE') expect(new Set(held().map(row => row.recipe_id))).toEqual(new Set([3]));
+            return 'ok';
+        };
+        expect(await pick(stacked)).toEqual({ saved: true, notice: null });
+        expect(server.fake.writes.map(({ method }) => method)).toEqual(['PUT', 'PUT', 'PUT', 'DELETE']);
+        // The newest row of each user stays.
+        expect(held().map(row => row.id).sort()).toEqual([11, 12]);
+    });
+
+    it('collapses a slot stacked before F36 to the new meal', async () => {
+        const stacked = [...SOUP_FOR_BOTH, mealRow(12, DAY, 'Dinner', 1, 2), mealRow(13, DAY, 'Dinner', 2, 2)];
+        serve(stacked);
+        await pick(stacked);
+        expect(meals()).toEqual(['1:3', '2:3']);
+    });
+
+    it('replaces a leftover with a fresh meal and adds the user who had none', async () => {
+        const leftover = [mealRow(10, DAY, 'Dinner', 1, 1, true)];
+        serve(leftover);
+        await pick(leftover);
+        expect(meals()).toEqual(['1:3', '2:3']);
+    });
+
+    it("replaces only that user's row on a single-user pick", async () => {
+        serve(SOUP_FOR_BOTH);
+        expect(await pick(SOUP_FOR_BOTH, 2)).toEqual({ saved: true, notice: null });
+        expect(meals()).toEqual(['1:1', '2:3']);
+    });
+
+    it('puts the old meal back when one user cannot be saved', async () => {
+        const mixed = [mealRow(10, DAY, 'Dinner', 1, 1, true), mealRow(11, DAY, 'Dinner', 2, 2)];
+        serve(mixed);
+        server.fake.onWrite = write => (write.id === 11 ? 'refuse' : 'ok');
+        expect(await pick(mixed)).toEqual({
+            saved: false,
+            error: "Couldn't save the meal. Mon 1/5 Dinner is still Soup (leftovers) for Sam, Tacos for Alex.",
+        });
+        expect(held()).toEqual(mixed);
+    });
+
+    it('empties the slot again when filling it fails for one user', async () => {
+        serve([]);
+        server.fake.onWrite = write => (write.user_id === 2 ? 'refuse' : 'ok');
+        expect(await pick([])).toEqual({ saved: false, error: "Couldn't save the meal. Mon 1/5 Dinner is still empty." });
+        expect(meals()).toEqual([]);
+    });
+
+    it('says what the slot holds when the old meal cannot be put back either', async () => {
+        serve(SOUP_FOR_BOTH);
+        let sent = 0;
+        server.fake.onWrite = () => (++sent === 1 ? 'ok' : 'refuse');
+        expect(await pick(SOUP_FOR_BOTH)).toEqual({
+            saved: false,
+            error: 'Only part of the change was saved. Mon 1/5 Dinner is now Chili for Sam, Soup for Alex. Pick the meal again to finish.',
+        });
+        expect(meals()).toEqual(['1:3', '2:1']);
+        // The next pick finishes it.
+        server.fake.onWrite = () => 'ok';
+        expect(await pick(held())).toEqual({ saved: true, notice: null });
+        expect(meals()).toEqual(['1:3', '2:3']);
+    });
+
+    it('counts a save whose answers were lost as saved', async () => {
+        serve(SOUP_FOR_BOTH);
+        server.fake.onWrite = () => 'lose';
+        expect(await pick(SOUP_FOR_BOTH)).toEqual({ saved: true, notice: null });
+        expect(server.fake.writes).toHaveLength(2);
+        expect(meals()).toEqual(['1:3', '2:3']);
+    });
+
+    it('does not claim to know the slot when the connection stays down', async () => {
+        serve(SOUP_FOR_BOTH);
+        server.fake.onWrite = () => {
+            server.fake.onRead = () => { throw new TypeError('Failed to fetch'); };
+            return 'refuse';
+        };
+        expect(await pick(SOUP_FOR_BOTH)).toEqual({
+            saved: false,
+            error: 'Lost the connection while changing Mon 1/5 Dinner. Check what it holds before trying again.',
+        });
+    });
+
+    it('still saves the meal when a surplus row cannot be deleted: the duplicate holds the same recipe', async () => {
+        const stacked = [mealRow(9, DAY, 'Dinner', 1, 2), ...SOUP_FOR_BOTH];
+        serve(stacked);
+        server.fake.onWrite = write => (write.method === 'DELETE' ? 'refuse' : 'ok');
+        expect(await pick(stacked)).toEqual({ saved: true, notice: null });
+        expect(meals()).toEqual(['1:3', '1:3', '2:3']);
+    });
+
+    it.each([
+        { name: 'swapped', now: [mealRow(10, DAY, 'Dinner', 1, 2), mealRow(11, DAY, 'Dinner', 2, 2)], holds: 'Tacos' },
+        { name: 'cleared', now: [], holds: 'empty' },
+    ])('writes nothing to a slot another device has $name', async ({ now, holds }) => {
+        serve(now);
+        expect(await pick(SOUP_FOR_BOTH)).toEqual({
+            saved: false,
+            error: `Mon 1/5 Dinner was changed on another device, so it was left as it is. It is now ${holds}.`,
+        });
+        expect(server.fake.writes).toEqual([]);
+    });
+
+    it('writes nothing when the slot cannot be read first', async () => {
+        serve(SOUP_FOR_BOTH);
+        server.fake.onRead = () => { throw new TypeError('Failed to fetch'); };
+        expect(await pick(SOUP_FOR_BOTH)).toMatchObject({ saved: false, error: expect.stringContaining('was not changed') });
+        expect(server.fake.writes).toEqual([]);
+    });
+
+    it('warns when another device filled the same empty slot at the same moment', async () => {
+        serve([]);
+        server.fake.onWrite = () => {
+            if (!server.fake.rows.some(row => row.id === 50)) server.fake.rows.push(mealRow(50, DAY, 'Dinner', 1, 2));
+            return 'ok';
+        };
+        expect(await pick([])).toEqual({
+            saved: true,
+            notice: 'Mon 1/5 Dinner was changed on another device at the same time. It is now Tacos for Sam, Chili for Sam and Alex. Pick the meal again to keep only that one.',
+        });
+    });
+});
+
+describe('clearSlot', () => {
+    it("deletes every user's row of the slot and nothing else", async () => {
+        const rows = [...SOUP_FOR_BOTH, mealRow(12, DAY, 'Dinner', 1, 2)];
+        serve(rows);
+        expect(await clear(rows)).toEqual({ deleted: rows, error: null });
+        expect(server.fake.writes).toEqual([10, 11, 12].map(id => ({ method: 'DELETE', id })));
+        expect(meals()).toEqual([]);
+    });
+
+    it('deletes nothing when another device has swapped the meal since it was shown', async () => {
+        serve([mealRow(10, DAY, 'Dinner', 1, 2), mealRow(11, DAY, 'Dinner', 2, 2)]);
+        expect(await clear(SOUP_FOR_BOTH)).toEqual({
+            deleted: [],
+            error: 'Mon 1/5 Dinner was changed on another device, so it was left as it is. It is now Tacos.',
+        });
+        expect(server.fake.writes).toEqual([]);
+    });
+
+    it('says what is still planned when one row cannot be deleted', async () => {
+        serve(SOUP_FOR_BOTH);
+        server.fake.onWrite = write => (write.id === 11 ? 'refuse' : 'ok');
+        expect(await clear(SOUP_FOR_BOTH)).toEqual({
+            deleted: [SOUP_FOR_BOTH[0]],
+            error: 'Only part of Mon 1/5 Dinner was cleared. Still planned: Soup for Alex. Clear it again to finish.',
+        });
+    });
+
+    it('says the meal is still there when nothing could be deleted', async () => {
+        serve(SOUP_FOR_BOTH);
+        server.fake.onWrite = () => 'refuse';
+        expect(await clear(SOUP_FOR_BOTH)).toEqual({ deleted: [], error: "Couldn't clear Mon 1/5 Dinner. It is still Soup." });
+    });
+
+    it('counts a delete whose answer was lost as deleted, so Undo adds it back', async () => {
+        serve(SOUP_FOR_BOTH);
+        server.fake.onWrite = write => (write.id === 11 ? 'lose' : 'ok');
+        expect(await clear(SOUP_FOR_BOTH)).toEqual({ deleted: SOUP_FOR_BOTH, error: null });
+    });
+
+    it('leaves a row deleted by another device in between out of the Undo', async () => {
+        serve(SOUP_FOR_BOTH);
+        server.fake.onWrite = write => {
+            if (write.id === 10) server.fake.rows = server.fake.rows.filter(row => row.id !== 11);
+            return 'ok';
+        };
+        expect(await clear(SOUP_FOR_BOTH)).toEqual({ deleted: [SOUP_FOR_BOTH[0]], error: null });
+    });
+});
+
+describe('restoreSlot', () => {
+    const undo = (deleted: MealPlan[]) => restoreSlot({ slot, deleted, users, recipes });
+
+    it('adds back every deleted row, leftovers included', async () => {
+        serve([]);
+        expect(await undo([mealRow(10, DAY, 'Dinner', 1, 1, true), mealRow(11, DAY, 'Dinner', 2, 2)])).toBeNull();
+        expect(meals()).toEqual(['1:1+LO', '2:2']);
+    });
+
+    it('adds nothing to a slot that was filled since', async () => {
+        serve([mealRow(20, DAY, 'Dinner', 1, 2), mealRow(21, DAY, 'Dinner', 2, 2)]);
+        expect(await undo(SOUP_FOR_BOTH)).toBe("Couldn't undo: Mon 1/5 Dinner is now Tacos.");
+        expect(server.fake.writes).toEqual([]);
+    });
+
+    it('says what came back when only part of it could be added', async () => {
+        serve([]);
+        server.fake.onWrite = write => (write.user_id === 2 ? 'refuse' : 'ok');
+        expect(await undo(SOUP_FOR_BOTH)).toBe("Couldn't undo all of it. Mon 1/5 Dinner is now Soup for Sam.");
+    });
+});

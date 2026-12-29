@@ -4,9 +4,11 @@ type MealSelectionPanelHeaderProps = {
     showMealSelectionPanel: (show: boolean) => void;
     dayOfWeek: string;
     mealOfDay: string;
+    clearMeal?: () => void;
+    saving: boolean;
 };
 
-function MealSelectionPanelHeader({ showMealSelectionPanel, dayOfWeek, mealOfDay }: MealSelectionPanelHeaderProps) {
+function MealSelectionPanelHeader({ showMealSelectionPanel, dayOfWeek, mealOfDay, clearMeal, saving }: MealSelectionPanelHeaderProps) {
     return (
         <div className="block">
             <div id="mealSelectionPanelHeader" className="flex justify-between items-center">
@@ -20,8 +22,18 @@ function MealSelectionPanelHeader({ showMealSelectionPanel, dayOfWeek, mealOfDay
                     <X size={24} />
                 </button>
             </div>
-            <div className="mealSelectionPanelSubheader mb-6 font-medium">
+            <div className="mealSelectionPanelSubheader mb-6 flex flex-wrap items-center justify-between gap-2 font-medium">
                 <p>{dayOfWeek}'s {mealOfDay}</p>
+                {clearMeal && (
+                    <button
+                        type="button"
+                        disabled={saving}
+                        onClick={clearMeal}
+                        className="min-h-12 px-3 text-sm rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-40"
+                    >
+                        Clear Assigned Meal
+                    </button>
+                )}
             </div>
         </div>
     )

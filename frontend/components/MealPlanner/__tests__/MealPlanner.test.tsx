@@ -16,7 +16,8 @@ import { usePlannerWeek } from '@/hooks/usePlannerWeek';
 import { addWeeks, formatWeekRange, startOfWeek } from '@/lib/weeks';
 
 vi.mock('@/api/mealPlanAPI', () => ({
-    mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn() },
+    // Every slot here is empty; ClearAndReplace.test.tsx covers filled ones.
+    mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn(), getSlotMealPlans: vi.fn().mockResolvedValue([]) },
 }));
 vi.mock('@/api/recipesAPI', () => ({
     recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn(), updateRecipe: vi.fn(), draftRecipe: vi.fn(), createRecipe: vi.fn() },
