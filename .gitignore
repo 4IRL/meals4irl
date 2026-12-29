@@ -10,6 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# On the server: the database folder and the served frontend
+/data/
+/web/
 # Playwright output (screenshots, failure videos and traces)
 /e2e-results/
 *.local

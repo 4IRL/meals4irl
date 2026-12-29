@@ -12,6 +12,7 @@ A household food-management web app: recipes with structured, ingredient-linked 
 | `frontend/` | Vite + React 19 + TypeScript. MUI and Tailwind for UI, Vitest + Testing Library for tests. API clients live in `frontend/api/` (`baseAPI.ts` holds the base URL and `APIError`). |
 | `shared/` | TypeScript project references (`tsconfig.app.json`, `tsconfig.node.json`, and `tsconfig.e2e.json`, which type-checks `playwright.config.ts` and `e2e/` with Node types). The `@/` import alias maps to `frontend/` and is declared in both `shared/tsconfig.app.json` and `vite.config.ts` — keep the two in sync. |
 | `e2e/` | Playwright visual harness: tab specs, `support/` helpers (layout check, app navigation, known defects) and the throwaway-backend start script; config in the root `playwright.config.ts`, run with `npm run e2e`. See *Visual checks (Playwright)*. |
+| `docker/` | The production container build, its compose file and a smoke test. See *Deployment*. |
 | `plans/` | `ROADMAP.md` (intent), `META-PLAN.md` (feature backlog), per-feature plan files, and `reviews/` push-review records. |
 | `requirements/` | Backend Python dependencies. |
 
@@ -25,7 +26,7 @@ python -m venv .venv && .venv/bin/pip install -r ../requirements/requirements.tx
 .venv/bin/uvicorn app:app --reload
 ```
 
-On startup the app runs `SQLModel.metadata.create_all` and seeds a fresh database if the file is empty. The backend reads two environment variables (see `backend/env.example`): the developer-only `SQL_ECHO`, and `M4I_DB_PATH`, the SQLite file to open (unset or blank means `backend/M4I.db`; the Playwright suite points it at a throwaway file). The migration and rebuild scripts in `backend/scripts/` ignore `M4I_DB_PATH` and always act on `M4I.db` in the current directory.
+On startup the app runs `SQLModel.metadata.create_all` and seeds a fresh database if the file is empty. The backend reads three environment variables (see `backend/env.example`): the developer-only `SQL_ECHO`, and `M4I_DB_PATH`, the SQLite file to open (unset or blank means `backend/M4I.db`; the Playwright suite points it at a throwaway file), and `M4I_REQUIRE_DB`, which the container image sets so the deployed app refuses to start on a missing or empty database instead of seeding one. The migration and rebuild scripts in `backend/scripts/` act on the `M4I_DB_PATH` file when it is set, and otherwise on `M4I.db` in the current directory.
 
 Frontend (serves on `http://localhost:5173`; needs Node `^20.19.0 || ^22.13.0 || >=24`, per `engines` in `package.json`):
 
@@ -83,7 +84,117 @@ On the phone (same Wi-Fi) open `https://<LAN-IP>:5173` and get past the self-sig
 
 > **`HTTP error! status: 500` in the UI and `http proxy error: /pantry_items/` (or any other un-prefixed backend path) in the Vite terminal** means the backend on `:8000` is not running. The log shows the path after the `/api` rewrite, so the missing prefix there is expected.
 
-> **`npm run build` output assumes an `/api` reverse proxy in front of it** (ROADMAP Phase 4). `npm run build && npm run preview` (preview serves `dist/`, so build first) also proxies `/api` — the same `apiProxy` is set on `preview.proxy`. LAN/HTTPS preview is also supported: `npm run preview -- --mode lan` binds every interface and serves HTTPS the same way `dev:lan` does.
+> **`npm run build` output assumes an `/api` reverse proxy in front of it** (see *Deployment*). `npm run build && npm run preview` (preview serves `dist/`, so build first) also proxies `/api` — the same `apiProxy` is set on `preview.proxy`. LAN/HTTPS preview is also supported: `npm run preview -- --mode lan` binds every interface and serves HTTPS the same way `dev:lan` does.
+
+## Deployment
+
+The app runs on the household server, `milarachi-factory`, at `https://meals.milarachi.app`, reachable only over Tailscale. It is not live yet (META-PLAN F16). The server's Caddy, firewall and nightly backup come from the `homelab` repo.
+
+| On the server | What it is |
+|---|---|
+| `/srv/meals4irl` | A clone of this repo, on `main` |
+| `/srv/meals4irl/data/M4I.db` | **The household's only live database**, in a folder owned by the container's user (10001) |
+| `/srv/meals4irl/web/dist` | The built frontend, which Caddy serves |
+| `127.0.0.1:18000` | The backend's container. Caddy sends `/api/…` to it without the `/api` |
+
+`data/` and `web/` are git-ignored inside the clone. **Never run `git clean -x` there, and never delete `data/`.**
+
+The commands below run from `/srv/meals4irl` on the server and use this shorthand:
+
+```sh
+m4i() { sudo docker compose -f docker/compose.yaml "$@"; }
+```
+
+### First deploy
+
+1. Clone and make the folders. The server needs no Node or Python:
+
+   ```sh
+   sudo git clone https://github.com/4IRL/meals4irl.git /srv/meals4irl && cd /srv/meals4irl
+   sudo install -d -m 700 -o 10001 -g 10001 data
+   sudo install -d -m 755 web
+   ```
+
+2. Build both images and publish the frontend to `web/dist`:
+
+   ```sh
+   m4i --profile publish build
+   m4i run --rm web
+   ```
+
+3. Move the database (next section), which must happen before the first start. Until it is there, the backend refuses to start and says so in `m4i logs api`.
+4. Start it and check it:
+
+   ```sh
+   m4i up -d api
+   curl -s http://127.0.0.1:18000/healthz      # "database":"ok"
+   ```
+
+5. In `homelab`, add the site: `import app /srv/meals4irl/web/dist 18000`.
+
+### Moving the database
+
+From the laptop, once. After the last step the server's copy is the real one, so nobody may use the old one from step 1 on.
+
+1. **Stop the app on the laptop**, so nothing changes in the old copy.
+2. **Take a verified copy.** It prints the rows per table; keep that output:
+
+   ```sh
+   mkdir -p tmp && cd backend
+   .venv/bin/python -m scripts.copy_database M4I.db ../tmp/M4I-move.db
+   sha256sum ../tmp/M4I-move.db
+   ```
+
+3. **Send it** with your own admin login, and check that `sha256sum` prints the same on the server:
+
+   ```sh
+   scp ../tmp/M4I-move.db milarachi-factory-admin:/tmp/M4I-move.db
+   ```
+
+4. **Put it in place** on the server. The command refuses to overwrite a database that is already there, and its row counts must match step 2's:
+
+   ```sh
+   sudo chown 10001:10001 /tmp/M4I-move.db
+   m4i run --rm --no-deps -v /tmp/M4I-move.db:/move.db:ro api python -m scripts.copy_database /move.db /data/M4I.db
+   ```
+
+5. Start the app, compare a few recipes and pantry rows with what you remember, then `sudo rm /tmp/M4I-move.db`.
+
+**Going back.** Until someone changes something on the server, going back is `m4i down` and starting the app on the laptop again: its `M4I.db` was only read. After that, the server's copy is newer, so bring it back the same way in the other direction.
+
+### Deploying a new version
+
+By hand, until deploys are automatic (F17):
+
+```sh
+cd /srv/meals4irl
+# 1. Back up, and keep the running version under another name.
+m4i exec api python -m scripts.copy_database /data/M4I.db /data/M4I.db.bak --replace
+sudo docker tag meals4irl-api:latest meals4irl-api:previous
+# 2. Build the new version while the old one keeps running.
+sudo git pull --ff-only
+m4i --profile publish build
+# 3. Only if the new version brings a migration script: stop, back up again, run it.
+m4i stop api
+m4i run --rm --no-deps api python -m scripts.copy_database /data/M4I.db /data/M4I.db.bak --replace
+m4i run --rm --no-deps api python -m scripts.<script>
+# 4. Switch over and check.
+m4i up -d api && m4i run --rm web
+curl -s http://127.0.0.1:18000/healthz
+```
+
+**Back to the previous version:** `M4I_TAG=previous` picks the old backend image, and `web/dist.old` holds the old frontend:
+
+```sh
+sudo M4I_TAG=previous docker compose -f docker/compose.yaml up -d api
+sudo mv web/dist web/dist.bad && sudo mv web/dist.old web/dist
+```
+
+If a migration ran, stop the app first, move `data/M4I.db` aside (never delete it), and copy `M4I.db.bak` into its place with `scripts.copy_database`. Anything entered since that backup is only in the file you moved aside.
+
+### Trying it without the server
+
+`docker/smoke-test.sh` builds the images and checks the whole setup on throwaway data in a temporary folder: a missing or empty database is refused, the database move, the site and `/api` behind a real Caddy, the data surviving a new container, a migration script, and that the database can't be downloaded. It needs Docker and the backend venv, and never touches `backend/M4I.db`.
 
 ## Quality gates
 

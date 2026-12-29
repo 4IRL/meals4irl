@@ -1,0 +1,55 @@
+# meals4irl on the household server (README "Deployment"). Run from /srv/meals4irl:
+#   sudo docker compose -f docker/compose.yaml <command>
+# The rules for prod containers come from homelab's README, "Prod containers".
+name: meals4irl
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: api
+    image: meals4irl-api:${M4I_TAG:-latest}
+    # Loopback only: Caddy is the way in, and it strips /api.
+    ports: ["127.0.0.1:${M4I_PORT:-18000}:8000"]
+    environment:
+      M4I_DB_PATH: /data/M4I.db
+      # "Today" for the pantry's stock dates; the container's clock is UTC without it.
+      TZ: America/New_York
+    volumes:
+      - type: bind
+        source: ${M4I_DATA_DIR:-/srv/meals4irl/data}
+        target: /data
+        bind:
+          # A missing folder is an error, not a new empty one.
+          create_host_path: false
+    restart: unless-stopped
+    # homelab's starting value; lower it to about twice the measured peak.
+    mem_limit: 1g
+    oom_score_adj: -500
+    init: true
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+
+  # Not a running service: `run --rm web` copies the built frontend out and exits.
+  web:
+    profiles: ["publish"]
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: web
+    image: meals4irl-web:${M4I_TAG:-latest}
+    network_mode: none
+    volumes:
+      - type: bind
+        source: ${M4I_WEB_DIR:-/srv/meals4irl/web}
+        target: /out
+        bind:
+          create_host_path: false

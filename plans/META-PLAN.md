@@ -198,7 +198,7 @@ with Data 2 (§4.2). These IDs are retired, never reused.
 | **F51 — Strip tracking params from source URLs** | pending | `feature/source-url-cleanup` | — |
 | **F52 — Pluralize unit words** | pending | `feature/unit-plurals` | — |
 | **F53 — Prep-word extraction** | pending | `feature/prep-word-extraction` | — |
-| **F54 — Deployment package** | pending | `feature/deploy-package` | — |
+| **F54 — Deployment package** | in-review | `feature/deploy-package` | [#86](https://github.com/4IRL/meals4irl/pull/86) |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -817,9 +817,9 @@ deploy poller, the canary app, the second backup copy on `c4i` and the developme
 |---|---|---|
 | Debian, Tailscale, Docker, swap and the container rules on `milarachi-factory` | `homelab` F1–F3 | shipped |
 | HTTPS: Caddy, its Cloudflare token, and firewall rules that keep the LAN out | `homelab#F4` | PR open (homelab #22), waiting for the owner's checks on the server |
-| The site file `caddy/sites/meals.caddy`: `import app <folder of the built frontend> <backend port>` | a small `homelab` change, once F54 fixes the folder and port | not started |
+| The site file `caddy/sites/meals.caddy`: `import app /srv/meals4irl/web/dist 18000` | a small `homelab` change | not started |
 | A DNS-only `A` record `meals` holding the server's Tailscale address | the owner, in Cloudflare | not started |
-| A persistent home for the database: `/srv/meals4irl/data` on the server's own disk, writable by the container, outside Caddy's folder and the development user's reach | agreed with `homelab`; F54 fixes the ownership. SQLite is one file, so there is no database server to install | not started |
+| A persistent home for the database: `/srv/meals4irl/data` on the server's own disk (owner 10001, mode 700), writable by the container, outside Caddy's folder and the development user's reach | created at the first deploy (README "Deployment"). SQLite is one file, so there is no database server to install | not started |
 | A small nightly job that takes an online backup of that file, sends it off-site, makes a failure visible to the owner, and has a rehearsed restore | `homelab#F17`, free of its F6 (poller and alerts), F8 (`c4i`) and the canary app. The date of the owner's drill, recorded in its plan, is this feature's go-ahead | planned (homelab #23, open) |
 | Phones on Tailscale resolve the name at home: the router may drop answers holding 100.x addresses | `homelab#F4`'s drill shows it, with `canary.milarachi.app` | unknown |
 

@@ -1,0 +1,26 @@
+# An allowlist: only what docker/Dockerfile copies can enter the build.
+*
+!backend
+!frontend
+!public
+!shared
+!requirements
+!docker/publish-web.sh
+!index.html
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+
+# Never, wherever they are.
+**/*.db*
+**/.env*
+**/*.env
+**/*.pem
+**/.claude
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+**/__tests__
+backend/tests

@@ -1,5 +1,8 @@
 import os
+import sqlite3
 from collections.abc import Mapping
+from contextlib import closing
+from urllib.parse import quote
 
 from sqlalchemy import Engine, event
 from sqlmodel import create_engine, SQLModel, Session
@@ -20,6 +23,8 @@ def enable_sqlite_foreign_keys(target_engine: Engine) -> None:
 
 
 DB_PATH_ENV_VAR = "M4I_DB_PATH"
+REQUIRE_DB_ENV_VAR = "M4I_REQUIRE_DB"
+TRUTHY = {"1", "true", "yes", "on"}
 sqlite_file_name = "M4I.db"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -36,8 +41,33 @@ def resolve_sqlite_path(env: Mapping[str, str] = os.environ) -> str:
 sqlite_file_path = resolve_sqlite_path()
 database_url = f"sqlite:///{sqlite_file_path}"
 # SQL_ECHO is a developer-only flag — never set it in a shared/deployed environment (echoes every query, including raw FK/PK values, to stdout).
-engine = create_engine(database_url, echo=os.getenv("SQL_ECHO", "").lower() in {"1", "true", "yes", "on"})
+engine = create_engine(database_url, echo=os.getenv("SQL_ECHO", "").lower() in TRUTHY)
 enable_sqlite_foreign_keys(engine)
+
+
+class DatabaseMissingError(RuntimeError):
+    """The deployed app was started without the household's database."""
+
+
+def ensure_required_database(db_path: str = sqlite_file_path, env: Mapping[str, str] = os.environ) -> None:
+    """With M4I_REQUIRE_DB set (the container image sets it), raise unless `db_path` holds data.
+
+    SQLite creates a missing file on connect and the lifespan then seeds it, so a wrong
+    path or an unmounted folder would show sample data that looks like lost data. Opens the
+    file read-only, so a refused start leaves nothing behind.
+    """
+    if env.get(REQUIRE_DB_ENV_VAR, "").strip().lower() not in TRUTHY:
+        return
+    advice = "Refusing to start: check the mounted folder and M4I_DB_PATH (README, \"Deployment\")."
+    if not os.path.isfile(db_path):
+        raise DatabaseMissingError(f"No database at {db_path}. {advice}")
+    try:
+        with closing(sqlite3.connect(f"file:{quote(db_path)}?mode=ro", uri=True)) as connection:
+            has_data = connection.execute("SELECT 1 FROM ingredient LIMIT 1").fetchone() is not None
+    except sqlite3.Error as error:
+        raise DatabaseMissingError(f"{db_path} is not a usable meals4irl database ({error}). {advice}") from error
+    if not has_data:
+        raise DatabaseMissingError(f"The database at {db_path} is empty. {advice}")
 
 
 def create_db_and_tables():
