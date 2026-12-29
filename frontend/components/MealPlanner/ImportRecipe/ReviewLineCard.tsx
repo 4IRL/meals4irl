@@ -2,8 +2,9 @@ import { useId } from 'react';
 import { X } from 'lucide-react';
 
 import { ingredientLineUnitOptions } from '@/assets/constants';
+import AmountFields from '@/components/MealPlanner/RecipeLine/AmountFields';
+import { iconButtonClasses, secondaryButtonClasses } from '@/components/shared/buttonStyles';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
-import { unitLabel } from '@/lib/format';
 import {
     canConvert,
     chooseAmount,
@@ -25,7 +26,7 @@ import type { Ingredient } from '@/types/MealPlanTypes';
 import ConfirmToggle from './ConfirmToggle';
 import FlagNotice from './FlagNotice';
 import IngredientMatcher from './IngredientMatcher';
-import { cardClasses, iconButtonClasses, openItemClasses, secondaryButtonClasses, settledItemClasses } from './reviewStyles';
+import { cardClasses, openItemClasses, settledItemClasses } from './reviewStyles';
 import type { UpdateReview } from './_ImportRecipe';
 
 type ReviewLineCardProps = {
@@ -159,41 +160,15 @@ const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: Rev
                             />
                         </fieldset>
                     )}
-                    <div className="flex flex-wrap gap-3">
-                        <div className="flex-1 min-w-24">
-                            <label htmlFor={`${fieldId}-qty`} className={labelClasses}>Amount</label>
-                            <input
-                                id={`${fieldId}-qty`}
-                                type="text"
-                                className={`${inputClasses} min-h-12`}
-                                value={line.qty}
-                                aria-invalid={amountError !== null}
-                                aria-describedby={amountError ? `${fieldId}-amount-error` : undefined}
-                                onChange={event => { const qty = event.target.value; update(state => editLine(state, line.key, { qty })); }}
-                            />
-                        </div>
-                        <div className="flex-1 min-w-24">
-                            <label htmlFor={`${fieldId}-unit`} className={labelClasses}>Unit</label>
-                            <select
-                                id={`${fieldId}-unit`}
-                                className={`${inputClasses} min-h-12`}
-                                value={line.unit}
-                                onChange={event => {
-                                    // The select only offers these values.
-                                    const unit = event.target.value as ReviewLine['unit'];
-                                    update(state => editLine(state, line.key, { unit }));
-                                }}
-                            >
-                                <option value="">—</option>
-                                {ingredientLineUnitOptions.map(unit => (
-                                    <option key={unit} value={unit}>{unitLabel(unit)}</option>
-                                ))}
-                            </select>
-                        </div>
-                    </div>
-                    {amountError && (
-                        <p id={`${fieldId}-amount-error`} role="alert" className="text-sm text-red-400">{amountError}</p>
-                    )}
+                    <AmountFields
+                        qty={line.qty}
+                        unit={line.unit}
+                        units={ingredientLineUnitOptions}
+                        error={amountError}
+                        onQtyChange={qty => update(state => editLine(state, line.key, { qty }))}
+                        // The select only offers these values.
+                        onUnitChange={unit => update(state => editLine(state, line.key, { unit: unit as ReviewLine['unit'] }))}
+                    />
                 </div>
 
                 <div>

@@ -179,6 +179,7 @@ test('Recipe panel and recipe modals', async ({ page }, testInfo) => {
   await checkSurface(page, testInfo, 'recipe-panel-canonical', '#recipePanel')
 
   await page.getByRole('button', { name: 'Edit recipe' }).click()
+  await expect(page.getByRole('button', { name: 'Add ingredient' })).toBeVisible()
   await checkSurface(page, testInfo, 'recipe-edit', DIALOG)
   await page.getByLabel('Recipe Title').fill('')
   await page.getByRole('button', { name: 'Save' }).click()

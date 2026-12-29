@@ -1,7 +1,8 @@
+import { secondaryButtonClasses } from '@/components/shared/buttonStyles';
 import { confirmFlag, flagAnchor, flagMessage, lineName, linkChoices, linkMention, ReviewFlag, ReviewState } from '@/lib/recipeDraft';
 
 import ConfirmToggle from './ConfirmToggle';
-import { openItemClasses, secondaryButtonClasses, settledItemClasses } from './reviewStyles';
+import { openItemClasses, settledItemClasses } from './reviewStyles';
 import type { UpdateReview } from './_ImportRecipe';
 
 type FlagNoticeProps = {

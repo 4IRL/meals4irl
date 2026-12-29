@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 
-import { primaryButtonClasses, secondaryButtonClasses } from './reviewStyles';
+import { primaryButtonClasses, secondaryButtonClasses } from '@/components/shared/buttonStyles';
 
 type ConfirmToggleProps = {
     confirmed: boolean;

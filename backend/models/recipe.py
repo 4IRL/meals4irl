@@ -1,7 +1,8 @@
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
-from pydantic import ValidationInfo, field_validator, model_validator
+from annotated_types import Len
+from pydantic import StringConstraints, ValidationInfo, field_validator, model_validator
 from sqlmodel import Relationship, Field, SQLModel
 
 from .ingredient import IngredientPublic
@@ -67,23 +68,108 @@ class RecipePublic(RecipeBase):
     id: int
 
 
+class RecipeLineBase(SQLModel):
+    """One ingredient line as the client last read it (an entry of `GET /recipe/{id}`)."""
+
+    id: int
+    ingredient_id: int
+    qty: float | None = None
+    unit: str | None = None
+    modifiers: str | None = None
+
+
+class RecipeLineNewIngredient(SQLModel):
+    """An ingredient to create with the line, unless the catalog already has it."""
+
+    name: str
+    qualifiers: list[str] = Field(default_factory=list)
+
+    @field_validator("name")
+    @classmethod
+    def reject_blank_name(cls, name: str) -> str:
+        if not name.strip():
+            raise ValueError("name cannot be blank")
+        return name.strip()
+
+
+class RecipeLineUpdate(SQLModel):
+    """One ingredient line as the user wants it. No `id`: a line to add. The list's order is the
+    lines' order, so there is no `order` field."""
+
+    id: int | None = None
+    ingredient_id: int | None = None
+    newIngredient: RecipeLineNewIngredient | None = None
+    qty: float | None = None
+    unit: str | None = None
+    modifiers: str | None = None
+
+    @model_validator(mode="after")
+    def _require_one_ingredient(self):
+        if (self.ingredient_id is None) == (self.newIngredient is None):
+            raise ValueError("send either ingredient_id or newIngredient")
+        return self
+
+
+# Made by the client, new for every save it sends.
+SaveId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
+
+
+class RecipeAsRead(SQLModel):
+    """What `PUT /recipe/{id}` can change, exactly as the client last read it, lines in order."""
+
+    title: str
+    abbreviation: str | None = None
+    recipe_kind_id: int
+    recipeIngredients: list[RecipeLineBase]
+
+
 class RecipeUpdate(SQLModel):
+    """PUT /recipe/{id}: only the fields sent change.
+
+    The ingredient lines are saved only when both lists are sent: `recipeIngredients` is what the
+    user wants, `recipeIngredientsBase` what they were shown. The difference is what they changed
+    (`services/recipe_lines.py`); a line in neither list is left alone, never removed.
+
+    With `asRead` the save, even an empty one, succeeds only if the recipe is still stored exactly so.
+    `withdraws` names earlier saves of this client that got no answer: any that arrives later is refused.
+    A `saveId` is applied at most once (`services/spent_saves.py`).
+    """
+
     title: str | None = None
     lastAssigned: date | None = None
     notes: str | None = None
     recipe_kind_id: int | None = None
     abbreviation: str | None = None
+    recipeIngredients: list[RecipeLineUpdate] | None = None
+    recipeIngredientsBase: list[RecipeLineBase] | None = None
+    asRead: RecipeAsRead | None = None
+    saveId: SaveId | None = None
+    withdraws: Annotated[list[SaveId], Len(max_length=200)] = Field(default_factory=list)
 
     # RecipeUpdate subclasses SQLModel directly (not RecipeBase), so PUT payloads
     # need the same abbreviation normalization applied explicitly.
     normalize_abbreviation = field_validator("abbreviation", mode="before")(_normalize_abbreviation)
 
-    @field_validator("title", "recipe_kind_id", mode="before")
+    @field_validator(
+        "title", "recipe_kind_id", "recipeIngredients", "recipeIngredientsBase", "asRead", mode="before"
+    )
     @classmethod
     def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
         if raw_value is None:
             raise ValueError(f"{info.field_name} cannot be null")
         return raw_value
+
+    @model_validator(mode="after")
+    def _validate_lines(self):
+        if (self.recipeIngredients is None) != (self.recipeIngredientsBase is None):
+            raise ValueError("recipeIngredients and recipeIngredientsBase go together")
+        shown = [line.id for line in self.recipeIngredientsBase or []]
+        kept = [line.id for line in self.recipeIngredients or [] if line.id is not None]
+        if len(set(shown)) != len(shown) or len(set(kept)) != len(kept):
+            raise ValueError("an ingredient line is listed twice")
+        if not set(kept) <= set(shown):
+            raise ValueError("recipeIngredients has a line id that is not in recipeIngredientsBase")
+        return self
 
 
 class RecipeIngredientLinkPublic(SQLModel):

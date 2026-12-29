@@ -28,6 +28,13 @@ describe('RecipePanel canonical view', () => {
         rerender(<RecipePanel {...props} recipe={{ ...RECIPE, title: 'Cod Bake' }} />);
 
         await waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+
+        // The lines are saved with the same id, title and abbreviation (F38).
+        const recipeIngredients = [{ id: 1, order: 0, ingredient_id: 1, qty: 2, unit: 'g', ingredient: { id: 1, name: 'cod' } }];
+        rerender(<RecipePanel {...props} recipe={{ ...RECIPE, title: 'Cod Bake', recipeIngredients }} />);
+        await waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
+        rerender(<RecipePanel {...props} recipe={{ ...RECIPE, title: 'Cod Bake', recipeIngredients: [{ ...recipeIngredients[0], qty: 3 }] }} />);
+        await waitFor(() => expect(spy).toHaveBeenCalledTimes(4));
     });
 });
 

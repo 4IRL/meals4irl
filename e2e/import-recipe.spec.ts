@@ -57,7 +57,10 @@ test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
   await review.getByLabel('Recipe kind').selectOption({ index: 1 })
   // A brand is moved to the prep note, which leaves an ingredient the seed has.
   await review.getByRole('button', { name: /^Move King Arthur/ }).click()
-  await review.getByRole('button', { name: 'Create new ingredient' }).click()
+  // The search list covers that button, so its message leads to the same form, named as in the recipe.
+  await review.getByLabel('Pick an ingredient').first().fill('no such thing')
+  await page.getByRole('button', { name: /^No such ingredient/ }).click()
+  await expect(review.getByLabel('New ingredient name')).toHaveValue(spice)
   await review.getByRole('button', { name: 'Use new ingredient' }).click()
   // The step's tablespoons become an amount in the line's teaspoons.
   await review.getByRole('button', { name: /^Link “2 tbsp salt” to salt/ }).click()
