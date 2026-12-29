@@ -2,9 +2,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import Snackbar from '@mui/material/Snackbar';
 import { ChevronLeft, ChevronRight, ShoppingCart } from 'lucide-react';
 import { groceryAPI } from '@/api/groceryAPI';
-import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
+import { GroceryGenerateResult, MealPlan, MealPlanCellSelection, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
 import type { PlannerWeek } from '@/hooks/usePlannerWeek';
+import { describeSlot, sameSlotRows, slotLabel, slotRows } from '@/lib/mealSlots';
 import { toDateKey } from '@/lib/weeks';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
@@ -15,9 +16,19 @@ import ImportRecipe from "./ImportRecipe/_ImportRecipe";
 import { MealPlannerStates } from "./_MealPlannerStates";
 import LeftoverOfferDialog from "./LeftoverOfferDialog";
 import { addLeftoverLunches, fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
-import { handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
+import { closeAllPanels, handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
+import { clearSlot, restoreSlot } from "./_MealPlannerFunctions/slotWrites";
 import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
 import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
+
+// The same window as the Groceries tab's Undo (U2).
+const UNDO_WINDOW_MS = 15_000;
+
+// A clear that deleted only some of its rows; `left` are the ones that may remain.
+type PartialClear = { deleted: MealPlan[]; left: MealPlan[] };
+
+// A cleared slot and the rows its Undo adds back.
+type ClearUndo = { slot: MealPlanCellSelection; deleted: MealPlan[]; text: string };
 
 type MealPlannerProps = {
     users: User[];
@@ -36,6 +47,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         mealPlansLoading, setMealPlansLoading,
         mealPlansError, setMealPlansError,
         leftoverError, setLeftoverError,
+        slotError, setSlotError,
         leftoverOffer, setLeftoverOffer,
         leftoverSaving, setLeftoverSaving,
         showMealSelectionPanel, setShowMealSelectionPanel,
@@ -67,6 +79,49 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     useLayoutEffect(() => { weekRef.current = week.start; }, [week.start]);
     const reloadMealPlans = useCallback(() => loadMealPlans({ weekStart: weekRef.current, showLoading: false }), [loadMealPlans]);
 
+    // The cell the panels are open on, for writes that finish after another was opened.
+    const selectedCellRef = useRef(selectedCell);
+    useLayoutEffect(() => { selectedCellRef.current = selectedCell; }, [selectedCell]);
+
+    // One pick, clear or Undo at a time. The ref stops a double tap, which can land
+    // before the disabled buttons render.
+    const slotBusyRef = useRef(false);
+    const [slotSaving, setSlotSaving] = useState<boolean>(false);
+    const runSlotWrite = async (write: () => Promise<void>) => {
+        if (slotBusyRef.current) return;
+        slotBusyRef.current = true;
+        setSlotSaving(true);
+        try {
+            await write();
+        } finally {
+            slotBusyRef.current = false;
+            setSlotSaving(false);
+        }
+    };
+
+    const [clearUndo, setClearUndo] = useState<ClearUndo | null>(null);
+    // The offer names its date, so it outlives a week change; a newer pick or clear ends it.
+    useEffect(() => {
+        if (!clearUndo) return;
+        const timer = setTimeout(() => setClearUndo(null), UNDO_WINDOW_MS);
+        return () => clearTimeout(timer);
+    }, [clearUndo]);
+
+    // Clearing closes the panel that held the focus, so it moves to Undo, once per offer and
+    // only once the button is enabled. A panel opened since keeps it.
+    const undoButtonRef = useRef<HTMLButtonElement>(null);
+    const focusedOfferRef = useRef<ClearUndo | null>(null);
+    useEffect(() => {
+        if (!clearUndo || slotSaving || focusedOfferRef.current === clearUndo) return;
+        focusedOfferRef.current = clearUndo;
+        if (showMealSelectionPanel || showRecipePanel || document.activeElement !== document.body) return;
+        undoButtonRef.current?.focus({ preventScroll: true });
+    }, [clearUndo, slotSaving, showMealSelectionPanel, showRecipePanel]);
+
+    // Kept so that finishing a partly failed clear offers to undo all of it. Any other slot
+    // write drops it.
+    const partialClearRef = useRef<PartialClear | null>(null);
+
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
 
@@ -96,15 +151,16 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     const weekLabelId = useId();
     const weekKey = toDateKey(week.start);
     // A week change (arrows, This week, idle reset, Sunday rollover) closes the side
-    // panels, which hold the old week's cell, and clears the leftover notice and the
+    // panels, which hold the old week's cell, and clears the notices and the
     // Generate error, which named the old week (DD-2, DD-19).
     // The recipe import and editor stay: they block the idle reset and cover the arrows.
     useEffect(() => {
         setShowMealSelectionPanel(false);
         setShowRecipePanel(false);
         setLeftoverError(null);
+        setSlotError(null);
         setGenerateError(null);
-    }, [weekKey, setShowMealSelectionPanel, setShowRecipePanel, setLeftoverError, setGenerateError]);
+    }, [weekKey, setShowMealSelectionPanel, setShowRecipePanel, setLeftoverError, setSlotError, setGenerateError]);
 
     const closeRecipeEditor = useCallback(() => setRecipeToEdit(null), [setRecipeToEdit]);
 
@@ -130,8 +186,11 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     const boundGetRecipeFromId = (recipe_id: number) => getRecipeFromId(recipes, recipe_id);
     const boundGetMealPlan = (dayOfWeek: string, mealOfDay: string) => getMealPlan(mealPlans, dayOfWeek, mealOfDay);
     const boundGetRecipeKindColor = (recipe: Recipe) => getRecipeKindColorFromRecipe(recipeKinds, recipe);
-    const boundHandleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) =>
+    const boundHandleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => {
+        // The last notice was about another tap; keep it off this cell's panel.
+        if (cellClickBool) setSlotError(null);
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
+    };
     const boundHandleChangeMeal = () => handleChangeMeal(panelSetters);
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
     const boundRetryFetchMealPlans = () => loadMealPlans({ weekStart: week.start, showLoading: true });
@@ -142,19 +201,68 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
+    // The week and cell are captured at tap time, so a write that finishes after either
+    // changed opens no offer and closes no panel opened since.
+    const guardsAtTap = () => {
+        const weekKeyAtTap = toDateKey(weekRef.current);
+        return {
+            isWeekCurrent: () => toDateKey(weekRef.current) === weekKeyAtTap,
+            isCellCurrent: () => selectedCellRef.current === selectedCell,
+        };
+    };
+    const selectedSlotRows = selectedCell ? slotRows(mealPlans, selectedCell) : [];
     // The post-save reload is silent: it must not swap the cells for the loading
     // placeholder on every meal pick. A failed reload still surfaces through the
-    // meal-plan error, since the cells really are stale at that point. The week is
-    // captured at tap time so a pick that finishes after a week change opens no
-    // offer and closes no panel on the new week.
-    const boundSelectMeal = (recipe_id: number, user_id?: number) => {
-        const weekKeyAtTap = toDateKey(weekRef.current);
+    // meal-plan error, since the cells really are stale at that point.
+    const boundSelectMeal = (recipe_id: number, user_id?: number) => runSlotWrite(() => {
+        setClearUndo(null);
+        partialClearRef.current = null;
         return handleMealSelect(
-            { selectedCell, users, reloadMealPlans, isWeekCurrent: () => toDateKey(weekRef.current) === weekKeyAtTap, setLeftoverError, setLeftoverOffer, panelSetters },
+            { selectedCell, shownRows: selectedSlotRows, users, recipes, reloadMealPlans, ...guardsAtTap(), setSlotError, setLeftoverError, setLeftoverOffer, panelSetters },
             recipe_id,
             user_id
         );
-    };
+    });
+
+    // Deletes the selected slot's rows at once and offers Undo, which adds them back.
+    const clearSelectedSlot = () => runSlotWrite(async () => {
+        if (!selectedCell || selectedSlotRows.length === 0) return;
+        const slot = { date: selectedCell.date, mealOfDay: selectedCell.mealOfDay };
+        const { isWeekCurrent, isCellCurrent } = guardsAtTap();
+        setSlotError(null);
+        setLeftoverError(null);
+        setClearUndo(null);
+        const partial = partialClearRef.current;
+        partialClearRef.current = null;
+        const result = await clearSlot({ slot, shownRows: selectedSlotRows, users, recipes });
+        // The rest of a partly failed clear, if every row shown is one that clear left (row
+        // ids tell slots apart). A left row no longer shown was deleted after all.
+        const isShown = (row: MealPlan) => selectedSlotRows.some(shown => sameSlotRows([shown], [row]));
+        const isRest = partial !== null && partial.left.filter(isShown).length === selectedSlotRows.length;
+        const deleted = isRest ? [...partial.deleted, ...partial.left.filter(row => !isShown(row)), ...result.deleted] : result.deleted;
+        const { error, left } = result;
+        if (error !== null && left !== null) partialClearRef.current = { deleted, left };
+        await reloadMealPlans();
+        // Set after the reload, so the grid already shows the slot as it is.
+        setSlotError(error);
+        if (error !== null) return;
+        // Nothing to add back when another device deleted the rows first.
+        if (deleted.length > 0) {
+            setClearUndo({ slot, deleted, text: `Cleared ${slotLabel(slot)}: ${describeSlot(deleted, recipes, users)}` });
+        }
+        if (isWeekCurrent() && isCellCurrent()) closeAllPanels(panelSetters);
+    });
+
+    const undoClear = () => runSlotWrite(async () => {
+        if (!clearUndo) return;
+        setSlotError(null);
+        partialClearRef.current = null;
+        const { error, canRetry } = await restoreSlot({ slot: clearUndo.slot, deleted: clearUndo.deleted, users, recipes });
+        // A new object restarts the 15 seconds.
+        setClearUndo(canRetry ? { ...clearUndo } : null);
+        await reloadMealPlans();
+        setSlotError(error);
+    });
 
     // The reload here is silent too: the grid stays up behind the dialog while the
     // lunches save, and the reload only adds them.
@@ -234,7 +342,8 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                 </div>
                 <button
                     type="button"
-                    disabled={generating}
+                    // Half-saved, a slot would put the wrong meal's groceries on the list.
+                    disabled={generating || slotSaving}
                     aria-describedby={weekLabelId}
                     className="min-h-12 flex items-center gap-2 px-2 text-xs leading-tight rounded-lg sm:px-4 sm:text-base bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600"
                     onClick={handleGenerateGroceryList}
@@ -247,6 +356,26 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                 <p role="alert" className="mb-4 text-red-500 [overflow-wrap:anywhere]">
                     {`Couldn't generate the grocery list: ${generateError}`}
                 </p>
+            )}
+            {/* Always mounted, so screen readers announce it (U8). */}
+            <div role="status" className="sticky top-0 z-[2] bg-gray-900">
+                {clearUndo && (
+                    <div className="flex items-center gap-2 pb-2">
+                        <span className="flex-grow min-w-0 [overflow-wrap:anywhere]">{clearUndo.text}</span>
+                        <button
+                            type="button"
+                            ref={undoButtonRef}
+                            disabled={slotSaving}
+                            className="min-h-12 min-w-12 shrink-0 px-4 rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-40"
+                            onClick={undoClear}
+                        >
+                            Undo
+                        </button>
+                    </div>
+                )}
+            </div>
+            {slotError && !showMealSelectionPanel && (
+                <p role="alert" className="mb-4 text-red-500 [overflow-wrap:anywhere]">{slotError}</p>
             )}
             {leftoverError && <p role="alert" className="mb-4 text-red-500">{leftoverError}</p>}
             <MealPlanGrid
@@ -264,6 +393,9 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                 <MealSelectionPanel
                     setShowMealSelectionPanel={setShowMealSelectionPanel}
                     selectMeal={boundSelectMeal}
+                    clearMeal={selectedSlotRows.length > 0 ? clearSelectedSlot : undefined}
+                    saving={slotSaving}
+                    error={slotError}
                     onAddRecipe={() => { closeImportToast(); setShowImport(true); }}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipes={recipes}

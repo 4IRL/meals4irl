@@ -11,6 +11,12 @@ import { useOutsideClick } from "@/components/MealPlanner/_MealPlannerFunctions/
 interface MealSelectionPanelProps {
     setShowMealSelectionPanel: (useState: boolean) => void;
     selectMeal: (recipe_id: number, user_id?: number) => void;
+    // Clears the slot; left out while the slot is empty.
+    clearMeal?: () => void;
+    // A pick or clear is being saved.
+    saving: boolean;
+    // Why the last pick or clear did not (fully) go through.
+    error: string | null;
     onAddRecipe: () => void;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipes: Recipe[];
@@ -18,7 +24,7 @@ interface MealSelectionPanelProps {
     mealOfDay: string;
 }
 
-const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, onAddRecipe, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
+const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, clearMeal, saving, error, onAddRecipe, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
     const [searchQuery, setSearchQuery] = useState<string>('');
 
     // Sorts recipes by lastAssigned date value in Meal Object. TODO: update `...sampleMeals` with database input
@@ -46,7 +52,11 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, onAddRecipe
                 showMealSelectionPanel={setShowMealSelectionPanel}
                 dayOfWeek={dayOfWeek}
                 mealOfDay={mealOfDay}
+                clearMeal={clearMeal}
+                saving={saving}
             />
+
+            {error && <p role="alert" className="mb-4 text-red-400 [overflow-wrap:anywhere]">{error}</p>}
 
             {/* Search Input */}
             <MealSearchBar
@@ -57,6 +67,7 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, onAddRecipe
             {/* Meal List */}
             <MealOptionsList
                 selectMeal={selectMeal}
+                saving={saving}
                 getRecipeKindColor={getRecipeKindColor}
                 recipes={filteredRecipes}
             />

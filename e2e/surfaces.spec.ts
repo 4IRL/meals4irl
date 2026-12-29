@@ -128,7 +128,14 @@ test('Meal selection panel and leftovers', async ({ page }, testInfo) => {
       title: [`Recipe ${index}`, LONG_NAME, UNBROKEN_NAME][index % 3],
     })),
   )
-  await stubWrite(page, 'POST', '**/api/meal_plan', (body: object) => ({ ...body, id: 9999, leftover: false }))
+  // The planner reads the slot again after a pick, so the stubbed rows must be in its answer.
+  const planned: object[] = []
+  await rewriteJson(page, '**/api/meal_plans/**', (rows: object[]) => [...rows, ...planned])
+  await stubWrite(page, 'POST', '**/api/meal_plan', (body: object) => {
+    const row = { ...body, id: 9999 + planned.length, leftover: false }
+    planned.push(row)
+    return row
+  })
   await openApp(page)
   await openTab(page, 'Meals')
   // Next week has no meals, so its last cell is an empty dinner.

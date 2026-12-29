@@ -14,9 +14,11 @@ import {
 import type { LeftoverOffer } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
 import { recipesAPI } from '@/api/recipesAPI';
+import { slotOfCreates } from '@/test-utils/fakeMealPlans';
 
 vi.mock('@/api/mealPlanAPI', () => ({
-    mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn() },
+    // Every slot here starts empty; slotWrites.test.ts covers filled ones.
+    mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn(), getSlotMealPlans: vi.fn() },
 }));
 vi.mock('@/api/recipesAPI', () => ({
     recipesAPI: { getRecipes: vi.fn() },
@@ -31,6 +33,7 @@ let setMealPlans: Mock<Dispatch<SetStateAction<MealPlan[]>>>;
 let setRecipes: Mock<Dispatch<SetStateAction<Recipe[]>>>;
 let setLoading: Mock<Dispatch<SetStateAction<boolean>>>;
 let setError: Mock<Dispatch<SetStateAction<string | null>>>;
+let setSlotError: Mock<Dispatch<SetStateAction<string | null>>>;
 let setLeftoverError: Mock<Dispatch<SetStateAction<string | null>>>;
 let setLeftoverOffer: Mock<Dispatch<SetStateAction<LeftoverOffer | null>>>;
 let reloadMealPlans: Mock<() => Promise<unknown>>;
@@ -49,9 +52,11 @@ beforeEach(() => {
     setRecipes = vi.fn();
     setLoading = vi.fn();
     setError = vi.fn();
+    setSlotError = vi.fn();
     setLeftoverError = vi.fn();
     setLeftoverOffer = vi.fn();
     reloadMealPlans = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(mealPlanAPI.getSlotMealPlans).mockImplementation(slotOfCreates(() => createMealPlan.mock.calls.map(([plan]) => plan)));
     // The failure paths log deliberately; keep the suite output readable.
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -217,6 +222,10 @@ describe('handleMealSelect', () => {
                 users: [],
                 reloadMealPlans,
                 isWeekCurrent: () => true,
+                isCellCurrent: () => true,
+                shownRows: [],
+                recipes: [],
+                setSlotError,
                 setLeftoverError,
                 setLeftoverOffer,
                 panelSetters,
@@ -242,6 +251,10 @@ describe('handleMealSelect', () => {
                 users,
                 reloadMealPlans,
                 isWeekCurrent: () => true,
+                isCellCurrent: () => true,
+                shownRows: [],
+                recipes: [],
+                setSlotError,
                 setLeftoverError,
                 setLeftoverOffer,
                 panelSetters: {
@@ -270,6 +283,8 @@ describe('handleMealSelect leftover offer', () => {
     };
     // False once the planner has moved to another week since the tap (DD-26).
     let weekCurrent = true;
+    // False once another cell has been opened since the tap (F36).
+    let cellCurrent = true;
 
     function wireRow(id: number, user_id: number, overrides: Partial<{ date: string; mealOfDay: string }> = {}): MealPlan {
         return { id, date: '2026-09-10', mealOfDay: 'Lunch', user_id, recipe_id: 3, leftover: false, ...overrides } as unknown as MealPlan;
@@ -277,7 +292,7 @@ describe('handleMealSelect leftover offer', () => {
 
     function selectMeal(selectedCell: { date: Date; mealOfDay: string } = tuesdayDinner, user_id?: number) {
         return handleMealSelect(
-            { selectedCell, users, reloadMealPlans, isWeekCurrent: () => weekCurrent, setLeftoverError, setLeftoverOffer, panelSetters },
+            { selectedCell, shownRows: [], users, recipes: [], reloadMealPlans, isWeekCurrent: () => weekCurrent, isCellCurrent: () => cellCurrent, setSlotError, setLeftoverError, setLeftoverOffer, panelSetters },
             4,
             user_id,
         );
@@ -295,6 +310,7 @@ describe('handleMealSelect leftover offer', () => {
 
     beforeEach(() => {
         weekCurrent = true;
+        cellCurrent = true;
         createMealPlan.mockResolvedValue({} as MealPlan);
         panelSetters = {
             setShowMealSelectionPanel: vi.fn(),
@@ -418,6 +434,37 @@ describe('handleMealSelect leftover offer', () => {
         expect(panelSetters.closeRecipeEditor).not.toHaveBeenCalled();
     });
 
+    it('still offers the lunch but closes no panel when another cell was opened during the pick', async () => {
+        getMealPlansDateBounded.mockResolvedValue([]);
+        cellCurrent = false;
+
+        await selectMeal();
+
+        expect(offered()).toBeDefined();
+        expect(panelSetters.setShowMealSelectionPanel).not.toHaveBeenCalled();
+    });
+
+    it('shows a warning and makes no offer when another device cleared the dinner at the same moment', async () => {
+        vi.mocked(mealPlanAPI.getSlotMealPlans).mockResolvedValue([]);
+
+        await selectMeal();
+
+        expect(setSlotError).toHaveBeenLastCalledWith(expect.stringContaining('It is now empty.'));
+        expect(offered()).toBeUndefined();
+    });
+
+    it('shows why a pick failed after the reload, keeps the panel open and makes no offer', async () => {
+        createMealPlan.mockRejectedValue(new Error('boom'));
+        vi.mocked(mealPlanAPI.getSlotMealPlans).mockResolvedValue([]);
+
+        await selectMeal();
+
+        expect(setSlotError.mock.calls).toEqual([[null], ["Couldn't save the meal. Tue 9/8 Dinner is still empty."]]);
+        expect(setSlotError.mock.invocationCallOrder[1]).toBeGreaterThan(reloadMealPlans.mock.invocationCallOrder[0]);
+        expect(panelSetters.setShowMealSelectionPanel).not.toHaveBeenCalled();
+        expect(offered()).toBeUndefined();
+    });
+
     it('still shows a real leftover failure but closes no panel when the week changed during the pick', async () => {
         getMealPlansDateBounded.mockRejectedValueOnce(new Error('lookup down'));
         weekCurrent = false;
@@ -539,6 +586,10 @@ describe('handleMealSelect failure logging', () => {
                 users: [],
                 reloadMealPlans,
                 isWeekCurrent: () => true,
+                isCellCurrent: () => true,
+                shownRows: [],
+                recipes: [],
+                setSlotError,
                 setLeftoverError,
                 setLeftoverOffer,
                 panelSetters: {

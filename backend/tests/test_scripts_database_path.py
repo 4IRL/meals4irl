@@ -14,6 +14,7 @@ SCRIPTS = (
     "rebuild_product_table",
     "rebuild_pantryitem_table",
     "rebuild_recipe_mealplan_tables",
+    "clean_stacked_meal_slots",
 )
 
 
