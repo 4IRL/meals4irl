@@ -23,9 +23,8 @@ export const MealPlannerStates = () => {
     const [leftoverOffer, setLeftoverOffer] = useState<LeftoverOffer | null>(null);
     const [leftoverSaving, setLeftoverSaving] = useState<boolean>(false);
 
-    // Assigning or Creating meals
+    // Assigning meals
      const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
-     const [showCreateRecipeModal, setShowCreateRecipeModal] = useState<boolean>(false);
 
     // Read or Update meals
      const [selectedCell, setSelectedCell] = useState<MealPlan | MealPlanCellSelection | null>(null);
@@ -33,7 +32,7 @@ export const MealPlannerStates = () => {
     // Recipe Panel
      const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);
      const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
-    // The recipe CreateRecipeModal edits; null means create mode.
+    // The recipe EditRecipeModal edits; null while it is closed.
      const [recipeToEdit, setRecipeToEdit] = useState<Recipe | null>(null);
 
     // UI Limitations
@@ -59,8 +58,6 @@ export const MealPlannerStates = () => {
         setLeftoverSaving,
         showMealSelectionPanel,
         setShowMealSelectionPanel,
-        showCreateRecipeModal,
-        setShowCreateRecipeModal,
         selectedCell,
         setSelectedCell,
         showRecipePanel,

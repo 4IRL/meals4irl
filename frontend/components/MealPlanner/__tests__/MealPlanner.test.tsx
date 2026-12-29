@@ -8,8 +8,10 @@ import MealPlanner from '@/components/MealPlanner/_MealPlanner';
 import { GroceryGenerateResult, MealPlan, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { groceryAPI } from '@/api/groceryAPI';
 import { mealPlanAPI } from '@/api/mealPlanAPI';
+import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import { LEFTOVER_LUNCH_FAILURE_MESSAGE } from '@/components/MealPlanner/_MealPlannerFunctions/APIFunctions';
+import { draftStep, recipeDraft } from '@/test-utils/recipeDraft';
 import { usePlannerWeek } from '@/hooks/usePlannerWeek';
 import { addWeeks, formatWeekRange, startOfWeek } from '@/lib/weeks';
 
@@ -17,21 +19,22 @@ vi.mock('@/api/mealPlanAPI', () => ({
     mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn() },
 }));
 vi.mock('@/api/recipesAPI', () => ({
-    recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn(), updateRecipe: vi.fn() },
+    recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn(), updateRecipe: vi.fn(), draftRecipe: vi.fn(), createRecipe: vi.fn() },
 }));
+vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/api/groceryAPI', () => ({ groceryAPI: { generateGroceryList: vi.fn() } }));
 
 // The real panel is a search box over a recipe list; this suite only needs a
-// way to trigger selectMeal and open the create modal, so a two-button
+// way to trigger selectMeal and add a recipe, so a two-button
 // stand-in keeps the test on the MealPlanner wiring rather than the panel's own UI.
 vi.mock('@/components/MealPlanner/MealSelectionPanel/_MealSelectionPanel', () => ({
-    default: ({ selectMeal, setShowCreateRecipeModal }: {
+    default: ({ selectMeal, onAddRecipe }: {
         selectMeal: (recipe_id: number) => void;
-        setShowCreateRecipeModal: (show: boolean) => void;
+        onAddRecipe: () => void;
     }) => (
         <>
             <button type="button" onClick={() => selectMeal(1)}>Pick recipe</button>
-            <button type="button" onClick={() => setShowCreateRecipeModal(true)}>New recipe</button>
+            <button type="button" onClick={onAddRecipe}>Add New Recipe</button>
         </>
     ),
 }));
@@ -445,37 +448,21 @@ describe('MealPlanner recipe edit wiring', () => {
         expect(screen.getByRole('heading', { name: 'Edit Recipe' })).toBeInTheDocument();
     }
 
-    async function openCreateModalFromEmptyCell() {
-        await userEvent.click(screen.getAllByText('Add Meal')[0]);
-        await userEvent.click(screen.getByRole('button', { name: 'New recipe' }));
-        expect(screen.getByRole('heading', { name: 'Add New Recipe' })).toBeInTheDocument();
-        expect(screen.getByRole('textbox', { name: 'Recipe Title' })).toHaveValue('');
-    }
-
-    it('opens a prefilled editor, and Escape resets the modal to create mode', async () => {
+    it('opens a prefilled editor, and Escape closes it', async () => {
         await openEditor();
         expect(screen.getByRole('textbox', { name: 'Recipe Title' })).toHaveValue('Baked Cod');
 
         await userEvent.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit Recipe' })).not.toBeInTheDocument());
-
-        await openCreateModalFromEmptyCell();
     });
 
-    // Cancel closes through CreateRecipeModal's own prop, and the panel's
-    // X is the raw setter, so this path only resets if the modal gets the wrapper.
-    it('Cancel closes the editor, keeps the panel open, and resets the mode', async () => {
+    it('Cancel closes the editor and keeps the panel open', async () => {
         await openEditor();
 
         await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
         expect(screen.queryByRole('heading', { name: 'Edit Recipe' })).not.toBeInTheDocument();
         expect(screen.getByRole('heading', { level: 2, name: 'Baked Cod' })).toBeInTheDocument();
-
-        await userEvent.click(screen.getByRole('button', { name: 'Exit recipe panel' }));
-        await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Baked Cod' })).not.toBeInTheDocument());
-
-        await openCreateModalFromEmptyCell();
     });
 
     // The panel stays open and shows the PUT response after a save.
@@ -663,17 +650,18 @@ describe('week selector', () => {
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Pick recipe' })).not.toBeInTheDocument());
     });
 
-    it('leaves the create-recipe modal open on a week change', async () => {
+    it('leaves the recipe import open on a week change', async () => {
         renderPlanner();
         const cells = await screen.findAllByText('Add Meal');
         await userEvent.click(cells[0]);
-        await userEvent.click(screen.getByRole('button', { name: 'New recipe' }));
-        expect(screen.getByRole('dialog', { name: 'Add New Recipe' })).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: 'Add New Recipe' }));
+        expect(screen.getByRole('dialog', { name: 'Import recipe' })).toBeInTheDocument();
 
-        await userEvent.click(nextWeekButton());
+        // The dialog hides the planner from assistive technology, so the button is found as hidden.
+        await userEvent.click(screen.getByRole('button', { name: 'Next week', hidden: true }));
 
         await waitFor(() => expect(screen.queryByRole('button', { name: 'Pick recipe' })).not.toBeInTheDocument());
-        expect(screen.getByRole('heading', { name: 'Add New Recipe' })).toBeInTheDocument();
+        expect(screen.getByRole('dialog', { name: 'Import recipe' })).toBeInTheDocument();
     });
 
     it('clears the leftover notice on a week change', async () => {
@@ -728,5 +716,42 @@ describe('week selector', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe('MealPlanner recipe import', () => {
+    it('opens from Add New Recipe, saves, reloads the recipes and leaves the meal panel open', async () => {
+        vi.mocked(recipesAPI.draftRecipe).mockResolvedValue(recipeDraft({ title: 'Toast', instructions: [draftStep(['Toast it.'])] }));
+        vi.mocked(ingredientsAPI.getIngredients).mockResolvedValue([]);
+        vi.mocked(recipesAPI.createRecipe).mockResolvedValue({ id: 9, title: 'Toast', lastAssigned: '2026-01-01', recipe_kind_id: 1 });
+        renderPlanner(undefined, [{ id: 1, name: 'veg', color: '#00ff00' }]);
+        // Only the meal panel offers it, not the planner's toolbar.
+        const cells = await screen.findAllByText('Add Meal');
+        expect(screen.queryByRole('button', { name: /recipe/i })).not.toBeInTheDocument();
+        await userEvent.click(cells[0]);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Add New Recipe' }));
+        await userEvent.type(screen.getByRole('textbox'), 'Toast');
+        await userEvent.click(screen.getByRole('button', { name: 'Read recipe' }));
+        await userEvent.selectOptions(await screen.findByLabelText('Recipe kind'), 'veg');
+        getRecipes.mockClear();
+        await userEvent.click(screen.getByRole('button', { name: 'Save recipe' }));
+
+        expect(await screen.findByText('Saved “Toast”')).toBeInTheDocument();
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        // Once for the duplicate-title check, once to reload the list.
+        expect(getRecipes).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole('button', { name: 'Pick recipe' })).toBeInTheDocument();
+    });
+
+    it('Escape closes the import only, not the meal panel behind it', async () => {
+        renderPlanner();
+        await userEvent.click((await screen.findAllByText('Add Meal'))[0]);
+        await userEvent.click(screen.getByRole('button', { name: 'Add New Recipe' }));
+
+        await userEvent.keyboard('{Escape}');
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(screen.getByRole('button', { name: 'Pick recipe' })).toBeInTheDocument();
     });
 });

@@ -208,7 +208,7 @@ describe('handleMealSelect', () => {
         const panelSetters = {
             setShowMealSelectionPanel: vi.fn(),
             setShowRecipePanel: vi.fn(),
-            setShowCreateRecipeModal: vi.fn(),
+            closeRecipeEditor: vi.fn(),
         };
 
         await handleMealSelect(
@@ -228,7 +228,7 @@ describe('handleMealSelect', () => {
         expect(mealPlanAPI.createMealPlan).toHaveBeenCalledTimes(1);
         expect(panelSetters.setShowMealSelectionPanel).toHaveBeenCalledWith(false);
         expect(panelSetters.setShowRecipePanel).toHaveBeenCalledWith(false);
-        expect(panelSetters.setShowCreateRecipeModal).toHaveBeenCalledWith(false);
+        expect(panelSetters.closeRecipeEditor).toHaveBeenCalled();
     });
 
     it('creates one meal plan per user when no user_id is given, then refetches', async () => {
@@ -247,7 +247,7 @@ describe('handleMealSelect', () => {
                 panelSetters: {
                     setShowMealSelectionPanel: vi.fn(),
                     setShowRecipePanel: vi.fn(),
-                    setShowCreateRecipeModal: vi.fn(),
+                    closeRecipeEditor: vi.fn(),
                 },
             },
             1,
@@ -266,7 +266,7 @@ describe('handleMealSelect leftover offer', () => {
     let panelSetters: {
         setShowMealSelectionPanel: Mock;
         setShowRecipePanel: Mock;
-        setShowCreateRecipeModal: Mock;
+        closeRecipeEditor: Mock;
     };
     // False once the planner has moved to another week since the tap (DD-26).
     let weekCurrent = true;
@@ -299,7 +299,7 @@ describe('handleMealSelect leftover offer', () => {
         panelSetters = {
             setShowMealSelectionPanel: vi.fn(),
             setShowRecipePanel: vi.fn(),
-            setShowCreateRecipeModal: vi.fn(),
+            closeRecipeEditor: vi.fn(),
         };
     });
 
@@ -415,7 +415,7 @@ describe('handleMealSelect leftover offer', () => {
         expect(offered()).toBeUndefined();
         expect(panelSetters.setShowMealSelectionPanel).not.toHaveBeenCalled();
         expect(panelSetters.setShowRecipePanel).not.toHaveBeenCalled();
-        expect(panelSetters.setShowCreateRecipeModal).not.toHaveBeenCalled();
+        expect(panelSetters.closeRecipeEditor).not.toHaveBeenCalled();
     });
 
     it('still shows a real leftover failure but closes no panel when the week changed during the pick', async () => {
@@ -544,7 +544,7 @@ describe('handleMealSelect failure logging', () => {
                 panelSetters: {
                     setShowMealSelectionPanel: vi.fn(),
                     setShowRecipePanel: vi.fn(),
-                    setShowCreateRecipeModal: vi.fn(),
+                    closeRecipeEditor: vi.fn(),
                 },
             },
             1,

@@ -8,7 +8,7 @@ type ApplyHooksProps = {
     setCellClickBool: Dispatch<SetStateAction<boolean>>;
     showRecipePanel: boolean;
     showMealSelectionPanel: boolean;
-    showCreateRecipeModal: boolean;
+    editingRecipe: boolean;
     // Setters for data fetching
     setRecipes: Dispatch<SetStateAction<Recipe[]>>;
     setRecipesError: Dispatch<SetStateAction<string | null>>;
@@ -23,7 +23,7 @@ export const useApplyHooks = ({
     setCellClickBool,
     showRecipePanel,
     showMealSelectionPanel,
-    showCreateRecipeModal,
+    editingRecipe,
     setRecipes,
     setRecipesError,
     loadMealPlans,
@@ -69,6 +69,6 @@ export const useApplyHooks = ({
     }, [loadMealPlans, dateWeekStartsWith]);
 
     useEffect(() => {
-        setCellClickBool(!(showRecipePanel || showMealSelectionPanel || showCreateRecipeModal));
-    }, [setCellClickBool, showRecipePanel, showMealSelectionPanel, showCreateRecipeModal]);
+        setCellClickBool(!(showRecipePanel || showMealSelectionPanel || editingRecipe));
+    }, [setCellClickBool, showRecipePanel, showMealSelectionPanel, editingRecipe]);
 };

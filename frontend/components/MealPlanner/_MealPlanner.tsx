@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import Snackbar from '@mui/material/Snackbar';
 import { ChevronLeft, ChevronRight, ShoppingCart } from 'lucide-react';
 import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
@@ -9,7 +10,8 @@ import { toDateKey } from '@/lib/weeks';
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
 import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
 import RecipePanel from "./RecipePanel/_RecipePanel";
-import CreateRecipeModal from "./CreateRecipeModal/_CreateRecipeModal";
+import EditRecipeModal from "./EditRecipeModal/_EditRecipeModal";
+import ImportRecipe from "./ImportRecipe/_ImportRecipe";
 import { MealPlannerStates } from "./_MealPlannerStates";
 import LeftoverOfferDialog from "./LeftoverOfferDialog";
 import { addLeftoverLunches, fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
@@ -37,7 +39,6 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         leftoverOffer, setLeftoverOffer,
         leftoverSaving, setLeftoverSaving,
         showMealSelectionPanel, setShowMealSelectionPanel,
-        showCreateRecipeModal, setShowCreateRecipeModal,
         selectedCell, setSelectedCell,
         showRecipePanel, setShowRecipePanel,
         selectedRecipe, setSelectedRecipe,
@@ -69,6 +70,12 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
 
+    const [showImport, setShowImport] = useState<boolean>(false);
+    // The meal list can be scrolled away from a new recipe, so an import is confirmed with a toast. The
+    // title outlives `open` so the text stays while the toast fades.
+    const [importToast, setImportToast] = useState<{ open: boolean; title: string }>({ open: false, title: '' });
+    const closeImportToast = () => setImportToast(toast => ({ ...toast, open: false }));
+
     const nextWeekButtonRef = useRef<HTMLButtonElement>(null);
     // "This week" can hide without a click (idle reset, Sunday rollover). React
     // detaches a ref before removing its node, so the ref callback still sees the
@@ -91,7 +98,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     // A week change (arrows, This week, idle reset, Sunday rollover) closes the side
     // panels, which hold the old week's cell, and clears the leftover notice and the
     // Generate error, which named the old week (DD-2, DD-19).
-    // The create-recipe modal stays: it blocks the idle reset and covers the arrows.
+    // The recipe import and editor stay: they block the idle reset and cover the arrows.
     useEffect(() => {
         setShowMealSelectionPanel(false);
         setShowRecipePanel(false);
@@ -99,25 +106,20 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         setGenerateError(null);
     }, [weekKey, setShowMealSelectionPanel, setShowRecipePanel, setLeftoverError, setGenerateError]);
 
-    // Every close of the recipe modal (X, Cancel, save, Escape, meal select)
-    // goes through this wrapper, so closing also leaves edit mode.
-    const setCreateRecipeModalShown = useCallback((show: boolean) => {
-        setShowCreateRecipeModal(show);
-        if (!show) setRecipeToEdit(null);
-    }, [setShowCreateRecipeModal, setRecipeToEdit]);
+    const closeRecipeEditor = useCallback(() => setRecipeToEdit(null), [setRecipeToEdit]);
 
     // Memoised so useApplyHooks can list it in its listener effects' deps without
     // re-subscribing every render (the setters inside are already stable).
     const panelSetters = useMemo(
-        () => ({ setShowMealSelectionPanel, setShowRecipePanel, setShowCreateRecipeModal: setCreateRecipeModalShown }),
-        [setShowMealSelectionPanel, setShowRecipePanel, setCreateRecipeModalShown],
+        () => ({ setShowMealSelectionPanel, setShowRecipePanel, closeRecipeEditor }),
+        [setShowMealSelectionPanel, setShowRecipePanel, closeRecipeEditor],
     );
 
     useApplyHooks({
         setCellClickBool,
         showRecipePanel,
         showMealSelectionPanel,
-        showCreateRecipeModal,
+        editingRecipe: recipeToEdit !== null,
         setRecipes,
         setRecipesError,
         loadMealPlans,
@@ -135,9 +137,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     const boundRetryFetchMealPlans = () => loadMealPlans({ weekStart: week.start, showLoading: true });
     // Opens the modal over the still-open RecipePanel.
     const openRecipeEditor = () => {
-        if (!selectedRecipe) return;
-        setRecipeToEdit(selectedRecipe);
-        setShowCreateRecipeModal(true);
+        if (selectedRecipe) setRecipeToEdit(selectedRecipe);
     };
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
@@ -264,7 +264,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                 <MealSelectionPanel
                     setShowMealSelectionPanel={setShowMealSelectionPanel}
                     selectMeal={boundSelectMeal}
-                    setShowCreateRecipeModal={setCreateRecipeModalShown}
+                    onAddRecipe={() => { closeImportToast(); setShowImport(true); }}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipes={recipes}
                     dayOfWeek={daysOfWeek[numDayOfWeek]}
@@ -274,6 +274,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
 
             {showRecipePanel && selectedRecipe && (
                 <RecipePanel
+                    key={selectedRecipe.id}
                     hidePanel={setShowRecipePanel}
                     changeMeal={boundHandleChangeMeal}
                     getRecipeKindColor={boundGetRecipeKindColor}
@@ -293,12 +294,34 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                 />
             )}
 
-            {showCreateRecipeModal && (
-                <CreateRecipeModal
-                    setShowCreateRecipeModal={setCreateRecipeModalShown}
-                    fetchRecipes={boundFetchRecipes}
+            {showImport && (
+                <ImportRecipe
                     recipeKinds={recipeKinds}
-                    recipeToEdit={recipeToEdit}
+                    onClose={maybeSaved => {
+                        setShowImport(false);
+                        // A save that got no answer may have worked: show the recipe if it did.
+                        if (maybeSaved) boundFetchRecipes();
+                    }}
+                    onSaved={title => {
+                        setShowImport(false);
+                        setImportToast({ open: true, title });
+                        boundFetchRecipes();
+                    }}
+                />
+            )}
+            <Snackbar
+                open={importToast.open}
+                autoHideDuration={4000}
+                onClose={(_event, reason) => { if (reason !== 'clickaway') closeImportToast(); }}
+                message={`Saved “${importToast.title}”`}
+            />
+
+            {recipeToEdit && (
+                <EditRecipeModal
+                    recipe={recipeToEdit}
+                    recipeKinds={recipeKinds}
+                    onClose={closeRecipeEditor}
+                    fetchRecipes={boundFetchRecipes}
                     onRecipeSaved={setSelectedRecipe}
                 />
             )}

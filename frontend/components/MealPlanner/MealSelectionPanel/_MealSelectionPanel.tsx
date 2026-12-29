@@ -4,21 +4,21 @@ import { Recipe } from '@/types/MealPlanTypes';
 import MealSelectionPanelHeader from "./MealSelectionPanelHeader";
 import MealSearchBar from './MealSearchBar';
 import MealOptionsList from './MealOptionsList';
-import AddMealButton from './AddMealButton';
+import AddRecipeButton from './AddRecipeButton';
 import SplitMealButton from './SplitMealButton';
 import { useOutsideClick } from "@/components/MealPlanner/_MealPlannerFunctions/UIFunctions";
 
 interface MealSelectionPanelProps {
     setShowMealSelectionPanel: (useState: boolean) => void;
     selectMeal: (recipe_id: number, user_id?: number) => void;
-    setShowCreateRecipeModal: (useState: boolean) => void;
+    onAddRecipe: () => void;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipes: Recipe[];
     dayOfWeek: string;
     mealOfDay: string;
 }
 
-const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCreateRecipeModal, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
+const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, onAddRecipe, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
     const [searchQuery, setSearchQuery] = useState<string>('');
 
     // Sorts recipes by lastAssigned date value in Meal Object. TODO: update `...sampleMeals` with database input
@@ -38,7 +38,7 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCrea
     return (
         <div
             id="mealSelectionPanel"
-            className="fixed inset-y-0 right-0 w-full sm:w-96 xl:w-1/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 p-6 overflow-auto border-l border-gray-700"
+            className="fixed inset-y-0 right-0 w-full sm:w-96 xl:w-1/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 p-6 flex flex-col border-l border-gray-700"
             ref={ref}
         >
             {/* Meal Selection Panel Header */}
@@ -61,16 +61,13 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, setShowCrea
                 recipes={filteredRecipes}
             />
 
-            {/* Assign Meal for Selected Slot */}
-            <AddMealButton
-                setShowCreateRecipeModal={setShowCreateRecipeModal}
-            />
+            {/* Only the list above scrolls, so these stay in view. */}
+            <div className="shrink-0">
+                <AddRecipeButton onClick={onAddRecipe} />
 
-            {/* Assign Different Meals for Users for Selected Slot */}
-            <SplitMealButton
-                setShowCreateRecipeModal={setShowCreateRecipeModal}
-            />
-
+                {/* Assign Different Meals for Users for Selected Slot */}
+                <SplitMealButton onClick={onAddRecipe} />
+            </div>
         </div>
     )
 }

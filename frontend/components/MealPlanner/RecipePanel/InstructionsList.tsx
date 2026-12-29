@@ -1,11 +1,13 @@
 import { Recipe, RecipeInstruction } from '@/types/MealPlanTypes';
 import InstructionsLI from './InstructionsListItem';
+import type { RecipeUnits } from './useRecipeUnits';
 
 interface InstructionsListProps {
     recipe: Recipe;
+    units: RecipeUnits;
 }
 
-function InstructionsList({ recipe }: InstructionsListProps) {
+function InstructionsList({ recipe, units }: InstructionsListProps) {
     return (
         <div className="mb-6">
             <h3 className="text-lg font-medium mb-3 text-indigo-400">
@@ -20,6 +22,7 @@ function InstructionsList({ recipe }: InstructionsListProps) {
                         <InstructionsLI
                             instruction={instruction}
                             ingredients={recipe.recipeIngredients ?? []}
+                            units={units}
                         />
                     </li>
                 ))}

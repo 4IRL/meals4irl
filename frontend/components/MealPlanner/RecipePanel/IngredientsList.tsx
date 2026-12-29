@@ -1,12 +1,14 @@
 import { Recipe } from '@/types/MealPlanTypes';
 import { RecipeIngredient } from '@/types/MealPlanTypes';
 import IngredientLI from './IngredientListItem';
+import type { RecipeUnits } from './useRecipeUnits';
 
 interface IngredientsListProps {
     recipe: Recipe;
+    units: RecipeUnits;
 }
 
-const IngredientsList = ({ recipe }: IngredientsListProps) => {
+const IngredientsList = ({ recipe, units }: IngredientsListProps) => {
     return (
         <div className="mb-6">
             <h3 className="text-lg font-medium mb-3 text-indigo-400">
@@ -20,6 +22,7 @@ const IngredientsList = ({ recipe }: IngredientsListProps) => {
                     >
                         <IngredientLI
                             recipeIngredient={recipeIngredient}
+                            units={units}
                         />
                     </li>
                 ))}

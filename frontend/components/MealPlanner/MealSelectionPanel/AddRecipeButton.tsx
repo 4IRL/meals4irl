@@ -1,13 +1,14 @@
 import { Plus } from 'lucide-react';
 
-type AddMealButtonProps = {
-    setShowCreateRecipeModal: (show: boolean) => void;
+type AddRecipeButtonProps = {
+    onClick: () => void;
 };
 
-const AddMealButton = ({setShowCreateRecipeModal}: AddMealButtonProps) => {
+const AddRecipeButton = ({ onClick }: AddRecipeButtonProps) => {
     return (
         <button
-            onClick={() => setShowCreateRecipeModal(true)}
+            type="button"
+            onClick={onClick}
             className="mb-3 w-full bg-indigo-600 text-white py-3 rounded-lg font-medium
              flex items-center justify-center hover:bg-indigo-700 transition-colors"
         >
@@ -17,4 +18,4 @@ const AddMealButton = ({setShowCreateRecipeModal}: AddMealButtonProps) => {
     )
 }
 
-export default AddMealButton;
+export default AddRecipeButton;

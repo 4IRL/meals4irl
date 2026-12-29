@@ -1,70 +1,27 @@
 import { useState } from 'react';
 
-import { IngredientConversionResult, RecipeIngredient } from '@/types/MealPlanTypes';
+import type { RecipeIngredient, RefSegment } from '@/types/MealPlanTypes';
 import { APIError } from '@/api/baseAPI';
-import { ingredientsAPI } from '@/api/ingredientsAPI';
-import { countUnits, massUnitsWithoutX, volumeUnits } from '@/assets/constants';
-import { formatQtyUnit, normalizeUnit, unitLabel } from '@/lib/format';
-
-type MassUnit = typeof massUnitsWithoutX[number];
-type VolumeUnit = typeof volumeUnits[number];
-type CountUnit = typeof countUnits[number];
-type UnitOption = MassUnit | VolumeUnit | CountUnit;
-type UnitFamily = 'mass' | 'volume' | 'count';
-
-// The convertible families the backend knows. 'x' is how 'ea' is shown, so a
-// recipe unit 'x' is normalized to 'ea' and joins the count family. 'ea'
-// converts only to mass, through a per-'ea' density.
-const unitFamilies: Readonly<Record<UnitFamily, readonly UnitOption[]>> = {
-    mass: massUnitsWithoutX,
-    volume: volumeUnits,
-    count: countUnits,
-};
-
-// Returns the family containing `unit`, or undefined when it is in none.
-function familyFor(unit: string): UnitFamily | undefined {
-    return (Object.keys(unitFamilies) as UnitFamily[]).find((family) =>
-        unitFamilies[family].some((member) => member === unit)
-    );
-}
+import { formatRecipeAmount, formatRecipeQty, unitLabel } from '@/lib/format';
+import { convertibleUnits, storedAmount, type RecipeUnits, type UnitOption } from './useRecipeUnits';
 
 interface IngredientUnitConverterProps {
     recipeIngredient: RecipeIngredient;
-    qtyOverride?: number;
-    unitOverride?: string;
+    // The step's reference to the ingredient, which may use its own amount.
+    segment?: RefSegment;
+    units: RecipeUnits;
 }
 
-function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }: IngredientUnitConverterProps) {
-    const [selectedQty, setSelectedQty] = useState<number>(qtyOverride ?? recipeIngredient.qty ?? 0);
-    const initialUnit = unitOverride ?? recipeIngredient.unit;
-    // Loose `!= null`: both a missing unit and the API's null fall back.
-    const [selectedUnit, setSelectedUnit] = useState<UnitOption>(
-        (initialUnit != null ? normalizeUnit(initialUnit) : massUnitsWithoutX[0]) as UnitOption
-    );
+// An amount that opens a unit list when clicked. Inline, so it reads as part of the line's text.
+function IngredientUnitConverter({ recipeIngredient, segment, units }: IngredientUnitConverterProps) {
     const [showUnitDropdown, setShowUnitDropdown] = useState<boolean>(false);
-    const [loading, setLoading] = useState<boolean>(false);
     const [error, setError] = useState<string | null>(null);
 
-    const { density, volumeUnit } = recipeIngredient.ingredient;
-
-    // Offer only targets the backend can actually convert to: the current
-    // unit's own family first (same-family conversions need no density), then
-    // the family the ingredient's density bridges to, only when one exists. A
-    // per-'ea' density bridges mass and count; any other density bridges mass
-    // and volume. Volume <-> count is never bridged. A unit in no family gets
-    // no targets.
-    const sameFamily = familyFor(selectedUnit);
-    const sameFamilyUnits: readonly UnitOption[] = sameFamily ? unitFamilies[sameFamily] : [];
-    const bridgedFamily: UnitFamily = volumeUnit === countUnits[0] ? 'count' : 'volume';
-    // Mass bridges to the density's denominator family, and that family back to mass.
-    let bridgedTarget: UnitFamily | undefined;
-    if (density && sameFamily === 'mass') {
-        bridgedTarget = bridgedFamily;
-    } else if (density && sameFamily === bridgedFamily) {
-        bridgedTarget = 'mass';
-    }
-    const bridgedUnits: readonly UnitOption[] = bridgedTarget ? unitFamilies[bridgedTarget] : [];
-    const availableUnits: readonly UnitOption[] = [...sameFamilyUnits, ...bridgedUnits];
+    const { ingredient } = recipeIngredient;
+    const stored = storedAmount(recipeIngredient, segment);
+    if (!stored) return null;
+    const { qty, unit: shownUnit } = units.shownAmount(ingredient, stored);
+    const availableUnits = convertibleUnits(ingredient, shownUnit);
 
     // A list holding just the current unit offers no conversion.
     const handleUnitClick = (): void => {
@@ -75,24 +32,15 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
 
     const handleUnitChange = async (newUnit: UnitOption): Promise<void> => {
         // Enforce the single-request invariant here rather than relying on the disabled select alone.
-        if (loading) return;
+        if (units.isConverting(ingredient)) return;
         setError(null);
-        setLoading(true);
-        // Declared outside the try so it stays in scope after the catch guard.
-        let result: IngredientConversionResult;
         try {
-            result = await ingredientsAPI.convertIngredientUnit(
-                recipeIngredient.ingredient.id,
-                selectedQty,
-                selectedUnit,
-                newUnit
-            );
+            await units.showIn(ingredient, newUnit);
         } catch (err) {
             if (err instanceof APIError) {
                 // Server rejected the conversion (missing density, unrecognized
                 // unit, ...): surface the message inline and keep the previous
-                // qty/unit — no silent coercion to 0 like the old client-side
-                // standardDensity=0 fallback.
+                // qty/unit.
                 setError(err.message);
                 return;
             }
@@ -100,55 +48,42 @@ function IngredientUnitConverter({ recipeIngredient, qtyOverride, unitOverride }
             // re-throw so it surfaces via the console/nearest error boundary
             // instead of being mislabeled as a conversion error.
             throw err;
-        } finally {
-            setLoading(false);
         }
-        setSelectedQty(result.convertedQty);
-        setSelectedUnit(newUnit);
         setShowUnitDropdown(false);
     };
 
+    const errorMessage = error && <span className="block text-red-500 text-sm">{error}</span>;
+
     if (showUnitDropdown) {
         return (
-            <div>
-                <span className='ingredientQty'>{selectedQty}</span>
+            <span>
+                <span className='ingredientQty'>{formatRecipeQty(qty)}</span>
                 <span className='ingredientUnit'>
                     <select
                         className="ml-2 bg-gray-700 text-white rounded-md p-1"
-                        value={selectedUnit}
-                        aria-label={`Unit for ${recipeIngredient.ingredient.name}`}
-                        disabled={loading}
+                        value={shownUnit}
+                        aria-label={`Unit for ${ingredient.name}`}
+                        disabled={units.isConverting(ingredient)}
                         onChange={(event) => handleUnitChange(event.target.value as UnitOption)}
                         onBlur={() => setShowUnitDropdown(false)}
                         autoFocus
                     >
-                        {availableUnits.map((unit: UnitOption, index: number) => (
-                            <option
-                                key={index}
-                                value={unit}
-                            >
-                                {unitLabel(unit)}
-                            </option>
+                        {availableUnits.map((unit: UnitOption) => (
+                            <option key={unit} value={unit}>{unitLabel(unit)}</option>
                         ))}
                     </select>
                 </span>
-                {error && <p className="text-red-500 text-sm">{error}</p>}
-            </div>
-        )
-    } else {
-
-        return (
-            <div
-                className="mr-2"
-                data-testid={`ingredient-unit-${recipeIngredient.id}`}
-                onClick={() => handleUnitClick()}
-            >
-                {formatQtyUnit(selectedQty, selectedUnit)}
-                {error && <p className="text-red-500 text-sm">{error}</p>}
-            </div>
+                {errorMessage}
+            </span>
         )
     }
 
+    return (
+        <span data-testid={`ingredient-unit-${recipeIngredient.id}`} onClick={handleUnitClick}>
+            {formatRecipeAmount(qty, shownUnit)}
+            {errorMessage}
+        </span>
+    )
 }
 
 export default IngredientUnitConverter;
