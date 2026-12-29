@@ -193,6 +193,22 @@ describe('a save that got no answer', () => {
         expect(isEdited(merged)).toBe(true);
     });
 
+    it('keeps a new line where it was moved to after a read that did not find it yet', () => {
+        const sent = withButter(startLineEdit(LINES));
+        const key = sent.lines[3].key;
+        const read = mergeLatest(sent, [...LINES], [sent]);
+        const merged = mergeLatest(moveLine(moveLine(read, key, -1), key, -1), [...LINES, stored(14, 4)], [sent]);
+        expect(ids(merged)).toEqual([11, 14, 12, 13]);
+        expect(isEdited(merged)).toBe(true);
+    });
+
+    it('does not take an order that a read brought for a move of the new line', () => {
+        const sent = withButter(startLineEdit(LINES));
+        const read = mergeLatest(sent, [LINES[1], LINES[0], LINES[2]], [sent]);
+        const theirs = [LINES[2], LINES[1], LINES[0], stored(14, 4)];
+        expect(ids(mergeLatest(read, theirs, [sent]))).toEqual([13, 12, 11, 14]);
+    });
+
     it('shows a new line again that was stored but removed here since', () => {
         const added = withButter(startLineEdit(LINES));
         const merged = mergeLatest(startLineEdit(LINES), [...LINES, stored(14, 4)], [added]);

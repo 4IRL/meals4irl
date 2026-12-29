@@ -17,6 +17,8 @@ export interface EditLine {
     modifiers: string;
     // What is stored instead of this line, when saving would replace something the user has not seen.
     notice: string | null;
+    // Moved here, or another line past it.
+    moved: boolean;
 }
 
 export interface LineEdit {
@@ -41,7 +43,8 @@ const fromStored = (stored: RecipeIngredient, key: number, notice: string | null
     qty: qtyText(stored.qty),
     unit: stored.unit ?? '',
     modifiers: stored.modifiers ?? '',
-    notice
+    notice,
+    moved: false
 });
 
 export const startLineEdit = (stored: RecipeIngredient[]): LineEdit => ({
@@ -138,7 +141,7 @@ export const addLine = (edit: LineEdit): LineEdit => ({
     ...edit,
     nextKey: edit.nextKey + 1,
     lines: [...edit.lines, {
-        key: edit.nextKey, stored: null, ingredient: null, qty: '', unit: '', modifiers: '', notice: null
+        key: edit.nextKey, stored: null, ingredient: null, qty: '', unit: '', modifiers: '', notice: null, moved: false
     }]
 });
 
@@ -152,7 +155,7 @@ export const moveLine = (edit: LineEdit, key: number, by: -1 | 1): LineEdit => {
     const to = from + by;
     if (from === -1 || to < 0 || to >= edit.lines.length) return edit;
     const lines = [...edit.lines];
-    [lines[from], lines[to]] = [lines[to], lines[from]];
+    [lines[from], lines[to]] = [{ ...lines[to], moved: true }, { ...lines[from], moved: true }];
     return { ...edit, lines };
 };
 
@@ -255,11 +258,8 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
 
     const byId = new Map([...mine, ...others].flatMap(line => (line.stored ? [[line.stored.id, line]] : [])));
     const theirOrder = latest.flatMap(({ id }) => byId.get(id) ?? []);
-    const sharedKeys = (from: LineEdit, other: LineEdit) =>
-        from.lines.map(({ key }) => key).filter(key => other.lines.some(line => line.key === key)).join();
-    const moved = isReordered(edit)
-        // Against a save from before the last read, a difference may be the order that read brought.
-        || out.some(save => isReordered(save) || (save.base === edit.base && sharedKeys(edit, save) !== sharedKeys(save, edit)));
+    // A new line had no stored place to compare with until now, so whether it was moved is remembered.
+    const moved = [edit, ...out].some(isReordered) || edit.lines.some(line => line.moved && saved.has(line.key));
     const merged = moved ? mergeOrder(mine, theirOrder) : mergeOrder(theirOrder, mine);
     return { base: latest, lines: merged, nextKey };
 };

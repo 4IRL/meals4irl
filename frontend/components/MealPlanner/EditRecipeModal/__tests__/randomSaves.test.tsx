@@ -253,7 +253,9 @@ const playRound = async (seed: number): Promise<void> => {
                 check(other === expected || ownWords[names.indexOf(name)].includes(other), `their ${name} was replaced without a word`);
             }
         }
-        if (ordered) check(common(now, before) === common(before, now), 'the order is not the one shown');
+        // Nobody else moved a line since the last read, so every line has its place on screen, new ones too.
+        const onlyMine = common(untouchedBefore, known.read) === common(known.read, untouchedBefore);
+        if (ordered || onlyMine) check(common(now, before) === common(before, now), 'the order is not the one shown');
         else check(common(now, untouchedBefore) === common(untouchedBefore, now), 'their order is gone');
         check(now.title === (fields.title ? before.title : untouchedBefore.title), `the title is stored as "${now.title}"`);
         check(now.kind === (fields.kind ? before.kind : untouchedBefore.kind), 'the wrong kind is stored');
@@ -326,6 +328,14 @@ const playRound = async (seed: number): Promise<void> => {
         const what = pick(['amount', 'amount', 'amount', 'add', 'remove', 'move', 'title', 'kind']);
         const row = rows().length > 0 ? pick(rows()) : null;
         const save = lost.at(-1);
+        if (save && takeBack && row && chance(0.4)) {
+            const direction = pick(['up', 'up', 'down']);
+            const steps = pick([1, 2]);
+            for (let step = 0; step < steps; step += 1) click(document.getElementById(`${row.querySelector('button')!.id}-${direction}`)!);
+            await settle();
+            log.push(`edit move ${direction} ${steps}: ${JSON.stringify(screen())}`);
+            return;
+        }
         if (save && takeBack) {
             const changed = rows().filter(candidate => at(save.sent.lines, rowName(candidate)) !== at(save.read.lines, rowName(candidate)));
             const candidate = changed.length > 0 ? pick(changed) : null;
@@ -374,7 +384,10 @@ const playRound = async (seed: number): Promise<void> => {
         if (lost.length > 0 && chance(0.5)) {
             // Take back what a save without an answer changed and save again: where most can go wrong.
             await edit(true);
-            if (late.length > 0 && chance(0.4)) await late.shift()!.store().catch(() => undefined);
+            if (late.length > 0 && chance(0.4)) {
+                await late.shift()!.store().catch(() => undefined);
+                log.push(`a late save arrives -> ${JSON.stringify(await stored())}`);
+            }
             answer = 'ok';
             online = true;
             await save();

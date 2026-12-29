@@ -88,6 +88,16 @@ Two limits remain:
 - If another device removed the lost save's new line before the read, it looks as if the save never arrived,
   and the line is added again as the screen shows.
 
+If a line was moved here, the order on screen wins, also over an order another device made at the same time,
+without a notice.
+
+Possible later clean-up, not done:
+
+- Drop `found`, `isFound` and the `out` parameters. The cost: another device's change back to exactly what an
+  older lost save had sent is then replaced without a notice.
+- Send the same lost save again, with its id, until it is answered, and only then save later edits as usual.
+  That would remove most of the merging, but it is a rewrite of the save flow.
+
 ## For F39 (steps in the same save)
 
 - Add an optional `instructions` to `RecipeUpdate`. A ref names a stored line by `ri_id`, or a line added
