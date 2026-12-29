@@ -83,7 +83,8 @@ test('lines are changed, added, reordered and removed in one save', async ({ pag
   await dialog.getByRole('button', { name: 'Add ingredient' }).click()
   const name = `zest ${testInfo.project.name} ${testInfo.repeatEachIndex}`
   await dialog.getByLabel('Pick an ingredient').fill(name)
-  await dialog.getByRole('button', { name: 'Create new ingredient' }).click()
+  // In the list itself, which covers the button below it.
+  await page.getByRole('button', { name: /^No such ingredient/ }).click()
   await checkSurface(page, testInfo, 'recipe-line-new', DIALOG)
   await dialog.getByRole('button', { name: 'Use new ingredient' }).click()
   await dialog.getByRole('button', { name: 'Done' }).click()

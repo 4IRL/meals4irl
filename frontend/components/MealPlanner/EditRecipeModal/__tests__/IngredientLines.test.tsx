@@ -113,6 +113,23 @@ describe('editing lines', () => {
         expect(ingredientsAPI.createIngredient).not.toHaveBeenCalled();
     });
 
+    it('creates an unknown ingredient straight from the search list', async () => {
+        await open();
+        await press('Add ingredient');
+        await userEvent.type(screen.getByLabelText('Pick an ingredient'), 'egg');
+        await press(/^No such ingredient/);
+        expect(screen.getByLabelText('New ingredient name')).toHaveValue('egg');
+        expect(screen.getByLabelText('New ingredient name')).toHaveFocus();
+        expect(screen.queryByRole('button', { name: /^No such/ })).not.toBeInTheDocument();
+
+        // Searching again leads back to the form, with the name as edited.
+        await userEvent.type(screen.getByLabelText('New ingredient name'), 's');
+        await userEvent.type(screen.getByLabelText('Pick an ingredient'), 'xyz');
+        await press(/^No such ingredient/);
+        expect(screen.getByLabelText('New ingredient name')).toHaveFocus();
+        expect(screen.getByLabelText('New ingredient name')).toHaveValue('eggs');
+    });
+
     it('moves a line by button, keeping focus and saying where it is', async () => {
         await open();
         const down = () => screen.getByRole('button', { name: 'Move 2 cup flour down' });
@@ -265,7 +282,37 @@ describe('a save that does not go through', () => {
         await type('Recipe Title', 'Loaf');
         updateRecipe.mockRejectedValueOnce(new APIError('HTTP error! status: 500', 500));
         await save();
-        expect(await screen.findByText('Could not save the recipe.')).toBeInTheDocument();
+        expect(await screen.findByText('Could not save the recipe. Your changes are still here; try again.')).toBeInTheDocument();
+    });
+
+    it('a lost answer to a title alone is looked up: saved after all', async () => {
+        await open();
+        await type('Recipe Title', 'Loaf');
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockResolvedValue({ ...BREAD, title: 'Loaf' });
+        await save();
+        await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+        expect(props.onRecipeSaved).toHaveBeenCalledWith(expect.objectContaining({ title: 'Loaf' }));
+    });
+
+    it.each([['loaded', false], ['not loaded', true]])('a lost title answer that cannot be looked up, lines %s', async (_what, noLines) => {
+        if (noLines) getRecipe.mockRejectedValue(new Error('network'));
+        render(<EditRecipeModal recipe={LISTED} recipeKinds={[]} {...props} />);
+        await screen.findByRole('button', { name: noLines ? 'Retry' : 'Add ingredient' });
+        await type('Recipe Title', 'Loaf');
+        updateRecipe.mockRejectedValueOnce(new Error('network'));
+        getRecipe.mockRejectedValue(new Error('network'));
+        await save();
+        expect(await screen.findByText(/may already be saved. Press Save again to check/)).toBeInTheDocument();
+        await press('Cancel');
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('these changes may already be saved');
+        await press('Keep editing');
+
+        getRecipe.mockResolvedValue({ ...BREAD, title: 'Loaf' });
+        await save();
+        await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+        expect(updateRecipe).toHaveBeenCalledTimes(1);
+        expect(props.onRecipeSaved).toHaveBeenCalledWith(expect.objectContaining({ title: 'Loaf' }));
     });
 
     it('a duplicate title leaves the lines alone', async () => {

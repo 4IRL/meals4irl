@@ -129,9 +129,10 @@ describe('EditRecipeModal', () => {
         updateRecipe.mockRejectedValue(new Error('Network request failed'));
 
         renderModal();
+        await userEvent.type(getTitleInput(), 's');
         await userEvent.click(getSaveButton());
 
-        expect(await screen.findByText('Could not save the recipe.')).toBeInTheDocument();
+        expect(await screen.findByText(/^Could not save the recipe\./)).toBeInTheDocument();
         expect(getSaveButton()).not.toBeDisabled();
         expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     });

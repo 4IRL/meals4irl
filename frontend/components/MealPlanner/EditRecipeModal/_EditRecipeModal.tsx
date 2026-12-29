@@ -66,8 +66,8 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     // The control that opened the question, to return to when it is taken back.
     const askedFromRef = useRef<Element | null>(null);
     const savingRef = useRef(false);
-    // The lines of the last save whose answer never came: they may be stored.
-    const unansweredRef = useRef<LineEdit | null>(null);
+    // The last save whose answer never came, with the lines it sent: it may be stored.
+    const unansweredRef = useRef<{ sent: LineEdit | null } | null>(null);
     // The recipe as last read after a save that did not go through.
     const latestRef = useRef<Recipe | null>(null);
     const titleId = useId();
@@ -168,27 +168,29 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     };
 
     // Reads the stored recipe and carries the edits over to it.
-    const lookAgain = async (current: LinesData, sent: LineEdit | null): Promise<{ latest: Recipe; edit: LineEdit }> => {
+    type Found = { latest: Recipe; edit: LineEdit | null };
+    const lookAgain = async (current: LinesData | null, sent: LineEdit | null): Promise<Found> => {
         const latest = await recipesAPI.getRecipe(recipe.id);
         latestRef.current = latest;
+        if (!current) return { latest, edit: null };
         const edit = mergeLatest(current.edit, latest.recipeIngredients ?? [], sent);
         setData({ ...current, edit, steps: latest.instructions ?? [] });
         return { latest, edit };
     };
-    const hasNotice = (edit: LineEdit): boolean => edit.lines.some(line => line.notice !== null);
-    const isSaved = ({ latest, edit }: { latest: Recipe; edit: LineEdit }): boolean =>
-        !isEdited(edit) && !hasNotice(edit) && Object.entries(changedFields).every(([field, value]) =>
+    const hasNotice = (edit: LineEdit | null): boolean => edit !== null && edit.lines.some(line => line.notice !== null);
+    const isSaved = ({ latest, edit }: Found): boolean =>
+        !(edit && isEdited(edit)) && !hasNotice(edit) && Object.entries(changedFields).every(([field, value]) =>
             (latest[field as keyof RecipeUpdate & keyof Recipe] ?? '') === (typeof value === 'string' ? value.trim() : value));
 
     const save = async (): Promise<void> => {
         let current = data;
-        if (current && unansweredRef.current) {
+        if (unansweredRef.current) {
             try {
-                const found = await lookAgain(current, unansweredRef.current);
+                const found = await lookAgain(current, unansweredRef.current.sent);
                 unansweredRef.current = null;
                 if (isSaved(found)) return await finish(found.latest);
                 if (hasNotice(found.edit)) return setSaveError(CHANGED_ELSEWHERE_ERROR);
-                current = { ...current, edit: found.edit };
+                if (current && found.edit) current = { ...current, edit: found.edit };
             } catch {
                 return setSaveError(UNKNOWN_SAVE_ERROR);
             }
@@ -199,10 +201,9 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
             await finish(await recipesAPI.updateRecipe(recipe.id, { ...changedFields, ...lines }));
         } catch (error) {
             console.error('Error handling recipe item:', error);
-            const refused = error instanceof APIError && error.status < 500;
-            if (refused || !current || !lines) {
-                setSaveError(refused ? refusalText(error) : 'Could not save the recipe.');
-                if (current && lines && refused && error.status === 409 && error.message !== DUPLICATE_TITLE_DETAIL) {
+            if (error instanceof APIError && error.status < 500) {
+                setSaveError(refusalText(error));
+                if (lines && error.status === 409 && error.message !== DUPLICATE_TITLE_DETAIL) {
                     // Show what changed elsewhere. Without it, the message still stands.
                     await lookAgain(current, null).catch(() => undefined);
                 }
@@ -210,11 +211,11 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
             }
             // No answer, or a server error that may come from the proxy: look instead of guessing.
             try {
-                const found = await lookAgain(current, current.edit);
+                const found = await lookAgain(current, current && current.edit);
                 if (isSaved(found)) await finish(found.latest);
                 else setSaveError(hasNotice(found.edit) ? CHANGED_ELSEWHERE_ERROR : NOT_SAVED_ERROR);
             } catch {
-                unansweredRef.current = current.edit;
+                unansweredRef.current = { sent: current && current.edit };
                 setSaveError(UNKNOWN_SAVE_ERROR);
             }
         }

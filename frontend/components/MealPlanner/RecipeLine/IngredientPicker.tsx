@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
 
@@ -25,11 +25,16 @@ const IngredientPicker = ({ catalog, suggested, autoFocus = false, onPick }: Ing
     const [name, setName] = useState<string>('');
     const [qualifiers, setQualifiers] = useState<string>('');
     const [nameError, setNameError] = useState<boolean>(false);
+    const nameRef = useRef<HTMLInputElement>(null);
 
     const sortedCatalog = [...catalog].sort((first, second) =>
         ingredientOptionLabel(first).localeCompare(ingredientOptionLabel(second)));
 
     const startCreating = () => {
+        if (creating) {
+            nameRef.current?.focus();
+            return;
+        }
         setName(suggested?.name ?? typed);
         setQualifiers(suggested?.qualifiers.join(', ') ?? '');
         setNameError(false);
@@ -61,8 +66,13 @@ const IngredientPicker = ({ catalog, suggested, autoFocus = false, onPick }: Ing
                     onInputChange={(_event, value, reason) => { if (reason === 'input') setTyped(value); }}
                     getOptionLabel={ingredientOptionLabel}
                     getOptionKey={ingredient => ingredient.id}
-                    noOptionsText="No such ingredient. Create it below."
-                    slotProps={{ paper: { sx: { ...comboboxPaperSx, '& .MuiAutocomplete-noOptions': { color: '#d1d5db' } } } }}
+                    // The list covers the button below, so its message is a button too.
+                    noOptionsText={(
+                        <button type="button" className="min-h-12 w-full bg-transparent px-4 py-2 text-left hover:bg-gray-700" onClick={startCreating}>
+                            No such ingredient. <span className="text-indigo-300 underline">Create it</span>
+                        </button>
+                    )}
+                    slotProps={{ paper: { sx: { ...comboboxPaperSx, '& .MuiAutocomplete-noOptions': { color: '#d1d5db', padding: 0 } } } }}
                     renderInput={params => <TextField {...params} placeholder="Type to search" autoFocus={autoFocus} sx={comboboxInputSx} />}
                 />
             </div>
@@ -71,6 +81,7 @@ const IngredientPicker = ({ catalog, suggested, autoFocus = false, onPick }: Ing
                     <div>
                         <label htmlFor={`${fieldId}-name`} className={labelClasses}>New ingredient name</label>
                         <input
+                            ref={nameRef}
                             id={`${fieldId}-name`}
                             type="text"
                             className={`${inputClasses} min-h-12`}
