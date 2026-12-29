@@ -67,6 +67,16 @@ as_root 'touch /work/data/M4I.db && chown 10001:10001 /work/data/M4I.db'
 refuses_to_start "an empty database"
 as_root 'rm /work/data/M4I.db'
 
+# The trial before the real data moves, and setting it aside (README, "Trying it on sample data").
+sample() { compose run --rm --no-deps api python -m scripts.create_sample_database; }
+sample >/dev/null 2>&1 || fail "the sample database was not created"
+if sample >/dev/null 2>&1; then fail "the sample data replaced a database"; fi
+compose up -d api >/dev/null 2>&1
+wait_healthy
+compose down --timeout 5 >/dev/null 2>&1
+as_root 'mkdir /work/data/sample && mv /work/data/M4I.db* /work/data/sample/'
+pass "the app runs on sample data, which is then set aside"
+
 # The database move, from a stand-in for the laptop's database.
 (cd "$ROOT/backend" && M4I_DB_PATH="$WORK/laptop.db" "$PYTHON" - <<'PY'
 from fastapi.testclient import TestClient

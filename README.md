@@ -107,34 +107,66 @@ m4i() { sudo docker compose -f docker/compose.yaml "$@"; }
 
 ### First deploy
 
-1. Clone and make the folders. The server needs no Node or Python:
+Log in as the server's admin account. HTTPS must already work there (`homelab` README, "HTTPS with Caddy").
+
+1. **Make a deploy key.** This repo is private, so the server needs its own read-only key:
 
    ```sh
-   sudo git clone https://github.com/4IRL/meals4irl.git /srv/meals4irl && cd /srv/meals4irl
+   ssh-keygen -t ed25519 -f ~/.ssh/meals4irl_deploy -N '' -C 'milarachi-factory meals4irl deploy key'
+   cat ~/.ssh/meals4irl_deploy.pub
+   ```
+
+   Add the printed line under the repo's [Deploy keys](https://github.com/4IRL/meals4irl/settings/keys), with "Allow write access" left unticked. Then add this to `~/.ssh/config`. The alias keeps it apart from `homelab`'s key:
+
+   ```text
+   Host github-meals4irl
+       HostName github.com
+       User git
+       IdentityFile ~/.ssh/meals4irl_deploy
+       IdentitiesOnly yes
+   ```
+
+2. **Clone and make the folders.** The server needs no Node or Python:
+
+   ```sh
+   sudo install -d -o "$(id -un)" -g "$(id -gn)" /srv/meals4irl
+   git clone github-meals4irl:4IRL/meals4irl.git /srv/meals4irl && cd /srv/meals4irl
    sudo install -d -m 700 -o 10001 -g 10001 data
    sudo install -d -m 755 web
    ```
 
-2. Build both images and publish the frontend to `web/dist`:
+3. **Build both images** and publish the frontend to `web/dist`. Define `m4i` from above first:
 
    ```sh
    m4i --profile publish build
    m4i run --rm web
    ```
 
-3. Move the database (next section), which must happen before the first start. Until it is there, the backend refuses to start and says so in `m4i logs api`.
-4. Start it and check it:
+4. **Give it a database.** Until there is one, the backend refuses to start and says so in `m4i logs api`. Real data waits for `homelab`'s backup drill (its README, "Nightly backup"):
+   - before the drill, use [sample data](#trying-it-on-sample-data);
+   - after it, [move the real database](#moving-the-database).
+5. **Start it and check it:**
 
    ```sh
    m4i up -d api
-   curl -s http://127.0.0.1:18000/healthz      # "database":"ok"
+   curl -s http://127.0.0.1:18000/healthz      # "database":"ok"; it can take a few seconds
    ```
 
-5. In `homelab`, add the site: `import app /srv/meals4irl/web/dist 18000`.
+6. **Open `https://meals.milarachi.app`** on a device with Tailscale on. The address comes from `homelab`: its `caddy/sites/meals.caddy` and the `meals` DNS record.
+
+### Trying it on sample data
+
+This makes a database with the sample recipes, pantry and meals that development uses. It refuses to touch a database that is already there:
+
+```sh
+m4i run --rm --no-deps api python -m scripts.create_sample_database
+```
+
+**Don't enter anything you want to keep:** the real database replaces it, and nothing backs it up.
 
 ### Moving the database
 
-From the laptop, once. After the last step the server's copy is the real one, so nobody may use the old one from step 1 on.
+From the laptop, once, after `homelab`'s backup drill has passed. After the last step the server's copy is the real one, so nobody may use the old one from step 1 on.
 
 1. **Stop the app on the laptop**, so nothing changes in the old copy.
 2. **Take a verified copy.** It prints the rows per table; keep that output:
@@ -151,14 +183,22 @@ From the laptop, once. After the last step the server's copy is the real one, so
    scp ../tmp/M4I-move.db milarachi-factory-admin:/tmp/M4I-move.db
    ```
 
-4. **Put it in place** on the server. The command refuses to overwrite a database that is already there, and its row counts must match step 2's:
+4. **Set sample data aside**, if the server has been running on it. This moves it into `data/sample/`; check first that nobody entered anything real:
+
+   ```sh
+   m4i down
+   sudo sh -c 'mkdir data/sample && mv data/M4I.db* data/sample/'
+   ```
+
+5. **Put it in place** on the server. The command refuses to overwrite a database that is already there, and its row counts must match step 2's:
 
    ```sh
    sudo chown 10001:10001 /tmp/M4I-move.db
    m4i run --rm --no-deps -v /tmp/M4I-move.db:/move.db:ro api python -m scripts.copy_database /move.db /data/M4I.db
    ```
 
-5. Start the app, compare a few recipes and pantry rows with what you remember, then `sudo rm /tmp/M4I-move.db`.
+6. Start the app (`m4i up -d api`), compare a few recipes and pantry rows with what you remember, then `sudo rm /tmp/M4I-move.db`.
+7. Point `homelab`'s nightly backup at it (its README, "Adding a database, and go-live").
 
 **Going back.** Until someone changes something on the server, going back is `m4i down` and starting the app on the laptop again: its `M4I.db` was only read. After that, the server's copy is newer, so bring it back the same way in the other direction.
 
@@ -172,7 +212,7 @@ cd /srv/meals4irl
 m4i exec api python -m scripts.copy_database /data/M4I.db /data/M4I.db.bak --replace
 sudo docker tag meals4irl-api:latest meals4irl-api:previous
 # 2. Build the new version while the old one keeps running.
-sudo git pull --ff-only
+git pull --ff-only
 m4i --profile publish build
 # 3. Only if the new version brings a migration script: stop, back up again, run it.
 m4i stop api
@@ -194,7 +234,7 @@ If a migration ran, stop the app first, move `data/M4I.db` aside (never delete i
 
 ### Trying it without the server
 
-`docker/smoke-test.sh` builds the images and checks the whole setup on throwaway data in a temporary folder: a missing or empty database is refused, the database move, the site and `/api` behind a real Caddy, the data surviving a new container, a migration script, and that the database can't be downloaded. It needs Docker and the backend venv, and never touches `backend/M4I.db`.
+`docker/smoke-test.sh` builds the images and checks the whole setup on throwaway data in a temporary folder: a missing or empty database is refused, a start on sample data, the database move, the site and `/api` behind a real Caddy, the data surviving a new container, a migration script, and that the database can't be downloaded. It needs Docker and the backend venv, and never touches `backend/M4I.db`.
 
 ## Quality gates
 
