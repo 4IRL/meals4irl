@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Path
 from fastapi.responses import PlainTextResponse
 from pydantic import ValidationError
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
@@ -30,6 +31,7 @@ from routers._utils import apply_update, is_fk_violation
 from services.canonical_recipe import render_canonical
 from services.ingest import extract_draft
 from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, load_catalog
+from services.recipe_lines import LineSaveError, remove_lines, save_lines
 
 logger = logging.getLogger("uvicorn")
 
@@ -112,7 +114,7 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
         select(RecipeIngredientLink, Ingredient)
         .join(Ingredient, RecipeIngredientLink.ingredient_id == Ingredient.id)
         .where(RecipeIngredientLink.recipe_id == db_recipe.id)
-        .order_by(RecipeIngredientLink.order)
+        .order_by(RecipeIngredientLink.order, RecipeIngredientLink.id)
     ).all()
     response_recipe_ingredients = [
         RecipeIngredientLinkPublic(
@@ -246,7 +248,7 @@ def read_recipe_canonical(*, session: Session = Depends(get_session), recipe_id:
         select(RecipeIngredientLink, Ingredient)
         .join(Ingredient, RecipeIngredientLink.ingredient_id == Ingredient.id)
         .where(RecipeIngredientLink.recipe_id == recipe_id)
-        .order_by(RecipeIngredientLink.order)
+        .order_by(RecipeIngredientLink.order, RecipeIngredientLink.id)
     ).all()
     instruction_rows = session.exec(
         select(RecipeInstruction)
@@ -269,21 +271,40 @@ def update_recipe(
     recipe_id: int,
     recipe_data: RecipeUpdate,
 ):
+    wanted, base = recipe_data.recipeIngredients, recipe_data.recipeIngredientsBase
+    if wanted is not None:
+        # Takes SQLite's write lock before anything is read, so two saves of one recipe (a double
+        # tap, two devices) run one after the other and the second sees what the first stored.
+        session.connection().execute(
+            update(Recipe).where(Recipe.id == recipe_id).values(title=Recipe.title)
+        )
     recipe = session.get(Recipe, recipe_id)
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found.")
-    apply_update(recipe, recipe_data)
+    apply_update(
+        recipe, recipe_data, exclude=frozenset({"recipeIngredients", "recipeIngredientsBase"})
+    )
     try:
         session.add(recipe)
+        if wanted is not None and base is not None:
+            saved = save_lines(session, recipe_id, wanted, base)
+            # Steps saved in the same request (F39) belong here: `saved.ids` turns an
+            # `ingredient_index` into a line id, and remove_lines checks the steps as stored by then.
+            remove_lines(session, recipe_id, saved.removed)
         session.commit()
         session.refresh(recipe)
         return _build_recipe_public_full(session, recipe)
+    except LineSaveError as exc:
+        session.rollback()
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     except IntegrityError as exc:
         session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail=_integrity_detail(exc, "Referenced recipe kind does not exist."),
+        fk_detail = (
+            "Referenced recipe kind does not exist."
+            if wanted is None
+            else "Referenced recipe kind or ingredient does not exist."
         )
+        raise HTTPException(status_code=409, detail=_integrity_detail(exc, fk_detail))
 
 
 @router.delete("/recipe/{recipe_id}", response_model=RecipePublic)
