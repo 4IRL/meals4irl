@@ -429,6 +429,21 @@ describe('a save that does not go through', () => {
         expect(props.onClose).toHaveBeenCalled();
     });
 
+    it('names a title someone else set back to what an older lost save had sent', async () => {
+        await open();
+        updateRecipe.mockRejectedValue(new Error('network'));
+        for (const title of ['Loaf', 'Toast']) {
+            getRecipe.mockResolvedValue({ ...BREAD, title });
+            await type('Recipe Title', title);
+            await save();
+            await screen.findByText(/^What you see is stored/);
+        }
+        getRecipe.mockResolvedValue({ ...BREAD, title: 'Loaf' });
+        updateRecipe.mockRejectedValueOnce(new APIError('Nothing was saved: this recipe was changed since it was last read.', 409));
+        await save();
+        expect(await screen.findByText(/The title was changed since you opened this recipe, to “Loaf”/)).toBeInTheDocument();
+    });
+
     it('a lost save that arrives after the check is not overlooked', async () => {
         await open();
         await editSalt();

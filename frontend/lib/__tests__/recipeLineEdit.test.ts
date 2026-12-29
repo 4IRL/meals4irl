@@ -216,6 +216,13 @@ describe('a save that got no answer', () => {
         expect(mergeLatest(startLineEdit(LINES), [...LINES, stored(14, 4, 6)], []).lines[3].notice).toBeNull();
     });
 
+    it('leaves a new order alone when the lost save that moved a line was found before', () => {
+        const sent = moveLine(startLineEdit(LINES), 2, -1);
+        const read = mergeLatest(sent, [LINES[0], LINES[2], LINES[1]], [sent]);
+        const theirs = [LINES[2], LINES[1], LINES[0]];
+        expect(ids(mergeLatest(read, theirs, [sent], []))).toEqual([13, 12, 11]);
+    });
+
     it('takes no order read since a lost save for a move made here', () => {
         const sent = editLine(startLineEdit(LINES), 0, { qty: '7' });
         const read = mergeLatest(sent, [LINES[2], LINES[0], LINES[1]], [sent]);

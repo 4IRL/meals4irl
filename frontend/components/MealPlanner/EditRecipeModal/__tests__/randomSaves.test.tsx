@@ -229,7 +229,9 @@ const playRound = async (seed: number): Promise<void> => {
         for (const name of names) {
             const expected = mine.includes(name) ? at(before.lines, name) : at(untouchedBefore.lines, name);
             if (name === 'sugar') {
-                for (const amount of [...(before.lines?.sugar ?? []), ...(since.has(name) ? untouchedBefore.lines?.sugar ?? [] : [])]) {
+                for (const amount of [...(before.lines?.sugar ?? []), 
+                    // What they added since the last read; an older one may have been removed here.
+                    ...(untouchedBefore.lines?.sugar ?? []).filter(added => !known.read.lines?.sugar?.includes(added))]) {
                     // Their line may be the one the unanswered save sent.
                     if (!sentSugar.includes(amount) || before.lines?.sugar?.includes(amount)) {
                         check(now.lines?.sugar?.includes(amount) ?? false, `sugar ${amount} vanished`);

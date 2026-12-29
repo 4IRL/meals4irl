@@ -45,7 +45,8 @@ something differs, send it (`readAgain` in `frontend/lib/recipeEdit.ts`, `mergeL
 
 - What the unanswered save changed stays as the screen says, also when it was put back since.
 - A line changed neither on screen nor in that save takes its stored values.
-- A line stored as it was shown or sent is no news. Anything else that saving would replace is named first,
+- A line stored as it was shown, or as a save sent it that no read has found stored yet, is no news. Once a
+  save is found, neither it nor an older one can explain a later change (`isFound`). Anything else that saving would replace is named first,
   without saying who changed it, and the next Save replaces it.
 
 It asks once more than needed where the data cannot tell. Each costs one more press of Save:

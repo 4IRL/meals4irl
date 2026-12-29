@@ -196,18 +196,20 @@ const MAYBE_STORED_NOTICE = 'This may be one of the other lines already, stored 
  * Makes `latest`, the lines as stored now, the lines that were shown; the screen stays what is wanted.
  * A line changed on screen, or in one of `sent` (saves that got no answer), keeps what the screen says.
  * Any other takes its stored values. What is stored as it was shown or sent needs no word; anything else
- * that saving would replace gets a `notice`, so nothing is replaced unseen.
+ * that saving would replace gets a `notice`, so nothing is replaced unseen. Only the saves in `out` can
+ * have been stored since the last read; what an older one sent, someone else stored.
  */
-export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: LineEdit[] = []): LineEdit => {
+export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: LineEdit[] = [], out = sent): LineEdit => {
     const before = new Map(edit.base.map(line => [line.id, line]));
     const now = new Map(latest.map(line => [line.id, line]));
     const differs = (line: EditLine, stored: RecipeIngredient) => isLineChanged({ ...line, stored });
     const sentAs = (matches: (line: EditLine) => boolean) => sent.flatMap(({ lines }) => lines.filter(matches));
-    // Stored as it was neither shown nor sent.
+    // Stored as it was neither shown nor changed by a save that was still out.
     const isNews = (stored: RecipeIngredient) => {
         const shown = before.get(stored.id);
         return !(shown && sameAsStored(toBase(shown), stored))
-            && sentAs(line => line.stored?.id === stored.id).every(line => differs(line, stored));
+            && !out.some(({ lines }) => lines.some(line =>
+                line.stored?.id === stored.id && isLineChanged(line) && !differs(line, stored)));
     };
     let { nextKey } = edit;
 
@@ -257,7 +259,7 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
         from.lines.map(({ key }) => key).filter(key => other.lines.some(line => line.key === key)).join();
     const moved = isReordered(edit)
         // Against a save from before the last read, a difference may be the order that read brought.
-        || sent.some(save => isReordered(save) || (save.base === edit.base && sharedKeys(edit, save) !== sharedKeys(save, edit)));
+        || out.some(save => isReordered(save) || (save.base === edit.base && sharedKeys(edit, save) !== sharedKeys(save, edit)));
     const merged = moved ? mergeOrder(mine, theirOrder) : mergeOrder(theirOrder, mine);
     return { base: latest, lines: merged, nextKey };
 };

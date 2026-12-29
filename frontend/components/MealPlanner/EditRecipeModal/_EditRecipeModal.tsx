@@ -13,7 +13,7 @@ import ColorPicker from '@/components/shared/ColorPicker';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { undefinedRecipeKindColor } from '@/assets/constants';
 import { useVisibleViewport } from '@/hooks/useVisibleViewport';
-import { hasNews, readAgain, RecipeEdit, startRecipeEdit, toAsRead, toRecipeSave } from '@/lib/recipeEdit';
+import { hasNews, isFound, readAgain, RecipeEdit, startRecipeEdit, toAsRead, toRecipeSave } from '@/lib/recipeEdit';
 import { editedLineName, isLineChanged, LineEdit, lineError, removeLine } from '@/lib/recipeLineEdit';
 
 import IngredientLines from './IngredientLines';
@@ -66,7 +66,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     const savingRef = useRef(false);
     // The saves that got no answer, as they were sent. Each may be stored or still arrive, until the
     // server has answered a later save that withdraws it.
-    const unansweredRef = useRef<{ id: string; sent: RecipeEdit }[]>([]);
+    const unansweredRef = useRef<{ id: string; sent: RecipeEdit; found: boolean }[]>([]);
     // The recipe has not been read since the last of them. Until then nothing more may be sent.
     const unreadRef = useRef(false);
     const isInDoubt = () => unansweredRef.current.length > 0;
@@ -95,7 +95,12 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     const read = useCallback(async (): Promise<RecipeEdit> => {
         const latest = await recipesAPI.getRecipe(recipe.id);
         unreadRef.current = false;
-        return updateEdit(current => readAgain(current, latest, unansweredRef.current.map(({ sent }) => sent)));
+        const saves = unansweredRef.current;
+        const out = saves.filter(({ found }) => !found);
+        // A save that arrived withdrew the ones before it, so none of them can have changed what is read next.
+        const last = saves.map(({ sent }) => isFound(sent, latest)).lastIndexOf(true);
+        unansweredRef.current = saves.map((save, index) => ({ ...save, found: save.found || index <= last }));
+        return updateEdit(current => readAgain(current, latest, saves.map(({ sent }) => sent), out.map(({ sent }) => sent)));
     }, [recipe.id, updateEdit]);
 
     // Read when it opens too: the open recipe may be hours old on a kiosk, or not have its lines yet.
@@ -208,7 +213,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                 return;
             }
             // No answer, or a server error that may come from the proxy.
-            unansweredRef.current = [...unansweredRef.current, { id, sent }];
+            unansweredRef.current = [...unansweredRef.current, { id, sent, found: false }];
             unreadRef.current = true;
             if (await settle(UNKNOWN_SAVE_ERROR)) return;
             if (toRecipeSave(editRef.current)) setSaveError(NOT_ALL_SAVED_ERROR);
