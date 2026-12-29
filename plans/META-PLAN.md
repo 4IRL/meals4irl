@@ -882,8 +882,7 @@ Pi-hole unless the last row fails.
 **Open risks / decisions.** (a) The router's
 DNS-rebinding protection; the planned answer is Pi-hole split DNS on `c4i` (rollout §5), a later
 `homelab` phase, so a failure in `homelab#F4`'s drill needs an interim answer.
-(b) The container's time zone, `America/New_York`, was inferred from the owner's commits and is not
-confirmed yet. (c) Going back: before the household writes to the server's copy, going back is
+(b) Going back: before the household writes to the server's copy, going back is
 pointing at the WSL copy again; afterwards it is a restore, so the plan names that moment.
 
 ---

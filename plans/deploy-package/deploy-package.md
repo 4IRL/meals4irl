@@ -25,7 +25,7 @@ capabilities 0) → M. Split check pass.
 - **DD-5 `scripts/copy_database.py`** does the move and the `.bak`: online backup, `integrity_check`, equal
   row counts, then an atomic rename. It overwrites only `.bak` files, and only with `--replace`.
 - **DD-6 `TZ: America/New_York`.** Restock stamps `date.today()`; in UTC an evening shop would be dated
-  tomorrow. The zone is inferred from the owner's commits: held for the owner.
+  tomorrow. Confirmed by the owner, 2026-12-28.
 - **DD-7 The smoke test repeats homelab's `app` Caddy snippet** (`docker/Caddyfile.smoke`), because
   this repo can't read homelab's. A change there has to be copied here.
 - **DD-8 Memory limit 1 GB,** homelab's starting value. The idle backend used 73 MB on seed data; F16
