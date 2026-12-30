@@ -2,11 +2,16 @@ from datetime import date
 from typing import TYPE_CHECKING, Annotated
 
 from annotated_types import Len
-from pydantic import StringConstraints, ValidationInfo, field_validator, model_validator
+from pydantic import AfterValidator, StringConstraints, ValidationInfo, field_validator, model_validator
 from sqlmodel import Relationship, Field, SQLModel
 
 from .ingredient import IngredientPublic
-from .recipe_ingredient import RecipeIngredientLink, RecipeIngredientLinkCreate
+from .recipe_ingredient import (
+    RecipeIngredientLink,
+    RecipeIngredientLinkCreate,
+    RecipeIngredientSubstituteNestedCreate,
+)
+from .recipe_ingredient_substitute import RecipeIngredientSubstituteDetail
 from .recipe_instruction import (
     RecipeInstruction,
     RecipeInstructionNestedCreate,
@@ -68,6 +73,20 @@ class RecipePublic(RecipeBase):
     id: int
 
 
+def _reject_repeated_substitute(
+    substitutes: list[RecipeIngredientSubstituteNestedCreate],
+) -> list[RecipeIngredientSubstituteNestedCreate]:
+    if len({substitute.substitute_id for substitute in substitutes}) != len(substitutes):
+        raise ValueError("a substitute is listed twice on one ingredient line")
+    return substitutes
+
+
+# All of a line's substitutes, in any order. They are one more value of the line, like its amount.
+LineSubstitutes = Annotated[
+    list[RecipeIngredientSubstituteNestedCreate], AfterValidator(_reject_repeated_substitute)
+]
+
+
 class RecipeLineBase(SQLModel):
     """One ingredient line as the client last read it (an entry of `GET /recipe/{id}`)."""
 
@@ -76,6 +95,7 @@ class RecipeLineBase(SQLModel):
     qty: float | None = None
     unit: str | None = None
     modifiers: str | None = None
+    substitutes: LineSubstitutes = Field(default_factory=list)
 
 
 class RecipeLineNewIngredient(SQLModel):
@@ -102,6 +122,7 @@ class RecipeLineUpdate(SQLModel):
     qty: float | None = None
     unit: str | None = None
     modifiers: str | None = None
+    substitutes: LineSubstitutes = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _require_one_ingredient(self):
@@ -192,6 +213,8 @@ class RecipeIngredientLinkPublic(SQLModel):
     modifiers: str | None = None
     ingredient_id: int
     ingredient: IngredientPublic
+    # In ingredient-id order, as the standalone substitutes route lists them.
+    substitutes: list[RecipeIngredientSubstituteDetail] = Field(default_factory=list)
 
 
 class RecipePublicFull(RecipeBase):

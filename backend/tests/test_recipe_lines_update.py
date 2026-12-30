@@ -66,9 +66,15 @@ def _recipe(client: TestClient) -> dict[str, Any]:
 
 
 def _shown(client: TestClient) -> list[Line]:
-    """The lines as a client reads them, without the parts it does not send back."""
+    """The lines as a client reads them, in the shape it sends back."""
     return [
-        {key: line[key] for key in ("id", "ingredient_id", "qty", "unit", "modifiers")}
+        {
+            **{key: line[key] for key in ("id", "ingredient_id", "qty", "unit", "modifiers")},
+            "substitutes": [
+                {"substitute_id": sub["ingredient"]["id"], "qty": sub["qty"], "unit": sub["unit"]}
+                for sub in line["substitutes"]
+            ],
+        }
         for line in _recipe(client)["recipeIngredients"]
     ]
 
@@ -242,13 +248,18 @@ def test_random_edits_on_one_device_store_exactly_what_was_asked(client):
         # Added at the end, as the modal does; a move can follow. Few values, so equal lines and several of one ingredient are common.
         return {
             "ingredient_id": rng.randint(1, 4), "qty": rng.randint(1, 3), "unit": rng.choice(["g", "cup"]),
-            "modifiers": None,
+            "modifiers": None, "substitutes": [],
         }
+
+    def substitutes(ingredient_id: int) -> list[Line]:
+        # In id order, as they are read.
+        others = [other for other in range(1, 5) if other != ingredient_id and rng.random() < 0.3]
+        return [{"substitute_id": other, "qty": rng.randint(1, 3), "unit": "g"} for other in others]
 
     for round_number in range(RANDOM_ROUNDS):
         base = _shown(client)
         wanted = [dict(line) for line in base]
-        edits = [rng.choice(["add", "change", "move", "remove", "replace"]) for _ in range(rng.randint(1, 5))]
+        edits = [rng.choice(["add", "change", "move", "remove", "replace", "substitutes"]) for _ in range(rng.randint(1, 5))]
         for edit in edits:
             position = rng.randrange(len(wanted)) if wanted else None
             if edit == "add" and len(wanted) < 8:
@@ -261,6 +272,8 @@ def test_random_edits_on_one_device_store_exactly_what_was_asked(client):
                 wanted.insert(rng.randrange(len(wanted)), wanted.pop(position))
             elif edit == "remove":
                 wanted.pop(position)
+            elif edit == "substitutes":
+                wanted[position]["substitutes"] = substitutes(wanted[position]["ingredient_id"])
             elif edit == "replace":
                 wanted.append({**new_line(), "ingredient_id": wanted.pop(position)["ingredient_id"]})
         context = f"round {round_number}: {edits}\nshown {base}\nwanted {wanted}"
@@ -419,6 +432,7 @@ def test_a_save_as_read_goes_through_when_nothing_changed(bread):
         lambda base: [base[1], base[0], base[2]],
         lambda base: base[:2],
         lambda base: [*base, {"ingredient_id": BUTTER}],
+        lambda base: [*base[:2], {**base[2], "substitutes": []}],
     ],
 )
 def test_a_save_as_read_is_refused_after_any_change(bread, theirs):
@@ -514,7 +528,7 @@ def test_an_ingredient_cannot_become_its_own_substitute(bread):
     base = _shown(bread)
     before = _recipe(bread)
     response = _save(bread, [*base[:2], {**base[2], "ingredient_id": BUTTER}], base)
-    _assert_refused(bread, before, response, 422, "butter is already a substitute for oil")
+    _assert_refused(bread, before, response, 422, "butter cannot be a substitute for itself")
 
 
 @pytest.mark.parametrize("qty", ["0", "-1", "1000001", "1e999", "NaN"])
@@ -539,7 +553,7 @@ def test_old_odd_values_survive_a_save_that_does_not_touch_them(bread, session):
     session.get(RecipeIngredientLink, 2).qty = 0
     session.commit()
     base = _shown(bread)
-    assert base[1] == {"id": 2, "ingredient_id": SALT, "qty": 0, "unit": "x", "modifiers": None}
+    assert base[1] == {"id": 2, "ingredient_id": SALT, "qty": 0, "unit": "x", "modifiers": None, "substitutes": []}
     assert _save(bread, [{**base[0], "qty": 1 / 3}, {**base[1], "modifiers": "fine"}, base[2]], base).status_code == 200
     assert _shown(bread) == [{**base[0], "qty": 1 / 3}, {**base[1], "modifiers": "fine"}, base[2]]
 
@@ -651,5 +665,139 @@ def test_a_save_as_read_waits_for_the_save_before_it(tmp_path):
         assert answers == [409]
     finally:
         late.close()
+        app.dependency_overrides.pop(get_session, None)
+        engine.dispose()
+
+
+# --- Substitutes (F37): one more value of their line --------------------------------------------
+
+
+def _sub(ingredient_id: int, qty: float | None = None, unit: str | None = None) -> Line:
+    return {"substitute_id": ingredient_id, "qty": qty, "unit": unit}
+
+
+def test_substitutes_are_added_changed_and_removed_with_their_line(bread, session):
+    base = _shown(bread)
+    wanted = [
+        {**base[0], "substitutes": [_sub(BUTTER, 20, "g"), _sub(SALT)]},
+        base[1],
+        {**base[2], "substitutes": [_sub(BUTTER, 50, "g"), _sub(FLOUR, 1, "cup")]},
+        {"ingredient_id": BUTTER, "qty": 5, "unit": "g", "modifiers": None, "substitutes": [_sub(OIL, 4, "ml")]},
+    ]
+    assert _save(bread, wanted, base).status_code == 200
+    after = _shown(bread)
+    assert [sorted(line["substitutes"], key=lambda sub: sub["substitute_id"]) for line in after] == [
+        [_sub(SALT), _sub(BUTTER, 20, "g")],
+        [],
+        [_sub(FLOUR, 1, "cup"), _sub(BUTTER, 50, "g")],
+        [_sub(OIL, 4, "ml")],
+    ]
+    assert _orders(session)[:3] == [(1, 0), (2, 1), (3, 2)]
+    assert _save(bread, [{**after[0], "substitutes": []}, *after[1:]], after).status_code == 200
+    assert [len(line["substitutes"]) for line in _shown(bread)] == [0, 0, 2, 1]
+
+
+def test_a_save_with_substitutes_sent_twice_changes_nothing_the_second_time(bread):
+    base = _shown(bread)
+    wanted = [
+        {**base[0], "substitutes": [_sub(BUTTER, 20, "g")]},
+        *base[1:],
+        {"ingredient_id": BUTTER, "qty": 5, "unit": "g", "substitutes": [_sub(OIL, 4, "ml"), _sub(SALT)]},
+    ]
+    assert _save(bread, wanted, base).status_code == 200
+    before = _recipe(bread)
+    # In another order: they have none.
+    wanted[3]["substitutes"].reverse()
+    assert _save(bread, wanted, base).status_code == 200
+    assert _recipe(bread) == before
+
+
+def test_new_lines_that_differ_in_their_substitutes_are_two_lines(bread):
+    base = _shown(bread)
+    line = {"ingredient_id": BUTTER, "qty": 5, "unit": "g"}
+    assert _save(bread, [*base, line], base).status_code == 200
+    assert _save(bread, [*base, {**line, "substitutes": [_sub(OIL)]}], base).status_code == 200
+    assert sorted(len(shown["substitutes"]) for shown in _shown(bread)[3:]) == [0, 1]
+
+
+@pytest.mark.parametrize("mine", [{"qty": 9}, {"substitutes": []}, {"substitutes": [_sub(SALT)]}])
+@pytest.mark.parametrize("theirs", [{"qty": 8}, {"substitutes": [_sub(BUTTER, 41, "g")]}])
+def test_a_line_and_its_substitutes_changed_on_two_devices_is_a_conflict(bread, mine, theirs):
+    base = _shown(bread)
+    assert _save(bread, [*base[:2], {**base[2], **theirs}], base).status_code == 200
+    before = _recipe(bread)
+    _assert_refused(bread, before, _save(bread, [*base[:2], {**base[2], **mine}], base), 409, "oil was changed")
+    _assert_refused(bread, before, _save(bread, base[:2], base), 409, "oil was changed")
+    # A save that leaves the line alone keeps their version.
+    assert _save(bread, [{**base[0], "qty": 7}, *base[1:]], base).status_code == 200
+    assert _recipe(bread)["recipeIngredients"][2] == before["recipeIngredients"][2]
+
+
+def test_a_page_that_knows_no_substitutes_never_drops_them(bread):
+    base = [{key: value for key, value in line.items() if key != "substitutes"} for line in _shown(bread)]
+    assert _save(bread, [{**base[0], "qty": 7}, *base[1:]], base).status_code == 200
+    before = _recipe(bread)
+    assert len(before["recipeIngredients"][2]["substitutes"]) == 1
+    base[0]["qty"] = 7
+    _assert_refused(bread, before, _save(bread, [*base[:2], {**base[2], "qty": 9}], base), 409, "oil was changed")
+    _assert_refused(bread, before, _save(bread, base[:2], base), 409, "oil was changed")
+
+
+@pytest.mark.parametrize("position", [2, 3])
+@pytest.mark.parametrize(
+    ("substitutes", "status", "text"),
+    [
+        ([_sub(OIL)], 422, "oil cannot be a substitute for itself"),
+        ([_sub(BUTTER, 0, "g")], 422, "The amount of butter"),
+        ([_sub(SALT, 1, "g"), _sub(BUTTER, 2_000_000, "g")], 422, "The amount of butter"),
+        ([_sub(BUTTER), _sub(BUTTER, 1, "g")], 422, "listed twice"),
+        ([_sub(99)], 409, "ingredient does not exist"),
+    ],
+)
+def test_a_substitute_that_cannot_be_saved_refuses_the_whole_save(bread, position, substitutes, status, text):
+    before = _recipe(bread)
+    base = _shown(bread)
+    wanted = [{**base[0], "qty": 9}, *base[1:], {"ingredient_id": OIL, "qty": 1, "unit": "g"}]
+    wanted[position] = {**wanted[position], "substitutes": substitutes}
+    _assert_refused(bread, before, _save(bread, wanted, base), status, text)
+
+
+def test_an_old_odd_substitute_amount_survives_another_change_of_its_line(bread):
+    assert bread.post("/recipe/1/ingredient-line/3/substitute/1", json={"qty": 0, "unit": "pinch"}).status_code == 200
+    base = _shown(bread)
+    assert _save(bread, [*base[:2], {**base[2], "qty": 9}], base).status_code == 200
+    assert _shown(bread)[2]["substitutes"] == [_sub(FLOUR, 0, "pinch"), _sub(BUTTER, 40, "g")]
+
+
+def test_a_line_never_becomes_its_own_substitute_in_a_race(tmp_path):
+    """One request gives the line an ingredient while another adds that ingredient as its substitute.
+    The save holds the write lock when the other arrives, so the other has to wait before it looks."""
+    path = tmp_path / "race.db"
+    engine = create_engine(f"sqlite:///{path}")
+    enable_sqlite_foreign_keys(engine)
+    SQLModel.metadata.create_all(engine)
+
+    def own_session():
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_session] = own_session
+    save = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
+    try:
+        client = TestClient(app)
+        _seed(client)
+        save.execute("BEGIN IMMEDIATE")
+        save.execute("UPDATE recipeingredientlink SET ingredient_id = ? WHERE id = 1", (BUTTER,))
+        answers: list[int] = []
+        url = f"/recipe/1/ingredient-line/1/substitute/{BUTTER}"
+        add = threading.Thread(target=lambda: answers.append(client.post(url).status_code))
+        add.start()
+        add.join(timeout=0.5)
+        save.execute("COMMIT")
+        add.join()
+        assert answers == [422]
+        assert _shown(client)[0]["substitutes"] == []
+    finally:
+        save.close()
         app.dependency_overrides.pop(get_session, None)
         engine.dispose()
