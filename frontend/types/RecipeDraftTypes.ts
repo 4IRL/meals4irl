@@ -63,6 +63,8 @@ export interface DraftSource {
   kind: DraftSourceKind;
   url: string | null;
   label: string | null;
+  // The URL as written, when tracking parameters were taken off `url`; else null.
+  originalUrl: string | null;
 }
 
 export type DraftWarningCode =

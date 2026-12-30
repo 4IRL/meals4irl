@@ -138,7 +138,7 @@ def test_section_headers_tolerate_case_colon_and_trailing_spaces():
 def test_pre_header_title_source_and_notes():
     draft = parse_recipe_draft("My Title\nhttps://a.example/x\nstray\n\nNotes\nn1\n")
     assert draft.title == "My Title"
-    assert _source_dumps(draft) == [{"kind": "url", "url": "https://a.example/x", "label": None}]
+    assert _source_dumps(draft) == [{"kind": "url", "url": "https://a.example/x", "label": None, "originalUrl": None}]
     assert draft.notes == "stray\nn1"
     assert _codes(draft) == ["PRE_HEADER_TEXT"]
     assert draft.warnings[0].path == "notes"
@@ -161,39 +161,39 @@ def test_lone_capitalized_notes_line_stays_and_warns():
 
 def test_video_url_in_notes_becomes_source():
     draft = parse_recipe_draft("Notes\nwatch https://youtu.be/abc first\n")
-    assert _source_dumps(draft) == [{"kind": "video", "url": "https://youtu.be/abc", "label": None}]
+    assert _source_dumps(draft) == [{"kind": "video", "url": "https://youtu.be/abc", "label": None, "originalUrl": None}]
     assert draft.notes == "watch https://youtu.be/abc first"
 
 
 def test_duplicate_urls_give_one_source():
     draft = parse_recipe_draft("Notes\nhttps://a.example/x\nsee https://a.example/x again\n")
-    assert _source_dumps(draft) == [{"kind": "url", "url": "https://a.example/x", "label": None}]
+    assert _source_dumps(draft) == [{"kind": "url", "url": "https://a.example/x", "label": None, "originalUrl": None}]
 
 
 def test_prepended_pre_header_lines_are_notes_lines():
     draft = parse_recipe_draft("T\nAdapted from https://x.example/r\n\nNotes\nn\n")
-    assert _source_dumps(draft) == [{"kind": "url", "url": "https://x.example/r", "label": None}]
+    assert _source_dumps(draft) == [{"kind": "url", "url": "https://x.example/r", "label": None, "originalUrl": None}]
     assert draft.notes == "Adapted from https://x.example/r\nn"
 
 
 def test_url_only_pre_header_line_trailing_punctuation_is_formatting():
     draft = parse_recipe_draft("T\nhttps://x.example/r.\n\nNotes\nn\n")
     assert draft.title == "T"
-    assert _source_dumps(draft) == [{"kind": "url", "url": "https://x.example/r", "label": None}]
+    assert _source_dumps(draft) == [{"kind": "url", "url": "https://x.example/r", "label": None, "originalUrl": None}]
     assert draft.notes == "n"
     assert draft.warnings == []
 
 
 def test_unreadable_url_host_does_not_raise(client):
     draft = parse_recipe_draft("T\nhttps://[abc\n")
-    assert _source_dumps(draft) == [{"kind": "url", "url": "https://[abc", "label": None}]
+    assert _source_dumps(draft) == [{"kind": "url", "url": "https://[abc", "label": None, "originalUrl": None}]
     response = client.post("/recipe/draft", json={"rawText": "T\nhttps://[abc\n"})
     assert response.status_code == 200
 
 
 def test_url_token_trailing_punctuation_is_stripped():
     draft = parse_recipe_draft("T\n\nNotes\n(see https://x.example/a).\n")
-    assert _source_dumps(draft) == [{"kind": "url", "url": "https://x.example/a", "label": None}]
+    assert _source_dumps(draft) == [{"kind": "url", "url": "https://x.example/a", "label": None, "originalUrl": None}]
     assert draft.notes == "(see https://x.example/a)."
 
 
@@ -202,8 +202,8 @@ def test_video_host_matches_on_dot_boundary():
         "Notes\nhttps://notyoutube.com/v\nhttps://www.youtube.com/watch?v=1\n"
     )
     assert _source_dumps(draft) == [
-        {"kind": "url", "url": "https://notyoutube.com/v", "label": None},
-        {"kind": "video", "url": "https://www.youtube.com/watch?v=1", "label": None},
+        {"kind": "url", "url": "https://notyoutube.com/v", "label": None, "originalUrl": None},
+        {"kind": "video", "url": "https://www.youtube.com/watch?v=1", "label": None, "originalUrl": None},
     ]
 
 
