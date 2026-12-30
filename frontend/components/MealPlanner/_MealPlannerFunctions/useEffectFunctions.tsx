@@ -42,20 +42,6 @@ export const useApplyHooks = ({
         return () => window.removeEventListener('keydown', handleEsc);
     }, [panelSetters]);
 
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            const mealSelectionPanel = document.getElementById('mealSelectionPanelHeader');
-            const recipePanel = document.getElementById('recipePanelHeader');
-
-            if (mealSelectionPanel && !mealSelectionPanel.contains(event.target as Node) &&
-                recipePanel && !recipePanel.contains(event.target as Node)) {
-                closeAllPanels(panelSetters);
-            }
-        };
-        window.addEventListener('click', handleClickOutside);
-        return () => window.removeEventListener('click', handleClickOutside);
-    }, [panelSetters]);
-
     // Recipes are not date-bounded, so this stays a one-shot load.
     useEffect(() => {
         fetchRecipes({ setRecipes, setError: setRecipesError });
