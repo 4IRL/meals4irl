@@ -107,10 +107,10 @@ describe('a link that lost its tracking', () => {
     it('can be put back as it was pasted', async () => {
         const { user } = await renderReview(LINKED);
         await chooseKind(user);
-        await user.click(within(notice()).getByRole('button', { name: 'Use the pasted link' }));
+        await user.click(within(notice()).getByRole('button', { name: `Use the pasted link: ${PASTED}` }));
         expect(within(notice()).getByRole('link')).toHaveAttribute('href', PASTED);
         expect(within(notice()).queryByRole('button', { name: /^Confirm/ })).not.toBeInTheDocument();
-        expect(within(notice()).getByRole('button', { name: 'Remove the tracking' })).toHaveFocus();
+        expect(within(notice()).getByRole('button', { name: `Remove the tracking: ${PASTED}` })).toHaveFocus();
         expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue(`From ${PASTED}`);
         await user.click(saveButton());
         await waitFor(() => expect(savedNotes()).toBe(`From ${PASTED}\n\nSource: https://a.example/pie`));

@@ -16,6 +16,7 @@ type LinkNoticeProps = {
 const LinkNotice = ({ link, update }: LinkNoticeProps) => {
     const target = link.isVideo ? 'video' : 'recipe';
     const url = linkUrl(link);
+    const switchLabel = link.useOriginal ? 'Remove the tracking' : 'Use the pasted link';
     return (
         <div
             id={linkAnchor(link.key)}
@@ -48,10 +49,11 @@ const LinkNotice = ({ link, update }: LinkNoticeProps) => {
                 )}
                 <button
                     type="button"
+                    aria-label={`${switchLabel}: ${link.originalUrl}`}
                     className={secondaryButtonClasses}
                     onClick={() => update(state => setLinkOriginal(state, link.key, !link.useOriginal))}
                 >
-                    {link.useOriginal ? 'Remove the tracking' : 'Use the pasted link'}
+                    {switchLabel}
                 </button>
             </div>
         </div>
