@@ -15,6 +15,7 @@ describe('RecipePanelHeader', () => {
                 showCanonical={false}
                 recipeTitle="Baked Cod"
                 onEdit={onEdit}
+                saving={false}
             />
         );
 

@@ -13,9 +13,15 @@ interface RecipePanelProps {
     getRecipeKindColor: (recipe: Recipe) => string;
     recipe: Recipe;
     onEdit: () => void;
+    // Clears the planned slot; left out when it no longer holds this recipe.
+    clearMeal?: () => void;
+    // A pick, clear or Undo is being saved.
+    saving: boolean;
+    // Why the last one did not (fully) go through.
+    error: string | null;
 }
 
-const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit }: RecipePanelProps) => {
+const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit, clearMeal, saving, error }: RecipePanelProps) => {
     const [showCanonical, setShowCanonical] = useState(false);
     const units = useRecipeUnits(recipe);
 
@@ -31,7 +37,11 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
                     recipeTitle={recipe?.title}
                     recipeKindColor={recipe ? getRecipeKindColor(recipe) : ''}
                     onEdit={onEdit}
+                    clearMeal={clearMeal}
+                    saving={saving}
                 />
+
+                {error && <p role="alert" className="mb-4 text-red-400 [overflow-wrap:anywhere]">{error}</p>}
 
                 {showCanonical ? (
                     // Keyed on what a save can change, lines and steps included: CanonicalView

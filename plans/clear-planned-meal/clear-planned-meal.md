@@ -12,8 +12,18 @@ Held: the owner has not answered; the built default can be flipped in the place 
    status line above the grid, as the Groceries tab does (U2). Unlike F34's delete, the DELETEs are
    sent at once, as F13's check-off is: a waiting clear would still feed "Generate grocery list".
    Undo adds the same rows back. Flip: wrap `clearSelectedSlot` in `ConfirmDialog`, drop `clearUndo`.
-2. **Clear in the recipe panel header too (held; built: no).** Only in the meal selection panel.
-   Flip: pass `clearSelectedSlot` to `RecipePanelHeader`.
+2. **Clear on the recipe's own panel too (owner, 2026-12-29: yes).** `RecipePanelHeader` shows the
+   picker's button (`ClearMealButton`) and calls the same `clearSelectedSlot`, so the wording, Undo,
+   failures and stale-slot check are the picker's.
+   - After a clear the panel closes, as the picker does, and the focus moves to Undo. A failure
+     keeps it open and shows the reason under its header (U7).
+   - While a clear, pick or Undo is being saved, Edit and Change meal are disabled (U6): the clear
+     closes every panel, so an editor opened meanwhile would lose what was typed.
+   - Place (held; built: with the header's buttons). Flip: move one element in `RecipePanelHeader`.
+   - Shown only while the slot holds the recipe on screen (held; built: hidden otherwise). A recipe
+     opened without a planned slot has no Clear. After another device swapped the meal, a second tap
+     would clear a meal the panel does not show; Change meal still leads to the picker's Clear, also
+     when a clear of a slot holding two recipes left only the other. Flip: `slotHoldsRecipe`.
 3. **Newest row always wins in the cleanup (held; built: except mixed groups).** A group mixing a
    leftover with a fresh meal is listed and never deleted from. Flip: `StackedGroup.is_mixed`.
 4. **Place of the button (held; built: beside the slot's name).** On a narrow phone it wraps below a
@@ -54,6 +64,7 @@ another try. After a clear, the keyboard focus moves to Undo.
 - `frontend/lib/mealSlots.ts`: a slot's rows by exact date, comparison and wording (pure).
 - `frontend/components/MealPlanner/_MealPlannerFunctions/slotWrites.ts`: `replaceSlot`, `clearSlot`,
   `restoreSlot`. `handleMealSelect` keeps F33's `reloadMealPlans` / `isWeekCurrent` contract.
+- `ClearMealButton.tsx`: the button both panels show.
 - `_MealPlanner.tsx`: one slot write at a time (a ref, for double taps), the Undo line, the errors.
 - `backend/scripts/clean_stacked_meal_slots.py`: lists; deletes only with `--delete`.
 

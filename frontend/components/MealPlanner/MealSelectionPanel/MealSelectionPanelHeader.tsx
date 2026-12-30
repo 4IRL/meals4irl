@@ -1,5 +1,7 @@
 import { X } from 'lucide-react';
 
+import ClearMealButton from '@/components/MealPlanner/ClearMealButton';
+
 type MealSelectionPanelHeaderProps = {
     showMealSelectionPanel: (show: boolean) => void;
     dayOfWeek: string;
@@ -24,16 +26,7 @@ function MealSelectionPanelHeader({ showMealSelectionPanel, dayOfWeek, mealOfDay
             </div>
             <div className="mealSelectionPanelSubheader mt-2 mb-6 flex flex-wrap items-center justify-between gap-2 font-medium">
                 <p>{dayOfWeek}'s {mealOfDay}</p>
-                {clearMeal && (
-                    <button
-                        type="button"
-                        disabled={saving}
-                        onClick={clearMeal}
-                        className="min-h-12 px-3 text-sm rounded-lg bg-gray-700 hover:bg-gray-600 disabled:opacity-40"
-                    >
-                        Clear Assigned Meal
-                    </button>
-                )}
+                {clearMeal && <ClearMealButton clearMeal={clearMeal} saving={saving} />}
             </div>
         </div>
     )
