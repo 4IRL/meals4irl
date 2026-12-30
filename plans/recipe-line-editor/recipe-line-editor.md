@@ -114,14 +114,10 @@ Possible later clean-up, not done:
   belong to another line by then.
 - The modal already holds the steps (`RecipeEdit.shown`), and the canonical view's key covers them.
 
-## For F37 (substitutes)
+## Substitutes (F37)
 
-A line can still become its own substitute in a race. `create_line_substitute`
-(`backend/routers/recipes.py`) checks the line without taking the write lock first, as `update_recipe`
-does. The reviewer's reproduction: one request changes a line's ingredient to X while another adds X as
-that line's substitute; 12 of 25 tries ended with both stored. No screen adds substitutes yet. Fix it in
-or before F37: take the lock before reading the line, and test it with two connections, as
-`test_a_double_tap_in_flight_adds_one_line` does.
+They became one more value of a line, under the same rules: `plans/substitute-swap/substitute-swap.md`,
+which also closes the race in which a line could become its own substitute.
 
 ## Decisions
 

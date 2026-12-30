@@ -34,12 +34,12 @@ could become its own substitute. It now takes the lock first, as `PUT /recipe/{i
 
 ## Swapping in the open recipe
 
-`frontend/lib/recipeSwap.ts` makes the recipe as cooked from the recipe as stored and the swaps, and the
+`RecipePanel/recipeSwap.ts` makes the recipe as cooked from the recipe as stored and the swaps, and the
 panel's lists, steps and unit picks show that recipe; none of them knows about swaps. The swaps are one map
 in `RecipePanel` (line id to substitute), gone when it closes. Nothing is sent.
 
 In a step that uses the whole line, the substitute's name and amount take its place. A step with its own
-amount ("half of the butter") cannot be converted, so it reads "olive oil (in place of 100 g butter)".
+amount ("half of the butter") cannot be converted, so it reads "oil (in place of 100 g butter)".
 
 ## Decisions
 
