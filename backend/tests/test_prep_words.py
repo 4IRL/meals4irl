@@ -56,6 +56,17 @@ def test_no_word_is_dropped_whatever_the_order() -> None:
                         assert _kept(line) == _words(rest), rest
 
 
+def test_half_a_phrase_is_left_whole() -> None:
+    line = _parse_ingredient_line("2 cups washed and dried lettuce")
+    assert line is not None and (line.name, line.modifiers) == ("washed and dried lettuce", None)
+
+
+@pytest.mark.parametrize(("line", "is_prep"), [("1 cup whole milk, hot", True), ("2 banana peppers, hot", False)])
+def test_the_last_word_of_a_name_says_what_the_food_is(line: str, is_prep: bool) -> None:
+    parsed = _parse_ingredient_line(line)
+    assert parsed is not None and (parsed.modifiers, parsed.qualifiers) == (("hot", []) if is_prep else (None, ["hot"]))
+
+
 def test_a_name_of_prep_words_alone_is_kept_and_flagged() -> None:
     draft = parse_recipe_draft("Ingredients\n1 cup finely chopped", (CatalogEntry(1, "chopped"), CatalogEntry(2, "onion")))
     assert (draft.recipeIngredients[0].name, draft.recipeIngredients[0].modifiers) == ("finely chopped", None)
