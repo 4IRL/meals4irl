@@ -33,31 +33,34 @@ const RecipePanelHeader = ({ hidePanel, changeMeal, toggleCanonical, showCanonic
                     <Edit size={20} />
                 </button>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-y-2 ml-auto">
-                {clearMeal && <div className="mr-2"><ClearMealButton clearMeal={clearMeal} saving={saving} /></div>}
-                <button
-                    onClick={toggleCanonical}
-                    aria-pressed={showCanonical}
-                    className={`p-2 mr-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 flex items-center ${showCanonical ? 'bg-gray-700 text-indigo-400' : ''}`}
-                    title={showCanonical ? "Show structured view" : "Show canonical view"}
-                >
-                    <FileText size={20} />
-                </button>
-                <button
-                    disabled={saving}
-                    onClick={changeMeal}
-                    className="p-2 mr-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 disabled:opacity-40 flex items-center"
-                    title="Change meal"
-                >
-                    <ArrowLeftRight size={20} />
-                </button>
-                <button
-                    onClick={() => hidePanel(false)}
-                    className="p-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 flex items-center"
-                    title="Exit recipe panel"
-                >
-                    <X size={24} />
-                </button>
+            {/* The narrower gap keeps all four on one row of a 360 px phone; if they wrap, the icons stay together. */}
+            <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 ml-auto">
+                {clearMeal && <ClearMealButton clearMeal={clearMeal} saving={saving} />}
+                <div className="flex items-center gap-1 sm:gap-2">
+                    <button
+                        onClick={toggleCanonical}
+                        aria-pressed={showCanonical}
+                        className={`p-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 flex items-center ${showCanonical ? 'bg-gray-700 text-indigo-400' : ''}`}
+                        title={showCanonical ? "Show structured view" : "Show canonical view"}
+                    >
+                        <FileText size={20} />
+                    </button>
+                    <button
+                        disabled={saving}
+                        onClick={changeMeal}
+                        className="p-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 disabled:opacity-40 flex items-center"
+                        title="Change meal"
+                    >
+                        <ArrowLeftRight size={20} />
+                    </button>
+                    <button
+                        onClick={() => hidePanel(false)}
+                        className="p-2 min-h-12 min-w-12 justify-center rounded-full hover:bg-gray-700 flex items-center"
+                        title="Exit recipe panel"
+                    >
+                        <X size={24} />
+                    </button>
+                </div>
             </div>
         </div>
     )
