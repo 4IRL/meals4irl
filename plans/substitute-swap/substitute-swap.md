@@ -57,6 +57,12 @@ Held: the owner has not answered; the built default can be flipped in the place 
 7. **Removing a substitute asks first (held; built: no).** It is only taken off the form; Save stores it.
 8. **Where the choices sit (held; built: a "Substitutes" button on the line; under it one button per choice,
    the recipe's own first).** Choosing that one swaps back.
+9. **A page still open from before this feature (held; built: refuse when it changes or removes a line that
+   has substitutes).** It cannot show them, so it would drop them unseen. Reloading the page ends it.
+
+Seen while testing, already so in F38 and left as is: when a save got no answer and another device moves
+lines before the next one, that device's order can win over a move made here. About 1 in 2,000 random
+rounds; nothing but the order is affected.
 
 Applies U6, U7, U13–U16 and invariants 6, 7, 10, 13, 14.
 
