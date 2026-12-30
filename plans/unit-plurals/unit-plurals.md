@@ -13,7 +13,11 @@
 ## Decisions
 
 Settled by the feature's text: every quantity but exactly 1 is plural, fractions included; `lbm` and `ozm` stay as they are.
-`randomSaves.test.tsx` uses `tbsp` in place of `cup`, since it reads units off the screen.
+`randomSaves.test.tsx` enters `tbsp` for `cup`, since it reads units off the screen.
+
+**When merged with F37** (`feature/substitute-swap`), three of its test texts need the plural: `250 cup butter` in
+`recipeSwap.test.ts`, `2 cup flour` twice in `recipeLineEdit.test.ts`, and the button `2 cup …` in
+`e2e/substitutes.spec.ts`. Its code needs nothing.
 
 ## Status
 

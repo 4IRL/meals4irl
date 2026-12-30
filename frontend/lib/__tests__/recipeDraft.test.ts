@@ -56,26 +56,6 @@ describe('parseAmount', () => {
     it.each(['a few', '0', '-1', '1/0', '1e3', '1 2'])('rejects %s', text => expect(parseAmount(text)).toBeNaN());
 });
 
-describe('unit words in amounts', () => {
-    const measure = (qty: number, qtyMax: number | null, unit: 'cup' | 'ea' | 'g') => measureText({ qty, qtyMax, unit });
-
-    it('are plural unless the amount is exactly 1', () => {
-        expect([measure(1, null, 'cup'), measure(2, null, 'cup'), measure(0.5, 1, 'cup'), measure(2, 3, 'ea'), measure(2, 3, 'g')])
-            .toEqual(['1 cup', '2 cups', '0.5–1 cups', '2–3x', '2–3 g']);
-    });
-
-    it('stay so in the words an unlinked amount leaves, spelled as the canonical text is', () => {
-        const line = draftLine({ raw: '2 cups rice', name: 'rice', qty: 2, unit: 'cup', ingredientId: 1 });
-        const start = startReview(recipeDraft({
-            recipeIngredients: [line], instructions: [draftStep(['Add ', { line: 0 }, ', then ', { line: 0, qty: 1, unit: 'cup' }, '.'])]
-        }));
-        const words = refsOf(start).reduce((state, ref) => unlinkRef(state, ref.key), start);
-        expect(textOf(words)).toBe('Add 2cups rice, then 1cup rice.');
-        // The unit that is saved does not change.
-        expect(toRecipeCreate(ready(words), TODAY).recipeIngredients[0].unit).toBe('cup');
-    });
-});
-
 describe('the amount of a line with two', () => {
     const start = () => startReview(recipeDraft({
         recipeIngredients: [FLOUR],
@@ -456,5 +436,25 @@ describe('saving', () => {
             'Steps for Pie: 3',
             'pepper: to taste'
         ].join('\n'));
+    });
+});
+
+describe('unit words in amounts', () => {
+    const measure = (qty: number, qtyMax: number | null, unit: 'cup' | 'ea' | 'g') => measureText({ qty, qtyMax, unit });
+
+    it('are plural unless the amount is exactly 1', () => {
+        expect([measure(1, null, 'cup'), measure(2, null, 'cup'), measure(0.5, 1, 'cup'), measure(2, 3, 'ea'), measure(2, 3, 'g')])
+            .toEqual(['1 cup', '2 cups', '0.5–1 cups', '2–3x', '2–3 g']);
+    });
+
+    it('stay so in the words an unlinked amount leaves, spelled as the canonical text is', () => {
+        const line = draftLine({ raw: '2 cups rice', name: 'rice', qty: 2, unit: 'cup', ingredientId: 1 });
+        const start = startReview(recipeDraft({
+            recipeIngredients: [line], instructions: [draftStep(['Add ', { line: 0 }, ', then ', { line: 0, qty: 1, unit: 'cup' }, '.'])]
+        }));
+        const words = refsOf(start).reduce((state, ref) => unlinkRef(state, ref.key), start);
+        expect(textOf(words)).toBe('Add 2cups rice, then 1cup rice.');
+        // The unit that is saved does not change.
+        expect(toRecipeCreate(ready(words), TODAY).recipeIngredients[0].unit).toBe('cup');
     });
 });

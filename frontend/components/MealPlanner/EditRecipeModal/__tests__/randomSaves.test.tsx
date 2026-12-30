@@ -26,7 +26,7 @@ const CATALOG: Ingredient[] = ['flour', 'salt', 'oil', 'butter', 'egg', 'milk', 
 const MINE = ['butter', 'egg', 'sugar'];
 const THEIRS = ['milk', 'rice', 'sugar'];
 const QTYS = [1, 5, 6];
-const UNITS = ['g', 'tbsp'];
+const UNITS = ['g', 'cup'];
 const KINDS = [{ id: 1, name: 'Baking', color: '#3366ff' }, { id: 2, name: 'Fish', color: '#33ff66' }];
 
 type Lines = Record<string, string[]>;
@@ -174,7 +174,8 @@ const playRound = async (seed: number): Promise<void> => {
         const field = (label: string) => document.getElementById([...row.querySelectorAll('label')]
             .find(element => element.textContent === label)!.htmlFor)!;
         fireEvent.change(field('Amount'), { target: { value: String(qty) } });
-        fireEvent.change(field('Unit'), { target: { value: unit } });
+        // An abbreviation in place of the unit word, which the screen puts in the plural (F52).
+        fireEvent.change(field('Unit'), { target: { value: unit.replace('cup', 'tbsp') } });
     };
     // Changed here, in this device's eyes: on screen now, or in a save it does not know the fate of.
     const touched = (what: (state: Shown) => unknown, now: Shown) =>
@@ -363,7 +364,7 @@ const playRound = async (seed: number): Promise<void> => {
             click([...document.querySelectorAll('[role=option]')].find(option => option.textContent === name));
             setAmount(added, pick(QTYS), pick(UNITS));
         } else if (!row) return;
-        else if (what === 'amount') setAmount(row, pick(QTYS), chance(0.8) ? 'g' : 'tbsp');
+        else if (what === 'amount') setAmount(row, pick(QTYS), chance(0.8) ? 'g' : 'cup');
         else if (what === 'move') click(row.querySelector(`[id$=${pick(['up', 'down'])}]`)!);
         else {
             if (!row.querySelector('select')) click(row.querySelector('button')!);
