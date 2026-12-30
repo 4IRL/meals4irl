@@ -128,7 +128,7 @@ describe('RecipePanel substitutes', () => {
             { order: 1, content: [{ t: 'text', v: 'Add ' }, { t: 'ref', ri_id: 11, qty: 100, unit: 'g' }, { t: 'text', v: '.' }] },
         ],
     };
-    const props = { hidePanel: vi.fn(), changeMeal: vi.fn(), getRecipeKindColor: () => '#3366ff', onEdit: vi.fn() };
+    const props = { hidePanel: vi.fn(), changeMeal: vi.fn(), getRecipeKindColor: () => '#3366ff', onEdit: vi.fn(), saving: false, error: null };
     const lines = () => screen.getAllByRole('listitem');
     const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
 

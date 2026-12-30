@@ -23,12 +23,8 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
     const used = swapRecipe(recipe, swaps);
     const units = useRecipeUnits(used);
 
-    const chooseSubstitute = (lineId: number, substituteId: number | null) => setSwaps(previous => {
-        const next = new Map(previous);
-        if (substituteId === null) next.delete(lineId);
-        else next.set(lineId, substituteId);
-        return next;
-    });
+    const chooseSubstitute = (lineId: number, substituteId: number | null) =>
+        setSwaps(previous => new Map(previous).set(lineId, substituteId));
 
     return (
         <div id="recipePanel" className="fixed inset-x-0 bottom-0 h-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-t border-gray-700 rounded-t-xl">

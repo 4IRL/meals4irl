@@ -3,9 +3,9 @@ import type { InstructionSegment, Recipe, RecipeIngredient, RecipeSubstitute } f
 
 import { storedAmount } from './useRecipeUnits';
 
-// A cook's swaps while the recipe is open: line id to the ingredient id of the substitute used.
-// They are never sent or saved.
-export type Swaps = ReadonlyMap<number, number>;
+// A cook's swaps while the recipe is open: line id to the ingredient id of the substitute used,
+// or null for the recipe's own ingredient again. They are never sent or saved.
+export type Swaps = ReadonlyMap<number, number | null>;
 
 /** The line with the substitute and its amount in place of its own. */
 export const withSubstitute = (line: RecipeIngredient, { ingredient, qty, unit }: RecipeSubstitute): RecipeIngredient => ({
