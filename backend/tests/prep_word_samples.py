@@ -4,6 +4,10 @@
 changed, from one question: would you buy or keep it under that name (identity), or do it to the
 food for this recipe (prep)? Identity stays in the name or a qualifier; prep goes to the modifiers,
 in written order. Never fit an answer to the parser: a line it gets wrong belongs in `KNOWN_MISSES`.
+
+24 answers in the first two tables changed after the first review, when the rule became: a line that
+could save a wrong amount or Ingredient stays flagged. Cooked, soaked or shelled food,
+counted extras (`plus a pinch`) and food sold already cut then became identity.
 """
 
 from typing import NamedTuple
@@ -106,7 +110,7 @@ TUNING_SAMPLES = _read("""
 2 tsp minced fresh ginger | fresh ginger | | minced
 1 cup grated Parmesan | Parmesan | | grated
 2 cups shredded mozzarella | mozzarella | | shredded
-2 cups shredded cooked chicken | chicken | | shredded cooked
+2 cups shredded cooked chicken | cooked chicken | | shredded
 1/2 cup melted butter | butter | | melted
 4 tbsp softened butter | butter | | softened
 1/2 cup cold butter | butter | | cold
@@ -126,9 +130,9 @@ TUNING_SAMPLES = _read("""
 1 beaten egg | egg | | beaten
 2 lightly beaten eggs | eggs | | lightly beaten
 1 large beaten egg | egg | [large] | beaten
-2 cups cooked rice | rice | | cooked
-1 cup cooked quinoa | quinoa | | cooked
-3 hard-boiled eggs | eggs | | hard-boiled
+2 cups cooked rice | cooked rice | |
+1 cup cooked quinoa | cooked quinoa | |
+3 hard-boiled eggs | hard-boiled eggs | |
 1 lb peeled shrimp | shrimp | | peeled
 1 lb peeled and deveined shrimp | shrimp | | peeled and deveined
 2 lb peeled & cubed potatoes | potatoes | | peeled & cubed
@@ -145,18 +149,18 @@ TUNING_SAMPLES = _read("""
 2 cups halved cherry tomatoes | cherry tomatoes | | halved
 2 cups cubed day-old bread | day-old bread | | cubed
 1 cup thawed frozen corn | frozen corn | | thawed
-1 cup drained chickpeas | chickpeas | | drained
-1 cup rinsed and drained black beans | black beans | | rinsed and drained
+1 cup drained chickpeas | drained chickpeas | |
+1 cup rinsed and drained black beans | rinsed and drained black beans | |
 2 cups trimmed green beans | green beans | | trimmed
 1 cored and sliced apple | apple | | cored and sliced
 1 seeded jalapeño | jalapeño | | seeded
 1 cup julienned carrots | carrots | | julienned
 4 butterflied chicken breasts | chicken breasts | | butterflied
 2 cups hulled strawberries | strawberries | | hulled
-1 cup soaked raw cashews | raw cashews | | soaked
+1 cup soaked raw cashews | soaked raw cashews | |
 1 cup chopped dried apricots | dried apricots | | chopped
 1 cup chopped smoked ham | smoked ham | | chopped
-1/2 cup minced crushed pineapple | crushed pineapple | | minced
+1/2 cup minced crushed pineapple | minced crushed pineapple | |
 800g water, 90F | water | | 90F
 350g water, 32°C | water | | 32°C
 1 cup milk, 110 degrees F | milk | | 110 degrees F
@@ -183,7 +187,7 @@ TUNING_SAMPLES = _read("""
 2 avocados, pitted | avocados | | pitted
 1 cup basil, torn | basil | | torn
 2 limes, juiced and zested | limes | | juiced and zested
-3 eggs, hard-boiled, halved | eggs | | hard-boiled, halved
+3 eggs, hard-boiled, halved | eggs | [hard-boiled] | halved
 1 tbsp capers, drained | capers | | drained
 1 cup cashews, raw, soaked overnight | cashews | [raw] | soaked overnight
 1 cup tuna, oil-packed | tuna | [oil-packed] |
@@ -228,10 +232,10 @@ HELD_OUT_SAMPLES = _read("""
 1 cup soft goat cheese | soft goat cheese | |
 1 cup soft bread crumbs | soft bread crumbs | |
 2 hard cider bottles | hard cider bottles | |
-2 cups hot cooked rice | rice | | hot cooked
+2 cups hot cooked rice | hot cooked rice | |
 1 cup hot chocolate mix | hot chocolate mix | |
 1 cup hot pepper jelly | hot pepper jelly | |
-1 cup cold cooked potatoes | potatoes | | cold cooked
+1 cup cold cooked potatoes | cold cooked potatoes | |
 6 oz cold smoked trout | cold smoked trout | |
 2 tbsp cooled melted butter | butter | | cooled melted
 1/4 cup very soft butter | butter | | very soft
@@ -255,25 +259,25 @@ HELD_OUT_SAMPLES = _read("""
 2 cups washed and dried lettuce | lettuce | | washed and dried
 1 lb scrubbed baby potatoes | baby potatoes | | scrubbed
 2 cups peeled and roughly diced sweet potatoes | sweet potatoes | | peeled and roughly diced
-1 lb shelled and deveined prawns | prawns | | shelled and deveined
-1 cup shelled edamame | edamame | | shelled
+1 lb shelled and deveined prawns | shelled and deveined prawns | |
+1 cup shelled edamame | shelled edamame | |
 1 cup pitted Kalamata olives | Kalamata olives | | pitted
 1 cup strained tomatoes | strained tomatoes | |
 2 tbsp strained lemon juice | lemon juice | | strained
 1 cup squeezed grapefruit juice | grapefruit juice | | squeezed
-4 grilled chicken breasts | chicken breasts | | grilled
-1 cup steamed broccoli | broccoli | | steamed
-1 cup mashed potatoes | potatoes | | mashed
+4 grilled chicken breasts | grilled chicken breasts | |
+1 cup steamed broccoli | steamed broccoli | |
+1 cup mashed potatoes | mashed potatoes | |
 1 cup instant mashed potatoes | instant mashed potatoes | |
 2 cups cauliflower florets | cauliflower florets | |
 1 cup matchstick carrots | matchstick carrots | |
 1 cup bite-size pretzels | bite-size pretzels | |
-1 cup crumbled cooked bacon | bacon | | crumbled cooked
+1 cup crumbled cooked bacon | cooked bacon | | crumbled
 1 cup crumbled blue cheese | blue cheese | | crumbled
 1 cup leftover roast chicken | leftover roast chicken | |
-2 tbsp browned butter | butter | | browned
+2 tbsp browned butter | browned butter | |
 1 cup brown rice, uncooked | brown rice | | uncooked
-8 oz pasta, cooked al dente | pasta | | cooked al dente
+8 oz pasta, cooked al dente | pasta | [cooked al dente] |
 1 cup lentils, picked over and rinsed | lentils | | picked over and rinsed
 1 lb chicken thighs, bone-in, skin-on | chicken thighs | [bone-in][skin-on] |
 1 lb chicken thighs, skin removed | chicken thighs | | skin removed
@@ -291,9 +295,9 @@ HELD_OUT_SAMPLES = _read("""
 4 cloves garlic, smashed | cloves garlic | | smashed
 1 lemon, sliced into rounds | lemon | | sliced into rounds
 1 lemon, zest only | lemon | [zest only] |
-2 onions, about 300g, sliced | onions | | about 300g, sliced
+2 onions, about 300g, sliced | onions | [about 300g] | sliced
 1 tbsp sugar, or to taste | sugar | | or to taste
-1 tsp salt, plus a pinch | salt | | plus a pinch
+1 tsp salt, plus a pinch | salt | [plus a pinch] |
 2 cups stock, chicken or vegetable | stock | [chicken or vegetable] |
 2 tbsp oil, for the pan | oil | | for the pan
 1 cup cream, whipped to soft peaks | cream | | whipped to soft peaks
@@ -301,9 +305,9 @@ HELD_OUT_SAMPLES = _read("""
 3 eggs, lightly whisked | eggs | | lightly whisked
 3 eggs, separated | eggs | | separated
 1 cup butter, cut in cubes, chilled | butter | | cut in cubes, chilled
-2 ears corn, shucked | ears corn | | shucked
+2 ears corn, shucked | ears corn | [shucked] |
 1 red onion, thinly-sliced | red onion | | thinly-sliced
-1 cup almonds, whole, blanched | almonds | [whole] | blanched
+1 cup almonds, whole, blanched | almonds | [whole][blanched] |
 2 cups arugula, loosely packed | arugula | | loosely packed
 4 Chopped walnuts | walnuts | | Chopped
 2 cups SLICED CARROTS | CARROTS | | SLICED
@@ -312,14 +316,6 @@ HELD_OUT_SAMPLES = _read("""
 1 peeled, cored, and sliced pear | pear | | peeled, cored, and sliced
 1 tbsp divided | divided | |
 """)
-
-# Lines the parser still gets wrong; each keeps its words and is left for the review.
-KNOWN_MISSES = {
-    "1/4 cup very soft butter",  # `soft` is identity before a name (`soft goat cheese`)
-    "2 cups washed and dried lettuce",  # so is `dried`
-    "1 cup cream, whipped to soft peaks",  # so is `whipped`
-    "1 tbsp sugar, or to taste",  # `to taste` becomes `qtyText`, which leaves `or`
-}
 
 # Lines that must stay flagged rather than match a plainer Ingredient or lose part of their amount.
 # Written after the first review and before the rules were changed for it.
@@ -419,3 +415,13 @@ REVIEW_SAMPLES = _read("""
 1/2 cup melted dark chocolate | dark chocolate | | melted
 1 cup cold heavy cream | heavy cream | | cold
 """)
+
+# Lines the parser still gets wrong; each keeps its words and is left for the review.
+KNOWN_MISSES = {
+    "1/4 cup very soft butter",  # `soft` is identity before a name (`soft goat cheese`)
+    "2 cups washed and dried lettuce",  # so is `dried`
+    "1 cup cream, whipped to soft peaks",  # so is `whipped`
+    "1 tbsp sugar, or to taste",  # `to taste` becomes `qtyText`, which leaves `or`
+    "1 cup cooked, cooled rice",  # the food is after the comma; no such name, so it is flagged
+    "1 cup lentils, soaked overnight",  # left flagged: the amount may be dry or soaked
+}

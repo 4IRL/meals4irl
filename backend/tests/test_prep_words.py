@@ -6,10 +6,11 @@ from collections import Counter
 
 import pytest
 
+from services import prep_words
 from services.recipe_draft import CatalogEntry, DraftIngredientLine, _parse_ingredient_line, parse_recipe_draft
-from tests.prep_word_samples import HELD_OUT_SAMPLES, KNOWN_MISSES, TUNING_SAMPLES, PrepSample
+from tests.prep_word_samples import HELD_OUT_SAMPLES, KNOWN_MISSES, REVIEW_SAMPLES, TUNING_SAMPLES, PrepSample
 
-SAMPLES = [*TUNING_SAMPLES, *HELD_OUT_SAMPLES]
+SAMPLES = [*TUNING_SAMPLES, *HELD_OUT_SAMPLES, *REVIEW_SAMPLES]
 
 
 def _words(text: str) -> Counter[str]:
@@ -82,9 +83,11 @@ def test_a_name_of_prep_words_alone_is_kept_and_flagged() -> None:
         # A row that starts among the prep words is the name: the catalog knows better.
         ("2 cups diced tomatoes", 4, "diced tomatoes", [], None),
         ("2 cups drained, diced tomatoes, chilled; cool", 4, "diced tomatoes", [], "drained, chilled; cool"),
-        ("2 cups peeled tomatoes", 3, "tomatoes", [], "peeled"),
+        ("2 cups halved tomatoes", 3, "tomatoes", [], "halved"),
         # Leftover words of the name and the size word stay qualifiers.
-        ("2 large chopped tomatoes yellow", 5, "tomatoes", ["large", "yellow"], "chopped"),
+        ("2 large halved tomatoes yellow", 5, "tomatoes", ["large", "yellow"], "halved"),
+        ("1 cup finely chopped walnuts", 7, "chopped walnuts", [], "finely"),
+        ("1 cup chopped onion", 8, "onion", [], "chopped"),
         # Identity stays in the way, so the review asks.
         ("2 cups crushed tomatoes", None, "crushed tomatoes", [], None),
     ],
@@ -99,6 +102,9 @@ def test_catalog(
         CatalogEntry(4, "Diced Tomatoes"),
         CatalogEntry(5, "tomatoes", ("yellow", "large")),
         CatalogEntry(6, "chopped"),
+        CatalogEntry(7, "chopped walnuts"),
+        CatalogEntry(8, "onion"),
+        CatalogEntry(9, "walnuts"),
     )
     found = _identify(line, *catalog)
     assert (found.ingredientId, found.name.lower(), found.qualifiers, found.modifiers) == (
@@ -107,6 +113,79 @@ def test_catalog(
         qualifiers,
         modifiers,
     )
+
+
+_OWN_ROWS = (
+    CatalogEntry(1, "olives"),
+    CatalogEntry(2, "olives", ("Pitted",)),
+    CatalogEntry(3, "shrimp"),
+    CatalogEntry(4, "shrimp", ("cooked",)),
+    CatalogEntry(5, "rice"),
+    CatalogEntry(6, "rice", ("cooked",)),
+    CatalogEntry(7, "dates", ("pitted",)),
+    CatalogEntry(8, "pistachios", ("shelled",)),
+    CatalogEntry(9, "cherries", ("stemmed", "pitted")),
+    CatalogEntry(10, "chickpeas", ("uncooked",)),
+    CatalogEntry(11, "chicken", ("breast", "butterflied")),
+    CatalogEntry(12, "butter", ("softened",)),
+    CatalogEntry(13, "butter", ("melted",)),
+)
+
+
+@pytest.mark.parametrize(
+    ("line", "ingredient_id", "qualifiers", "modifiers"),
+    [
+        # After the name.
+        ("1 cup olives, pitted", 2, ["pitted"], None),
+        ("1 cup olives, sliced", 1, [], "sliced"),
+        ("1 cup olives, pitted, sliced; rinse", 2, ["pitted"], "sliced; rinse"),
+        ("1 lb shrimp, cooked", 4, ["cooked"], None),
+        ("1 lb shrimp, peeled", 3, [], "peeled"),
+        ("3 cups rice, cooked", 6, ["cooked"], None),
+        ("1 cup dates, pitted", 7, ["pitted"], None),
+        ("1 cup pistachios, shelled", 8, ["shelled"], None),
+        ("1 cup cherries, stemmed, pitted, halved", 9, ["stemmed", "pitted"], "halved"),
+        ("1 cup chickpeas, uncooked", 10, ["uncooked"], None),
+        ("2 lb chicken, breast, butterflied", 11, ["breast", "butterflied"], None),
+        # Before it.
+        ("1 cup pitted olives", 2, ["pitted"], None),
+        ("1 cup finely chopped pitted dates", 7, ["pitted"], "finely chopped"),
+        ("1 cup stemmed and pitted cherries", 9, ["stemmed", "pitted"], None),
+        ("1 cup pitted and stemmed dates", 7, ["pitted"], "stemmed"),
+        ("1 cup uncooked chickpeas", 10, ["uncooked"], None),
+        # No row says so, or two do: flagged.
+        ("1 cup dates, chopped", None, [], "chopped"),
+        ("1 cup cherries, pitted", None, [], "pitted"),
+        ("1 cup butter, softened, melted", None, [], "softened, melted"),
+        ("3 cups cooked rice", None, [], None),
+    ],
+)
+def test_the_catalogs_own_row_comes_before_the_word_lists(
+    line: str, ingredient_id: int | None, qualifiers: list[str], modifiers: str | None
+) -> None:
+    found = _identify(line, *_OWN_ROWS)
+    assert (found.ingredientId, found.qualifiers, found.modifiers) == (ingredient_id, qualifiers, modifiers)
+
+
+@pytest.mark.parametrize("food", ["rice", "spaghetti", "black beans", "quinoa", "chickpeas", "spinach", "eggs"])
+@pytest.mark.parametrize("word", sorted(prep_words._COOKED))
+def test_cooked_food_never_matches_the_raw_one(word: str, food: str) -> None:
+    for line in (f"3 cups {word} {food}", f"3 cups {food}, {word}", f"3 cups {food}, {word} and drained", f"3 cups hot {word} {food}"):
+        assert _identify(line, CatalogEntry(1, food)).ingredientId is None, line
+
+
+@pytest.mark.parametrize(
+    "extra",
+    ["plus 2 tablespoons", "plus 1 cup for dusting", "plus a cup", "plus two spoons", "plus ½ cup", "plus more, about 2 tbsp",
+     "chopped plus 1 tbsp", "or 1 tsp dried", "about 2 cups", "plus more (2 tbsp) for garnish"],
+)  # fmt: skip
+def test_an_amount_beside_the_lines_own_is_flagged(extra: str) -> None:
+    assert _identify(f"1 cup sugar, {extra}", CatalogEntry(1, "sugar")).ingredientId is None
+
+
+@pytest.mark.parametrize("extra", ["plus more for garnish", "plus extra", "plus some more", "or to taste", "for dusting"])
+def test_an_extra_without_an_amount_is_not(extra: str) -> None:
+    assert _identify(f"1 cup sugar, {extra}", CatalogEntry(1, "sugar")).ingredientId == 1
 
 
 def test_steps_find_a_line_by_its_name_as_written() -> None:

@@ -267,7 +267,7 @@ mass-first rule only pre-selects that choice.
 
 Prep is what this recipe does to the food; it is stored on the recipe line. Identity is what the food is bought or kept as;
 it is stored on the catalog `Ingredient` and is the same in every recipe. The word lists and rules are in
-`backend/services/prep_words.py`, and `backend/tests/prep_word_samples.py` holds some 280 lines with the right answer.
+`backend/services/prep_words.py`, and `backend/tests/prep_word_samples.py` holds some 370 lines with the right answer.
 
 The rest of the line is split once on `;`; the tail is a modifier part. In the head:
 
@@ -276,18 +276,24 @@ The rest of the line is split once on `;`; the tail is a modifier part. In the h
    only with a prep word after it. When nothing would be left to name the food (`1 cup chopped`), the text stays the name,
    and identification flags it.
 2. **What is left is split on `,`:** the first part is the `name`. Each later part is a **modifier** when it holds a prep
-   word, a temperature (`90F`, `200°C`, `110 degrees`, `room temperature`), or starts with a word such as `for`, `into`,
-   `cut`, `plus`, `about` or `or`; otherwise a **qualifier**.
+   word, a temperature (`90F`, `200°C`, `110 degrees`, `room temperature`), or starts with a word such as `for`, `into` or
+   `cut`; otherwise a **qualifier**.
 
-**Identity wins when a word could be either**, because a qualifier too many is flagged in review, while a word taken off
-wrongly could match the wrong Ingredient silently:
-- `ground`, `dried`, `smoked`, `frozen`, `canned`, `roasted`, `fresh` and the like are never prep: `ground beef`, `paprika,
-  smoked`. Only how it was ground is prep: `freshly ground pepper`, `coarsely ground black pepper`.
-- Some prep words name a product with some foods: `crushed tomatoes`, `sliced almonds`, `shredded coconut`, `minced beef`,
-  `toasted sesame oil`, `seeded bread`, `hot sauce`, `cold brew`. After a comma a cut is prep again (`tomatoes, crushed`).
-- `cold-pressed`, `oil-packed` and `steel-cut` say how it is sold; `ice-cold` and `thinly-sliced` are prep.
-- **The catalog decides first:** when it has a name that starts among the prep words before the name (`diced tomatoes`),
-  that name is used and those words are not modifiers (*Catalog identification*).
+**When unsure, nothing is split.** A qualifier too many is flagged in review; a word taken off wrongly saves the wrong
+Ingredient or amount with nothing to confirm. So these stay identity:
+- **Cooked food, before and after the name:** `cooked`, `boiled`, `steamed`, `grilled`, `roasted` and the like. 3 cups of cooked
+  rice are not 3 cups of rice. So does what is only true of cooked, canned or shelled food (`drained chickpeas`, `cooled rice`,
+  `crumbled bacon`, `shelled pistachios`).
+- **An amount beside the line's own:** `plus 2 tablespoons`, `plus a cup`, `or 1 tsp dried`. `plus more for garnish` is prep.
+- **How it is bought:** `ground`, `dried`, `smoked`, `frozen`, `canned`, `fresh`; `cold-pressed`, `oil-packed`, `steel-cut`. Only how
+  it was ground is prep: `freshly ground pepper`.
+- **A cut before a food sold cut or made from it:** `crushed tomatoes`, `sliced almonds`, `diced green chiles`, `shredded coconut`,
+  `minced clams`, `minced garlic paste`. After a comma a cut is prep, as in `tomatoes, crushed`.
+- **Words that are prep of a few foods only:** `hot` of liquids (not `hot chili oil`), `beaten` of eggs, `toasted` of nuts, seeds and
+  bread, `seeded` of peppers, cucumbers and tomatoes, `mashed` of bananas and avocados.
+
+**The catalog decides first** (*Catalog identification*): a name that starts among the prep words (`diced tomatoes`), or a row that
+has one of them as a qualifier (`olives, pitted`), is used, and those words are then not modifiers.
 
 `modifiers` keeps the prep in written order: what stood before the name, the modifier parts, joined with `, `, then
 `; <tail>`; `None` when empty. No word is dropped: each stays in the name, a qualifier or the modifiers.
@@ -411,7 +417,10 @@ With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed
    then the leftover words, then the comma-part qualifiers. `2 cups broth chicken low-sodium` and `2 cups broth, chicken,
    low-sodium` both give `name` `broth`, `qualifiers` `["chicken", "low-sodium"]`, the catalog form `2 cups broth,
    chicken, low-sodium`. `ingredientId` is set only when exactly one row of that name has the same qualifier set
-   (case-insensitive, trimmed, order-free; `None` ≡ `[]`) and no row of that name is malformed. Qualifiers are
+   (case-insensitive, trimmed, order-free; `None` ≡ `[]`) and no row of that name is malformed. A
+   row may also have prep of the line as a qualifier, a whole comma part or a run of the words before the name: of the rows
+   that hold every qualifier and nothing but such prep besides, the one with the most of it is the match (`olives, pitted` →
+   `olives [pitted]`, else `olives`), and that prep joins the qualifiers. Two rows with as much are no match. Qualifiers are
    compared in Python, never in SQL (a stored `None` is the JSON string `"null"`, which `IS NULL` misses).
 4. **Otherwise `UNMATCHED_INGREDIENT`** (path `recipeIngredients[i]`), `ingredientId` `null`:
    - no catalog name is a prefix: `name` stays as parsed (`2 cups low-sodium chicken broth`): `No Ingredient named

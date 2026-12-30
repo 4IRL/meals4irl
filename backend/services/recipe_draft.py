@@ -25,7 +25,7 @@ from sqlmodel import Session, select
 from enums import IngredientLineUnit, massUnitsEnum, unit_value
 from models.ingredient import Ingredient
 from models.recipe_instruction_segments import TextSegment
-from services.prep_words import is_prep_part, name_words, split_leading_prep
+from services.prep_words import PREP_JOINERS, is_prep_part, name_words, split_leading_prep
 
 # Header-shaped line: one capitalized word of two or more letters. Rule 4 flags
 # such a line inside Notes as UNKNOWN_SECTION, and rule 6 reads it as a group
@@ -582,7 +582,7 @@ class _Parts(NamedTuple):
     name: str
     qualifiers: list[str]
     # The modifier parts written after the name, and what follows the `;`.
-    after: str
+    after: list[str]
     tail: str
 
 
@@ -645,12 +645,12 @@ def _split_parts(rest: str) -> _Parts:
         part = part.strip()
         if part:
             (after if is_prep_part(part, food) else qualifiers).append(part)
-    return _Parts(lead, name, qualifiers, ", ".join(after), tail.strip())
+    return _Parts(lead, name, qualifiers, after, tail.strip())
 
 
-def _join_modifiers(lead: str, after: str, tail: str) -> str | None:
+def _join_modifiers(lead: str, after: list[str], tail: str) -> str | None:
     """A line's prep in written order, or None."""
-    return "; ".join(filter(None, [", ".join(filter(None, [lead, after])), tail])) or None
+    return "; ".join(filter(None, [", ".join(filter(None, [lead, *after])), tail])) or None
 
 
 def _parse_ingredient_line(line: str) -> DraftIngredientLine | None:
@@ -1162,6 +1162,35 @@ def _qualifier_list(qualifiers: Sequence[str]) -> str:
     return _truncate_for_warning(f"[{', '.join(qualifiers)}]")
 
 
+def _phrases(prep: list[str]) -> set[str]:
+    """Every run of the prep words before a name, as a catalog qualifier would be written."""
+    words = [word.strip(",").lower() for word in prep]
+    return {" ".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
+
+
+def _start_of(phrase: str, prep: list[str]) -> int:
+    """Where the phrase starts among the prep words, or their number when it is not there."""
+    words, wanted = [word.strip(",").lower() for word in prep], phrase.split()
+    return next((i for i in range(len(words)) if words[i : i + len(wanted)] == wanted), len(words))
+
+
+def _without_phrases(prep: list[str], claimed: frozenset[str]) -> tuple[str, list[str]]:
+    """The prep before a name without the phrases that turned out to be qualifiers, and those phrases.
+    An `and` left with nothing to join goes with them."""
+    rest = list(prep)
+    named: list[str] = []
+    for qualifier in sorted(claimed, key=lambda phrase: _start_of(phrase, prep)):
+        start, size = _start_of(qualifier, rest), len(qualifier.split())
+        if start < len(rest):
+            named.append(" ".join(word.strip(",") for word in rest[start : start + size]))
+            rest[start : start + size] = []
+    while rest and rest[0].lower() in PREP_JOINERS:
+        rest.pop(0)
+    while rest and rest[-1].lower() in PREP_JOINERS:
+        rest.pop()
+    return " ".join(rest).rstrip(","), named
+
+
 class _CatalogIndex:
     """The catalog by name, as a tuple of lowercased whole words, built once per
     draft so identifying a line costs at most one lookup per word of its name."""
@@ -1187,7 +1216,9 @@ class _CatalogIndex:
         match, or add UNMATCHED_INGREDIENT. Never guesses a name: only the longest
         catalog name that is a whole-word prefix of the line's name counts. The
         catalog outranks the prep words: when it has a name that starts among the
-        prep before the name (`diced tomatoes`), those words are the name."""
+        prep before the name (`diced tomatoes`), those words are the name, and
+        when one of its rows has a prep phrase of the line as a qualifier
+        (`olives [pitted]`), the row with the most of them is the match."""
         parts = written.parts
         prep = [] if parts is None else parts.lead.split()
         words = [*prep, *line.name.split()]
@@ -1200,9 +1231,11 @@ class _CatalogIndex:
             if entries and end > len(prep):
                 break
             entries = None
-        if entries and parts is not None and start < len(prep):
-            lead = " ".join(prep[:start]).rstrip(",")
-            line.modifiers = _join_modifiers(lead, parts.after, parts.tail)
+        prep = prep[:start]
+        after = [] if parts is None else parts.after
+        tail = "" if parts is None else parts.tail
+        if entries:
+            line.modifiers = _join_modifiers(" ".join(prep).rstrip(","), after, tail)
         raw = _truncate_for_warning(line.raw)
         if not entries:
             warnings.add(
@@ -1228,9 +1261,21 @@ class _CatalogIndex:
             )
             return
         wanted = _qualifier_set(line.qualifiers)
-        matches = [entry for entry in entries if _qualifier_set(entry.qualifiers) == wanted]
+        spoken = {part.lower() for part in after} | _phrases(prep)
+        fitting = [
+            (entry, _qualifier_set(entry.qualifiers) - wanted)
+            for entry in entries
+            if wanted <= _qualifier_set(entry.qualifiers) and _qualifier_set(entry.qualifiers) - wanted <= spoken
+        ]
+        most = max((len(claimed) for _, claimed in fitting), default=0)
+        matches = [entry for entry, claimed in fitting if len(claimed) == most]
         if len(matches) == 1:
             line.ingredientId = matches[0].id
+            claimed = _qualifier_set(matches[0].qualifiers) - wanted
+            if claimed:
+                lead, named = _without_phrases(prep, claimed)
+                line.qualifiers += [*named, *(part for part in after if part.lower() in claimed)]
+                line.modifiers = _join_modifiers(lead, [part for part in after if part.lower() not in claimed], tail)
             return
         name = _truncate_for_warning(line.name)
         if matches:
