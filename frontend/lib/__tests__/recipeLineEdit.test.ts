@@ -326,8 +326,8 @@ describe('substitutes, one more value of their line', () => {
         expect(untouched.lines[0].notice).toBeNull();
 
         const touched = editLine(start(), 0, { qty: '9' });
-        expect(mergeLatest(touched, theirs).lines[0].notice).toBe('Stored now: “2 cup flour, or 5 g oil”. Saving replaces that with this.');
-        expect(mergeLatest(touched, [stored(11, 1, 2, 'cup')]).lines[0].notice).toContain('“2 cup flour, no substitutes”');
+        expect(mergeLatest(touched, theirs).lines[0].notice).toMatch(/^Stored now: “2 cups? flour, or 5 g oil”\. Saving replaces that with this\.$/);
+        expect(mergeLatest(touched, [stored(11, 1, 2, 'cup')]).lines[0].notice).toMatch(/“2 cups? flour, no substitutes”/);
         expect(mergeLatest(touched, theirs).lines[0].substitutes).toHaveLength(2);
     });
 

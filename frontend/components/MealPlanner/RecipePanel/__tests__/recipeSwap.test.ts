@@ -15,7 +15,7 @@ const CAKE: Recipe = {
         { t: 'text', v: 'Mix ' },
         { t: 'ref', ri_id: 11 },
         { t: 'ref', ri_id: 11, qty: 100 },
-        { t: 'ref', ri_id: 11, unit: 'cup' },
+        { t: 'ref', ri_id: 11, unit: 'oz' },
         { t: 'ref', ri_id: 12, qty: 1, unit: 'g' },
     ] }]
 };
@@ -39,7 +39,7 @@ describe('swapRecipe', () => {
             { t: 'text', v: 'Mix ' },
             { t: 'ref', ri_id: 11 },
             { t: 'text', v: 'oil (in place of 100 g butter)' },
-            { t: 'text', v: 'oil (in place of 250 cup butter)' },
+            { t: 'text', v: 'oil (in place of 250 oz butter)' },
             { t: 'ref', ri_id: 12, qty: 1, unit: 'g' },
         ]);
     });

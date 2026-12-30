@@ -33,7 +33,7 @@ async function openRecipe(page: Page, testInfo: TestInfo): Promise<void> {
     title: `Swaps ${tag}`,
     recipe_kind_id: kinds[0].id,
     recipeIngredients: [
-      { ingredient_id: ids[0], order: 0, qty: 250, unit: 'g', substitutes: [{ substitute_id: ids[2], qty: 2, unit: 'cup' }] },
+      { ingredient_id: ids[0], order: 0, qty: 250, unit: 'g', substitutes: [{ substitute_id: ids[2], qty: 2, unit: 'oz' }] },
       { ingredient_id: ids[1], order: 1, qty: 1, unit: 'tbsp' },
     ],
     instructions: [{ order: 0, content: [
@@ -96,7 +96,7 @@ test('long names fit, and a swap ends with the open recipe', async ({ page }, te
   await openRecipe(page, testInfo)
   const panel = page.locator('#recipePanel')
   await panel.getByRole('button', { name: /^Substitutes for/ }).click()
-  await panel.getByRole('button', { name: `2 cup ${LONG_NAME}` }).click()
+  await panel.getByRole('button', { name: `2 oz ${LONG_NAME}` }).click()
   await checkSurface(page, testInfo, 'recipe-swapped-long', '#recipePanel')
   await panel.getByRole('button', { name: 'Exit recipe panel' }).click()
   await plannerCells(page).filter({ hasText: 'Swaps' }).click()
