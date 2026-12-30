@@ -91,7 +91,7 @@ database once F16 has shipped, so it costs one more backed-up manual step, not a
 | 4 | **F53** — Prep-word extraction in the recipe parser | M | — | 5 |
 | 5 | **F51** — Strip tracking params from recipe source URLs | S | — | 5 |
 | 6 | **F55** — Grocery list follows the plan: generate takes off what is no longer needed | M | — | 3 |
-| 7 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
+| 7 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | — | 3 |
 | 8 | **F39** — Recipe instruction editor (saved recipes) | M | — | 3 |
 | 9 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
 | 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
@@ -1736,8 +1736,8 @@ lines must cover; with several of them for one ingredient (two Products, or a Pr
 choose which goes first. A Product line counts whole containers, so lower it only by whole ones. (h) The
 delete must be conditional (`checked = 0` and still `generated`), because deleting a line cascades its
 `pantryrestock` record and with it the Undo of a check-off. (i) Deleted lines need their names in the
-result, since the tab can no longer look them up. (j) `sufficient` is true whenever a run writes nothing,
-so it says nothing about lines already on the list; stores only sort and filter and play no part.
+result, since the tab can no longer look them up. (j) `sufficient` is true when a run writes nothing
+and finds no manual conflict or unresolved amount, so it says nothing about lines already on the list; stores only sort and filter and play no part.
 
 ---
 
