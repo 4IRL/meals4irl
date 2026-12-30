@@ -320,3 +320,102 @@ KNOWN_MISSES = {
     "1 cup cream, whipped to soft peaks",  # so is `whipped`
     "1 tbsp sugar, or to taste",  # `to taste` becomes `qtyText`, which leaves `or`
 }
+
+# Lines that must stay flagged rather than match a plainer Ingredient or lose part of their amount.
+# Written after the first review and before the rules were changed for it.
+REVIEW_SAMPLES = _read("""
+1 cup sugar, plus 2 tablespoons | sugar | [plus 2 tablespoons] |
+2 cups flour, plus 1 cup for dusting | flour | [plus 1 cup for dusting] |
+1/2 cup butter, melted, plus 1 tbsp | butter | [plus 1 tbsp] | melted
+1 cup stock, plus a cup if needed | stock | [plus a cup if needed] |
+2 tbsp parsley, chopped plus 1 tsp | parsley | [chopped plus 1 tsp] |
+1 cup oil, plus two tablespoons | oil | [plus two tablespoons] |
+2 tbsp cilantro, plus more for garnish | cilantro | | plus more for garnish
+1 tbsp oil, plus extra for frying | oil | | plus extra for frying
+1 tbsp thyme, or 1 tsp dried | thyme | [or 1 tsp dried] |
+3 cups cooked rice | cooked rice | |
+3 cups rice, cooked | rice | [cooked] |
+8 oz cooked spaghetti | cooked spaghetti | |
+2 cups cooked black beans | cooked black beans | |
+2 cups cooked quinoa | cooked quinoa | |
+2 cups cooked chickpeas | cooked chickpeas | |
+1 cup cooked spinach | cooked spinach | |
+1 cup steamed rice | steamed rice | |
+2 cups boiled rice | boiled rice | |
+2 cups potatoes, boiled | potatoes | [boiled] |
+1 cup broccoli, steamed | broccoli | [steamed] |
+2 cups shredded cooked chicken | cooked chicken | | shredded
+2 cups chicken, cooked and shredded | chicken | [cooked and shredded] |
+8 oz pasta, cooked al dente | pasta | [cooked al dente] |
+2 cups hot cooked rice | hot cooked rice | |
+2 cups freshly cooked rice | freshly cooked rice | |
+1 cup cooked, cooled rice | cooked | [cooled rice] |
+3 hard-boiled eggs | hard-boiled eggs | |
+1 lb shrimp, peeled, cooked | shrimp | [cooked] | peeled
+2 cups pre-cooked lentils | pre-cooked lentils | |
+1 cup grilled zucchini | grilled zucchini | |
+1 cup sautéed mushrooms | sautéed mushrooms | |
+4 poached eggs | poached eggs | |
+1 cup browned beef | browned beef | |
+1 cup drained chickpeas | drained chickpeas | |
+1 cup rinsed and drained kidney beans | rinsed and drained kidney beans | |
+1 cup soaked lentils | soaked lentils | |
+1 cup lentils, soaked overnight | lentils | | soaked overnight
+1 cup crumbled bacon | crumbled bacon | |
+1 cup mashed potatoes | mashed potatoes | |
+2 cups uncooked rice | rice | | uncooked
+2 cups rice, uncooked | rice | | uncooked
+1 tbsp hot chili oil | hot chili oil | |
+1 tbsp hot paprika | hot paprika | |
+1 cup hot fudge | hot fudge | |
+1 cup hot butter sauce | hot butter sauce | |
+1 cup hot water | water | | hot
+2 cups beaten rice | beaten rice | |
+2 beaten egg whites | egg whites | | beaten
+1 tbsp seeded mustard | seeded mustard | |
+2 seeded buns | seeded buns | |
+2 seeded cucumbers | cucumbers | | seeded
+2 lb boiling potatoes | boiling potatoes | |
+1 lb boiling onions | boiling onions | |
+1 cup boiling chicken stock | chicken stock | | boiling
+1 cup flaked oats | flaked oats | |
+1 cup flaked coconut | flaked coconut | |
+6 oz minced clams | minced clams | |
+1 lb minced fish | minced fish | |
+1 lb minced chicken | minced chicken | |
+4 oz diced green chiles | diced green chiles | |
+4 oz chopped green chilies | chopped green chilies | |
+400g chopped tomatoes | chopped tomatoes | |
+400g peeled plum tomatoes | peeled plum tomatoes | |
+2 cups pureed tomatoes | pureed tomatoes | |
+1 cup chopped clams | chopped clams | |
+2 tbsp toasted sesame dressing | toasted sesame dressing | |
+1 cup toasted corn | toasted corn | |
+2 tbsp toasted pumpkin seeds | pumpkin seeds | | toasted
+2 cups pounded yam | pounded yam | |
+4 pounded chicken breasts | chicken breasts | | pounded
+1 cup blanched hazelnuts | blanched hazelnuts | |
+1 cup almonds, blanched | almonds | [blanched] |
+1 cup pressed juice | pressed juice | |
+1 cup cold pressed apple juice | cold pressed apple juice | |
+2 pressed garlic cloves | garlic cloves | | pressed
+1 cup crushed tomato sauce | crushed tomato sauce | |
+1 tbsp minced garlic paste | minced garlic paste | |
+1 tbsp chopped garlic in oil | chopped garlic in oil | |
+1 cup shredded potato mix | shredded potato mix | |
+2 cups diced tomato soup | diced tomato soup | |
+2 tbsp grated horseradish sauce | grated horseradish sauce | |
+1 cup cold cereal | cold cereal | |
+4 warm tortillas | warm tortillas | |
+4 chicken thighs, without skin | chicken thighs | [without skin] |
+2 cups packed tuna | packed tuna | |
+1 cup cracked rye | cracked rye | |
+1 tsp cracked black pepper | cracked black pepper | |
+1 tsp freshly cracked black pepper | black pepper | | freshly cracked
+2 cups shaved ham | shaved ham | |
+1 cup slivered onion | onion | | slivered
+1 cup strained yogurt | strained yogurt | |
+1/2 cup sifted cake flour | cake flour | | sifted
+1/2 cup melted dark chocolate | dark chocolate | | melted
+1 cup cold heavy cream | heavy cream | | cold
+""")
