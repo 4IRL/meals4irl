@@ -61,7 +61,7 @@ All are plain `pydantic.BaseModel` classes in `backend/services/recipe_draft.py`
 | `alt` | `DraftMeasure \| None` | optional, `None` | The second measure (§3 *Two measures*) | draft-only |
 | `name` | `str` | required | First comma part (or the cleaned line when unparsed); with a catalog, the identified catalog name (§3 *Catalog identification*) | yes: `Ingredient.name` |
 | `qualifiers` | `list[str]` | optional, `[]` | Identity comma parts (§3 *Qualifiers vs modifiers*); with a catalog, the size word, then the name's leftover words, then these | yes: `Ingredient.qualifiers` |
-| `modifiers` | `str \| None` | optional, `None` | Per-line prep comma parts, then any `;` tail | yes: `RecipeIngredientLink.modifiers` |
+| `modifiers` | `str \| None` | optional, `None` | Per-line prep: before the name, comma parts, then any `;` tail (§3 *Qualifiers vs modifiers*) | yes: `RecipeIngredientLink.modifiers` |
 | `ingredientId` | `int \| None` | optional, `None` | Exact unique catalog match (§3 *Catalog identification*) | yes: `RecipeIngredientLink.ingredient_id` |
 | `groupIndex` | `int` | optional, `0` | Block index in the Ingredients section (§3 *Groups*) | draft-only |
 | `groupTitle` | `str \| None` | optional, `None` | The block's heading, trailing `:` removed | draft-only |
@@ -265,17 +265,32 @@ mass-first rule only pre-selects that choice.
 
 ### Qualifiers vs modifiers [7]
 
-The rest of the line is split once on `;`; the tail is a modifier part. The head is split on `,`: the first part is the
-`name`. Each later part is:
-- a **modifier** (per-recipe prep, stored on the recipe line) if any of its words (split on spaces and hyphens, lowercased) is in
-  `_PREP_WORDS` or its first word is in `_PREP_PREPOSITIONS`;
-- otherwise a **qualifier** (ingredient identity, stored on the catalog `Ingredient` and portable across recipes).
+Prep is what this recipe does to the food; it is stored on the recipe line. Identity is what the food is bought or kept as;
+it is stored on the catalog `Ingredient` and is the same in every recipe. The word lists and rules are in
+`backend/services/prep_words.py`, and `backend/tests/prep_word_samples.py` holds some 280 lines with the right answer.
 
-`_PREP_WORDS`: `minced diced chopped sliced grated shredded cubed beaten divided melted softened cold peeled crushed
-julienned zested juiced sifted packed toasted rinsed drained trimmed halved quartered freshly`.
-`_PREP_PREPOSITIONS`: `in into for at to until from with`.
+The rest of the line is split once on `;`; the tail is a modifier part. In the head:
 
-`modifiers` joins the modifier parts with `, `, then appends `; <tail>` (or just the tail); `None` when empty.
+1. **Prep before the name** moves to the modifiers: `finely chopped onion`, `freshly ground pepper`, `peeled and diced
+   potatoes`, `90F water`. The run may cross a comma (`peeled, cubed butternut squash`). An adverb (`finely`) or `and` counts
+   only with a prep word after it. When nothing would be left to name the food (`1 cup chopped`), the text stays the name,
+   and identification flags it.
+2. **What is left is split on `,`:** the first part is the `name`. Each later part is a **modifier** when it holds a prep
+   word, a temperature (`90F`, `200°C`, `110 degrees`, `room temperature`), or starts with a word such as `for`, `into`,
+   `cut`, `plus`, `about` or `or`; otherwise a **qualifier**.
+
+**Identity wins when a word could be either**, because a qualifier too many is flagged in review, while a word taken off
+wrongly could match the wrong Ingredient silently:
+- `ground`, `dried`, `smoked`, `frozen`, `canned`, `roasted`, `fresh` and the like are never prep: `ground beef`, `paprika,
+  smoked`. Only how it was ground is prep: `freshly ground pepper`, `coarsely ground black pepper`.
+- Some prep words name a product with some foods: `crushed tomatoes`, `sliced almonds`, `shredded coconut`, `minced beef`,
+  `toasted sesame oil`, `seeded bread`, `hot sauce`, `cold brew`. After a comma a cut is prep again (`tomatoes, crushed`).
+- `cold-pressed`, `oil-packed` and `steel-cut` say how it is sold; `ice-cold` and `thinly-sliced` are prep.
+- **The catalog decides first:** when it has a name that starts among the prep words before the name (`diced tomatoes`),
+  that name is used and those words are not modifiers (*Catalog identification*).
+
+`modifiers` keeps the prep in written order: what stood before the name, the modifier parts, joined with `, `, then
+`; <tail>`; `None` when empty. No word is dropped: each stays in the name, a qualifier or the modifiers.
 `70g butter, cubed; let rise to room temperature` → modifiers `cubed; let rise to room temperature`.
 
 **Brands are not qualifiers**, but the deterministic parser cannot tell a brand from an identity word, so a brand stays
@@ -385,8 +400,9 @@ and no `UNMATCHED_INGREDIENT` is added (the §8 examples and the canonical round
 (`()`) identifies nothing, so every parsed line warns.
 
 With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed line is untouched) is identified:
-1. **Name words.** The line's `name` as parsed above (the text after the amount, unit and size word, before the first
-   comma), split on whitespace. A catalog name is normalized the same way: trimmed of all whitespace, split into words,
+1. **Name words.** The line's `name` as parsed above (the text after the amount, unit, size word and prep, before the
+   next comma), split on whitespace. The prep before it is tried first: a catalog name that starts in it and reaches into
+   the name is the match. A catalog name is normalized the same way: trimmed of all whitespace, split into words,
    compared case-insensitively.
 2. **Longest prefix.** The longest catalog name whose words equal the first words of the line's name, whole words only
    (`olive oil` beats `olive` for `olive oil`; `broth` does not match `brothy`). Nothing later in the line is searched.
@@ -408,7 +424,8 @@ With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed
      id): `Ingredient '<name>' has unreadable qualifiers in the catalog (id <id>) for: '<raw>'; fix the Ingredient or
      pick another.`
 
-Ref recovery (rule 9) matches the line's name **as written**, before identification: the written name, its qualifier
+Ref recovery (rule 9) matches the line's name **as written**, before identification and with the prep before it
+(`freshly ground pepper`, not `pepper`): the written name, its qualifier
 suffix and its name suffixes. The catalog-form text (`broth` for `2 cups broth chicken low-sodium`) is not an extra
 candidate, so `Add 2 cups broth` stays text there.
 
@@ -1084,10 +1101,10 @@ Instructions
 
 - `title` `"Lemon Chicken Almondine"`; the `Prep: 20 minutes …` line is a pre-header line, so it is `notes` with
   `PRE_HEADER_TEXT`; 14 ingredient lines (14 parsed), one group; 4 steps.
-- Line names, in order: `chicken` (qualifiers `["breast", "skinless", "boneless", "butterflied", "pounded to 1/4-inch
-  thickness"]`), `lemon juice`, `Dijon mustard`, `garlic cloves` (modifiers `finely chopped`), `freshly ground pepper`,
+- Line names, in order: `chicken` (qualifiers `["breast", "skinless", "boneless"]`, modifiers
+  `butterflied, pounded to 1/4-inch thickness`), `lemon juice`, `Dijon mustard`, `garlic cloves` (modifiers `finely chopped`), `pepper` (modifiers `freshly ground`),
   `olive oil`, `sliced almonds` (`2.5 oz`, read as `ozm`), `margarine`, `chicken broth`, `cornstarch`, `water`,
-  `chopped fresh parsley`, `cayenne pepper`, `lemon slices`.
+  `fresh parsley` (modifiers `chopped`), `cayenne pepper`, `lemon slices`.
 - Step 0: text `"Place chicken in a large shallow …"`, ref 1, text `", "`, ref 2, text `", "`, ref 3, text
   `", and 0.25 tsp pepper in a small bowl. Beat in "`, ref 5, text `". Pour over chicken. …"`. `pepper` is a suffix of
   lines 4 and 12, so it stays text; `oil` is a suffix of line 5 only.

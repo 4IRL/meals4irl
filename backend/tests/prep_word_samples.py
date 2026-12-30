@@ -195,3 +195,128 @@ TUNING_SAMPLES = _read("""
 1 cup chopped, for garnish | chopped | | for garnish
 1 cup sliced jarred banana peppers | jarred banana peppers | | sliced
 """)
+
+# Written after the parser change and measured once before anything was tuned to it.
+HELD_OUT_SAMPLES = _read("""
+12 oz ground turkey | ground turkey | |
+1 tbsp ground flaxseed | ground flaxseed | |
+1 tsp freshly ground coffee | coffee | | freshly ground
+1 lb freshly ground beef | freshly ground beef | |
+2 cups crushed San Marzano tomatoes | crushed San Marzano tomatoes | |
+1 tbsp crushed fennel seeds | fennel seeds | | crushed
+2 cups crushed ice | crushed ice | |
+1 cup crushed potato chips | potato chips | | crushed
+3 oz sliced prosciutto | prosciutto | | sliced
+8 slices bacon | slices bacon | |
+2 cups shredded green cabbage | green cabbage | | shredded
+1 cup unsweetened shredded coconut | unsweetened shredded coconut | |
+1 cup pulled pork | pulled pork | |
+1 cup fire-roasted tomatoes | fire-roasted tomatoes | |
+2 cups dry-roasted peanuts | dry-roasted peanuts | |
+1/2 cup caramelized onions | caramelized onions | |
+1 tbsp clarified butter | clarified butter | |
+1 cup canned pumpkin | canned pumpkin | |
+2 tbsp dehydrated onion flakes | dehydrated onion flakes | |
+1 cup freeze-dried strawberries | freeze-dried strawberries | |
+1 tbsp minced dried onion | dried onion | | minced
+4 oz cured chorizo | cured chorizo | |
+1 lb corned beef | corned beef | |
+1 cup buttered noodles | buttered noodles | |
+2 tbsp salted butter | salted butter | |
+1 cup lightly salted cashews | lightly salted cashews | |
+1 cup well-aged cheddar | well-aged cheddar | |
+1 cup soft goat cheese | soft goat cheese | |
+1 cup soft bread crumbs | soft bread crumbs | |
+2 hard cider bottles | hard cider bottles | |
+2 cups hot cooked rice | rice | | hot cooked
+1 cup hot chocolate mix | hot chocolate mix | |
+1 cup hot pepper jelly | hot pepper jelly | |
+1 cup cold cooked potatoes | potatoes | | cold cooked
+6 oz cold smoked trout | cold smoked trout | |
+2 tbsp cooled melted butter | butter | | cooled melted
+1/4 cup very soft butter | butter | | very soft
+3 tbsp butter, softened to room temperature | butter | | softened to room temperature
+1 cup heavy cream, well chilled | heavy cream | | well chilled
+1 cup espresso, cooled | espresso | | cooled
+2 cups milk (whole), scalded | milk (whole) | | scalded
+1 cup water, warm (110°F) | water | | warm (110°F)
+500 g water, 95 degrees | water | | 95 degrees
+300ml water, at 85°C | water | | at 85°C
+1 cup buttermilk, 70-75F | buttermilk | | 70-75F
+1 cup Greek yogurt, 2% | Greek yogurt | [2%] |
+1 cup milk, 1% | milk | [1%] |
+2 cups flour, type 00 | flour | [type 00] |
+1 cup ground beef, 90% lean | ground beef | [90% lean] |
+1/2 cup thinly sliced scallions, green parts only | scallions | [green parts only] | thinly sliced
+2 tbsp finely minced shallots | shallots | | finely minced
+2 cups coarsely chopped toasted hazelnuts | hazelnuts | | coarsely chopped toasted
+2 cups packed torn kale leaves | kale leaves | | packed torn
+1/2 cup loosely packed fresh mint | fresh mint | | loosely packed
+2 cups washed and dried lettuce | lettuce | | washed and dried
+1 lb scrubbed baby potatoes | baby potatoes | | scrubbed
+2 cups peeled and roughly diced sweet potatoes | sweet potatoes | | peeled and roughly diced
+1 lb shelled and deveined prawns | prawns | | shelled and deveined
+1 cup shelled edamame | edamame | | shelled
+1 cup pitted Kalamata olives | Kalamata olives | | pitted
+1 cup strained tomatoes | strained tomatoes | |
+2 tbsp strained lemon juice | lemon juice | | strained
+1 cup squeezed grapefruit juice | grapefruit juice | | squeezed
+4 grilled chicken breasts | chicken breasts | | grilled
+1 cup steamed broccoli | broccoli | | steamed
+1 cup mashed potatoes | potatoes | | mashed
+1 cup instant mashed potatoes | instant mashed potatoes | |
+2 cups cauliflower florets | cauliflower florets | |
+1 cup matchstick carrots | matchstick carrots | |
+1 cup bite-size pretzels | bite-size pretzels | |
+1 cup crumbled cooked bacon | bacon | | crumbled cooked
+1 cup crumbled blue cheese | blue cheese | | crumbled
+1 cup leftover roast chicken | leftover roast chicken | |
+2 tbsp browned butter | butter | | browned
+1 cup brown rice, uncooked | brown rice | | uncooked
+8 oz pasta, cooked al dente | pasta | | cooked al dente
+1 cup lentils, picked over and rinsed | lentils | | picked over and rinsed
+1 lb chicken thighs, bone-in, skin-on | chicken thighs | [bone-in][skin-on] |
+1 lb chicken thighs, skin removed | chicken thighs | | skin removed
+4 cod fillets, patted dry | cod fillets | | patted dry
+1 lb steak, thick-cut | steak | [thick-cut] |
+1 lb bacon, thick-cut, chopped | bacon | [thick-cut] | chopped
+1 can sardines, in olive oil | can sardines | [in olive oil] |
+1 cup orange juice, from concentrate | orange juice | [from concentrate] |
+2 cups spinach, frozen, thawed and squeezed dry | spinach | [frozen] | thawed and squeezed dry
+1 cup corn, canned, drained | corn | [canned] | drained
+2 tbsp ginger, fresh, grated | ginger | [fresh] | grated
+1 cup sausage, Italian, hot | sausage | [Italian][hot] |
+1 rye loaf, seeded | rye loaf | [seeded] |
+1 lb lamb, minced | lamb | [minced] |
+4 cloves garlic, smashed | cloves garlic | | smashed
+1 lemon, sliced into rounds | lemon | | sliced into rounds
+1 lemon, zest only | lemon | [zest only] |
+2 onions, about 300g, sliced | onions | | about 300g, sliced
+1 tbsp sugar, or to taste | sugar | | or to taste
+1 tsp salt, plus a pinch | salt | | plus a pinch
+2 cups stock, chicken or vegetable | stock | [chicken or vegetable] |
+2 tbsp oil, for the pan | oil | | for the pan
+1 cup cream, whipped to soft peaks | cream | | whipped to soft peaks
+2 egg whites, at room temp | egg whites | | at room temp
+3 eggs, lightly whisked | eggs | | lightly whisked
+3 eggs, separated | eggs | | separated
+1 cup butter, cut in cubes, chilled | butter | | cut in cubes, chilled
+2 ears corn, shucked | ears corn | | shucked
+1 red onion, thinly-sliced | red onion | | thinly-sliced
+1 cup almonds, whole, blanched | almonds | [whole] | blanched
+2 cups arugula, loosely packed | arugula | | loosely packed
+4 Chopped walnuts | walnuts | | Chopped
+2 cups SLICED CARROTS | CARROTS | | SLICED
+1 cup diced ham; keep the bone | ham | | diced; keep the bone
+1 cup melted, cooled butter | butter | | melted, cooled
+1 peeled, cored, and sliced pear | pear | | peeled, cored, and sliced
+1 tbsp divided | divided | |
+""")
+
+# Lines the parser still gets wrong; each keeps its words and is left for the review.
+KNOWN_MISSES = {
+    "1/4 cup very soft butter",  # `soft` is identity before a name (`soft goat cheese`)
+    "2 cups washed and dried lettuce",  # so is `dried`
+    "1 cup cream, whipped to soft peaks",  # so is `whipped`
+    "1 tbsp sugar, or to taste",  # `to taste` becomes `qtyText`, which leaves `or`
+}

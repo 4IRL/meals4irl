@@ -25,6 +25,7 @@ from sqlmodel import Session, select
 from enums import IngredientLineUnit, massUnitsEnum, unit_value
 from models.ingredient import Ingredient
 from models.recipe_instruction_segments import TextSegment
+from services.prep_words import is_prep_part, name_words, split_leading_prep
 
 # Header-shaped line: one capitalized word of two or more letters. Rule 4 flags
 # such a line inside Notes as UNKNOWN_SECTION, and rule 6 reads it as a group
@@ -109,44 +110,6 @@ _UNIT_ALIASES: dict[str, str] = {
     "ea": "ea",
     "each": "ea",
 }
-
-# A comma part with any of these words is a per-recipe modifier (rule 7).
-_PREP_WORDS: frozenset[str] = frozenset(
-    {
-        "minced",
-        "diced",
-        "chopped",
-        "sliced",
-        "grated",
-        "shredded",
-        "cubed",
-        "beaten",
-        "divided",
-        "melted",
-        "softened",
-        "cold",
-        "peeled",
-        "crushed",
-        "julienned",
-        "zested",
-        "juiced",
-        "sifted",
-        "packed",
-        "toasted",
-        "rinsed",
-        "drained",
-        "trimmed",
-        "halved",
-        "quartered",
-        "freshly",
-    }
-)
-
-# A comma part whose first word is one of these is a modifier (rule 7).
-_PREP_PREPOSITIONS: frozenset[str] = frozenset(
-    {"in", "into", "for", "at", "to", "until", "from", "with"}
-)
-
 
 def _truncate_for_warning(line: str) -> str:
     """Cap reflected user input embedded in warning messages."""
@@ -611,6 +574,18 @@ def _unit_token(unit_raw: str | None) -> str | None:
     return token
 
 
+class _Parts(NamedTuple):
+    """Rule 7's reading of a line after its amount. Together the fields hold every word of it."""
+
+    # Prep written before the name; "" when there is none.
+    lead: str
+    name: str
+    qualifiers: list[str]
+    # The modifier parts written after the name, and what follows the `;`.
+    after: str
+    tail: str
+
+
 class _Written(NamedTuple):
     """How a parsed line wrote its measures: each quantity's spelling
     (`_qty_spelling`) and each whole measure as written, primary then alt."""
@@ -621,6 +596,8 @@ class _Written(NamedTuple):
     alt_text: str | None = None
     # The size word read before the name, which leads the line's qualifiers.
     size: str | None = None
+    # The line's text split into prep, name and parts.
+    parts: _Parts | None = None
 
 
 def _has_suspect_size_word(name: str) -> bool:
@@ -655,27 +632,25 @@ def _read_alt(text: str, pos: int) -> tuple[DraftMeasure | None, int]:
     return DraftMeasure(qty=qty, qtyMax=qty_max, unit=unit, unitRaw=unit_raw), closing.end()
 
 
-def _split_parts(rest: str) -> tuple[str, list[str], str | None]:
-    """Rule 7's name and parts: `(name, qualifiers, modifiers)`."""
+def _split_parts(rest: str) -> _Parts:
+    """Rule 7's name and parts. What is prep and what is identity: `services.prep_words`."""
     head, _, tail = rest.partition(";")
+    lead, head = split_leading_prep(head)
     parts = head.split(",")
     name = parts[0].strip()
+    food = name_words(name)
     qualifiers: list[str] = []
-    modifier_parts: list[str] = []
+    after: list[str] = []
     for part in parts[1:]:
         part = part.strip()
-        if not part:
-            continue
-        words = [word for word in re.split(r"[\s-]+", part.lower()) if word]
-        is_modifier = any(word in _PREP_WORDS for word in words) or (
-            bool(words) and words[0] in _PREP_PREPOSITIONS
-        )
-        (modifier_parts if is_modifier else qualifiers).append(part)
-    modifiers = ", ".join(modifier_parts)
-    tail = tail.strip()
-    if tail:
-        modifiers = f"{modifiers}; {tail}" if modifiers else tail
-    return name, qualifiers, modifiers or None
+        if part:
+            (after if is_prep_part(part, food) else qualifiers).append(part)
+    return _Parts(lead, name, qualifiers, ", ".join(after), tail.strip())
+
+
+def _join_modifiers(lead: str, after: str, tail: str) -> str | None:
+    """A line's prep in written order, or None."""
+    return "; ".join(filter(None, [", ".join(filter(None, [lead, after])), tail])) or None
 
 
 def _parse_ingredient_line(line: str) -> DraftIngredientLine | None:
@@ -735,11 +710,10 @@ def _parse_ingredient_line_written(line: str) -> tuple[DraftIngredientLine, _Wri
             alt = primary
             written = _Written(written.alt_spelling, written.alt_text, written.spelling, written.text)
 
-    name, qualifiers, modifiers = _split_parts(text[pos:])
-    if not name:
+    parts = _split_parts(text[pos:])
+    if not parts.name:
         return None
-    if size is not None:
-        qualifiers = [size, *qualifiers]
+    qualifiers = parts.qualifiers if size is None else [size, *parts.qualifiers]
     return DraftIngredientLine(
         raw=line.strip(),
         qty=qty,
@@ -748,10 +722,10 @@ def _parse_ingredient_line_written(line: str) -> tuple[DraftIngredientLine, _Wri
         unit=unit,
         unitRaw=unit_raw,
         alt=alt,
-        name=name,
+        name=parts.name,
         qualifiers=qualifiers,
-        modifiers=modifiers,
-    ), written._replace(size=size)
+        modifiers=_join_modifiers(parts.lead, parts.after, parts.tail),
+    ), written._replace(size=size, parts=parts)
 
 
 def _is_bare_ounce(unit_raw: str | None) -> bool:
@@ -1200,18 +1174,35 @@ class _CatalogIndex:
                 self._by_words.setdefault(words, []).append(entry)
         self._max_words = max((len(words) for words in self._by_words), default=0)
 
-    def identify(self, line: DraftIngredientLine, has_size: bool, warnings: _Warnings, path: str) -> None:
+    def _longest(self, lowered: list[str], start: int) -> tuple[list[CatalogEntry] | None, int]:
+        """The rows of the longest catalog name whose words start at `start`, and where it ends."""
+        for length in range(min(self._max_words, len(lowered) - start), 0, -1):
+            entries = self._by_words.get(tuple(lowered[start : start + length]))
+            if entries:
+                return entries, start + length
+        return None, start
+
+    def identify(self, line: DraftIngredientLine, written: _Written, warnings: _Warnings, path: str) -> None:
         """Rule 12: put `line` in catalog form and set `ingredientId` on exactly one
         match, or add UNMATCHED_INGREDIENT. Never guesses a name: only the longest
-        catalog name that is a whole-word prefix of the line's name counts."""
-        words = line.name.split()
-        lowered = [word.lower() for word in words]
+        catalog name that is a whole-word prefix of the line's name counts. The
+        catalog outranks the prep words: when it has a name that starts among the
+        prep before the name (`diced tomatoes`), those words are the name."""
+        parts = written.parts
+        prep = [] if parts is None else parts.lead.split()
+        words = [*prep, *line.name.split()]
+        lowered = [word.strip(",").lower() for word in prep] + [word.lower() for word in words[len(prep) :]]
         entries: list[CatalogEntry] | None = None
-        length = 0
-        for length in range(min(self._max_words, len(words)), 0, -1):
-            entries = self._by_words.get(tuple(lowered[:length]))
-            if entries:
+        start, end = len(prep), 0
+        for start in range(len(prep) + 1):
+            entries, end = self._longest(lowered, start)
+            # A row named only by prep words (`chopped`) says nothing about the food.
+            if entries and end > len(prep):
                 break
+            entries = None
+        if entries and parts is not None and start < len(prep):
+            lead = " ".join(prep[:start]).rstrip(",")
+            line.modifiers = _join_modifiers(lead, parts.after, parts.tail)
         raw = _truncate_for_warning(line.raw)
         if not entries:
             warnings.add(
@@ -1222,10 +1213,10 @@ class _CatalogIndex:
             )
             return
         # The size word was written first; the name's leftover words follow it.
-        lead = line.qualifiers[:1] if has_size else []
-        rest = line.qualifiers[1:] if has_size else line.qualifiers
+        size = line.qualifiers[:1] if written.size is not None else []
+        rest = line.qualifiers[len(size) :]
         line.name = entries[0].name.strip()
-        line.qualifiers = [*lead, *words[length:], *rest]
+        line.qualifiers = [*size, *words[end:], *rest]
         malformed = next((entry for entry in entries if entry.malformed), None)
         if malformed is not None:
             # An unreadable row could be the one the line means: never pick around it.
@@ -1307,10 +1298,11 @@ def _read_lines_and_steps(
             )
         parsed.groupIndex = group_index
         parsed.groupTitle = group_title
-        # Ref recovery matches the name as written, so it keeps the line as parsed.
-        ref_lines.append(parsed.model_copy(deep=True) if catalog_index is not None else parsed)
+        # Ref recovery matches the name as written: with the prep before it, and before the catalog.
+        lead = "" if written.parts is None else written.parts.lead
+        ref_lines.append(parsed.model_copy(update={"name": f"{lead} {parsed.name}".lstrip()}, deep=True))
         if catalog_index is not None and parsed.parsed:
-            catalog_index.identify(parsed, written.size is not None, warnings, path)
+            catalog_index.identify(parsed, written, warnings, path)
         ingredient_lines.append(parsed)
         written_measures.append(written)
 
