@@ -90,21 +90,22 @@ database once F16 has shipped, so it costs one more backed-up manual step, not a
 | 3 | **F25** — Ingest source: pasted text (LLM parser) | M | cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
 | 4 | **F53** — Prep-word extraction in the recipe parser | M | — | 5 |
 | 5 | **F51** — Strip tracking params from recipe source URLs | S | — | 5 |
-| 6 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
-| 7 | **F39** — Recipe instruction editor (saved recipes) | M | — | 3 |
-| 8 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
-| 9 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
-| 10 | **F35** — Per-user meals in the planner (split slot) | M | — | 6 |
-| 11 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
-| 12 | **F21** — Planner outside-click via React refs | S | — | 6 |
-| 13 | **F22** — Permanent founding user | M | — | 6 |
-| 14 | **F52** — Pluralize unit words in display | S | — | 6 |
-| 15 | **F26** — Ingest source: recipe website URLs | M | soft: F25 | 5 |
-| 16 | **F27** — Ingest source: cooking videos | L | soft: F25 | 5 |
-| 17 | **F28** — Ingest source: photos / screenshots | M | soft: F25 | 5 |
-| 18 | **F48** — Optional Recipe columns for F23's draft-only fields | M | — | 5 |
+| 6 | **F55** — Grocery list follows the plan: generate takes off what is no longer needed | M | — | 3 |
+| 7 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | F38 | 3 |
+| 8 | **F39** — Recipe instruction editor (saved recipes) | M | — | 3 |
+| 9 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
+| 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 11 | **F35** — Per-user meals in the planner (split slot) | M | — | 6 |
+| 12 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
+| 13 | **F21** — Planner outside-click via React refs | S | — | 6 |
+| 14 | **F22** — Permanent founding user | M | — | 6 |
+| 15 | **F52** — Pluralize unit words in display | S | — | 6 |
+| 16 | **F26** — Ingest source: recipe website URLs | M | soft: F25 | 5 |
+| 17 | **F27** — Ingest source: cooking videos | L | soft: F25 | 5 |
+| 18 | **F28** — Ingest source: photos / screenshots | M | soft: F25 | 5 |
+| 19 | **F48** — Optional Recipe columns for F23's draft-only fields | M | — | 5 |
 
-**Effort tally (remaining).** 34 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived from the
+**Effort tally (remaining).** 36 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived from the
 feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step, not
@@ -116,7 +117,7 @@ on every reconcile.
 
 ## Feature list (intake record)
 
-**Next F-ID:** `F55`
+**Next F-ID:** `F56`
 
 Each line keeps the owner's request as it was raised; the decisions taken at intake and
 any later amendments live in the feature's own section.
@@ -147,6 +148,7 @@ reused.
 - [ ] **F51** (added 2026-12-14): Strip tracking query params (YouTube si=, utm_*) from recipe source URLs at ingest, and have review ask the user to confirm the stripped link still reaches the recipe/video; urls4irl has prior art.
 - [ ] **F52** (added 2026-12-14): Pluralize unit words for every quantity except 1 on ingest and display (2 cups, 1 cup); stored units stay singular enum values.
 - [ ] **F53** (added 2026-12-14): Prep-word extraction in the recipe parser: leading prep words stay in the ingredient name today ('freshly ground pepper', 'chopped fresh parsley'), and comma-part prep and temperatures land in qualifiers ('butterflied', 'pounded to 1/4-inch thickness', '800g water, 90F'), which blocks catalog matches; add a prep vocabulary (including temperatures) that moves them to the line's modifiers (DD-10: kind belongs to the Ingredient, prep to the line).
+- [ ] **F55** (added 2026-12-30): The grocery list follows the plan. Clearing a meal or changing a recipe leaves its ingredients on a list already made, even when it is generated again: take off what is no longer needed, and never touch what the user typed or already checked off.
 
 ---
 
@@ -180,6 +182,7 @@ reused.
 | **F51 — Strip tracking params from source URLs** | pending | `feature/source-url-cleanup` | — |
 | **F52 — Pluralize unit words** | pending | `feature/unit-plurals` | — |
 | **F53 — Prep-word extraction** | pending | `feature/prep-word-extraction` | — |
+| **F55 — Grocery list follows the plan** | pending | `feature/grocery-follows-plan` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -515,36 +518,35 @@ serial. Monitor between sessions with `gh pr list`, `gh pr checks <n>` and
 > Only the implemented contract of a merged feature that a **remaining** feature builds
 > on, edits or must remove. When the last dependent feature ships, delete the entry.
 
-**F12 — Grocery generation engine** (#49). Targeted by F41 (adds substitute suggestions to
-the result) and the recipe-sufficiency views (Deferred follow-ups; they reuse the shortfall
-function). The contract: `POST /grocery_items/generate?start_date=YYYY-MM-DD` (required; a
-7-day half-open window from `start_date`, Sunday not enforced; 422 when missing or
-malformed; a UNIQUE race with a concurrent write is a 409 with the retry hint) returns
-`GroceryGenerateResult {lines, manualConflicts, unresolved, sufficient, reset}`. Generation
-is a diff: shortfall = the week's needs − listed pantry stock − unchecked list lines, with a
-shared (broadcast) meal counted once and `leftover` meals and "to taste" (null `qty`) links
-skipped. It never modifies an unchecked `manual` line, which it reports in `manualConflicts`
-(`qty`, `neededQty`, `unit`) instead, and apart from the reset below it never lowers or
-deletes a line. A checked line with a positive shortfall is unchecked and reset to the
-shortfall as `generated`, and is listed in both `reset` (ids) and `lines` (every line
-written); a checked line with no shortfall stays as it is. Product targets: the first
-Product, ranked by its latest `PantryItem.lastStocked` (listed or archived rows) then `id`
-desc with never-stocked Products after, that a need converts to; it gets whole containers,
-at least 1 while a shortfall remains. Without one, an ingredient line takes the shortfall in
-the existing unchecked line's unit, else in the base unit g / mL / `ea`, rounded up (`ea` to
-a whole count, mass and volume to 2 decimals); differences are rounded to 4 decimals so
-conversion drift adds nothing. A need or stock amount that cannot convert goes to
-`unresolved` (one entry per distinct `(ingredient_id, recipe_id, qty, unit, reason)`), never
-silently dropped or stored as free text. `sufficient` is true only with no lines, conflicts
-or unresolved entries. The pure, reusable functions live in `services/grocery_generation.py`
-(`shortfall`, `availability_from`, `plan_generation`). **Bought lines** (F14, #68): a
-checked-off line that restocked counts through the pantry it stocked. A bought ingredient
-line still counts nowhere, so regenerating resets it while the plan needs it, when it was
-checked off with "Check off only" or stocked with a Product not linked to its ingredient or
-whose container unit does not convert (Deferred follow-ups).
+**F12 — Grocery generation engine** (#49). Targeted by F55 (lets it lower and delete `generated`
+lines), F41 (adds substitute suggestions to the result) and the recipe-sufficiency views (Deferred
+follow-ups; they reuse the shortfall function). The contract: `POST
+/grocery_items/generate?start_date=YYYY-MM-DD` (required; a 7-day half-open window from
+`start_date`, Sunday not enforced; 422 when missing or malformed; a UNIQUE race with a concurrent
+write is a 409 with the retry hint) returns `GroceryGenerateResult {lines, manualConflicts,
+unresolved, sufficient, reset}`. Generation is a diff: shortfall = the week's needs − listed pantry
+stock − unchecked list lines, with a shared (broadcast) meal counted once and `leftover` meals and
+"to taste" (null `qty`) links skipped. It never modifies an unchecked `manual` line, which it
+reports in `manualConflicts` (`qty`, `neededQty`, `unit`) instead, and apart from the reset below it
+never lowers or deletes a line. A checked line with a positive shortfall is unchecked and reset to
+the shortfall as `generated`, and is listed in both `reset` (ids) and `lines` (every line written);
+a checked line with no shortfall stays as it is. Product targets: the first Product, ranked by its
+latest `PantryItem.lastStocked` (listed or archived rows) then `id` desc with never-stocked Products
+after, that a need converts to; it gets whole containers, at least 1 while a shortfall remains.
+Without one, an ingredient line takes the shortfall in the existing unchecked line's unit, else in
+the base unit g / mL / `ea`, rounded up (`ea` to a whole count, mass and volume to 2 decimals);
+differences are rounded to 4 decimals so conversion drift adds nothing. A need or stock amount that
+cannot convert goes to `unresolved` (one entry per distinct `(ingredient_id, recipe_id, qty, unit,
+reason)`), never silently dropped or stored as free text. `sufficient` is true only with no lines,
+conflicts or unresolved entries. The pure, reusable functions live in
+`services/grocery_generation.py` (`shortfall`, `availability_from`, `plan_generation`). **Bought
+lines** (F14, #68): a checked-off line that restocked counts through the pantry it stocked. A bought
+ingredient line still counts nowhere, so regenerating resets it while the plan needs it, when it was
+checked off with "Check off only" or stocked with a Product not linked to its ingredient or whose
+container unit does not convert (Deferred follow-ups).
 
-**F13 — Groceries tab** (#56; delete and qty edit added by F34, #82). Targeted by F41 (adds a
-notice to the generate result). The contract: the tab's check-off is one `PUT /grocery_item/{id}`
+**F13 — Groceries tab** (#56; delete and qty edit added by F34, #82). Targeted by F55 and F41 (each
+adds a notice to the generate result). The contract: the tab's check-off is one `PUT /grocery_item/{id}`
 `{checked: true}`, sent at once with no confirmation; its Undo, offered for 15 s, is `PUT
 /grocery_item/{id}` `{checked: false}`. Both go through `groceryAPI.updateGroceryItem` in
 `frontend/components/Groceries/_Groceries.tsx`, which reloads the list (unchecked lines
@@ -613,8 +615,8 @@ F39 (step editing). The contract:
   looked up before anything is sent again. A duplicate title must be renamed. The draft-only fields
   fold into `notes` as labelled lines (`foldedNotes`; spec §5–§6).
 
-**F36 — Clear a planned meal, replace on swap** (#88). Targeted by F35 (the same writes, per user) and
-F21 (the panels they close). The contract:
+**F36 — Clear a planned meal, replace on swap** (#88). Targeted by F35 (the same writes, per user),
+F21 (the panels they close) and F55 (takes the cleared meal's lines off at the next generate). The contract:
 - **Slot writes.** Every pick, clear and Undo goes through `_MealPlannerFunctions/slotWrites.ts`, one
   at a time (`runSlotWrite` in `_MealPlanner.tsx`; "Generate grocery list" is disabled meanwhile). It
   stops when the slot no longer holds the rows shown. `replaceSlot` already takes a `user_id`: that
@@ -732,7 +734,7 @@ features run it.
 - **Two weeks on one grocery list** *(checked at F36's fold-back; on `main` since F12, #49)*: generating
   counts the whole list as available, whatever week a line was made for. When this week's flour is
   still on the list, generating next week, which needs as much again, adds none and says nothing is
-  needed. S.
+  needed. F55 reads the same amounts; decide there whether to fix it with it. S.
 - **Left over from the unit toggle** *(F49, shipped in F24 #81)*: the canonical view keeps the stored
   units, and amounts show as decimals (`1.67 tbsp`), not fractions (`5/3 tbsp`). Take up only if the
   household misses them. S.
@@ -786,8 +788,7 @@ features run it.
   across routers, e.g. with a shared bounded path-id type. S.
 - **Idle reset ignores non-`aria-modal` forms** *(F33, #69)*: Utils' `CreateRecipeKindModal` and
   `CreateUserModal` and Pantry's `ScanModal` lack `aria-modal`, so the 5-minute week reset can fire while one is open (it changes only
-  the planner's week). Add `aria-modal` to them when next touched. The Groceries tab's
-  "Nothing to buy for this week." copy does not say which week was generated. S.
+  the planner's week). Add `aria-modal` to them when next touched. S.
 - **Bought ingredient lines that count nowhere** *(F14 plan DD-7)*: restock does not check that
   the chosen Product is linked to the line's ingredient, and "Check off only", an unlinked
   Product or a container unit that does not convert leave the purchase uncounted, so
@@ -1668,10 +1669,83 @@ deterministic rule stays the fallback.
 
 ---
 
+## F55 — Grocery list follows the plan · Phase 3 · Effort M · (added 2026-12-30)
+
+**Goal.** Generating the grocery list also takes off what is no longer needed ([Feature
+list](#feature-list-intake-record)). Today it only adds: when a meal is cleared or swapped (F36, #88)
+or a recipe line is lowered or removed (F38, #89), what they put on the list stays there, also after
+the next generate, until someone deletes it by hand. What the user typed, and what is checked off, is
+never touched (owner, 2026-12-29).
+
+**Rank rationale.** First of the Phase 3 features. The phase promises a correct list, and this is the
+one item that repairs a wrong one; since F36 and F38, clearing a meal and editing a recipe take a few
+taps, so it will come up more. It goes before F41, which adds to the same result and would otherwise be
+reworked. F37 and F39 only edit recipes and wait for nothing here. F16 never waits on it.
+
+**Dependencies.** None open: the engine (F12, #49), the tab (F13, #56), clearing (F36, #88) and the
+line editor (F38, #89) have shipped.
+
+**Sizing.** 5/14 (surfaces 1 — API and UI: `backend/services/grocery_generation.py`,
+`backend/routers/grocery_items.py`, `backend/models/grocery_list_item.py`,
+`frontend/components/Groceries/_Groceries.tsx`, `frontend/types/MealPlanTypes.ts`, unknowns 0, data 2 —
+deletes stored list lines, gates 0, test-infra 0, coupling 2 — changes the F12 contract, capabilities 0)
+→ **M**; split check pass. Scored 2026-12-30 at `e668bfa`.
+
+**Assumed starting state** = **Baseline** plus the F12–F14, F36 and F38 contracts. Verify:
+- `grep -n 'kind: Literal' backend/services/grocery_generation.py` hits `"create", "raise", "reset"`:
+  no write lowers or deletes a line.
+- `grep -n "source" backend/models/grocery_list_item.py` hits the only thing a line remembers about
+  where it came from, `generated` or `manual`: no week, meal or recipe.
+- `grep -n "Nothing to buy for this week" frontend/components/Groceries/_Groceries.tsx` hits.
+
+**Expected end state** (repo-checkable):
+- `POST /grocery_items/generate` lowers an unchecked `generated` line to what is still needed and
+  deletes it when nothing is. A second run changes nothing. No schema change.
+- A line that another planned week still needs stays, whichever week is on screen.
+- A `manual` line and a checked line are never changed or deleted by this, nor is the pantry; a line
+  checked off or edited while a generate runs survives it.
+- A line whose need cannot be worked out stays: an amount of its ingredient that does not convert, or a
+  Product no longer linked to an ingredient.
+- The result names every line lowered or taken off, and the Groceries tab shows them until dismissed,
+  including those its store filter hides.
+- "Nothing to buy for this week." never stands above lines still to buy, and the message says which week
+  it is about. All suites green.
+
+**Test-suite deltas.** Pytest for a cleared meal, a swapped one, a lowered and a removed recipe line, two
+recipes sharing an ingredient, another week's need, whole containers, several lines for one ingredient,
+an amount that does not convert, manual and checked lines, a check-off during a run, and a second run;
+Vitest for the notice and the message.
+
+**Open risks / decisions.** Facts first: one line serves every recipe and week that needs the ingredient,
+so a line can only be compared with a new sum. A quantity edit or a manual re-add makes a `generated`
+line `manual` for good; a `manual` line that was checked off and then reset by a generate is `generated`
+from then on. Held for the owner, with the recommended answer:
+(a) When: at the next generate (recommended; clearing a meal says nothing about groceries today and can
+still be undone), or at once when the plan changes.
+(b) Lower an amount too, or only take off lines nothing needs (recommended: lower too).
+(c) Other weeks: keep what any planned meal from this week on needs (recommended: no schema change, and it
+errs towards keeping), or remember which weeks were generated, which needs a new table. Looking only at the
+week on screen would delete another week's groceries.
+(d) Take lines off at once and name them (recommended: a generate brings back what the plan needs again),
+or list them first and ask.
+(e) A line whose amount the user edited and that nothing needs any more: leave it and say so
+(recommended), or leave it silently.
+For the plan: (f) the loader reads only the week's ingredients and their Products, so it must also load
+those of every `generated` line. (g) The need minus pantry stock and `manual` lines is what `generated`
+lines must cover; with several of them for one ingredient (two Products, or a Product and the ingredient),
+choose which goes first. A Product line counts whole containers, so lower it only by whole ones. (h) The
+delete must be conditional (`checked = 0` and still `generated`), because deleting a line cascades its
+`pantryrestock` record and with it the Undo of a check-off. (i) Deleted lines need their names in the
+result, since the tab can no longer look them up. (j) `sufficient` is true whenever a run writes nothing,
+so it says nothing about lines already on the list; stores only sort and filter and play no part.
+
+---
+
 ## Dependencies & couplings (remaining work)
 
 ```
 Planner:        F35                                  (independent; Phase 6 per-user split)
+Groceries:      F55                                  (Phase 3; same generate result as F41, so one at a time)
 Recipes:        F37 ··► F41                          (Phase 3 substitutes, then the grocery suggestions)
                 F39                                  (Phase 3 step editor; same modal as F37)
 Day notes:      F15                                  (independent; Phase 6, runnable anytime)
@@ -1691,8 +1765,8 @@ Recipe polish:  F52                                  (Phase 6 unit plurals; inde
 ```
 
 - **Hard chains:** F16 → {F17, F42}.
-- **Soft preferences:** F15, F21, F22, F35, F37, F39, F48, F51, F52 and F53 are free-floating and can
-  run while F16 waits on `homelab`. F16 is ★FOCUS (owner, 2026-12-27); no ingestion, recipe, grocery or
+- **Soft preferences:** F15, F21, F22, F35, F37, F39, F48, F51, F52, F53 and F55 are free-floating and
+  can run while F16 waits on `homelab`. F16 is ★FOCUS (owner, 2026-12-27); no ingestion, recipe, grocery or
   planner feature gates it. F41 prefers F37 first (recipes need substitutes). F26–F28 prefer F25
   first, for its Claude client.
 - **Couplings to honor (mobile UI):** Pantry and Utilities rows keep edit and delete in
@@ -1741,7 +1815,8 @@ Recipe polish:  F52                                  (Phase 6 unit plurals; inde
 - **Couplings to honor (grocery):** every grocery feature keeps the rules in Baseline *Interfaces*
   (and, while they remain, the F12–F14 contracts): one line per Product/Ingredient; generation
   writes only `generated` lines and never an unchecked `manual` one; only a PUT whose `checked`
-  changes restocks or reverses. Sort and filter come from `product.store_id`/`storeOrder`. The
+  changes restocks or reverses. F55 and F41 both extend `plan_generation`, the generate result and the
+  Groceries tab's notices: never in parallel, and F55 first by order. Sort and filter come from `product.store_id`/`storeOrder`. The
   tab's delete and qty edit (F34, #82) never send `checked`, and share the tab-wide row lock.
 - **Couplings to honor (API clients):** every new client (e.g. F15's `DailyNoteAPI`) keeps
   invariant 10.
