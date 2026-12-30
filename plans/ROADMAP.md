@@ -73,13 +73,13 @@ phones reach it through a household VPN, with no public exposure.
 
 ## Current state
 
-*As of 2026-12-28.*
+*As of 2026-12-30.*
 
 | # | Capability | State | Delivered by |
 |---|---|---|---|
-| 1 | Recipes linked to store products | partial — products link to ingredients, and a pasted recipe is read, reviewed and saved in the app; that round trip is not yet proven on a real phone, there is no AI-backed reading, and a saved recipe's ingredients and steps can't be edited | Phases 1, 3, 5 |
+| 1 | Recipes linked to store products | partial — products link to ingredients, and a pasted recipe is read, reviewed and saved in the app; that round trip is not yet proven on a real phone, there is no AI-backed reading, and a saved recipe's steps can't be edited | Phases 1, 3, 5 |
 | 2 | Weekly meal plan | partial — the planner works in a browser, with a layout for phones and the kiosk's screen size; no kiosk deployment or cook mode | Phase 4 |
-| 3 | Grocery list from the week | partial — generating, store order, check-off and pantry restock work in the app and its tests; not yet shown on a real week's shopping, and not reachable from the store | Phases 3, 4 |
+| 3 | Grocery list from the week | partial — generating, store order, check-off and pantry restock work in the app and its tests; a list already made keeps what a changed plan no longer needs, it is not yet shown on a real week's shopping, and it is not reachable from the store | Phases 3, 4 |
 | 4 | Pantry by barcode scan | partial — scan flow, rooms and archive-at-zero ship and work from a phone on the household LAN over HTTPS against the dev box; the household-server deployment is built and rehearsed but not live; no VPN or PWA yet | Phase 4 |
 
 ## Principles & constraints
