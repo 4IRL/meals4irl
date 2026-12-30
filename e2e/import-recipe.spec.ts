@@ -7,6 +7,7 @@ import { checkSurface, plannerCells } from './support/surfaces'
 // lands in the throwaway database, under a title and a new ingredient no other project uses.
 const recipeText = (spice: string) => `
 Serves 4
+Video: https://youtu.be/example?si=shared&t=30
 
 Ingredients
 Dough
@@ -65,6 +66,9 @@ test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
   // The step's tablespoons become an amount in the line's teaspoons.
   await review.getByRole('button', { name: /^Link “2 tbsp salt” to salt/ }).click()
   await review.getByLabel('Amount in this step (tsp)').fill('6')
+  // The shared link lost its tracking and nothing else. It is not opened here: no test leaves this machine.
+  await expect(review.getByRole('group', { name: 'Link to the video' }).getByRole('link'))
+    .toHaveAttribute('href', 'https://youtu.be/example?t=30')
   // Confirm what is left, one at a time: each press turns the button into "Confirmed".
   const confirm = review.getByRole('button', { name: /^(Confirm|Keep as words): /, pressed: false })
   while ((await confirm.count()) > 0) await confirm.first().click()
@@ -92,6 +96,8 @@ test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
     [{ ri_id: flour.id, qty: 60, unit: 'g' }, { ri_id: blend.id, qty: null }],
   ])
   expect(saved.notes).toContain('Ingredients for Dough: ')
+  expect(saved.notes).toContain('Video: https://youtu.be/example?t=30\n')
+  expect(saved.notes).not.toContain('si=')
 
   // Back in the meal panel, which now offers the recipe.
   const mealPanel = page.locator('#mealSelectionPanel')

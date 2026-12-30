@@ -8,6 +8,7 @@ import { foldedNotes, KIND_ANCHOR, ReviewState, TITLE_ANCHOR } from '@/lib/recip
 import type { Ingredient, RecipeKind } from '@/types/MealPlanTypes';
 
 import FlagNotice from './FlagNotice';
+import LinkNotice from './LinkNotice';
 import ReviewLineCard from './ReviewLineCard';
 import ReviewStepCard from './ReviewStepCard';
 import { cardClasses } from './reviewStyles';
@@ -96,6 +97,7 @@ const RecipeReview = ({
                         </div>
                     </div>
                 </div>
+                {review.links.map(link => <LinkNotice key={link.key} link={link} update={update} />)}
                 {flags.map(flag => <FlagNotice key={flag.key} flag={flag} review={review} update={update} />)}
             </section>
 
