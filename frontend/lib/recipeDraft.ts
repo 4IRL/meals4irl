@@ -14,7 +14,7 @@ import type {
     RecipeDraft
 } from '@/types/RecipeDraftTypes';
 import { massUnitsWithoutX } from '@/assets/constants';
-import { unitLabel } from '@/lib/format';
+import { formatQtyUnit, unitAfter } from '@/lib/format';
 
 // The state behind the draft review screen (F24) and its save mapping. The rules are
 // docs/recipe-format.md §5 and §6. Lines and steps are found by a `key` (their index in the
@@ -138,13 +138,13 @@ const roundAmount = (amount: number): number =>
 const amountText = (qty: number | null, unit: string | null): string => {
     if (qty === null) return '';
     if (!unit) return String(qty);
-    return unitLabel(unit) === 'x' ? `${qty}x` : `${qty} ${unit}`;
+    return formatQtyUnit(qty, unit);
 };
 
 export const measureText = ({ qty, qtyMax, unit }: Pick<DraftMeasure, 'qty' | 'qtyMax' | 'unit'>): string =>
     qtyMax === null || qty === null
         ? amountText(qty, unit)
-        : unit && unitLabel(unit) !== 'x' ? `${qty}–${qtyMax} ${unit}` : `${qty}–${qtyMax}x`;
+        : formatQtyUnit(`${qty}–${qtyMax}`, unit ?? 'ea');
 
 export const lineAmountText = (line: ReviewLine): string => {
     const qty = parseAmount(line.qty);
@@ -409,10 +409,10 @@ const refWords = (ref: ReviewRef, line: ReviewLine): string => {
     if (own === null || Number.isNaN(own)) {
         // No usable amount now: fall back to what the step said, and always keep the name.
         if (ref.whole) return lineName(line);
-        if (ref.source) return `${ref.source.qty}${unitLabel(ref.source.unit)} ${lineName(line)}`;
+        if (ref.source) return `${ref.source.qty}${unitAfter(ref.source.qty, ref.source.unit)} ${lineName(line)}`;
         return ref.written ?? lineName(line);
     }
-    return `${own}${unitLabel(unit)} ${lineName(line)}`;
+    return `${own}${unitAfter(own, unit)} ${lineName(line)}`;
 };
 
 const joinTexts = (content: ReviewSegment[]): ReviewSegment[] =>

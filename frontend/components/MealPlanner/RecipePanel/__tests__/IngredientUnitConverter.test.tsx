@@ -502,7 +502,7 @@ describe('IngredientUnitConverter — state isolation between instances', () => 
         // Sanity: instance B starts with "1 cup".
         const flourBefore = screen.getByTestId('ingredient-unit-1');
         const waterBefore = screen.getByTestId('ingredient-unit-2');
-        expect(flourBefore).toHaveTextContent('2 cup');
+        expect(flourBefore).toHaveTextContent('2 cups');
         expect(waterBefore).toHaveTextContent('1 cup');
 
         // Open instance A's dropdown and change its unit selection.

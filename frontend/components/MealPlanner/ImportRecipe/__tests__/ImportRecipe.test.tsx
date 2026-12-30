@@ -175,11 +175,11 @@ describe('reviewing and saving', () => {
             title: 'Flatbread', recipeIngredients: [FLOUR],
             instructions: [draftStep([{ line: 0, qty: 60, unit: 'g' }])],
         }));
-        expect(screen.getByText(/1.5 cup is not saved; the recipe can still convert to it/)).toBeInTheDocument();
+        expect(screen.getByText(/1.5 cups is not saved; the recipe can still convert to it/)).toBeInTheDocument();
         await chooseKind(user);
-        await user.click(screen.getByRole('radio', { name: '1.5 cup' }));
+        await user.click(screen.getByRole('radio', { name: '1.5 cups' }));
         expect(screen.getByLabelText('Amount in this step (cup)')).toHaveValue('0.5');
-        await user.click(screen.getByRole('button', { name: 'Confirm: 0.5 cup flour, AP in step 1' }));
+        await user.click(screen.getByRole('button', { name: 'Confirm: 0.5 cups flour, AP in step 1' }));
         await user.click(saveButton());
         await waitFor(() => expect(createRecipe).toHaveBeenCalled());
         expect(createRecipe.mock.calls[0][0]).toMatchObject({

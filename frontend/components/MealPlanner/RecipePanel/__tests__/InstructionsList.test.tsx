@@ -49,9 +49,9 @@ describe('InstructionsList', () => {
         // IngredientUnitConverter renders a `data-testid="ingredient-unit-<id>"`
         // node showing the resolved junction row's qty + unit.
         const converter = screen.getByTestId('ingredient-unit-11');
-        expect(converter).toHaveTextContent('2 cup');
+        expect(converter).toHaveTextContent('2 cups');
         // The step reads as one sentence, with the ingredient's name.
-        expect(screen.getByRole('listitem').textContent).toBe('Add 2 cup flour to the bowl.');
+        expect(screen.getByRole('listitem').textContent).toBe('Add 2 cups flour to the bowl.');
     });
 
     it('renders a ref segment with qty/unit overrides using the override values', () => {
@@ -64,7 +64,7 @@ describe('InstructionsList', () => {
                 { id: 11, order: 1, ingredient_id: 1, qty: 8, unit: 'cup', ingredient: { id: 1, name: 'flour', qualifiers: ['all-purpose'], density: 120, massUnit: 'g', volumeUnit: 'cup' } },
             ],
             instructions: [
-                // The ref's qty 2 / unit tbsp must shadow the junction default (8 cup).
+                // The ref's qty 2 / unit tbsp must shadow the junction default (8 cups).
                 { order: 1, content: [{ t: 'ref', ri_id: 11, qty: 2, unit: 'tbsp' }] },
             ],
         };
@@ -73,7 +73,7 @@ describe('InstructionsList', () => {
 
         const converter = screen.getByTestId('ingredient-unit-11');
         expect(converter).toHaveTextContent('2 tbsp');
-        expect(converter).not.toHaveTextContent('8 cup');
+        expect(converter).not.toHaveTextContent('8 cups');
     });
 
     it('renders two refs to one line with their own amounts and distinct keys', () => {
@@ -106,7 +106,7 @@ describe('InstructionsList', () => {
 
             const converters = screen.getAllByTestId('ingredient-unit-11');
             expect(converters).toHaveLength(2);
-            expect(converters[0]).toHaveTextContent('2 cup');
+            expect(converters[0]).toHaveTextContent('2 cups');
             expect(converters[1]).toHaveTextContent('1 cup');
 
             const keyWarnings = consoleError.mock.calls.filter(call => call.some(argument => String(argument).includes('same key')));

@@ -230,7 +230,7 @@ token is a plain count: `unit` `ea`, `unitRaw` `None`.
 | `x`, `ea`, `each` | `ea` |
 
 - Two-word units (`fl oz`) are tried before one-word ones. Every `backend/enums.py` value is itself an alias, so the
-  canonical renderer's own output (`1lbm chicken`, `8ozm mushrooms`) re-parses.
+  canonical renderer's own output (`1lbm chicken`, `8ozm mushrooms`, `2cups milk`) re-parses.
 - **Bare `oz`** (not preceded by `fl`/`fl.`/`fluid`) is read as weight `ozm` and flagged `AMBIGUOUS_UNIT`, in the primary
   or the `alt` measure; `fl oz` is always fluid.
 - **`ea` is stored, `x` is shown:** a count is stored as `ea`; the frontend displays it as `x` (`frontend/lib/format.ts`).

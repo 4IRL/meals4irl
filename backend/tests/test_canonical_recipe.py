@@ -1,12 +1,14 @@
 import pytest
 from sqlmodel import Session
 
+from enums import massUnitsEnum, unit_value, volumeUnitsEnum
 from models.ingredient import Ingredient
 from models.recipe import Recipe
 from models.recipe_ingredient import RecipeIngredientLink
 from models.recipe_instruction import RecipeInstruction
 from models.recipe_kind import RecipeKind
 from services.canonical_recipe import render_canonical
+from services.recipe_draft import parse_recipe_draft
 
 
 def _seed_recipe_kind(session: Session) -> RecipeKind:
@@ -132,7 +134,7 @@ def test_ingredient_line_with_qty_but_no_unit_keeps_single_space(session: Sessio
     assert "2  eggs" not in section
 
 
-def _render_single_ingredient_section(session: Session, unit: str | None) -> str:
+def _render_single_ingredient_section(session: Session, unit: str | None, qty: float = 2) -> str:
     kind = _seed_recipe_kind(session)
     recipe = Recipe(title="Omelette", recipe_kind_id=kind.id)
     session.add(recipe)
@@ -145,7 +147,7 @@ def _render_single_ingredient_section(session: Session, unit: str | None) -> str
     session.refresh(egg)
 
     link = RecipeIngredientLink(
-        recipe_id=recipe.id, ingredient_id=egg.id, order=0, qty=2, unit=unit
+        recipe_id=recipe.id, ingredient_id=egg.id, order=0, qty=qty, unit=unit
     )
     session.add(link)
     session.commit()
@@ -165,6 +167,41 @@ def test_ingredient_line_each_unit_renders_as_x(session: Session) -> None:
 def test_ingredient_line_x_unit_is_unchanged(session: Session) -> None:
     section = _render_single_ingredient_section(session, "x")
     assert "2x egg" in section
+
+
+@pytest.mark.parametrize(
+    ("qty", "unit", "expected"),
+    [
+        (1, "cup", "1cup egg"),
+        (2, "cup", "2cups egg"),
+        (0.5, "cup", "0.5cups egg"),
+        (1.5, "cup", "1.5cups egg"),
+        *((2, unit.value, f"2{unit.value} egg") for unit in [*massUnitsEnum, *volumeUnitsEnum] if unit.value != "cup"),
+    ],
+)
+def test_unit_words_are_plural_unless_the_amount_is_one(
+    session: Session, qty: float, unit: str, expected: str
+) -> None:
+    # F52; the draft parser reads `cups` back as `cup`, so the text still round-trips.
+    assert _render_single_ingredient_section(session, unit, qty).endswith(f"\n{expected}\n\n")
+    line = parse_recipe_draft(f"Ingredients\n{expected}").recipeIngredients[0]
+    assert (line.qty, unit_value(line.unit), line.name) == (qty, unit, "egg")
+
+
+def test_a_step_ref_has_the_unit_word_of_its_own_amount(session: Session) -> None:
+    kind = _seed_recipe_kind(session)
+    recipe = Recipe(title="Cup recipe", recipe_kind_id=kind.id)
+    session.add(recipe)
+    session.commit()
+    session.refresh(recipe)
+    flour, link = _seed_flour_with_link(session, recipe)
+    link.qty, link.unit = 3, "cup"
+    steps = [
+        RecipeInstruction(recipe_id=recipe.id, order=0, content=[{"t": "ref", "ri_id": link.id}]),
+        RecipeInstruction(recipe_id=recipe.id, order=1, content=[{"t": "ref", "ri_id": link.id, "qty": 1, "unit": "cup"}]),
+    ]
+    text = render_canonical(recipe, [(link, flour)], steps)
+    assert text.endswith("Instructions\n\n3cups flour, whole wheat\n1cup flour, whole wheat\n")
 
 
 def test_format_qty_non_integer_keeps_decimal(session: Session) -> None:

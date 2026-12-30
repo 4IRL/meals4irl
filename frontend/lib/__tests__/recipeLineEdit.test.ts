@@ -109,7 +109,7 @@ describe('carrying edits over to lines changed elsewhere', () => {
     it('takes what others did to lines not edited here and keeps the edits', () => {
         const edit = withButter(editLine(startLineEdit(LINES), 1, { qty: '5' }));
         const merged = mergeLatest(edit, LATEST);
-        expect(texts(merged)).toEqual(['1 g egg', '9 cup flour', '5x salt', '3 tbsp oil', '1 g butter']);
+        expect(texts(merged)).toEqual(['1 g egg', '9 cups flour', '5x salt', '3 tbsp oil', '1 g butter']);
         expect(merged.lines.map(({ notice }) => notice)).toEqual([null, null, null, null, null]);
         expect(merged.base).toBe(LATEST);
         expect(new Set(merged.lines.map(({ key }) => key)).size).toBe(5);
@@ -122,7 +122,7 @@ describe('carrying edits over to lines changed elsewhere', () => {
 
     it('explains a line changed on both sides, and a second save then replaces theirs', () => {
         const merged = mergeLatest(editLine(startLineEdit(LINES), 0, { qty: '7' }), LATEST);
-        expect(merged.lines[1].notice).toContain('Stored now: “9 cup flour”');
+        expect(merged.lines[1].notice).toContain('Stored now: “9 cups flour”');
         const save = toLineSave(merged);
         expect(save?.recipeIngredients[1]).toMatchObject({ id: 11, qty: 7 });
         expect(save?.recipeIngredientsBase[1]).toMatchObject({ id: 11, qty: 9 });
@@ -270,7 +270,7 @@ it('names the steps that use a line, with their own amounts', () => {
         ] },
     ];
     expect(stepsUsing(steps, LINES, 11)).toEqual([
-        { number: 2, words: 'Mix flour with salt until it comes toget…', amounts: ['0.5 cup'] },
+        { number: 2, words: 'Mix flour with salt until it comes toget…', amounts: ['0.5 cups'] },
     ]);
     expect(stepsUsing(steps, LINES, 12)[0].amounts).toEqual([]);
     expect(stepsUsing(steps, LINES, 13)).toEqual([]);

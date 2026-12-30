@@ -72,7 +72,7 @@ describe('RecipePanel units', () => {
         stubConvert();
         render(<RecipePanel {...props} recipe={DOUGH} />);
         expect(linesOf()).toEqual([
-            '6 tbsp flour', '2 tbsp salt', '0.5 cup flour',
+            '6 tbsp flour', '2 tbsp salt', '0.5 cups flour',
             'Whisk 6 tbsp flour, 2 tbsp salt, few turns of pepper', 'Dust with 1 tbsp flour.',
         ]);
 
@@ -108,7 +108,7 @@ describe('RecipePanel units', () => {
         await pick(screen.getAllByRole('listitem')[0], 11, 'flour', 'tsp');
 
         expect(await screen.findByText('Conversion failed')).toBeInTheDocument();
-        expect(linesOf()[2]).toBe('0.5 cup flour');
+        expect(linesOf()[2]).toBe('0.5 cups flour');
         expect(linesOf()[4]).toBe('Dust with 1 tbsp flour.');
     });
 });

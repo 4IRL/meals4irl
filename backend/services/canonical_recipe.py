@@ -12,7 +12,7 @@ handler or seed-snapshot test) are responsible for issuing the queries.
 
 from pydantic import TypeAdapter
 
-from enums import countUnitsEnum
+from enums import countUnitsEnum, volumeUnitsEnum
 from models.ingredient import Ingredient
 from models.recipe import Recipe
 from models.recipe_ingredient import RecipeIngredientLink
@@ -23,6 +23,10 @@ from models.recipe_instruction_segments import (
     TextSegment,
 )
 
+
+# The units that are whole words; the rest are abbreviations, which never change.
+# `frontend/lib/format.ts` holds the same rule.
+_PLURAL_UNITS = {volumeUnitsEnum.CUP.value: "cups"}
 
 _SEGMENT_ADAPTER: TypeAdapter[InstructionSegment] = TypeAdapter(InstructionSegment)
 
@@ -133,6 +137,9 @@ def _format_ingredient_line(
     qty_str = _format_qty(qty)
     # F31 DD-5: `ea` is stored but never displayed; a count line reads "2x egg".
     unit_str = "x" if unit == countUnitsEnum.EACH.value else (unit or "")
+    # F52: plural for every quantity but exactly 1; the stored unit stays singular.
+    if qty != 1:
+        unit_str = _PLURAL_UNITS.get(unit_str, unit_str)
     return f"{qty_str}{unit_str} {name}{suffix}"
 
 

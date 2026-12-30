@@ -164,7 +164,7 @@ describe('Groceries tab: list, store pills, filter chips, states', () => {
         renderGroceries();
 
         expect(within(await rowFor('Milk')).getByText('2x')).toBeInTheDocument();
-        expect(within(await rowFor('flour')).getByText('2 cup')).toBeInTheDocument();
+        expect(within(await rowFor('flour')).getByText('2 cups')).toBeInTheDocument();
         const eggRow = (await listRows()).find(row => within(row).queryByText('egg'));
         if (!eggRow) throw new Error('No row for egg');
         expect(within(eggRow).getByText('3x')).toBeInTheDocument();
@@ -1799,7 +1799,7 @@ describe('Groceries tab: generate notices', () => {
             }
         });
 
-        expect(within(await notices()).getByText('flour: you set 2 cup, the plan needs 3.5 cup')).toBeInTheDocument();
+        expect(within(await notices()).getByText('flour: you set 2 cups, the plan needs 3.5 cups')).toBeInTheDocument();
     });
 
     it('says "Nothing to buy for this week." when the pantry covers the week', async () => {
@@ -1840,7 +1840,7 @@ describe('Groceries tab: generate notices', () => {
             }
         });
 
-        expect(within(await notices()).getByText('flour: you set 2 cup, the plan needs 3.5 cup')).toBeInTheDocument();
+        expect(within(await notices()).getByText('flour: you set 2 cups, the plan needs 3.5 cups')).toBeInTheDocument();
     });
 
     it('falls back to "Item #<id>" for a conflict that resolves nowhere', async () => {

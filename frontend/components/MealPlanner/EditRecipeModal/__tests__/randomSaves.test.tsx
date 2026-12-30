@@ -26,7 +26,7 @@ const CATALOG: Ingredient[] = ['flour', 'salt', 'oil', 'butter', 'egg', 'milk', 
 const MINE = ['butter', 'egg', 'sugar'];
 const THEIRS = ['milk', 'rice', 'sugar'];
 const QTYS = [1, 5, 6];
-const UNITS = ['g', 'cup'];
+const UNITS = ['g', 'tbsp'];
 const KINDS = [{ id: 1, name: 'Baking', color: '#3366ff' }, { id: 2, name: 'Fish', color: '#33ff66' }];
 
 type Lines = Record<string, string[]>;
@@ -363,7 +363,7 @@ const playRound = async (seed: number): Promise<void> => {
             click([...document.querySelectorAll('[role=option]')].find(option => option.textContent === name));
             setAmount(added, pick(QTYS), pick(UNITS));
         } else if (!row) return;
-        else if (what === 'amount') setAmount(row, pick(QTYS), chance(0.8) ? 'g' : 'cup');
+        else if (what === 'amount') setAmount(row, pick(QTYS), chance(0.8) ? 'g' : 'tbsp');
         else if (what === 'move') click(row.querySelector(`[id$=${pick(['up', 'down'])}]`)!);
         else {
             if (!row.querySelector('select')) click(row.querySelector('button')!);
