@@ -6,10 +6,11 @@ import IngredientPicker from '@/components/MealPlanner/RecipeLine/IngredientPick
 import { iconButtonClasses, primaryButtonClasses, secondaryButtonClasses } from '@/components/shared/buttonStyles';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { ingredientText } from '@/lib/recipeDraft';
-import { EditLine, editedLineName, isLineChanged, lineError, lineText, lineUnits, StepUse } from '@/lib/recipeLineEdit';
+import { EditLine, editedLineName, isLineChanged, lineError, LinePatch, lineText, lineUnits, ownLineError, StepUse } from '@/lib/recipeLineEdit';
 import type { Ingredient } from '@/types/MealPlanTypes';
 
 import { moveId, rowId } from './lineIds';
+import SubstituteFields from './SubstituteFields';
 
 type IngredientLineRowProps = {
     line: EditLine;
@@ -21,7 +22,7 @@ type IngredientLineRowProps = {
     uses: StepUse[];
     catalog: Ingredient[];
     onOpen: (open: boolean) => void;
-    onEdit: (patch: Partial<Pick<EditLine, 'ingredient' | 'qty' | 'unit' | 'modifiers'>>) => void;
+    onEdit: (patch: LinePatch) => void;
     onMove: (by: -1 | 1) => void;
     onRemove: () => void;
 };
@@ -141,7 +142,7 @@ const IngredientLineRow = ({
                             qty={line.qty}
                             unit={line.unit}
                             units={lineUnits(line)}
-                            error={line.ingredient ? error : null}
+                            error={line.ingredient ? ownLineError(line) : null}
                             qtyId={`${fieldId}-qty`}
                             onQtyChange={qty => onEdit({ qty })}
                             onUnitChange={unit => onEdit({ unit })}
@@ -157,6 +158,14 @@ const IngredientLineRow = ({
                             />
                         </div>
                     </div>
+                    {line.ingredient && (
+                        <SubstituteFields
+                            line={line}
+                            catalog={catalog}
+                            onChange={substitutes => onEdit({ substitutes })}
+                            onEnter={finish}
+                        />
+                    )}
                     {ownAmounts.length > 0 && (
                         <p className="text-sm text-gray-300">{`A new amount here does not reach the steps: ${ownAmounts.join(', ')}.`}</p>
                     )}

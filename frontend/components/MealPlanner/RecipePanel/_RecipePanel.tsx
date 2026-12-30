@@ -5,6 +5,7 @@ import RecipePanelHeader from "./RecipePanelHeader";
 import IngredientsList from "./IngredientsList";
 import InstructionsList from "./InstructionsList";
 import CanonicalView from "./CanonicalView";
+import { swapRecipe, type Swaps } from "./recipeSwap";
 import { useRecipeUnits } from "./useRecipeUnits";
 
 interface RecipePanelProps {
@@ -17,7 +18,17 @@ interface RecipePanelProps {
 
 const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit }: RecipePanelProps) => {
     const [showCanonical, setShowCanonical] = useState(false);
-    const units = useRecipeUnits(recipe);
+    // Gone when the panel closes (F37).
+    const [swaps, setSwaps] = useState<Swaps>(new Map());
+    const used = swapRecipe(recipe, swaps);
+    const units = useRecipeUnits(used);
+
+    const chooseSubstitute = (lineId: number, substituteId: number | null) => setSwaps(previous => {
+        const next = new Map(previous);
+        if (substituteId === null) next.delete(lineId);
+        else next.set(lineId, substituteId);
+        return next;
+    });
 
     return (
         <div id="recipePanel" className="fixed inset-x-0 bottom-0 h-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-t border-gray-700 rounded-t-xl">
@@ -36,17 +47,20 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
                 {showCanonical ? (
                     // Keyed on what a save can change, lines and steps included: CanonicalView
                     // fetches per recipeId only, so a same-id save must remount it to refetch.
-                    <CanonicalView key={JSON.stringify(recipe)} recipeId={recipe.id} />
+                    <>
+                        {used !== recipe && <p className="mb-4 text-gray-400">This is the recipe as saved, without your substitutes.</p>}
+                        <CanonicalView key={JSON.stringify(recipe)} recipeId={recipe.id} />
+                    </>
                 ) : (
                     <>
                         {/* Recipe notes */}
                         <p className="text-gray-300 mb-6">{recipe.notes}</p>
 
                         {/* Ingredients */}
-                        <IngredientsList recipe={recipe} units={units} />
+                        <IngredientsList recipe={recipe} used={used} onUse={chooseSubstitute} units={units} />
 
                         {/* Instructions */}
-                        <InstructionsList recipe={recipe} units={units} />
+                        <InstructionsList recipe={used} units={units} />
                     </>
                 )}
             </div>

@@ -82,6 +82,13 @@ export interface IngredientConversionResult {
 // defaults; `id` is the surrogate PK assigned by the backend on insert.
 // Ex. 3 g ginger, minced
 // Ex. 2 cups flour, all-purpose, sifted
+// Something that can stand in for one line's ingredient, with its own amount. In no order.
+export interface RecipeSubstitute {
+  ingredient: Ingredient;
+  qty?: number | null;
+  unit?: string | null;
+}
+
 export interface RecipeIngredient {
   id: number;
   order: number;
@@ -90,6 +97,7 @@ export interface RecipeIngredient {
   modifiers?: string;
   ingredient_id: number;
   ingredient: Ingredient;
+  substitutes?: RecipeSubstitute[];
 }
 
 // Instruction segments — discriminated union matching the backend's
@@ -188,6 +196,13 @@ export interface RecipeAsRead {
   recipeIngredients: RecipeLineBase[];
 }
 
+// Wire mirror of backend `RecipeIngredientSubstituteNestedCreate`.
+export interface RecipeLineSubstitute {
+  substitute_id: number;
+  qty: number | null;
+  unit: string | null;
+}
+
 // Wire mirror of backend `RecipeLineBase`: a line as GET /recipe/{id} gave it.
 export interface RecipeLineBase {
   id: number;
@@ -195,11 +210,13 @@ export interface RecipeLineBase {
   qty: number | null;
   unit: string | null;
   modifiers: string | null;
+  // Left out when there are none.
+  substitutes?: RecipeLineSubstitute[];
 }
 
 // Wire mirror of backend `RecipeLineUpdate`. No `id`: a line to add. An ingredient the catalog
 // lacks travels as `newIngredient` and is created in the same transaction as the line.
-export type RecipeLineUpdate = { id?: number; qty: number | null; unit: string | null; modifiers: string | null }
+export type RecipeLineUpdate = Omit<RecipeLineBase, 'id' | 'ingredient_id'> & { id?: number }
   & ({ ingredient_id: number } | { newIngredient: { name: string; qualifiers: string[] } });
 
 interface MealPlanBase {

@@ -6,7 +6,7 @@ import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import EditRecipeModal from '@/components/MealPlanner/EditRecipeModal/_EditRecipeModal';
 import { FakeRecipeServer } from '@/test-utils/fakeRecipeServer';
-import type { Ingredient, Recipe, RecipeIngredient, RecipeUpdate } from '@/types/MealPlanTypes';
+import type { Ingredient, Recipe, RecipeIngredient, RecipeLineBase, RecipeUpdate } from '@/types/MealPlanTypes';
 
 // The edit modal under random edits, saves, lost answers, failed reads and another device's changes.
 // Whenever it closes or says something, what it did and said is compared with what is stored.
@@ -37,8 +37,17 @@ const linesOf = (list: { name: string; amount: string }[]): Lines => {
     for (const { name, amount } of list) lines[name] = [...(lines[name] ?? []), amount].sort();
     return lines;
 };
+// What a line's substitutes are picked from; a line never gets its own ingredient.
+const STAND_INS = ['oil', 'rice', 'egg'];
+// A line's amount and its substitutes, which are saved, compared and kept together: "5 g/egg 1 cup".
+const amountOf = (qty: unknown, unit: unknown, substitutes: string[] = []): string =>
+    [`${qty} ${unit}`, ...[...substitutes].sort()].join('/');
+const substitutesOf = ({ substitutes }: Pick<RecipeLineBase, 'substitutes'>): string[] =>
+    (substitutes ?? []).map(({ substitute_id, qty, unit }) => `${CATALOG[substitute_id - 1].name} ${qty} ${unit}`);
 const stateOf = (recipe: Recipe): Shown => {
-    const list = (recipe.recipeIngredients ?? []).map(({ qty, unit, ingredient }) => ({ name: ingredient.name, amount: `${qty} ${unit}` }));
+    const list = (recipe.recipeIngredients ?? []).map(({ qty, unit, ingredient, substitutes = [] }) => ({
+        name: ingredient.name, amount: amountOf(qty, unit, substitutes.map(({ ingredient, qty, unit }) => `${ingredient.name} ${qty} ${unit}`))
+    }));
     return { title: recipe.title, kind: recipe.recipe_kind_id, lines: linesOf(list), order: list.map(({ name }) => name) };
 };
 // The order the first has the lines in that both have; an ingredient that is there twice says nothing.
@@ -102,7 +111,7 @@ const playRound = async (seed: number): Promise<void> => {
         puts += 1;
         lastPutStored = false;
         const list = body.recipeIngredients?.map(line => ({
-            name: CATALOG[('ingredient_id' in line ? line.ingredient_id : 0) - 1].name, amount: `${line.qty} ${line.unit}`
+            name: CATALOG[('ingredient_id' in line ? line.ingredient_id : 0) - 1].name, amount: amountOf(line.qty, line.unit, substitutesOf(line))
         }));
         const sent: Shown = {
             title: body.title ?? read.title,
@@ -152,10 +161,20 @@ const playRound = async (seed: number): Promise<void> => {
     });
     const rows = () => [...dialog().querySelectorAll('li')].filter(row => row.querySelector('[id^=recipe-line-]'));
     const rowName = (row: Element) => /[a-z]+$/.exec(row.querySelector('button span.block')?.textContent ?? '')![0];
+    const openRow = (row: Element) => { if (!row.querySelector('select')) fireEvent.click(row.querySelector('button')!); };
+    // Opened to be read, as they are hidden.
+    const substitutesIn = (row: Element): string[] => {
+        openRow(row);
+        const toggle = button(/^Substitutes/, row)!;
+        if (toggle.textContent === 'Substitutes') return [];
+        if (toggle.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+        return [...row.querySelectorAll('[aria-label^="Substitute "]')].map(group =>
+            `${group.getAttribute('aria-label')!.split(' ')[1]} ${group.querySelector('input')!.value} ${group.querySelector('select')!.value}`);
+    };
     const screen = (): Shown => {
         const list = rows().map(row => {
             const [, qty, unit, name] = /^(\d+) (\w+) (\w+)$/.exec(row.querySelector('button span.block')?.textContent ?? '')!;
-            return { name, amount: `${qty} ${unit}` };
+            return { name, amount: amountOf(qty, unit, substitutesIn(row)) };
         });
         return {
             title: dialog().querySelector<HTMLInputElement>('#title')!.value,
@@ -170,12 +189,33 @@ const playRound = async (seed: number): Promise<void> => {
     };
     const click = (element: Element | undefined) => { check(element !== undefined, 'a button is missing'); fireEvent.click(element!); };
     const setAmount = (row: Element, qty: number, unit: string) => {
-        if (!row.querySelector('select')) click(row.querySelector('button')!);
+        openRow(row);
         const field = (label: string) => document.getElementById([...row.querySelectorAll('label')]
             .find(element => element.textContent === label)!.htmlFor)!;
         fireEvent.change(field('Amount'), { target: { value: String(qty) } });
         fireEvent.change(field('Unit'), { target: { value: unit } });
     };
+    const pickOption = (input: Element, name: string) => {
+        fireEvent.change(input, { target: { value: name } });
+        click([...document.querySelectorAll('[role=option]')].find(option => option.textContent === name));
+    };
+    // "egg 5 g"; one that is there already is taken off first.
+    const setSubstitutes = (row: Element, wanted: string[]) => {
+        openRow(row);
+        const toggle = button(/^Substitutes/, row)!;
+        if (toggle.getAttribute('aria-expanded') === 'false') click(toggle);
+        for (let old = button(/^Remove the substitute/, row); old; old = button(/^Remove the substitute/, row)) click(old);
+        for (const substitute of wanted) {
+            const [name, qty, unit] = substitute.split(' ');
+            click(button('Add substitute', row));
+            pickOption(row.querySelector('input[role=combobox]')!, name);
+            const group = row.querySelector(`[aria-label="Substitute ${name}"]`)!;
+            fireEvent.change(group.querySelector('input')!, { target: { value: qty } });
+            fireEvent.change(group.querySelector('select')!, { target: { value: unit } });
+        }
+    };
+    const pickSubstitutes = (name: string): string[] =>
+        STAND_INS.filter(other => other !== name && chance(0.4)).map(other => `${other} ${pick(QTYS)} ${pick(UNITS)}`);
     // Changed here, in this device's eyes: on screen now, or in a save it does not know the fate of.
     const touched = (what: (state: Shown) => unknown, now: Shown) =>
         what(now) !== what(read) || lost.some(save => what(save.sent) !== what(save.read));
@@ -295,11 +335,13 @@ const playRound = async (seed: number): Promise<void> => {
     const otherDevice = async () => {
         const recipe = await server.read();
         const before = stateOf(recipe);
-        const base = (recipe.recipeIngredients ?? []).map(({ id, ingredient_id, qty, unit, modifiers }: RecipeIngredient) =>
-            ({ id, ingredient_id, qty: qty ?? null, unit: unit ?? null, modifiers: modifiers ?? null }));
+        const base = (recipe.recipeIngredients ?? []).map(({ id, ingredient_id, qty, unit, modifiers, substitutes = [] }: RecipeIngredient): RecipeLineBase => ({
+            id, ingredient_id, qty: qty ?? null, unit: unit ?? null, modifiers: modifiers ?? null,
+            substitutes: substitutes.map(({ ingredient, qty, unit }) => ({ substitute_id: ingredient.id, qty: qty ?? null, unit: unit ?? null }))
+        }));
         const wanted: NonNullable<RecipeUpdate['recipeIngredients']> = base.map(line => ({ ...line }));
         const position = Math.floor(random() * wanted.length);
-        const what = pick(['change', 'change', 'remove', 'add', 'move', 'title', 'kind']);
+        const what = pick(['change', 'change', 'substitutes', 'remove', 'add', 'move', 'title', 'kind']);
         const nameAt = () => CATALOG[base[position].ingredient_id - 1].name;
         if (what === 'title') await server.put({ title: pick(['Bread', 'Loaf', 'Toast']) });
         else if (what === 'kind') await server.put({ recipe_kind_id: pick([1, 2]) });
@@ -314,6 +356,12 @@ const playRound = async (seed: number): Promise<void> => {
             // Their hands stay off sugar, which cannot be told apart by name.
             if (nameAt() === 'sugar') return;
             if (what === 'remove') wanted.splice(position, 1);
+            else if (what === 'substitutes') {
+                wanted[position].substitutes = pickSubstitutes(nameAt()).map(substitute => {
+                    const [name, qty, unit] = substitute.split(' ');
+                    return { substitute_id: CATALOG.findIndex(ingredient => ingredient.name === name) + 1, qty: Number(qty), unit };
+                });
+            }
             else wanted[position].qty = pick(QTYS);
             await server.put({ recipeIngredients: wanted, recipeIngredientsBase: base });
         }
@@ -325,7 +373,7 @@ const playRound = async (seed: number): Promise<void> => {
     };
 
     const edit = async (takeBack = false) => {
-        const what = pick(['amount', 'amount', 'amount', 'add', 'remove', 'move', 'title', 'kind']);
+        const what = pick(['amount', 'amount', 'amount', 'substitutes', 'substitutes', 'add', 'remove', 'move', 'title', 'kind']);
         const row = rows().length > 0 ? pick(rows()) : null;
         const save = lost.at(-1);
         if (save && takeBack && row && chance(0.4)) {
@@ -340,8 +388,10 @@ const playRound = async (seed: number): Promise<void> => {
             const changed = rows().filter(candidate => at(save.sent.lines, rowName(candidate)) !== at(save.read.lines, rowName(candidate)));
             const candidate = changed.length > 0 ? pick(changed) : null;
             if (candidate) {
-                const [qty, unit] = (save.read.lines?.[rowName(candidate)]?.[0] ?? `${pick(QTYS)} g`).split(' ');
+                const [amount, ...substitutes] = (save.read.lines?.[rowName(candidate)]?.[0] ?? `${pick(QTYS)} g`).split('/');
+                const [qty, unit] = amount.split(' ');
                 setAmount(candidate, Number(qty), unit);
+                setSubstitutes(candidate, substitutes);
             } else {
                 fireEvent.change(dialog().querySelector('#title')!, { target: { value: save.read.title } });
                 fireEvent.change(dialog().querySelector('#recipe_kind_id')!, { target: { value: save.read.kind } });
@@ -358,16 +408,16 @@ const playRound = async (seed: number): Promise<void> => {
             if (rows().some(candidate => rowName(candidate) === name)) return;
             click(button('Add ingredient'));
             const added = rows().at(-1)!;
-            const input = added.querySelector<HTMLInputElement>('input[role=combobox]')!;
-            fireEvent.change(input, { target: { value: name } });
-            click([...document.querySelectorAll('[role=option]')].find(option => option.textContent === name));
+            pickOption(added.querySelector('input[role=combobox]')!, name);
             setAmount(added, pick(QTYS), pick(UNITS));
+            if (chance(0.3)) setSubstitutes(added, pickSubstitutes(name));
         } else if (!row) return;
+        else if (what === 'substitutes') setSubstitutes(row, pickSubstitutes(rowName(row)));
         else if (what === 'amount') setAmount(row, pick(QTYS), chance(0.8) ? 'g' : 'cup');
         else if (what === 'move') click(row.querySelector(`[id$=${pick(['up', 'down'])}]`)!);
         else {
-            if (!row.querySelector('select')) click(row.querySelector('button')!);
-            click(button(/^Remove/, row));
+            openRow(row);
+            click(button(/^Remove (?!the substitute)/, row));
             const question = document.querySelector('[role=alertdialog]');
             if (question) click(button('Remove', question));
         }
