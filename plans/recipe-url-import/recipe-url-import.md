@@ -42,7 +42,7 @@ The server sits inside the home network, so an address must never make it talk t
 
 Held: the owner has not answered; the built default can be flipped in the place named.
 
-1. **Where the address goes (held; built: the same box as the text).** Flip: `isWebAddress` in `_ImportRecipe.tsx`.
+1. **Where the address goes (held; built: the same box as the text).** Flip: `frontend/lib/webAddress.ts`.
 2. **The route (held; built: its own, `POST /recipe/draft/url`).** The pasted-text request stays as it is.
 3. **A page with several recipes (held; built: read the first, and flag it with the others' names).** A new warning
    code, `SEVERAL_RECIPES`. The same recipe listed twice counts once, and the fuller one is read.

@@ -1,5 +1,5 @@
 import { Recipe, RecipeCreateWithNested, RecipeUpdate } from "@/types/MealPlanTypes";
-import type { RecipeDraft, RecipeDraftRequest } from "@/types/RecipeDraftTypes";
+import type { RecipeDraft, RecipeDraftRequest, RecipeUrlDraftRequest } from "@/types/RecipeDraftTypes";
 import { BaseAPI } from "./baseAPI";
 
 class RecipesAPI extends BaseAPI {
@@ -14,6 +14,15 @@ class RecipesAPI extends BaseAPI {
     async draftRecipe(rawText: string): Promise<RecipeDraft> {
         const body: RecipeDraftRequest = { rawText };
         return this.request<RecipeDraft>('/recipe/draft', {
+            method: 'POST',
+            body: JSON.stringify(body),
+        });
+    }
+
+    // Has the server read the recipe on a web page into a draft; nothing is saved.
+    async draftRecipeFromUrl(url: string): Promise<RecipeDraft> {
+        const body: RecipeUrlDraftRequest = { url };
+        return this.request<RecipeDraft>('/recipe/draft/url', {
             method: 'POST',
             body: JSON.stringify(body),
         });

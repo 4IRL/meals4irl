@@ -12,13 +12,14 @@ import type { Ingredient, Recipe } from '@/types/MealPlanTypes';
 import type { RecipeDraft } from '@/types/RecipeDraftTypes';
 
 vi.mock('@/api/recipesAPI', () => ({
-    recipesAPI: { draftRecipe: vi.fn(), getRecipes: vi.fn(), createRecipe: vi.fn() },
+    recipesAPI: { draftRecipe: vi.fn(), draftRecipeFromUrl: vi.fn(), getRecipes: vi.fn(), createRecipe: vi.fn() },
 }));
 vi.mock('@/api/ingredientsAPI', () => ({
     ingredientsAPI: { getIngredients: vi.fn(), createIngredient: vi.fn() },
 }));
 
 const draftRecipe = vi.mocked(recipesAPI.draftRecipe);
+const draftRecipeFromUrl = vi.mocked(recipesAPI.draftRecipeFromUrl);
 const getRecipes = vi.mocked(recipesAPI.getRecipes);
 const createRecipe = vi.mocked(recipesAPI.createRecipe);
 const getIngredients = vi.mocked(ingredientsAPI.getIngredients);
@@ -73,12 +74,70 @@ describe('recipe kind', () => {
     });
 });
 
+describe('a web address', () => {
+    const readAddress = async (address: string) => {
+        const user = userEvent.setup();
+        render(<ImportRecipe recipeKinds={KINDS} onClose={vi.fn()} onSaved={vi.fn()} />);
+        await user.type(screen.getByRole('textbox'), address);
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        return user;
+    };
+
+    it('has the server read the page, and is saved as the source', async () => {
+        draftRecipeFromUrl.mockResolvedValue(recipeDraft({
+            ...CLEAN,
+            sources: [{ kind: 'url', url: 'https://cook.example/pie', label: 'Mara' }],
+        }));
+        const user = await readAddress('cook.example/pie');
+        expect(await screen.findByRole('heading', { name: 'Review recipe' })).toBeInTheDocument();
+        expect(draftRecipeFromUrl).toHaveBeenCalledWith('https://cook.example/pie');
+        expect(draftRecipe).not.toHaveBeenCalled();
+        await chooseKind(user);
+        await user.click(saveButton());
+        await waitFor(() => expect(createRecipe.mock.calls[0][0].notes).toBe('Source: Mara, https://cook.example/pie'));
+    });
+
+    it('stays in the box with the server’s message when the page gives no recipe', async () => {
+        draftRecipeFromUrl.mockRejectedValue(new APIError('Paste the text instead.', 422));
+        const user = await readAddress('https://cook.example/pie');
+        expect(await screen.findByRole('alert')).toHaveTextContent('Paste the text instead.');
+        expect(screen.getByRole('textbox')).toHaveValue('https://cook.example/pie');
+        // The recipe's text takes its place.
+        draftRecipe.mockResolvedValue(CLEAN);
+        await user.clear(screen.getByRole('textbox'));
+        await user.type(screen.getByRole('textbox'), 'Pie text');
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        expect(await screen.findByRole('heading', { name: 'Review recipe' })).toBeInTheDocument();
+        expect(draftRecipe).toHaveBeenCalledWith('Pie text');
+    });
+
+    it('says what a page without steps lacks, and goes back to the address', async () => {
+        draftRecipeFromUrl.mockResolvedValue(recipeDraft({ title: 'Pie', recipeIngredients: [SALT] }));
+        const user = await readAddress('https://cook.example/pie');
+        expect(await screen.findByText(/recipe data has no ingredients or no steps/)).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Back to the address' }));
+        expect(screen.getByRole('alertdialog', { name: 'Go back to the address?' })).toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Go back' }));
+        expect(screen.getByRole('textbox')).toHaveValue('https://cook.example/pie');
+    });
+
+    it('shows HTML in a page’s text as plain characters', async () => {
+        draftRecipeFromUrl.mockResolvedValue(recipeDraft({
+            ...CLEAN,
+            warnings: [{ code: 'SEVERAL_RECIPES', message: 'Not read: <img src="x">.', path: null }],
+        }));
+        await readAddress('https://cook.example/pie');
+        expect(await screen.findByText('Not read: <img src="x">.')).toBeInTheDocument();
+        expect(document.querySelector('img')).toBeNull();
+    });
+});
+
 describe('pasting', () => {
     it('asks for text, and keeps it when reading fails', async () => {
         const user = userEvent.setup();
         render(<ImportRecipe recipeKinds={KINDS} onClose={vi.fn()} onSaved={vi.fn()} />);
         await user.click(screen.getByRole('button', { name: 'Read recipe' }));
-        expect(screen.getByRole('alert')).toHaveTextContent('Paste a recipe first.');
+        expect(screen.getByRole('alert')).toHaveTextContent('Paste a recipe or a web address first.');
         expect(draftRecipe).not.toHaveBeenCalled();
 
         draftRecipe.mockRejectedValue(new TypeError('Failed to fetch'));

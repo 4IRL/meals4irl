@@ -24,6 +24,7 @@ import {
     TITLE_ANCHOR,
     toRecipeCreate
 } from '@/lib/recipeDraft';
+import { webAddress } from '@/lib/webAddress';
 import type { Ingredient, Recipe, RecipeKind } from '@/types/MealPlanTypes';
 
 import RecipeReview from './RecipeReview';
@@ -62,7 +63,7 @@ const focusAnchor = (anchor: string) => {
     element?.focus({ preventScroll: true });
 };
 
-// Paste a recipe, review what was read, save it. Nothing is written before Save.
+// Paste a recipe or the address of its web page, review what was read, save it. Nothing is written before Save.
 const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
     const headingId = useId();
     const textId = useId();
@@ -84,6 +85,8 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
     }, [reviewing]);
 
     const open = review ? openItems(review) : [];
+    // The box does not change during the review, so this also says where the reviewed draft came from.
+    const address = webAddress(text);
 
     const update: UpdateReview = change => {
         setError(null);
@@ -101,7 +104,7 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
     const readText = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         if (!text.trim()) {
-            setError('Paste a recipe first.');
+            setError('Paste a recipe or a web address first.');
             return;
         }
         // Counted in characters as the backend does, not in UTF-16 units.
@@ -114,7 +117,8 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
         setError(null);
         setBusy(true);
         try {
-            const [draft, ingredients] = await Promise.all([recipesAPI.draftRecipe(text), ingredientsAPI.getIngredients()]);
+            const reading = address === null ? recipesAPI.draftRecipe(text) : recipesAPI.draftRecipeFromUrl(address);
+            const [draft, ingredients] = await Promise.all([reading, ingredientsAPI.getIngredients()]);
             setCatalog(ingredients);
             setTitleError(null);
             setReview(startReview(draft));
@@ -225,7 +229,7 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
             return { title: 'Remove step?', body: `Step ${index + 1} will not be in the recipe.`, confirm: 'Remove' };
         }
         if (pending?.kind === 'back') {
-            return { title: 'Go back to the text?', body: 'The changes made in this review will be lost.', confirm: 'Go back' };
+            return { title: `Go back to the ${address === null ? 'text' : 'address'}?`, body: 'The changes made in this review will be lost.', confirm: 'Go back' };
         }
         if (pending?.kind === 'close' && pending.unanswered) {
             const { title, reported } = pending.unanswered;
@@ -265,6 +269,7 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
                         <fieldset disabled={busy} className="mx-auto max-w-2xl min-w-0">
                             <RecipeReview
                                 review={review}
+                                fromPage={address !== null}
                                 recipeKinds={recipeKinds}
                                 catalog={catalog}
                                 update={update}
@@ -304,7 +309,8 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
             ) : (
                 <form noValidate onSubmit={readText} className="flex flex-1 min-h-0 flex-col gap-3 p-4 mx-auto w-full max-w-2xl">
                     <label htmlFor={textId} className={labelClasses}>
-                        Paste the recipe: its title, then the headings Ingredients and Instructions with one item per line.
+                        Paste the web address of a recipe. Or paste the recipe itself: its title, then the headings
+                        Ingredients and Instructions with one item per line.
                     </label>
                     <textarea
                         id={textId}
