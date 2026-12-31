@@ -1264,7 +1264,7 @@ class _CatalogIndex:
                 setAside=match.aside,
             )
             offered = _truncate_for_warning(", ".join([line.offer.name, *line.offer.qualifiers]))
-            reason = f"'{raw}' is not written as your Ingredient '{offered}'; confirm that one, or pick or create another."
+            reason = f"'{raw}' is not written as your Ingredient '{offered}'; pick that one or another, or create one."
         warnings.add(draftWarningCodeEnum.UNMATCHED_INGREDIENT, reason, path)
 
     def _describe_unmatched(self, line: DraftIngredientLine, written: _Written, raw: str) -> tuple[str, bool]:

@@ -245,7 +245,7 @@ def test_an_offer_says_what_was_set_aside_and_leaves_the_line_unmatched() -> Non
     }  # fmt: skip
     assert [warning.message for warning in draft.warnings] == [
         "'3 cups cooked rice, rinsed; keep warm' is not written as your Ingredient 'Rice'; "
-        "confirm that one, or pick or create another."
+        "pick that one or another, or create one."
     ]
 
 
