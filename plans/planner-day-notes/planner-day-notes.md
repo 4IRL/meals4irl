@@ -16,8 +16,10 @@ busy day prompts a simpler recipe. Tapping the cell opens a small editor.
 - **Another device's note is never replaced unseen.** If the date no longer holds `shown`, the PUT is a 409 and stores nothing.
 - **A save can be sent again.** If the date already holds `notes`, that is a success, so a repeat after a lost answer needs no
   check first.
-- **A lost save cannot arrive later.** `shown` alone would let one through after the user put the old text back. A save
+- **A lost save cannot arrive after a later one.** `shown` alone would let one through after the user put the old text back. A save
   therefore names the unanswered ones before it, and they are refused (`services/spent_saves.py`, as for recipes, F38).
+  This holds while the editor stays open. After "Discard", which says the save may or may not be stored, a very late one can
+  still land if the date holds the same old text again by then.
 
 **Frontend**
 
