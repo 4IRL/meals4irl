@@ -37,6 +37,12 @@ The server sits inside the home network, so an address must never make it talk t
 8. An address that is refused, unknown, closed or too slow gives one and the same message. The reason goes only to the
    server's log.
 9. Text from the page loses its tags and is only ever shown as text.
+10. One page cannot hold up the app, which is one process: at most 256 K characters of JSON-LD are parsed, the page is
+    scanned with fixed words only, and all reading of a page is paid for from one budget (`_Budget`). At most 2 pages are
+    read at once; the next one is told to try again.
+11. Another website cannot use the route through a browser at home: the body must be named `application/json`, which a
+    page elsewhere may not send without asking (CORS), and a request the browser marks as cross-site is refused.
+12. Whatever else goes wrong while reading ends in the plain message, never in a server error.
 
 ## Decisions
 
@@ -46,15 +52,18 @@ Held: the owner has not answered; the built default can be flipped in the place 
 2. **The route (held; built: its own, `POST /recipe/draft/url`).** The pasted-text request stays as it is.
 3. **A page with several recipes (held; built: read the first, and flag it with the others' names).** A new warning
    code, `SEVERAL_RECIPES`. The same recipe listed twice counts once, and the fuller one is read.
-   Flip: `find_recipe`.
+   Flip: `find_recipe`. A second code, `PAGE_PARTLY_READ`, names recipe text the draft has no place for.
 4. **The recorded source (held; built: the address the page was read from, after redirects).** The `url` in the page's
    data is not used: a page can name any address there. Flip: `UrlAdapter.extract`.
 5. **IPv4 only (held; built: yes).** A site with no IPv4 address cannot be read. Flip: `_public_addresses`.
 6. **A name with both public and private addresses (held; built: refused).** Flip: `_public_addresses`.
-7. **The limits (held; built: 10 s, 5 MB, 5 redirects).** Flip: the constants at the top of `page_fetch.py`.
+7. **The limits (held; built: 10 s, 5 MB, 5 redirects; 256 K of JSON-LD, 2 pages at once).** Flip: the constants at the
+   top of `page_fetch.py`, `json_ld.py` and `url.py`.
 8. **The name the app gives sites (held; built: `Mozilla/5.0 (compatible; Meals4IRL)`).** Honest, so a site can refuse
    it, and then the app says so and does not retry. Flip: `USER_AGENT`.
 9. **One message for every address that cannot be reached (held; built: yes).**
+
+**A slow read** can be left with Close or Escape; the server still finishes it, within its 10 seconds.
 
 **Left as is.** The home's own public IPv4 address is not known to the app, so it is not refused; it reaches only what the
 router already shows to the internet or to its own side of that address. Amounts and times inside the recipe's text are
@@ -68,4 +77,6 @@ pasted text. A letter such as `ß` in a site's name is looked up as `ss` (Python
 2. [x] `json_ld.py` with invented pages.
 3. [x] The adapter, the route, the warning code; the spec, schema snapshot and TS mirror.
 4. [x] The import box. Vitest and Playwright.
-5. [x] Look at 360, 390 and 1366 px; full checks; a trial merge with the open branches.
+5. [x] After review: linear reading with a budget, nothing dropped quietly, the route closed to other websites, the limit
+   on simultaneous reads, leaving a slow read.
+6. [x] Look at 360, 390 and 1366 px; full checks; a trial merge with the open branches.

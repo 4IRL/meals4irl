@@ -424,3 +424,10 @@ def test_no_proxy_is_taken_from_the_environment(site: Site, monkeypatch: pytest.
 def test_an_answer_that_is_not_http_is_refused(site: Site) -> None:
     site.answers["/"] = lambda request: request.wfile.write(b"SSH-2.0-OpenSSH\r\n")
     assert refusal(site.fetcher(), "http://cook.example/") == page_fetch.UNREACHABLE
+
+
+def test_whatever_else_goes_wrong_gives_the_same_message(site: Site) -> None:
+    def broken(_host: str, _port: int) -> list[str]:
+        raise ValueError("4300 digits")
+
+    assert refusal(PageFetcher(broken, site.connect, 5), "http://cook.example/") == page_fetch.UNREACHABLE

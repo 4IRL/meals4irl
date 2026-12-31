@@ -270,8 +270,11 @@ class PageFetcher:
                 except UnreadableSource:
                     raise _Refused("redirect to an address that is not allowed") from None
             raise _Refused("too many redirects")
-        except (_Refused, OSError, http.client.HTTPException, zlib.error) as error:
-            # OSError covers failed lookups, refused connections, TLS errors and timeouts.
+        except UnreadableSource:
+            raise
+        except Exception as error:
+            # Failed lookups, refused connections, TLS errors, timeouts, and whatever a server can send
+            # that nobody thought of.
             logger.info("Recipe page not read: %s: %r", type(error).__name__, str(error)[:200])
             raise UnreadableSource(UNREACHABLE) from None
 

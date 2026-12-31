@@ -456,7 +456,8 @@ formatting.
 | `UNMATCHED_INGREDIENT` | With a catalog, a parsed line has no unique catalog match: no catalog name is a prefix of its name, the name is known but not with its qualifier set, several rows match, or a row of that name has unreadable qualifiers (§3 *Catalog identification*, four message forms) | `"recipeIngredients[i]"` |
 | `REF_NAME_PARTIAL` | A step mention names a line by a name suffix (§3 *Instructions and refs*). One line: the ref is made and the message is `Step names '<written name>' for recipeIngredients[k] '<raw>'; confirm it.` Several lines: the span stays text and the message is `Step names '<written name>', which could be recipeIngredients[a] '<raw>', …; kept as text.` | `"instructions[i]"` |
 | `ALT_MEASURE` | A parsed line has an `alt` (an amount in parentheses restating the base amount; §3 *Two measures*); message `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is stored.` | `"recipeIngredients[i]"` |
-| `SEVERAL_RECIPES` | A web page holds more than one recipe and the first was read (§7); message `This page holds N recipes and only the first was read. Not read: <names>.` with at most five names | `None` |
+| `SEVERAL_RECIPES` | A web page holds more than one recipe and one was read (§7); message `This page holds N recipes and only one was read. Not read: <names>.` with at most five names | `None` |
+| `PAGE_PARTLY_READ` | A web page's recipe holds text the draft has no place for, named in the message (at most five), or a block of recipe data on the page is broken (§7) | `None` |
 | `WARNINGS_TRUNCATED` | The 50-warning cap was reached; appended once, last | `None` |
 
 **Caps [10].** The request is at most 50 000 characters. Reflected input in every warning `message` (any code) is capped at 200
@@ -467,7 +468,7 @@ dropped; `parsed: false` still marks unparsed lines, but an `oz` line's AMBIGUOU
 come in the order `UNPARSED_INGREDIENT` or `AMBIGUOUS_UNIT`, `ALT_MEASURE`, `SUSPECT_SIZE_WORD`, `UNMATCHED_INGREDIENT`. A step's warnings follow its mentions left to right; one mention
 gives `REF_NAME_PARTIAL` before `REF_AMOUNT_RESTATED`. In `REF_UNIT_MISMATCH` and `REF_NAME_PARTIAL` the list of named
 lines is capped as one reflected string. Warnings follow parse order: pre-header and notes, then ingredient lines (in
-line order), then steps (in step order). `SEVERAL_RECIPES` comes before them all and is not counted in the cap.
+line order), then steps (in step order). `SEVERAL_RECIPES` and `PAGE_PARTLY_READ` come before them all and are not counted in the cap.
 
 ## 5. Draft-only fields and candidate columns
 
@@ -532,7 +533,7 @@ URL adapters read a page's schema.org `Recipe` (JSON-LD) into this draft (DD-1):
 |---|---|
 | `name` | `title` |
 | `description` | `notes`, line breaks kept |
-| `recipeYield` | `recipeYield` (`raw` keeps the text; the longest of several, `["4", "4 servings"]`) |
+| `recipeYield` | `recipeYield` (`raw` keeps the text; of several, `["4", "4 servings"]`, the longest and what it does not say) |
 | `prepTime` / `cookTime` / `totalTime` (ISO 8601 durations) | `times.prepMin` / `cookMin` / `totalMin`; when one is not a duration, `times.raw` also says them all in words |
 | `recipeIngredient[]` (strings) | `recipeIngredients[].raw`, then parsed by the line grammar (§3) |
 | `recipeInstructions` (`HowToStep.text`, or `HowToSection.name` + its steps) | `instructions` (`groupTitle` = the section name) |
@@ -554,9 +555,15 @@ over a limit give no draft but a message (`UnreadableSource`, a 422) that says t
   fraction sign the line grammar does not know is written out (`⅜` → `3/8`).
 - **Steps:** a string is one step per line. A `HowToStep` is one step with its directions and tips; a `name` its text does
   not repeat goes in front (`Bake: Until golden.`). Steps outside a section are groups without a title.
-- **Several recipes:** the first on the page with ingredients or steps, flagged `SEVERAL_RECIPES`. Recipes with the same
-  name are one, and the fuller one is read.
-- **Limit:** a recipe holds at most 50 000 characters in all, as pasted text does.
+- **Shapes:** any value may be a list, `{"@value": …}` or a reference (`{"@id": …}`) to a part elsewhere on the page. An
+  ingredient written as an object becomes one line, its amount and unit first. A named list is a group.
+- **Never drop:** the words in `recipeIngredient` and `recipeInstructions` are counted against the words the draft used;
+  a text with a word left over is named in `PAGE_PARTLY_READ`. Only what a part says about itself (`url`, `image`,
+  `position` and the like, `_NOT_TEXT` in `json_ld.py`) is not counted.
+- **Several recipes:** the first on the page with ingredients or steps, flagged `SEVERAL_RECIPES`. Of two with its name
+  the fuller one is read, and the other counts only when it says something else.
+- **Limits:** a page holds at most 256 K characters of JSON-LD, checked before parsing, and a recipe at most 50 000
+  characters in all, as pasted text does. Reading has a fixed amount of work for a page.
 
 ## 8. Worked examples
 

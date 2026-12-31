@@ -77,7 +77,8 @@ export type DraftWarningCode =
   | "ALT_MEASURE"
   | "REF_NAME_PARTIAL"
   | "UNMATCHED_INGREDIENT"
-  | "SEVERAL_RECIPES";
+  | "SEVERAL_RECIPES"
+  | "PAGE_PARTLY_READ";
 
 export interface DraftWarning {
   code: DraftWarningCode;

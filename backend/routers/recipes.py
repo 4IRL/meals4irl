@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, Header, HTTPException, Path
 from fastapi.responses import PlainTextResponse
 from pydantic import ValidationError
 from sqlalchemy import update
@@ -160,7 +160,20 @@ def draft_recipe(*, session: Session = Depends(get_session), request: RecipeDraf
     return extract_draft("text", request.rawText, load_catalog(session))
 
 
-@router.post("/recipe/draft/url", response_model=RecipeDraftResponse)
+def _refuse_other_websites(
+    content_type: Annotated[str, Header()] = "", sec_fetch_site: Annotated[str, Header()] = ""
+) -> None:
+    """A page on another website can make a browser at home send a POST. It cannot name the body
+    JSON without asking first (CORS), and FastAPI would read a body without a type as JSON."""
+    if content_type.partition(";")[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Send the address as application/json.")
+    if sec_fetch_site.lower() == "cross-site":
+        raise HTTPException(status_code=403, detail="Addresses are only read for this app.")
+
+
+@router.post(
+    "/recipe/draft/url", response_model=RecipeDraftResponse, dependencies=[Depends(_refuse_other_websites)]
+)
 def draft_recipe_from_url(
     *, session: Session = Depends(get_session), request: RecipeUrlDraftRequest
 ) -> RecipeDraftResponse:

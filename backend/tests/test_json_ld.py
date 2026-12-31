@@ -3,19 +3,24 @@
 Every page here is invented; the larger ones are files in `recipe_pages/`.
 """
 
+import itertools
 import json
+import random
+import re
+import threading
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
-from services.ingest import ADAPTERS, extract_draft
+from services.ingest import ADAPTERS, extract_draft, json_ld
 from services.ingest.base import UnreadableSource
-from services.ingest.json_ld import MAX_RECIPE_TEXT, RecipeTooLong, decode_page, draft_recipe, find_recipe
+from services.ingest.json_ld import MAX_JSON_LD, MAX_RECIPE_TEXT, RecipeTooLong, decode_page, draft_recipe, find_recipe
 from services.ingest.page_fetch import UNREACHABLE, Page
-from services.ingest.url import NO_RECIPE_DATA, RECIPE_TOO_LONG, UrlAdapter
+from services.ingest.url import BUSY, MAX_READS, NO_RECIPE_DATA, RECIPE_TOO_LONG, UrlAdapter
 from services.recipe_draft import CatalogEntry, DraftSource, DraftTimes, DraftYield, RecipeDraftResponse
 
 PAGES = Path(__file__).parent / "recipe_pages"
@@ -101,7 +106,6 @@ def test_sections_page() -> None:
         script({"@type": "Review", "itemReviewed": SOUP}),
         "<!-- " + script(SOUP) + " -->",
         f"<script>{json.dumps(SOUP)}</script>",
-        '<script type="application/ld+json">' + json.dumps(SOUP),
     ],
 )
 def test_pages_without_a_usable_recipe(page: str) -> None:
@@ -124,6 +128,7 @@ def test_pages_without_a_usable_recipe(page: str) -> None:
         script(json.dumps({**SOUP, "x": 1}).replace("1}", "NaN}")),
         f"<script async type=application/ld&#x2B;json>{json.dumps(SOUP)}</script>",
         "<!-- never closed " + script(SOUP),
+        '<script type="application/ld+json">' + json.dumps(SOUP),
     ],
 )
 def test_pages_that_are_a_little_wrong_are_read(page: str) -> None:
@@ -138,13 +143,13 @@ def test_several_recipes_are_flagged_and_the_first_is_read() -> None:
     assert draft.title == "Soup"
     assert [(warning.code.value, warning.path) for warning in draft.warnings] == [("SEVERAL_RECIPES", None)]
     assert draft.warnings[0].message == (
-        "This page holds 8 recipes and only the first was read. "
+        "This page holds 8 recipes and only one was read. "
         "Not read: Other 1; Other 2; Other 3; Other 4; Other 5; and 2 more."
     )
 
 
 def test_a_recipe_listed_twice_counts_once_and_the_fuller_one_is_read() -> None:
-    short = {"@type": "Recipe", "name": "SOUP", "recipeIngredient": ["1 cup water", "salt", "pepper", "oil"]}
+    short = {"@type": "Recipe", "name": "SOUP", "recipeIngredient": ["1 cup water", "1 cup water"]}
     draft = read(script(short) + script(SOUP))
     assert draft.title == "Soup"
     assert len(draft.instructions) == 1
@@ -157,7 +162,7 @@ def test_a_recipe_listed_twice_counts_once_and_the_fuller_one_is_read() -> None:
         ("1. Boil.\n\n2. Serve.", ["Boil.", "Serve."]),
         ("<ol><li>Boil.</li><li>Serve.</li></ol>", ["Boil.", "Serve."]),
         ("<p>Boil <a href='x'>water</a>.</p><p>Serve.</p>", ["Boil water.", "Serve."]),
-        (["Boil.", "  ", None, 7, "Serve."], ["Boil.", "Serve."]),
+        (["Boil.", "  ", None, True, "Serve."], ["Boil.", "Serve."]),
         ([["Boil."], ["Serve."]], ["Boil.", "Serve."]),
         ({"@type": "ItemList", "itemListElement": [{"@type": "ListItem", "item": {"@type": "HowToStep", "text": "Boil."}},
                                                     {"@type": "ListItem", "name": "Serve."}]}, ["Boil.", "Serve."]),
@@ -204,7 +209,7 @@ def test_the_older_name_for_ingredients_is_read() -> None:
         (True, None),
         (4, DraftYield(qty=4, raw="4")),
         (1e999, None),
-        (10**400, None),
+        (["4 servings", "4", "1 big pot"], DraftYield(qty=4, unit="servings", raw="4 servings; 1 big pot")),
         ("Serves 4", DraftYield(qty=4, raw="Serves 4")),
         ("Yield: 2-3 loaves", DraftYield(qty=2, qtyMax=3, unit="loaves", raw="Yield: 2-3 loaves")),
         ("4 to 6 servings", DraftYield(qty=4, qtyMax=6, unit="servings", raw="4 to 6 servings")),
@@ -232,6 +237,155 @@ def test_no_time(value: Any) -> None:
 @pytest.mark.parametrize("value", ["P", "PT", "-PT5M", "half an hour", "PT٣M"])
 def test_unreadable_times_are_kept_in_words(value: str) -> None:
     assert recipe(totalTime=value).times == DraftTimes(raw=f"total {value}")
+
+
+def flags(draft: RecipeDraftResponse, code: str = "PAGE_PARTLY_READ") -> list[str]:
+    return [warning.message for warning in draft.warnings if warning.code == code]
+
+
+GRAPH = [
+    {"@type": "HowToStep", "@id": "#boil", "text": "Boil."},
+    {"@type": "HowToSection", "@id": "#end", "name": "End", "itemListElement": [{"@id": "#boil"}]},
+    {"@type": "Thing", "@id": "#eggs", "name": "2 eggs"},
+]
+
+
+@pytest.mark.parametrize(
+    ("instructions", "steps"),
+    [
+        ({"@type": "HowToStep", "itemListElement": [[{"text": "Boil."}], ["Serve."]]}, ["Boil. Serve."]),
+        ({"@type": "HowToStep", "text": "Boil.", "itemListElement": {
+            "@type": "HowToStep", "itemListElement": [{"@type": "HowToDirection", "text": "Rest."}]}}, ["Boil. Rest."]),
+        ([{"@id": "#boil"}, {"@id": "#end"}], ["Boil.", "Boil."]),
+        ({"@id": "#boil", "@type": "HowToStep"}, ["Boil."]),
+        ({"@type": "HowToStep", "text": ["Boil.", "Serve."]}, ["Boil. Serve."]),
+        ({"@type": "HowToStep", "text": {"@value": "Boil.", "@language": "en"}}, ["Boil."]),
+        ({"@value": "Boil.\nServe."}, ["Boil.", "Serve."]),
+        ({"@type": "HowToStep", "text": "Boil.", "description": "Ten minutes."}, ["Boil. Ten minutes."]),
+        ({"@type": "HowToSection", "name": "A", "description": "Slowly.", "itemListElement": ["Boil."]}, ["Slowly.", "Boil."]),
+        ({"@type": "HowToStep", "name": ["Heat", "Boil"], "text": "Wait."}, ["Heat Boil: Wait."]),
+    ],
+)  # fmt: skip
+def test_unusual_steps_are_read_whole(instructions: Any, steps: list[str]) -> None:
+    draft = read(script({"@graph": [{**SOUP, "recipeInstructions": instructions}, *GRAPH]}))
+    assert [text for _, _, text in steps_of(draft)] == steps
+    assert flags(draft) == []
+
+
+@pytest.mark.parametrize(
+    ("ingredients", "raws"),
+    [
+        ([{"name": "flour", "amount": "2 cups"}], ["2 cups flour"]),
+        ([{"name": "flour", "requiredQuantity": {"@type": "QuantitativeValue", "unitText": "cups", "value": 2}}], ["2 cups flour"]),
+        ([["1 egg", ["2 plums"]], "salt"], ["1 egg", "2 plums", "salt"]),
+        ([{"@value": "1 egg"}, {"@id": "#eggs"}], ["1 egg", "2 eggs"]),
+        ({"@type": "ItemList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "1 egg"}]}, ["1 egg"]),
+        ([3], ["3"]),
+    ],
+)  # fmt: skip
+def test_unusual_ingredients_are_read_whole(ingredients: Any, raws: list[str]) -> None:
+    draft = read(script({"@graph": [{**SOUP, "recipeIngredient": ingredients}, *GRAPH]}))
+    assert [line.raw for line in draft.recipeIngredients] == raws
+    assert flags(draft) == []
+
+
+def test_ingredient_groups_keep_their_names() -> None:
+    draft = recipe(recipeIngredient=[{"@type": "ItemList", "name": "Dough:", "itemListElement": ["1 egg"]}, "salt"])
+    assert [(line.groupTitle, line.raw) for line in draft.recipeIngredients] == [("Dough", "1 egg"), (None, "salt")]
+
+
+def test_both_names_for_ingredients_are_read_unless_they_say_the_same() -> None:
+    assert len(recipe(ingredients=["1 cup water"]).recipeIngredients) == 1
+    assert len(recipe(ingredients=["2 eggs"]).recipeIngredients) == 2
+
+
+@pytest.mark.parametrize("name", [["Soup"], {"@value": "Soup"}, ["Soup", "Soup"], [{"@value": "Soup", "@language": "en"}]])
+def test_unusual_titles(name: Any) -> None:
+    assert recipe(name=name).title == "Soup"
+
+
+def test_two_titles_are_both_kept() -> None:
+    assert recipe(name=["Soup", "Suppe"]).title == "Soup / Suppe"
+
+
+def test_what_has_no_place_is_named() -> None:
+    draft = recipe(recipeInstructions=[
+        {"@type": "HowToStep", "text": "Boil it.", "tool": "a wide pot", "image": {"caption": "steam"}, "url": "#1"},
+        {"@id": "#gone"},
+    ])  # fmt: skip
+    assert flags(draft) == [
+        "Some of this recipe has no place here and was not read: a wide pot; #gone. Add what the recipe needs."
+    ]
+    assert [text for _, _, text in steps_of(draft)] == ["Boil it."]
+
+
+def test_one_of_two_equal_texts_is_missed_too() -> None:
+    assert len(flags(recipe(recipeInstructions=["Stir.", {"@type": "HowToStep", "text": "Boil.", "supply": "Stir."}]))) == 1
+
+
+def test_a_broken_block_beside_a_recipe_is_flagged() -> None:
+    broken = '{"@type": "Recipe", "name": "Main", "recipeIngredient": ["1 egg"'
+    assert "is broken" in flags(read(script(broken) + script(SOUP)))[0]
+    # One that has nothing to do with a recipe is not the user's concern.
+    assert flags(read(script('{"@type": "Organization"') + script(SOUP))) == []
+
+
+def test_recipes_without_a_name_are_all_counted() -> None:
+    unnamed = {key: value for key, value in SOUP.items() if key != "name"}
+    draft = read(script([unnamed, {**unnamed, "recipeIngredient": ["2 eggs"]}, SOUP]))
+    assert flags(draft, "SEVERAL_RECIPES") == [
+        "This page holds 3 recipes and only one was read. Not read: a recipe without a name; Soup."
+    ]
+
+
+def test_a_second_version_that_says_something_else_is_flagged() -> None:
+    draft = read(script([SOUP, {**SOUP, "recipeIngredient": ["1 cup stock"]}]))
+    assert len(flags(draft, "SEVERAL_RECIPES")) == 1
+
+
+def random_part(chance: random.Random, words: Iterator[int], graph: list[Any], depth: int = 0) -> Any:
+    """A part of a recipe in a random shape. Every text in it is a word of its own."""
+    shape = chance.choice(["text", "text", "value", "number"] + ["list", "thing", "thing", "reference"] * (depth < 4))
+    if shape == "text":
+        return f"word{next(words)}"
+    if shape == "number":
+        return 7_000_000 + next(words)
+    if shape == "value":
+        return {"@value": f"word{next(words)}"}
+    if shape == "list":
+        return [random_part(chance, words, graph, depth + 1) for _ in range(chance.randint(0, 3))]
+    keys = ["name", "text", "description", "itemListElement", "item", "steps", "amount", "unitText", "tool", "oddKey"]
+    thing = {key: random_part(chance, words, graph, depth + 1) for key in chance.sample(keys, chance.randint(0, 4))}
+    if kind := chance.choice([None, "HowToStep", "HowToSection", "HowToTip", "ItemList", "ListItem"]):
+        thing["@type"] = kind
+    if shape == "reference":
+        # One more text, so that it is never a bare reference itself.
+        graph.append({**thing, "@id": f"#{len(graph)}", "headline": f"word{next(words)}"})
+        return {"@id": graph[-1]["@id"]}
+    return thing
+
+
+def test_no_text_of_a_recipe_is_ever_dropped_quietly() -> None:
+    """Random shapes: each word is in the draft, or counted in the flag."""
+    whole = 0
+    for seed in range(600):
+        chance, words, graph = random.Random(seed), itertools.count(100), []
+        fields = {key: random_part(chance, words, graph) for key in ("recipeIngredient", "recipeInstructions", "name", "description")}
+        page = script({"@graph": [{"@type": "Recipe", **fields}, *graph]})
+        found = find_recipe(page)
+        if found is None:
+            assert not fields["recipeIngredient"] and not fields["recipeInstructions"]
+            continue
+        draft = draft_recipe(found, URL)
+        kept = draft.model_dump_json(exclude={"warnings"})
+        lost = [word for word in re.findall(r"word\d+|7000\d+", page) if word not in kept]
+        message = "".join(flags(draft))
+        listed = [word for word in lost if word in message]
+        more = re.search(r"and (\d+) more", message)
+        assert len(lost) == len(listed) + (int(more.group(1)) if more else 0), (seed, page, lost, message)
+        whole += not lost
+    # The flag is the exception.
+    assert whole > 200
 
 
 @pytest.mark.parametrize(
@@ -287,16 +441,102 @@ def test_a_recipe_longer_than_pasted_text_may_be_is_refused() -> None:
         recipe(recipeInstructions=nested)
 
 
-@pytest.mark.parametrize(
-    "piece", ["<!--", "<script ", "<script>", "<script type=application/ld+json>{", "<", script("{"), "<!-- -->", "&lt;"],
-)  # fmt: skip
-def test_hostile_pages_are_read_in_linear_time(piece: str) -> None:
-    started = time.monotonic()
-    page = piece * (5 * 2**20 // len(piece))
-    find_recipe(decode_page(page.encode()))
-    find_recipe(script({**SOUP, "name": page[: 2**20], "description": page[: 2**20]}))
-    # Milliseconds here; quadratic work on 5 MB would take minutes.
-    assert time.monotonic() - started < 10
+def test_a_page_with_too_much_json_ld_is_refused_before_it_is_parsed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(json_ld.json, "loads", lambda *_args, **_kwargs: pytest.fail("parsed"))
+    half = '<script type="application/ld+json">' + " " * (MAX_JSON_LD // 2) + "{}</script>"
+    with pytest.raises(RecipeTooLong):
+        find_recipe(half + half)
+
+
+# Pieces of everything the reader looks for, to be repeated and put together.
+FRAGMENTS = [
+    "<script type=", '<script type="application/ld+json">', "</script>", "<script ", "<!--", "-->", ">", "<", '"',
+    " ", "\t", "\n", "=", "&", "&#", "&#9", "&amp;", "&lt;", "9", "/", "\\", "[", "]", "{", "}", ",", ":",
+    '"@type":"Recipe"', '"@id":"x"', "½", "-", "(", ")", ".", "to ", "cup ", "oz ", "\u200b", "ld+json", "PT",
+    "<br>", "</p", "step 1:", "1/2", "charset=", "<meta ", "flour ", "2 cups flour, ", "Serves ",
+]  # fmt: skip
+FIELDS = [
+    "name", "description", "recipeIngredient", "recipeInstructions", "recipeYield", "prepTime", "author", "video",
+    "@type", "@id",
+]  # fmt: skip
+PART_KEYS = ["text", "name", "itemListElement", "item", "@value", "value", "contentUrl"]
+PART_TYPES = ["HowToStep", "HowToSection", "ItemList", "Thing"]
+
+
+def repeated(unit: Any, size: int) -> list[Any]:
+    return [unit] * (size // (len(json.dumps(unit)) + 2))
+
+
+def hostile_page(chance: random.Random) -> tuple[str, Callable[[int], str]]:
+    """A random page made of one thing repeated: its description, and the page for a size."""
+    unit, before, after = ("".join(chance.choices(FRAGMENTS, k=chance.randint(1, 4))) for _ in range(3))
+    field, key, kind = chance.choice(FIELDS), chance.choice(PART_KEYS), chance.choice(PART_TYPES)
+    width = chance.randint(1, 3)
+
+    def text(size: int) -> str:
+        return before + unit * (size // len(unit)) + after
+
+    def chain(size: int) -> str:
+        # Each part points at the next one `width` times.
+        links = range(max(2, size // (60 + 14 * width)))
+        parts = [{"@id": str(n), "@type": kind, key: [{"@id": str(n + 1)}] * width} for n in links]
+        return script([{**SOUP, field: {"@id": "0"}}, *parts])
+
+    def shared(size: int) -> str:
+        target = {"@id": "#a", key: unit * (size // 3 // len(unit))}
+        return script([{**SOUP, field: [{"@id": "#a"}] * (size // 40)}, target])
+
+    shapes: dict[str, Callable[[int], str]] = {
+        "page": text,
+        "open tag": lambda size: "<script type=" + text(size),
+        "open block": lambda size: '<script type="application/ld+json">' + text(size),
+        "block": lambda size: script(text(size)),
+        "field": lambda size: script({**SOUP, field: text(size)}),
+        "list": lambda size: script({**SOUP, field: repeated(unit, size)}),
+        "parts": lambda size: script({**SOUP, field: repeated({"@type": kind, key: unit}, size)}),
+        "one part": lambda size: script(
+            {**SOUP, field: {"@type": kind, "name": after, "text": text(size // 2), key: repeated(unit, size // 2)}}
+        ),
+        "recipes": lambda size: script(repeated({**SOUP, field: unit}, size)),
+        "chain": chain,
+        "shared": shared,
+    }
+    shape = chance.choice(list(shapes))
+    return f"{shape}: {field=} {key=} {kind=} {width=} {before=} {unit=} {after=}", shapes[shape]
+
+
+# What the reviewer of the first version froze the server with, and its relatives.
+KNOWN_HOSTILE: dict[str, Callable[[int], str]] = {
+    "spaces after type=": lambda size: "<script type=" + " " * size + ">",
+    "spaces, never closed": lambda size: "<script type=" + " " * size,
+    "spaces around =": lambda size: '<script type="application/ld+json"' + " type  =  " * (size // 10) + ">",
+    "one long author, shared": lambda size: script(
+        [{**SOUP, "author": [{"@id": "a"}] * (size // 24)}, {"@id": "a", "name": "x", **dict.fromkeys(map(str, range(size // 24)), 1)}]
+    ),
+    "a digit reference": lambda size: script({**SOUP, "name": "&#" + "9" * size}),
+    "digits": lambda size: script('{"@type":"Recipe","name":' + "9" * size + "}"),
+    "digits after a point": lambda size: script('{"@type":"Recipe","name":0.' + "9" * size + "}"),
+    "lists in lists": lambda size: script("[" * size),
+}
+
+
+@pytest.mark.parametrize("name", [*KNOWN_HOSTILE, *range(80)])
+def test_reading_time_grows_no_faster_than_the_page(name: str | int) -> None:
+    """Every page is read at doubling sizes. Quadratic work quadruples each time and fails; so does
+    anything over a second, since the server is one process."""
+    described, page = (name, KNOWN_HOSTILE[name]) if isinstance(name, str) else hostile_page(random.Random(name))
+    spent: list[float] = []
+    for size in (15_000, 30_000, 60_000, 120_000, 240_000):
+        adapter = UrlAdapter(FakeFetcher(page(size)))
+        started = time.process_time()
+        try:
+            adapter.extract(URL, (CatalogEntry(1, "flour", ("AP",)), CatalogEntry(2, "water")))
+        except UnreadableSource:
+            pass
+        spent.append(time.process_time() - started)
+        # The constant leaves room for a busy machine, and for the work limit, which is the same at every size.
+        assert spent[-1] < 3 * spent[max(len(spent) - 2, 0)] + 0.6, (described, spent)
+        assert spent[-1] < 2, (described, spent)
 
 
 def test_a_step_with_endless_parts_is_refused_quickly() -> None:
@@ -352,6 +592,75 @@ def test_route_drafts_a_page_and_answers_with_the_message(client: TestClient, mo
     monkeypatch.setitem(ADAPTERS, "url", UrlAdapter(FakeFetcher("")))
     response = client.post("/recipe/draft/url", json={"url": URL})
     assert (response.status_code, response.json()) == (422, {"detail": NO_RECIPE_DATA})
+
+
+def test_a_page_that_breaks_the_reader_gives_the_plain_message(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever goes wrong: never a 500."""
+    monkeypatch.setitem(ADAPTERS, "url", UrlAdapter(FakeFetcher(script({**SOUP, "name": "&#" + "9" * 5000 + ";"}))))
+    assert client.post("/recipe/draft/url", json={"url": URL}).json()["title"] == "\ufffd"
+    monkeypatch.setattr("services.ingest.url.find_recipe", lambda _page: 1 / 0)
+    response = client.post("/recipe/draft/url", json={"url": URL})
+    assert (response.status_code, response.json()) == (422, {"detail": NO_RECIPE_DATA})
+
+
+def test_only_a_few_pages_are_read_at_once() -> None:
+    reading, release = threading.Semaphore(0), threading.Event()
+
+    class SlowFetcher(FakeFetcher):
+        def fetch(self, url: str) -> Page:
+            reading.release()
+            release.wait(5)
+            return super().fetch(url)
+
+    adapter = UrlAdapter(SlowFetcher(""))
+
+    def read_page() -> None:
+        with pytest.raises(UnreadableSource):
+            adapter.extract(URL)
+
+    threads = [threading.Thread(target=read_page) for _ in range(MAX_READS)]
+    for thread in threads:
+        thread.start()
+    for _ in threads:
+        assert reading.acquire(timeout=5)
+    with pytest.raises(UnreadableSource) as caught:
+        adapter.extract(URL)
+    assert str(caught.value) == BUSY
+    release.set()
+    for thread in threads:
+        thread.join()
+    # A read that failed gives its place back.
+    with pytest.raises(UnreadableSource) as caught:
+        adapter.extract(URL)
+    assert str(caught.value) == NO_RECIPE_DATA
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Content-Type": ""},
+        {"Content-Type": "text/plain"},
+        {"Content-Type": "text/plain; application/json"},
+        {"Content-Type": "application/x-www-form-urlencoded"},
+        {"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"},
+    ],
+)
+def test_route_cannot_be_used_from_another_website(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, headers: dict[str, str]
+) -> None:
+    fetcher = FakeFetcher(script(SOUP))
+    monkeypatch.setitem(ADAPTERS, "url", UrlAdapter(fetcher))
+    response = client.post("/recipe/draft/url", content=json.dumps({"url": URL}), headers=headers)
+    assert response.status_code in (403, 415)
+    assert fetcher.asked == []
+
+
+@pytest.mark.parametrize("site", [None, "same-origin", "same-site", "none"])
+def test_route_answers_the_app_itself(client: TestClient, monkeypatch: pytest.MonkeyPatch, site: str | None) -> None:
+    monkeypatch.setitem(ADAPTERS, "url", UrlAdapter(FakeFetcher(script(SOUP))))
+    headers = {"Content-Type": "application/json; charset=utf-8", **({"Sec-Fetch-Site": site} if site else {})}
+    assert client.post("/recipe/draft/url", content=json.dumps({"url": URL}), headers=headers).status_code == 200
 
 
 def test_route_refuses_an_address_inside_the_network(client: TestClient) -> None:

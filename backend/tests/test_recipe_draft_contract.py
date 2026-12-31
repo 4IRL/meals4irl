@@ -109,4 +109,5 @@ def test_warning_codes() -> None:
         "REF_NAME_PARTIAL",
         "UNMATCHED_INGREDIENT",
         "SEVERAL_RECIPES",
+        "PAGE_PARTLY_READ",
     }
