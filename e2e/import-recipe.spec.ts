@@ -152,14 +152,14 @@ test('a web address is read by the server, which refuses its own network', async
     await route.fulfill({ json: {
       ...draft,
       sources: [{ kind: 'url', url: address, label: 'Mara' }],
-      warnings: [{ code: 'SEVERAL_RECIPES', message: 'This page holds 2 recipes and only the first was read. Not read: Plum jam.', path: null }],
+      warnings: [{ code: 'SEVERAL_RECIPES', message: 'This page holds 2 recipes and only one was read. Not read: ' + 'Plumjam'.repeat(11) + '.', path: null }],
     } })
   })
   await box.fill(address)
   await dialog.getByRole('button', { name: 'Read recipe' }).click()
   const review = page.getByRole('dialog', { name: 'Review recipe' })
   await expect(review.getByLabel('Title')).toHaveValue('Plum slab')
-  await expect(review.getByText(/only the first was read/)).toBeVisible()
+  await expect(review.getByText(/only one was read/)).toBeVisible()
   await expect(review.getByText(`Source: Mara, ${address}`)).toBeVisible()
   await expectCleanLayout(page, 'Import recipe: review of a page')
 })

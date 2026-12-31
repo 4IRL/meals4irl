@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { APIError } from '@/api/baseAPI';
@@ -159,6 +159,32 @@ describe('a web address', () => {
         expect(screen.getByRole('alertdialog', { name: 'Go back to the address?' })).toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Go back' }));
         expect(screen.getByRole('textbox')).toHaveValue('https://cook.example/pie');
+    });
+
+    it.each(['the Close button', 'Escape'])('stops waiting for a slow page on %s, and ignores its late answer', async way => {
+        let answer: (draft: RecipeDraft) => void = () => {};
+        draftRecipeFromUrl.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+        const user = await readAddress('https://cook.example/slow');
+        expect(screen.getByRole('button', { name: 'Reading…' })).toBeDisabled();
+        if (way === 'Escape') fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        else await user.click(screen.getByRole('button', { name: 'Close' }));
+        // The usual question, since the box is not empty; staying gives the box back.
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+        expect(screen.getByRole('textbox')).toBeEnabled();
+        await act(async () => answer(CLEAN));
+        expect(screen.queryByRole('heading', { name: 'Review recipe' })).not.toBeInTheDocument();
+
+        // A new read is not disturbed by one that was dropped.
+        let fail: (error: Error) => void = () => {};
+        draftRecipeFromUrl.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        await user.click(screen.getByRole('button', { name: 'Close' }));
+        await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+        draftRecipeFromUrl.mockResolvedValueOnce(recipeDraft({ ...CLEAN, title: 'The new one' }));
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        await act(async () => fail(new APIError('late', 422)));
+        expect(await screen.findByLabelText('Title')).toHaveValue('The new one');
+        expect(screen.queryByText('late')).not.toBeInTheDocument();
     });
 
     it('shows HTML in a page’s text as plain characters', async () => {

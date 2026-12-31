@@ -76,6 +76,8 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
     const [pending, setPending] = useState<Pending | null>(null);
     // The last recipe sent whose answer never came: it may be in the database.
     const unansweredRef = useRef<{ title: string; body: string; reported: boolean } | null>(null);
+    // The read whose answer is awaited. Closing drops it, so a late answer changes nothing.
+    const readRef = useRef<object | null>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
 
     // The Read button is gone once the review opens, so focus moves to its heading.
@@ -94,7 +96,10 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
     };
 
     const requestClose = () => {
-        if (busy) return;
+        if (readRef.current) {
+            readRef.current = null;
+            setBusy(false);
+        } else if (busy) return;
         // MUI keeps Escape from reaching the confirm dialog's own listener.
         if (pending) setPending(null);
         else if (review || text.trim()) setPending({ kind: 'close', unanswered: unansweredRef.current });
@@ -116,16 +121,22 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
         }
         setError(null);
         setBusy(true);
+        const read = {};
+        readRef.current = read;
         try {
             const reading = address === null ? recipesAPI.draftRecipe(text) : recipesAPI.draftRecipeFromUrl(address);
             const [draft, ingredients] = await Promise.all([reading, ingredientsAPI.getIngredients()]);
+            if (readRef.current !== read) return;
             setCatalog(ingredients);
             setTitleError(null);
             setReview(startReview(draft));
         } catch (err) {
-            setError(messageOf(err, 'Could not read the recipe. Check the connection and try again.'));
+            if (readRef.current === read) setError(messageOf(err, 'Could not read the recipe. Check the connection and try again.'));
         } finally {
-            setBusy(false);
+            if (readRef.current === read) {
+                readRef.current = null;
+                setBusy(false);
+            }
         }
     };
 
@@ -256,7 +267,7 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
         >
             <header className="flex items-center gap-2 border-b border-gray-700 px-4 py-2">
                 <h2 id={headingId} ref={headingRef} tabIndex={-1} className="outline-none flex-1 text-xl font-bold">{review ? 'Review recipe' : 'Import recipe'}</h2>
-                <button type="button" aria-label="Close" className={iconButtonClasses} disabled={busy} onClick={requestClose}>
+                <button type="button" aria-label="Close" className={iconButtonClasses} disabled={busy && review !== null} onClick={requestClose}>
                     <X size={20} aria-hidden="true" />
                 </button>
             </header>
