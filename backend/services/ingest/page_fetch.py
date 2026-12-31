@@ -111,7 +111,7 @@ class _Target(NamedTuple):
     path: str
 
 
-class _Deadline:
+class Deadline:
     def __init__(self, seconds: float) -> None:
         self._end = time.monotonic() + seconds
 
@@ -123,7 +123,7 @@ class _Deadline:
 
 
 class _DeadlineReader(io.RawIOBase):
-    def __init__(self, sock: socket.socket, deadline: _Deadline) -> None:
+    def __init__(self, sock: socket.socket, deadline: Deadline) -> None:
         self._sock = sock
         self._deadline = deadline
 
@@ -139,7 +139,7 @@ class _DeadlineSocket:
     """What `http.client` needs of a socket, with one deadline over all reads. A plain socket
     timeout starts again at every read, so a server sending a byte at a time would never end."""
 
-    def __init__(self, sock: socket.socket, deadline: _Deadline) -> None:
+    def __init__(self, sock: socket.socket, deadline: Deadline) -> None:
         self._sock = sock
         self._deadline = deadline
 
@@ -256,9 +256,9 @@ class PageFetcher:
         self._total_seconds = total_seconds
         self._tls = ssl.create_default_context()
 
-    def fetch(self, url: str) -> Page:
+    def fetch(self, url: str, deadline: Deadline | None = None) -> Page:
         """The page at `url`. Raises `UnreadableSource`, with a message for the user, when there is none."""
-        deadline = _Deadline(self._total_seconds)
+        deadline = deadline or Deadline(self._total_seconds)
         target = _target(url)
         try:
             for _ in range(MAX_REDIRECTS + 1):
@@ -278,7 +278,7 @@ class PageFetcher:
             logger.info("Recipe page not read: %s: %r", type(error).__name__, str(error)[:200])
             raise UnreadableSource(UNREACHABLE) from None
 
-    def _public_addresses(self, target: _Target, deadline: _Deadline) -> list[str]:
+    def _public_addresses(self, target: _Target, deadline: Deadline) -> list[str]:
         """The name's IPv4 addresses, once all of its addresses are known to be public."""
         lookup = _lookups.submit(self._resolve, target.host, target.port)
         try:
@@ -293,7 +293,7 @@ class PageFetcher:
             raise _Refused("no IPv4 address")
         return ipv4[:MAX_ADDRESSES]
 
-    def _open(self, target: _Target, deadline: _Deadline) -> socket.socket:
+    def _open(self, target: _Target, deadline: Deadline) -> socket.socket:
         addresses = self._public_addresses(target, deadline)
         for tries_left in range(len(addresses), 0, -1):
             address = addresses[-tries_left]
@@ -312,7 +312,7 @@ class PageFetcher:
             sock.close()
             raise
 
-    def _read(self, target: _Target, deadline: _Deadline) -> Page | str:
+    def _read(self, target: _Target, deadline: Deadline) -> Page | str:
         """The page, or the address it redirects to."""
         sock = self._open(target, deadline)
         connection = http.client.HTTPConnection(target.host, target.port)

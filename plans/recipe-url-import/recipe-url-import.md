@@ -38,7 +38,8 @@ The server sits inside the home network, so an address must never make it talk t
    server's log.
 9. Text from the page loses its tags and is only ever shown as text.
 10. One page cannot hold up the app, which is one process: at most 256 K characters of JSON-LD are parsed, the page is
-    scanned with fixed words only, and all reading of a page is paid for from one budget (`_Budget`). At most 2 pages are
+    scanned with fixed words only, and every object in it is read at most once, whatever points at it, so the work grows
+    with the page and no faster. As a backstop, step 6's 10 seconds go on while reading (`Budget`). At most 2 pages are
     read at once; the next one is told to try again.
 11. Another website cannot use the route through a browser at home: the body must be named `application/json`, which a
     page elsewhere may not send without asking (CORS), and a request the browser marks as cross-site is refused.

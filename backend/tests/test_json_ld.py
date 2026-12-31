@@ -18,9 +18,9 @@ from fastapi.testclient import TestClient
 
 from services.ingest import ADAPTERS, extract_draft, json_ld
 from services.ingest.base import UnreadableSource
-from services.ingest.json_ld import MAX_JSON_LD, MAX_RECIPE_TEXT, RecipeTooLong, decode_page, draft_recipe, find_recipe
-from services.ingest.page_fetch import UNREACHABLE, Page
-from services.ingest.url import BUSY, MAX_READS, NO_RECIPE_DATA, RECIPE_TOO_LONG, UrlAdapter
+from services.ingest.json_ld import MAX_JSON_LD, MAX_RECIPE_TEXT, RecipeTooLong, decode_page, read_recipe
+from services.ingest.page_fetch import UNREACHABLE, Deadline, Page
+from services.ingest.url import BUSY, MAX_READS, NO_RECIPE_DATA, RECIPE_TOO_LONG, TOOK_TOO_LONG, UrlAdapter
 from services.recipe_draft import CatalogEntry, DraftSource, DraftTimes, DraftYield, RecipeDraftResponse
 
 PAGES = Path(__file__).parent / "recipe_pages"
@@ -34,9 +34,9 @@ def script(content: Any) -> str:
 
 
 def read(page: str, catalog: tuple[CatalogEntry, ...] | None = None) -> RecipeDraftResponse:
-    found = find_recipe(page)
-    assert found is not None
-    return draft_recipe(found, URL, catalog)
+    draft = read_recipe(page, URL, catalog)
+    assert draft is not None
+    return draft
 
 
 def recipe(**fields: Any) -> RecipeDraftResponse:
@@ -109,7 +109,7 @@ def test_sections_page() -> None:
     ],
 )
 def test_pages_without_a_usable_recipe(page: str) -> None:
-    assert find_recipe(page) is None
+    assert read_recipe(page, URL) is None
 
 
 @pytest.mark.parametrize(
@@ -148,12 +148,32 @@ def test_several_recipes_are_flagged_and_the_first_is_read() -> None:
     )
 
 
-def test_a_recipe_listed_twice_counts_once_and_the_fuller_one_is_read() -> None:
-    short = {"@type": "Recipe", "name": "SOUP", "recipeIngredient": ["1 cup water", "1 cup water"]}
-    draft = read(script(short) + script(SOUP))
-    assert draft.title == "Soup"
-    assert len(draft.instructions) == 1
-    assert draft.warnings == []
+@pytest.mark.parametrize(
+    "copy",
+    [
+        {"recipeIngredient": ["1 cup water"]},
+        {"recipeIngredient": [{"name": "water", "amount": "1 cup"}], "recipeInstructions": [{"@type": "HowToStep", "text": "Boil it."}]},
+        {"recipeIngredient": "1 cup water", "recipeInstructions": {
+            "@type": "HowToStep", "name": "Step 1", "itemListElement": {"@type": "HowToDirection", "text": "Boil it."}}},
+    ],
+)  # fmt: skip
+def test_a_recipe_listed_twice_counts_once_and_the_fuller_one_is_read(copy: dict[str, Any]) -> None:
+    full = {**SOUP, "description": "Warm.", "recipeInstructions": ["Boil it.", "Serve."]}
+    for page in (script([{"@type": "Recipe", "name": "SOUP", **copy}, full]), script(full) + script({"@type": "Recipe", "name": "SOUP", **copy})):
+        draft = read(page)
+        assert (draft.notes, len(draft.instructions), draft.warnings) == ("Warm.", 2, [])
+
+
+def test_the_same_steps_by_reference_are_not_another_recipe() -> None:
+    steps = {"recipeInstructions": [{"@id": "#boil"}]}
+    draft = read(script({"@graph": [{**SOUP, **steps}, {**SOUP, **steps}, *GRAPH]}))
+    assert ([text for _, _, text in steps_of(draft)], draft.warnings) == (["Boil."], [])
+
+
+def test_a_part_is_read_once_and_named_when_it_is_pointed_at_again() -> None:
+    draft = read(script({"@graph": [{**SOUP, "recipeInstructions": [{"@id": "#boil"}, {"@id": "#serve"}, {"@id": "#boil"}]}, *GRAPH]}))
+    assert [text for _, _, text in steps_of(draft)] == ["Boil.", "Serve."]
+    assert "was not read: #boil." in flags(draft)[0]
 
 
 @pytest.mark.parametrize(
@@ -246,6 +266,7 @@ def flags(draft: RecipeDraftResponse, code: str = "PAGE_PARTLY_READ") -> list[st
 GRAPH = [
     {"@type": "HowToStep", "@id": "#boil", "text": "Boil."},
     {"@type": "HowToSection", "@id": "#end", "name": "End", "itemListElement": [{"@id": "#boil"}]},
+    {"@type": "HowToStep", "@id": "#serve", "text": "Serve."},
     {"@type": "Thing", "@id": "#eggs", "name": "2 eggs"},
 ]
 
@@ -256,7 +277,8 @@ GRAPH = [
         ({"@type": "HowToStep", "itemListElement": [[{"text": "Boil."}], ["Serve."]]}, ["Boil. Serve."]),
         ({"@type": "HowToStep", "text": "Boil.", "itemListElement": {
             "@type": "HowToStep", "itemListElement": [{"@type": "HowToDirection", "text": "Rest."}]}}, ["Boil. Rest."]),
-        ([{"@id": "#boil"}, {"@id": "#end"}], ["Boil.", "Boil."]),
+        ([{"@id": "#boil"}, {"@id": "#serve", "url": "/pie#serve"}], ["Boil.", "Serve."]),
+        ({"@id": "#end"}, ["Boil."]),
         ({"@id": "#boil", "@type": "HowToStep"}, ["Boil."]),
         ({"@type": "HowToStep", "text": ["Boil.", "Serve."]}, ["Boil. Serve."]),
         ({"@type": "HowToStep", "text": {"@value": "Boil.", "@language": "en"}}, ["Boil."]),
@@ -327,7 +349,8 @@ def test_a_broken_block_beside_a_recipe_is_flagged() -> None:
     broken = '{"@type": "Recipe", "name": "Main", "recipeIngredient": ["1 egg"'
     assert "is broken" in flags(read(script(broken) + script(SOUP)))[0]
     # One that has nothing to do with a recipe is not the user's concern.
-    assert flags(read(script('{"@type": "Organization"') + script(SOUP))) == []
+    for other in ('{"@type": "Organization"', '{"@type": "WebPage", "name": "Recipe box", "url": "https://a.example/recipes/pie"'):
+        assert flags(read(script(other) + script(SOUP))) == []
 
 
 def test_recipes_without_a_name_are_all_counted() -> None:
@@ -372,11 +395,10 @@ def test_no_text_of_a_recipe_is_ever_dropped_quietly() -> None:
         chance, words, graph = random.Random(seed), itertools.count(100), []
         fields = {key: random_part(chance, words, graph) for key in ("recipeIngredient", "recipeInstructions", "name", "description")}
         page = script({"@graph": [{"@type": "Recipe", **fields}, *graph]})
-        found = find_recipe(page)
-        if found is None:
+        draft = read_recipe(page, URL)
+        if draft is None:
             assert not fields["recipeIngredient"] and not fields["recipeInstructions"]
             continue
-        draft = draft_recipe(found, URL)
         kept = draft.model_dump_json(exclude={"warnings"})
         lost = [word for word in re.findall(r"word\d+|7000\d+", page) if word not in kept]
         message = "".join(flags(draft))
@@ -445,7 +467,7 @@ def test_a_page_with_too_much_json_ld_is_refused_before_it_is_parsed(monkeypatch
     monkeypatch.setattr(json_ld.json, "loads", lambda *_args, **_kwargs: pytest.fail("parsed"))
     half = '<script type="application/ld+json">' + " " * (MAX_JSON_LD // 2) + "{}</script>"
     with pytest.raises(RecipeTooLong):
-        find_recipe(half + half)
+        read_recipe(half + half, URL)
 
 
 # Pieces of everything the reader looks for, to be repeated and put together.
@@ -460,6 +482,8 @@ FIELDS = [
     "@type", "@id",
 ]  # fmt: skip
 PART_KEYS = ["text", "name", "itemListElement", "item", "@value", "value", "contentUrl"]
+# About five times what the slowest generated page needs on an idle machine.
+MAX_SECONDS_PER_KB = 0.01
 PART_TYPES = ["HowToStep", "HowToSection", "ItemList", "Thing"]
 
 
@@ -513,6 +537,20 @@ KNOWN_HOSTILE: dict[str, Callable[[int], str]] = {
     "one long author, shared": lambda size: script(
         [{**SOUP, "author": [{"@id": "a"}] * (size // 24)}, {"@id": "a", "name": "x", **dict.fromkeys(map(str, range(size // 24)), 1)}]
     ),
+    "one node with many types": lambda size: script(
+        [{**SOUP, "recipeInstructions": [{"@id": "a"}] * (size // 28)}, {"@id": "a", "@type": ["b"] * (size // 10), "text": "x"}]
+    ),
+    "references to references": lambda size: script(
+        [{**SOUP, "recipeInstructions": [{"@id": "a"}] * 50}, {"@id": "a", "text": [{"@id": "b"}] * 50},
+         {"@id": "b", "@type": "/" * size, "text": "x"}]
+    ),
+    "one node with long names": lambda size: script(
+        [{**SOUP, "recipeIngredient": [{"@id": "a"}] * (size // 28)}, {"@id": "a", "unit" * (size // 8): "x"}]
+    ),
+    "one recipe, many copies": lambda size: script([{**SOUP, "recipeInstructions": "a b c d e f g h"}] * (size // 120)),
+    "parts looked for in a text": lambda size: script(
+        {**SOUP, "recipeInstructions": {"@type": "HowToStep", "text": "a" * min(size // 2, 40_000), "itemListElement": ["aab"] * (size // 16)}}
+    ),
     "a digit reference": lambda size: script({**SOUP, "name": "&#" + "9" * size}),
     "digits": lambda size: script('{"@type":"Recipe","name":' + "9" * size + "}"),
     "digits after a point": lambda size: script('{"@type":"Recipe","name":0.' + "9" * size + "}"),
@@ -520,23 +558,86 @@ KNOWN_HOSTILE: dict[str, Callable[[int], str]] = {
 }
 
 
-@pytest.mark.parametrize("name", [*KNOWN_HOSTILE, *range(80)])
-def test_reading_time_grows_no_faster_than_the_page(name: str | int) -> None:
-    """Every page is read at doubling sizes. Quadratic work quadruples each time and fails; so does
-    anything over a second, since the server is one process."""
-    described, page = (name, KNOWN_HOSTILE[name]) if isinstance(name, str) else hostile_page(random.Random(name))
-    spent: list[float] = []
-    for size in (15_000, 30_000, 60_000, 120_000, 240_000):
-        adapter = UrlAdapter(FakeFetcher(page(size)))
+def tangled_page(chance: random.Random) -> tuple[str, Callable[[int], str]]:
+    """Parts that point at each other at random, each with many or long types and names, nested or not.
+    What a part is made of is drawn once; its amounts grow with the page."""
+    # The shares of the page that go to references, types, names of fields, nesting and text.
+    shares = [chance.random() ** 3 + 0.01 for _ in range(5)]
+    parts = chance.choice([1, 2, 5, 50, 500])
+    type_length, key_length = chance.choice([1, 10, 1000, 100_000]), chance.choice([1, 10, 1000, 100_000])
+    type_letter, key_word = chance.choice("a/#: "), chance.choice(["unit", "value", "text", "x "])
+    # Every part points at every other, at the next, at one for all, or at itself.
+    aim = chance.choice([lambda _own: chance.randrange(parts), lambda own: own + 1, lambda _own: parts - 1, lambda own: own])
+    list_key = chance.choice(["itemListElement", "text", "name", "description", "x"])
+    fields = chance.sample(["recipeIngredient", "recipeInstructions", "name", "author", "recipeYield", "prepTime"], 3)
+    copies = chance.choice([1, 1, 3])
+
+    def page(size: int) -> str:
+        each = [size * share / sum(shares) / parts for share in shares]
+        long_type, long_key = min(type_length, int(each[1])), min(key_length, int(each[2]))
+        graph: list[Any] = []
+        for own in range(parts):
+            part: Any = {
+                "@id": f"#{own}",
+                "@type": ["HowToStep", *[type_letter * long_type] * int(each[1] / (long_type + 4))],
+                **{f"{key_word * (long_key // len(key_word))}{n}": 1 for n in range(int(each[2] / (long_key + 8)))},
+                "steps": "a " * int(each[4] / 2),
+                list_key: [{"@id": f"#{aim(own)}"} for _ in range(int(each[0] / 14))],
+            }
+            for _ in range(min(40, int(each[3] / 24))):
+                part = {"itemListElement": [part]}
+            graph.append(part)
+        references = [{"@id": f"#{n % parts}"} for n in range(int(size * shares[0] / sum(shares) / 14))]
+        return script({"@graph": [*[{**SOUP, **dict.fromkeys(fields, references)}] * copies, *graph]})
+
+    return f"{shares=} {parts=} {type_length=} {key_length=} {list_key=} {fields=} {copies=}", page
+
+
+def seconds_to_read(page: str) -> float:
+    """The best of up to three, so that another program on the machine does not count."""
+    spent = []
+    for _ in range(3):
+        adapter = UrlAdapter(FakeFetcher(page))
         started = time.process_time()
         try:
             adapter.extract(URL, (CatalogEntry(1, "flour", ("AP",)), CatalogEntry(2, "water")))
         except UnreadableSource:
             pass
         spent.append(time.process_time() - started)
-        # The constant leaves room for a busy machine, and for the work limit, which is the same at every size.
-        assert spent[-1] < 3 * spent[max(len(spent) - 2, 0)] + 0.6, (described, spent)
-        assert spent[-1] < 2, (described, spent)
+        if spent[-1] < 0.05:
+            break
+    return min(spent)
+
+
+@pytest.mark.parametrize(
+    "name", [*KNOWN_HOSTILE, *range(80), *(f"tangle {seed}" for seed in range(120))]
+)
+def test_reading_time_stays_in_line_with_the_size_of_the_page(name: str | int) -> None:
+    """Every page is read at doubling sizes, and no kilobyte may cost more than on an ordinary bad
+    page."""
+    if isinstance(name, int):
+        described, page = hostile_page(random.Random(name))
+    elif name.startswith("tangle"):
+        described, page = tangled_page(random.Random(name))
+    else:
+        described, page = name, KNOWN_HOSTILE[name]
+    for size in (15_000, 30_000, 60_000, 120_000, 240_000):
+        text = page(size)
+        spent = seconds_to_read(text)
+        assert spent < 0.05 + MAX_SECONDS_PER_KB * len(text) / 1000, (described, size, len(text), spent)
+
+
+def test_the_time_limit_of_the_fetch_goes_on_while_reading(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("services.ingest.url.TOTAL_SECONDS", 0.05)
+
+    class SlowFetcher(FakeFetcher):
+        def fetch(self, url: str, deadline: Deadline | None = None) -> Page:
+            time.sleep(0.06)
+            return super().fetch(url, deadline)
+
+    with pytest.raises(UnreadableSource) as caught:
+        UrlAdapter(SlowFetcher(script(SOUP))).extract(URL)
+    assert str(caught.value) == TOOK_TOO_LONG
 
 
 def test_a_step_with_endless_parts_is_refused_quickly() -> None:
@@ -555,7 +656,7 @@ class FakeFetcher:
         self.page = page
         self.asked: list[str] = []
 
-    def fetch(self, url: str) -> Page:
+    def fetch(self, url: str, deadline: Deadline | None = None) -> Page:
         self.asked.append(url)
         return Page(URL, self.page.encode(), None)
 
@@ -598,7 +699,7 @@ def test_a_page_that_breaks_the_reader_gives_the_plain_message(client: TestClien
     """Whatever goes wrong: never a 500."""
     monkeypatch.setitem(ADAPTERS, "url", UrlAdapter(FakeFetcher(script({**SOUP, "name": "&#" + "9" * 5000 + ";"}))))
     assert client.post("/recipe/draft/url", json={"url": URL}).json()["title"] == "\ufffd"
-    monkeypatch.setattr("services.ingest.url.find_recipe", lambda _page: 1 / 0)
+    monkeypatch.setattr("services.ingest.url.read_recipe", lambda *_args: 1 / 0)
     response = client.post("/recipe/draft/url", json={"url": URL})
     assert (response.status_code, response.json()) == (422, {"detail": NO_RECIPE_DATA})
 
@@ -607,10 +708,10 @@ def test_only_a_few_pages_are_read_at_once() -> None:
     reading, release = threading.Semaphore(0), threading.Event()
 
     class SlowFetcher(FakeFetcher):
-        def fetch(self, url: str) -> Page:
+        def fetch(self, url: str, deadline: Deadline | None = None) -> Page:
             reading.release()
             release.wait(5)
-            return super().fetch(url)
+            return super().fetch(url, deadline)
 
     adapter = UrlAdapter(SlowFetcher(""))
 

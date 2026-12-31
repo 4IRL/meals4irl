@@ -3,9 +3,10 @@
 
 Pure. The page is untrusted, and the server is one process, so:
 - the page is only scanned forward, and little JSON is parsed at all (`MAX_JSON_LD`);
-- everything read from it is paid for from one `_Budget`, however often parts point at each other;
+- every object on it is read at most once, however often others point at it (`_PageData.build`), and
+  the fetch's deadline goes on while reading (`Budget`);
 - text loses its tags, and nothing in it is opened or run.
-What the mapping has no place for is flagged, never dropped: `_unread` compares the words the page's
+What the mapping has no place for is flagged, never dropped: `_Lines.unread` compares the words the page's
 ingredients and steps hold with the words that were used, whatever shape they came in.
 """
 
@@ -16,9 +17,10 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any, NamedTuple
 
+from services.ingest.page_fetch import Deadline
 from services.recipe_draft import (
     CatalogEntry,
     DraftSource,
@@ -35,14 +37,13 @@ from services.recipe_draft import (
 MAX_RECIPE_TEXT = 50_000
 # All JSON-LD of a page together, in characters. Checked before any of it is parsed.
 MAX_JSON_LD = 256 * 1024
-# What reading may cost: a character or a node is 1. Reading and checking the largest page takes half.
+# Room to spare: a page's values and characters are each counted at most twice.
 _MAX_WORK = 4 * MAX_JSON_LD
 # How deep lists may nest. Real ones need three: a section, its steps, their directions.
 _MAX_DEPTH = 50
 _MAX_LISTED = 5
 _MAX_LISTED_LENGTH = 80
 _MAX_LINK_LENGTH = 2048
-_MAX_SOURCES = 50
 
 Node = dict[str, Any]
 
@@ -51,21 +52,19 @@ class RecipeTooLong(Exception):
     """The page holds more recipe data, or the recipe more text, than the app reads."""
 
 
-class _Budget:
-    def __init__(self) -> None:
+class Budget:
+    """What reading a page may cost: a character or a value is 1. Also stops when the time is up."""
+
+    def __init__(self, deadline: Deadline | None = None) -> None:
         self._left = _MAX_WORK
+        self._deadline = deadline
 
     def spend(self, amount: int) -> None:
         self._left -= amount
         if self._left < 0:
             raise RecipeTooLong
-
-
-class FoundRecipe(NamedTuple):
-    node: Node
-    page: "_PageData"
-    # The names of the page's other recipes, in page order.
-    others: list[str]
+        if self._deadline is not None:
+            self._deadline.remaining()
 
 
 # --- The page's text ------------------------------------------------------------
@@ -210,26 +209,11 @@ def _parse(block: str) -> Any:
     return None
 
 
-# --- Things and their text --------------------------------------------------------
+# --- The recipe as a tree ---------------------------------------------------------
 
 
-def _as_list(value: Any) -> list[Any]:
-    if value is None:
-        return []
-    return value if isinstance(value, list) else [value]
-
-
-def _is_type(node: Node, *names: str) -> bool:
-    types = (item for item in _as_list(node.get("@type")) if isinstance(item, str))
-    return any(re.split(r"[/#:]", item)[-1] in names for item in types)
-
-
-def _is_reference(node: Node) -> bool:
-    """`{"@id": …}` alone says nothing itself: it points at a thing elsewhere on the page."""
-    return isinstance(node.get("@id"), str) and node.keys() <= {"@id", "@type"}
-
-
-# What a part says about itself, not about the recipe.
+# What a part says about itself, not about the recipe. A part with nothing else is a reference to a
+# fuller one elsewhere on the page, or an image or link of its own.
 _NOT_TEXT = frozenset(
     {
         "@type", "@id", "@context", "@language", "@direction", "@version", "url", "sameAs", "additionalType",
@@ -240,56 +224,77 @@ _NOT_TEXT = frozenset(
 )  # fmt: skip
 _AMOUNT_KEY_RE = re.compile(r"amount|quantity|qty|value", re.IGNORECASE)
 _UNIT_KEY_RE = re.compile(r"unit|measure", re.IGNORECASE)
+# No real type or field name is longer, and no part has more types.
+_MAX_KEY_LENGTH = 100
+_MAX_TYPES = 10
+
+
+def _as_list(value: Any) -> list[Any]:
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _types(node: Node) -> frozenset[str]:
+    names = (name for name in _as_list(node.get("@type"))[:_MAX_TYPES] if isinstance(name, str))
+    return frozenset(re.split(r"[/#:]", name[:_MAX_KEY_LENGTH])[-1] for name in names)
 
 
 def _reading_order(key: str) -> int:
     """An amount, its unit, then the rest: `{"name": "flour", "amount": "2 cups"}` is `2 cups flour`."""
+    key = key[:_MAX_KEY_LENGTH]
     return 1 if _UNIT_KEY_RE.search(key) else 0 if _AMOUNT_KEY_RE.search(key) else 2
 
 
-class _PageData:
-    """What a page's blocks hold, and the reading of it within the budget."""
+class _Part(NamedTuple):
+    types: frozenset[str]
+    # In reading order.
+    fields: dict[str, "_Tree"]
 
-    def __init__(self, page: str) -> None:
-        self.budget = _Budget()
+
+# Text ready for the draft, and no references left: walking it costs what it holds.
+_Tree = str | list["_Tree"] | _Part
+
+# A broken block that was about a recipe.
+_RECIPE_BLOCK_RE = re.compile(r"[\"'/:#;]Recipe(?:[\"']|&quot;)|recipeIngredient|recipeInstructions")
+
+
+class _PageData:
+    """A page's blocks, and the building of trees from them.
+
+    Every object on the page is built at most once, whoever points at it: that is what keeps the
+    work in line with the size of the page. Whoever comes second gets the object's `@id`, which has
+    no place in a recipe and so ends up in the flag."""
+
+    def __init__(self, page: str, budget: Budget) -> None:
         self.values: list[Any] = []
-        # A block that names a recipe but is not JSON.
         self.broken = False
-        # Everything with an `@id`. References are looked up, never copied.
+        # Set once the recipe is read: in the others, what it already used is nothing new.
+        self.quiet = False
+        self._budget = budget
         self._by_id: dict[str, Node] = {}
+        self._built: set[int] = set()
         for block in _blocks(page):
             value = _parse(block)
             if value is None:
-                self.broken = self.broken or "recipe" in block.lower()
-                continue
-            self.values.append(value)
-            self._index(value)
+                self.broken = self.broken or _RECIPE_BLOCK_RE.search(block) is not None
+            else:
+                self.values.append(value)
+                self._index(value)
 
     def _index(self, value: Any) -> None:
         waiting = [value]
         while waiting:
             item = waiting.pop()
+            self._budget.spend(1)
             if isinstance(item, list):
                 waiting.extend(item)
             elif isinstance(item, dict):
                 waiting.extend(item.values())
                 node_id = item.get("@id")
-                if isinstance(node_id, str) and not _is_reference(item):
+                if isinstance(node_id, str) and not item.keys() <= _NOT_TEXT:
                     if len(item) > len(self._by_id.get(node_id, ())):
                         self._by_id[node_id] = item
-
-    def follow(self, value: Any) -> Any:
-        """What a reference points at, or the value itself."""
-        if isinstance(value, dict) and _is_reference(value):
-            return self._by_id.get(value["@id"], value)
-        return value
-
-    def field(self, value: Node, key: str) -> Any:
-        """A thing's field, which may be written only where its `@id` is written in full."""
-        if key in value:
-            return value[key]
-        node_id = value.get("@id")
-        return self._by_id.get(node_id, {}).get(key) if isinstance(node_id, str) else None
 
     def main_things(self) -> Iterator[Node]:
         """In page order: not what these mention, such as a related recipe."""
@@ -302,115 +307,106 @@ class _PageData:
                 yield item
                 waiting.extend(item.get(key) for key in ("mainEntityOfPage", "mainEntity", "@graph"))
 
-    def texts(self, value: Any) -> Iterator[str]:
-        """Every text in a value, whatever its shape, in reading order."""
-        waiting = [(value, 0)]
-        while waiting:
-            item, depth = waiting.pop()
-            self.budget.spend(1)
-            if depth > _MAX_DEPTH:
-                raise RecipeTooLong
-            item = self.follow(item)
-            if isinstance(item, list):
-                waiting.extend((part, depth + 1) for part in reversed(item))
-            elif isinstance(item, dict):
-                if _is_reference(item):
-                    # It points at nothing on this page: all there is to say.
-                    item = {"points at": item["@id"]}
-                keys = sorted((key for key in item if key not in _NOT_TEXT), key=_reading_order)
-                waiting.extend((item[key], depth + 1) for key in reversed(keys))
-            else:
-                if isinstance(item, str):
-                    self.budget.spend(len(item))
-                if text := _text(item):
-                    yield text
+    def take(self, node: Node) -> Node | None:
+        """The object itself, or the one it points at. None when it is not there or was taken before."""
+        if node.keys() <= _NOT_TEXT and isinstance(node.get("@id"), str):
+            node = self._by_id.get(node["@id"], node)
+            if node.keys() <= _NOT_TEXT:
+                return None
+        if id(node) in self._built:
+            return None
+        self._built.add(id(node))
+        return node
 
-    def say(self, value: Any, between: str = " ") -> str:
-        return between.join(text.replace("\n", " ") for text in self.texts(value))
-
-
-# --- The recipe -----------------------------------------------------------------
-
-
-def _ingredients_of(node: Node) -> list[Any]:
-    # `ingredients` is the name's older form. Some pages carry both, usually the same.
-    lists = [node[key] for key in ("recipeIngredient", "ingredients") if node.get(key)]
-    return lists[:1] if len(lists) == 2 and lists[0] == lists[1] else lists
+    def build(self, value: Any, depth: int = 0) -> _Tree:
+        self._budget.spend(1)
+        if depth > _MAX_DEPTH:
+            raise RecipeTooLong
+        if isinstance(value, list):
+            return [self.build(item, depth + 1) for item in value]
+        if not isinstance(value, dict):
+            self._budget.spend(len(value) if isinstance(value, str) else 1)
+            return _text(value)
+        node = self.take(value)
+        if node is None:
+            self._budget.spend(len(value.get("@id") or ""))
+            node_id = _text(value.get("@id"))
+            return _Part(frozenset(), {"points at": node_id}) if node_id and not self.quiet else ""
+        keys = [key for key in node if key not in _NOT_TEXT]
+        if keys == ["@value"]:
+            return self.build(node["@value"], depth + 1)
+        keys.sort(key=_reading_order)
+        return _Part(_types(node), {key: self.build(node[key], depth + 1) for key in keys})
 
 
-def _steps_of(node: Node) -> Any:
-    return node.get("recipeInstructions")
+def _texts(tree: _Tree) -> Iterator[str]:
+    """Every text in a tree, whatever its shape, in reading order."""
+    waiting = [tree]
+    while waiting:
+        item = waiting.pop()
+        if isinstance(item, str):
+            if item:
+                yield item
+        else:
+            waiting.extend(reversed(item if isinstance(item, list) else item.fields.values()))
 
 
-def _title(node: Node, page: _PageData) -> str:
-    return " / ".join(dict.fromkeys(text.replace("\n", " ") for text in page.texts(node.get("name"))))
+def _say(tree: _Tree) -> str:
+    return " ".join(_texts(tree)).replace("\n", " ")
 
 
-def _fullness(node: Node) -> tuple[int, int]:
-    ingredients = sum(len(_as_list(value)) for value in _ingredients_of(node))
-    steps = len(_as_list(_steps_of(node) or None))
-    return (min(ingredients, 1) + min(steps, 1), ingredients + steps)
+_WORD_RE = re.compile(r"\w+")
 
 
-def find_recipe(page_text: str) -> FoundRecipe | None:
-    """The page's first recipe that has ingredients or steps. When it is there more than once (two
-    plugins often do that) the fuller one is read; another counts as another recipe only if it says
-    something that one does not. Raises `RecipeTooLong`."""
-    page = _PageData(page_text)
-    recipes: list[tuple[str, Node]] = []
-    for node in page.main_things():
-        if _is_type(node, "Recipe") and _fullness(node)[0]:
-            recipes.append((_title(node, page), node))
-    if not recipes:
-        return None
-    first = recipes[0][0]
-    same = [node for title, node in recipes if title and title.casefold() == first.casefold()] or [recipes[0][1]]
-    chosen = max(same, key=_fullness)
-    if len(recipes) == 1:
-        return FoundRecipe(chosen, page, [])
-    copies = {id(node) for node in same}
-    said = set(page.texts([_ingredients_of(chosen), _steps_of(chosen)]))
-    others: list[str] = []
-    for title, node in recipes:
-        if node is chosen:
-            continue
-        repeated = id(node) in copies and said.issuperset(
-            page.texts([_ingredients_of(node), _steps_of(node)])
-        )
-        if not repeated:
-            others.append(title or "a recipe without a name")
-    return FoundRecipe(chosen, page, others)
+def _words(texts: Iterable[str]) -> Counter[str]:
+    return Counter(word for text in texts for word in _WORD_RE.findall(text))
 
 
 # --- Ingredients and steps --------------------------------------------------------
 
 _PART_KEYS = ("itemListElement", "steps", "step", "items", "item")
 _STEP_TEXT_KEYS = ("text", "description", *_PART_KEYS)
+_MAX_REPEATS = 20
 _STEP_NUMBER_RE = re.compile(r"(?:step ?)?[0-9]{0,4}[.:]?", re.IGNORECASE)
 
 
 class _Lines:
     """The lines of a recipe's ingredients or of its steps, with their groups."""
 
-    def __init__(self, page: _PageData, steps: bool) -> None:
+    def __init__(self, tree: _Tree, steps: bool) -> None:
         self.lines: list[GroupedLine] = []
         # Words left out on purpose, because the line already says them.
         self.repeated: list[str] = []
-        self._page = page
+        self._tree = tree
         self._steps = steps
         self._length = 0
         self._group = 0
         self._title: str | None = None
+        self._read(tree)
 
     def used(self) -> Iterator[str]:
-        """Every text the lines hold, and those left out on purpose."""
-        yield from self.repeated
+        """Every text the lines hold, group titles included."""
         group = -1
         for index, title, line in self.lines:
             if index != group and title:
                 yield title
             group = index
             yield line
+
+    def unread(self) -> list[str]:
+        """The texts with a word that did not get into the lines. Counts words, so it holds for
+        shapes nobody thought of, and for one of two equal texts."""
+        texts = list(_texts(self._tree))
+        missing = _words(texts)
+        missing.subtract(_words(self.used()))
+        missing.subtract(_words(self.repeated))
+        unread = []
+        for text in texts:
+            words = _WORD_RE.findall(text)
+            if any(missing[word] > 0 for word in words):
+                unread.append(text.replace("\n", " "))
+                missing.subtract(words)
+        return unread
 
     def _add(self, text: str) -> None:
         if text:
@@ -425,50 +421,40 @@ class _Lines:
             self._group += 1
         self._title = title
 
-    def read(self, value: Any, depth: int = 0) -> None:
-        self._page.budget.spend(1)
-        if depth > _MAX_DEPTH:
-            raise RecipeTooLong
-        value = self._page.follow(value)
-        if isinstance(value, list):
-            for item in value:
-                self.read(item, depth + 1)
-        elif not isinstance(value, dict) or "@value" in value:
+    def _read(self, tree: _Tree) -> None:
+        if isinstance(tree, str):
             # One string can hold the whole list.
-            for text in self._page.texts(value):
-                for line in text.split("\n"):
-                    self._add(line)
-        elif _is_type(value, "HowToSection") or (
-            not _is_type(value, "HowToStep") and any(value.get(key) for key in _PART_KEYS)
+            for line in tree.split("\n"):
+                self._add(line)
+        elif isinstance(tree, list):
+            for item in tree:
+                self._read(item)
+        elif "HowToSection" in tree.types or (
+            "HowToStep" not in tree.types and any(tree.fields.get(key) for key in _PART_KEYS)
         ):
-            self._read_group(value, depth)
-        elif self._steps:
-            self._add(self._step(value))
+            self._read_group(tree)
         else:
-            self._add(self._page.say(value))
+            self._add(self._step(tree) if self._steps else _say(tree))
 
-    def _read_group(self, value: Node, depth: int) -> None:
-        title = self._page.say(value.get("name")).rstrip(": ")
+    def _read_group(self, part: _Part) -> None:
+        title = _say(part.fields.get("name", "")).rstrip(": ")
         outer = self._title
         if title:
             self._enter(title)
         for key in _STEP_TEXT_KEYS:
-            if value.get(key):
-                self.read(value[key], depth + 1)
+            self._read(part.fields.get(key, ""))
         if title:
             self._enter(outer)
 
-    def _step(self, value: Node) -> str:
+    def _step(self, part: _Part) -> str:
         """One step with its directions and tips, however deep they are."""
-        name = self._page.say(value.get("name"))
-        text = self._page.say(value.get("text"))
-        more = [part.replace("\n", " ") for key in _STEP_TEXT_KEYS[1:] for part in self._page.texts(value.get(key))]
-        # Checked before each part is looked for in the text, which is slow on long ones.
-        if len(text) + sum(map(len, more)) > MAX_RECIPE_TEXT:
-            raise RecipeTooLong
-        # Its own text often repeats them.
-        self.repeated += [part for part in more if part in text]
-        text = " ".join([text, *(part for part in more if part not in text)]).strip()
+        name = _say(part.fields.get("name", ""))
+        text = _say(part.fields.get("text", ""))
+        more = [said.replace("\n", " ") for key in _STEP_TEXT_KEYS[1:] for said in _texts(part.fields.get(key, ""))]
+        # Its own text often repeats them. Looked up for a few only: a real step has no more.
+        repeated = {said for said in more[:_MAX_REPEATS] if said in text}
+        self.repeated += [said for said in more if said in repeated]
+        text = " ".join([text, *(said for said in more if said not in repeated)]).strip()
         if not text or not name:
             return text or name
         # Many sites repeat the text's beginning, or its number, as the name.
@@ -476,27 +462,6 @@ class _Lines:
             self.repeated.append(name)
             return text
         return f"{name.rstrip(':')}: {text}"
-
-
-_WORD_RE = re.compile(r"\w+")
-
-
-def _unread(page: _PageData, value: Any, lines: _Lines) -> list[str]:
-    """The texts in `value` with a word that did not get into `lines`. Counts words, so it holds for
-    shapes nobody thought of, and for one of two equal texts."""
-    missing: Counter[str] = Counter()
-    texts = list(page.texts(value))
-    for text in texts:
-        missing.update(_WORD_RE.findall(text))
-    for text in lines.used():
-        missing.subtract(_WORD_RE.findall(text))
-    unread = []
-    for text in texts:
-        words = _WORD_RE.findall(text)
-        if any(missing[word] > 0 for word in words):
-            unread.append(text.replace("\n", " "))
-            missing.subtract(words)
-    return unread
 
 
 # --- Yield, times and sources -----------------------------------------------------
@@ -510,7 +475,7 @@ _YIELD_RE = re.compile(
 
 def _yield_of(node: Node, page: _PageData) -> DraftYield | None:
     # Sites give `["4", "4 servings"]`: the longest says the most, and what it does not say is added.
-    texts = [page.say(item) for item in _as_list(node.get("recipeYield") or node.get("yield"))]
+    texts = [_say(item) for item in _as_list(page.build(node.get("recipeYield") or node.get("yield")))]
     longest = max(texts, key=len, default="")
     said = set(_WORD_RE.findall(longest))
     more = [text for text in dict.fromkeys(texts) if not said.issuperset(_WORD_RE.findall(text))]
@@ -545,7 +510,7 @@ def _times_of(node: Node, page: _PageData) -> DraftTimes | None:
     written: list[str] = []
     readable = True
     for key, label in (("prepTime", "prep"), ("cookTime", "cook"), ("totalTime", "total")):
-        text = page.say(node.get(key))
+        text = _say(page.build(node.get(key)))
         if not text:
             continue
         count = _minutes(text)
@@ -561,27 +526,24 @@ def _times_of(node: Node, page: _PageData) -> DraftTimes | None:
     return DraftTimes(**minutes, raw=None if readable else ", ".join(written))
 
 
-def _sources_of(found: FoundRecipe, url: str) -> list[DraftSource]:
-    page = found.page
-    authors = []
-    for author in _as_list(page.follow(found.node.get("author"))):
-        author = page.follow(author)
-        authors.append(page.say(page.field(author, "name") if isinstance(author, dict) else author))
+def _sources_of(node: Node, page: _PageData, url: str) -> list[DraftSource]:
+    authors: list[str] = []
+    for author in _as_list(node.get("author")):
+        if isinstance(author, dict):
+            taken = page.take(author)
+            author = taken.get("name") if taken else None
+        authors.append(_say(page.build(author)))
     sources = [DraftSource(kind="url", url=url, label=", ".join(filter(None, dict.fromkeys(authors))) or None)]
-    for video in _as_list(page.follow(found.node.get("video"))):
-        video = page.follow(video)
-        link = page.field(video, "contentUrl") if isinstance(video, dict) else None
-        page.budget.spend(1)
+    for video in _as_list(node.get("video")):
+        video = page.take(video) if isinstance(video, dict) else None
+        link = video.get("contentUrl") if video else None
         if (
             isinstance(link, str)
             and len(link) <= _MAX_LINK_LENGTH
             and re.fullmatch(r"https?://[^\s<>\"]+", link)
             and link.isprintable()
-            and all(source.url != link for source in sources)
         ):
             sources.append(DraftSource(kind="video", url=link))
-            if len(sources) > _MAX_SOURCES:
-                raise RecipeTooLong
     return sources
 
 
@@ -594,15 +556,14 @@ def _listed(texts: list[str]) -> str:
     return "; ".join(shown) + (f"; and {more} more" if more > 0 else "")
 
 
-def _page_warnings(found: FoundRecipe, unread: list[str]) -> list[DraftWarning]:
+def _page_warnings(others: list[str], broken: bool, unread: list[str]) -> list[DraftWarning]:
     warnings = []
-    if found.others:
-        count = len(found.others) + 1
+    if others:
         warnings.append((
             draftWarningCodeEnum.SEVERAL_RECIPES,
-            f"This page holds {count} recipes and only one was read. Not read: {_listed(found.others)}.",
+            f"This page holds {len(others) + 1} recipes and only one was read. Not read: {_listed(others)}.",
         ))
-    if found.page.broken:
+    if broken:
         warnings.append((
             draftWarningCodeEnum.PAGE_PARTLY_READ,
             "Part of this page's recipe data is broken and was not read. Check that this is the recipe you want, "
@@ -616,26 +577,66 @@ def _page_warnings(found: FoundRecipe, unread: list[str]) -> list[DraftWarning]:
     return [DraftWarning(code=code, message=message) for code, message in warnings]
 
 
-def draft_recipe(found: FoundRecipe, url: str, catalog: Sequence[CatalogEntry] | None = None) -> RecipeDraftResponse:
-    """The draft of a found recipe, read from the page at `url`. Raises `RecipeTooLong`."""
-    node, page = found.node, found.page
-    title = _title(node, page) or None
-    notes = "\n".join(page.texts(node.get("description"))) or None
-    ingredients = _Lines(page, steps=False)
-    ingredients.read(_ingredients_of(node))
-    steps = _Lines(page, steps=True)
-    steps.read(_steps_of(node))
-    unread = _unread(page, _ingredients_of(node), ingredients) + _unread(page, _steps_of(node), steps)
+def _raw_lists(node: Node) -> tuple[list[Any], list[Any]]:
+    """The ingredients and the steps. `ingredients` is the older name; some pages carry both."""
+    ingredients = [node[key] for key in ("recipeIngredient", "ingredients") if node.get(key)]
+    if len(ingredients) == 2 and ingredients[0] == ingredients[1]:
+        ingredients.pop()
+    return ingredients, _as_list(node.get("recipeInstructions") or None)
+
+
+def _fullness(node: Node) -> tuple[bool, int]:
+    ingredients, steps = _raw_lists(node)
+    return bool(ingredients and steps), sum(len(_as_list(value)) for value in ingredients) + len(steps)
+
+
+def _lines_of(node: Node, page: _PageData) -> tuple[_Lines, _Lines]:
+    ingredients, steps = _raw_lists(node)
+    return _Lines(page.build(ingredients), steps=False), _Lines(page.build(steps), steps=True)
+
+
+def read_recipe(
+    page_text: str, url: str, catalog: Sequence[CatalogEntry] | None = None, budget: Budget | None = None
+) -> RecipeDraftResponse | None:
+    """The draft of the first recipe with ingredients or steps on the page at `url`, or None. When the
+    page has it more than once (two plugins often do that) the fuller one is read; another counts as
+    another recipe only if it says something that one does not. Raises `RecipeTooLong`."""
+    page = _PageData(page_text, budget or Budget())
+    recipes = [
+        (" / ".join(dict.fromkeys(text.replace("\n", " ") for text in _texts(page.build(node.get("name"))))), node)
+        for node in page.main_things()
+        if "Recipe" in _types(node) and _fullness(node)[1]
+    ]
+    if not recipes:
+        return None
+    first = recipes[0][0].casefold()
+    copies = [recipe for recipe in recipes if first and recipe[0].casefold() == first] or recipes[:1]
+    title, node = max(copies, key=lambda recipe: _fullness(recipe[1]))
+
+    ingredients, steps = _lines_of(node, page)
+    notes = "\n".join(_texts(page.build(node.get("description")))) or None
     recipe_yield = _yield_of(node, page)
     times = _times_of(node, page)
-    sources = _sources_of(found, url)
+    sources = _sources_of(node, page, url)
+    page.quiet = True
+    said = _words((*ingredients.used(), *ingredients.repeated, *steps.used(), *steps.repeated))
+    others: list[str] = []
+    for other_title, other in recipes:
+        if other is node:
+            continue
+        if first and other_title.casefold() == first:
+            words = _words(text for lines in _lines_of(other, page) for text in lines.used())
+            if all(count <= said[word] for word, count in words.items()):
+                continue
+        others.append(other_title or "a recipe without a name")
+
     texts = [title, notes, recipe_yield and recipe_yield.raw, times and times.raw]
     texts += [text for source in sources for text in (source.label, source.url)]
     texts += [text for _, group, line in (*ingredients.lines, *steps.lines) for text in (group, line)]
     if sum(len(text) + 1 for text in texts if text) > MAX_RECIPE_TEXT:
         raise RecipeTooLong
-    draft = draft_from_lines(ingredients.lines, steps.lines, catalog, title=title, notes=notes, sources=sources)
+    draft = draft_from_lines(ingredients.lines, steps.lines, catalog, title=title or None, notes=notes, sources=sources)
     draft.recipeYield = recipe_yield
     draft.times = times
-    draft.warnings[:0] = _page_warnings(found, unread)
+    draft.warnings[:0] = _page_warnings(others, page.broken, ingredients.unread() + steps.unread())
     return draft

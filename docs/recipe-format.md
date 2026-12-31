@@ -555,15 +555,15 @@ over a limit give no draft but a message (`UnreadableSource`, a 422) that says t
   fraction sign the line grammar does not know is written out (`⅜` → `3/8`).
 - **Steps:** a string is one step per line. A `HowToStep` is one step with its directions and tips; a `name` its text does
   not repeat goes in front (`Bake: Until golden.`). Steps outside a section are groups without a title.
-- **Shapes:** any value may be a list, `{"@value": …}` or a reference (`{"@id": …}`) to a part elsewhere on the page. An
-  ingredient written as an object becomes one line, its amount and unit first. A named list is a group.
+- **Shapes:** any value may be a list, `{"@value": …}` or a reference (`{"@id": …}`) to a part elsewhere on the page. A
+  part is read once: a second reference to it is named in `PAGE_PARTLY_READ`, not read again. An ingredient written as an object becomes one line, its amount and unit first. A named list is a group.
 - **Never drop:** the words in `recipeIngredient` and `recipeInstructions` are counted against the words the draft used;
   a text with a word left over is named in `PAGE_PARTLY_READ`. Only what a part says about itself (`url`, `image`,
   `position` and the like, `_NOT_TEXT` in `json_ld.py`) is not counted.
 - **Several recipes:** the first on the page with ingredients or steps, flagged `SEVERAL_RECIPES`. Of two with its name
-  the fuller one is read, and the other counts only when it says something else.
+  the fuller one is read, and the other counts only when its lines hold a word that one does not.
 - **Limits:** a page holds at most 256 K characters of JSON-LD, checked before parsing, and a recipe at most 50 000
-  characters in all, as pasted text does. Reading has a fixed amount of work for a page.
+  characters in all, as pasted text does. The time limit of the fetch covers the reading too.
 
 ## 8. Worked examples
 
