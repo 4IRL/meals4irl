@@ -138,6 +138,8 @@ def test_a_name_of_prep_words_alone_is_kept_and_flagged() -> None:
         # Without a comma too.
         ("1 cup onion finely chopped", 8, "onion", [], "finely chopped", True),
         ("1 cup plus 2 tbsp onion", 8, "onion", [], "plus 2 tbsp", True),
+        ("1 cup onion (2 sticks), chopped", 8, "onion", [], "(2 sticks), chopped", True),
+        ("1 cup onion + 2 tbsp", 8, "onion", [], "+ 2 tbsp", True),
         ("1 cup onion plus 2 tbsp, chopped", 8, "onion", [], "plus 2 tbsp, chopped", True),
         # A row that starts among the prep words is the name: the catalog knows better.
         ("2 cups diced tomatoes", 4, "diced tomatoes", [], None, False),

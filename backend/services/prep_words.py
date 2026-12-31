@@ -156,8 +156,8 @@ def is_all_prep(text: str) -> bool:
     """Whether the words left after a name are nothing but prep: `onion finely chopped`, `butter plus 2 tbsp`."""
     if _TEMPERATURE_RE.fullmatch(text.strip("()")) or _ROOM_TEMPERATURE_RE.fullmatch(text.strip("()")):
         return True
-    amount = _AMOUNT_RE.match(text.lstrip("("))
-    if amount is not None and amount.group()[0].isalpha():
+    amount = second_amount(f",{text}")
+    if amount is not None and text.lstrip("(").startswith(amount):
         return True
     words = [word.strip(",()").lower() for word in text.split()]
     return any(word not in _JOINERS | _ADVERBS for word in words) and all(
