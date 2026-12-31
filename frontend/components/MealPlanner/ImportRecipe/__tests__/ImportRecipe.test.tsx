@@ -74,6 +74,46 @@ describe('recipe kind', () => {
     });
 });
 
+describe('pasting', () => {
+    it('asks for text, and keeps it when reading fails', async () => {
+        const user = userEvent.setup();
+        render(<ImportRecipe recipeKinds={KINDS} onClose={vi.fn()} onSaved={vi.fn()} />);
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        expect(screen.getByRole('alert')).toHaveTextContent('Paste a recipe or a web address first.');
+        expect(draftRecipe).not.toHaveBeenCalled();
+
+        draftRecipe.mockRejectedValue(new TypeError('Failed to fetch'));
+        await user.type(screen.getByRole('textbox'), 'Soup');
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        expect(await screen.findByRole('alert')).toHaveTextContent('Could not read the recipe.');
+        expect(screen.getByRole('textbox')).toHaveValue('Soup');
+        expect(draftRecipe).toHaveBeenCalledWith('Soup');
+    });
+
+    it('says a text over the limit is too long instead of cutting it', async () => {
+        const user = userEvent.setup();
+        render(<ImportRecipe recipeKinds={KINDS} onClose={vi.fn()} onSaved={vi.fn()} />);
+        const box = screen.getByRole('textbox');
+        expect(box).not.toHaveAttribute('maxlength');
+        fireEvent.change(box, { target: { value: 'a'.repeat(50_001) } });
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        expect(screen.getByRole('alert')).toHaveTextContent('This text is too long: 50,001 characters, and the limit is 50,000.');
+        expect(draftRecipe).not.toHaveBeenCalled();
+        expect(box).toHaveValue('a'.repeat(50_001));
+
+        // The backend counts characters, so 50,000 emoji (100,000 UTF-16 units) are allowed.
+        draftRecipe.mockResolvedValue(CLEAN);
+        fireEvent.change(box, { target: { value: '🍞'.repeat(50_000) } });
+        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
+        expect(await screen.findByRole('heading', { name: 'Review recipe' })).toBeInTheDocument();
+    });
+
+    it('says so when no list was found', async () => {
+        await renderReview(recipeDraft({ title: 'Soup' }));
+        expect(screen.getByText(/No ingredients or no steps were found/)).toBeInTheDocument();
+    });
+});
+
 describe('a web address', () => {
     const readAddress = async (address: string) => {
         const user = userEvent.setup();
@@ -129,46 +169,6 @@ describe('a web address', () => {
         await readAddress('https://cook.example/pie');
         expect(await screen.findByText('Not read: <img src="x">.')).toBeInTheDocument();
         expect(document.querySelector('img')).toBeNull();
-    });
-});
-
-describe('pasting', () => {
-    it('asks for text, and keeps it when reading fails', async () => {
-        const user = userEvent.setup();
-        render(<ImportRecipe recipeKinds={KINDS} onClose={vi.fn()} onSaved={vi.fn()} />);
-        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
-        expect(screen.getByRole('alert')).toHaveTextContent('Paste a recipe or a web address first.');
-        expect(draftRecipe).not.toHaveBeenCalled();
-
-        draftRecipe.mockRejectedValue(new TypeError('Failed to fetch'));
-        await user.type(screen.getByRole('textbox'), 'Soup');
-        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
-        expect(await screen.findByRole('alert')).toHaveTextContent('Could not read the recipe.');
-        expect(screen.getByRole('textbox')).toHaveValue('Soup');
-        expect(draftRecipe).toHaveBeenCalledWith('Soup');
-    });
-
-    it('says a text over the limit is too long instead of cutting it', async () => {
-        const user = userEvent.setup();
-        render(<ImportRecipe recipeKinds={KINDS} onClose={vi.fn()} onSaved={vi.fn()} />);
-        const box = screen.getByRole('textbox');
-        expect(box).not.toHaveAttribute('maxlength');
-        fireEvent.change(box, { target: { value: 'a'.repeat(50_001) } });
-        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
-        expect(screen.getByRole('alert')).toHaveTextContent('This text is too long: 50,001 characters, and the limit is 50,000.');
-        expect(draftRecipe).not.toHaveBeenCalled();
-        expect(box).toHaveValue('a'.repeat(50_001));
-
-        // The backend counts characters, so 50,000 emoji (100,000 UTF-16 units) are allowed.
-        draftRecipe.mockResolvedValue(CLEAN);
-        fireEvent.change(box, { target: { value: '🍞'.repeat(50_000) } });
-        await user.click(screen.getByRole('button', { name: 'Read recipe' }));
-        expect(await screen.findByRole('heading', { name: 'Review recipe' })).toBeInTheDocument();
-    });
-
-    it('says so when no list was found', async () => {
-        await renderReview(recipeDraft({ title: 'Soup' }));
-        expect(screen.getByText(/No ingredients or no steps were found/)).toBeInTheDocument();
     });
 });
 
