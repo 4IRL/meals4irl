@@ -109,6 +109,9 @@ def test_no_get_route_changes_data(client: TestClient, session: Session) -> None
     ):
         response = client.post(path, json=body)
         assert response.status_code == 200, (path, response.text)
+    # The planner's day notes have their own branch; without it there is no such route yet.
+    if any(getattr(route, "path", None) == "/daily_note" for route in app.routes):
+        assert client.post("/daily_note", json={"day": "2026-01-05", "notes": "Late shift"}).status_code == 200
     statements: list[str] = []
     bind = session.get_bind()
     event.listen(bind, "before_cursor_execute", lambda _c, _cu, statement, *_rest: statements.append(statement))
@@ -117,7 +120,7 @@ def test_no_get_route_changes_data(client: TestClient, session: Session) -> None
     routes = [route for route in app.routes if isinstance(route, APIRoute) and "GET" in route.methods]
     assert len(routes) > 20
     for route in routes:
-        path = route.path.replace("{barcode}", "123")
+        path = route.path.replace("{barcode}", "123").replace("{day}", "2026-01-05")
         for name in route.param_convertors:
             path = path.replace("{" + name + "}", "1")
         response = client.get(path, params=queries.get(route.path))
