@@ -562,12 +562,14 @@ def plan_generation(
     *,
     earlier_meals: list[MealSlot] | None = None,
     kept_meals: list[MealSlot] | None = None,
+    take_off: bool = True,
 ) -> GenerationPlan:
     """Plan the grocery-list writes for one generated week (Algorithm 1-9, F55).
 
     `meals` is the generated week. `earlier_meals` are the meals still ahead
     before it: with `meals` they are what the list must cover. `kept_meals` are
     further meals whose needs are never added, but never taken off either.
+    Without `take_off` no line is lowered or deleted.
 
     Precondition: `ingredients` must hold every ingredient the links and the
     lines name, and `products` every Product of those (the loader supplies them;
@@ -588,7 +590,7 @@ def plan_generation(
     own_lines: dict[int, list[ListLine]] = {}
     for line in sorted(lines, key=lambda line: line.id):
         ingredient_id = _line_ingredient(line, products_by_id)
-        if ingredient_id is not None and _is_own(line):
+        if take_off and ingredient_id is not None and _is_own(line):
             own_lines.setdefault(ingredient_id, []).append(line)
 
     writes: list[LineWrite] = []

@@ -11,6 +11,7 @@ import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { ingredientLineUnitOptions } from '@/assets/constants';
 import { groceryLineName } from '@/lib/groceries';
 import { productLabel } from '@/lib/products';
+import { addDays, startOfWeek, toDateKey } from '@/lib/weeks';
 import {
     GroceryGenerateResult,
     GroceryListItem,
@@ -1747,7 +1748,8 @@ describe('Groceries tab: manual add', () => {
     });
 });
 
-const COVERED = { coversFrom: `${new Date().getFullYear()}-01-06`, coversTo: `${new Date().getFullYear()}-01-16` };
+const COVERED = { coversFrom: `${new Date().getFullYear()}-01-10`, coversTo: `${new Date().getFullYear()}-01-16` };
+const COVERED_TEXT = 'Jan 10–16';
 
 describe('Groceries tab: generate notices', () => {
     const REGION = { name: 'Grocery list generated' };
@@ -1812,14 +1814,14 @@ describe('Groceries tab: generate notices', () => {
         mockedGrocery.getGroceryItems.mockResolvedValue([]);
         renderGroceries({ generateResult: { ...emptyResult, sufficient: true } });
 
-        expect(within(await notices()).getByText('Nothing to buy for the meals of Jan 6–16.')).toBeInTheDocument();
+        expect(within(await notices()).getByText(`Nothing to buy for the meals of ${COVERED_TEXT}.`)).toBeInTheDocument();
     });
 
     it('says there is nothing more to add above lines still to buy', async () => {
         renderGroceries({ generateResult: { ...emptyResult, sufficient: true } });
 
         const region = await notices();
-        expect(within(region).getByText('Nothing more to add for the meals of Jan 6–16.')).toBeInTheDocument();
+        expect(within(region).getByText(`Nothing more to add for the meals of ${COVERED_TEXT}.`)).toBeInTheDocument();
         expect(within(region).queryByText(/Nothing to buy/)).not.toBeInTheDocument();
     });
 
@@ -1835,14 +1837,52 @@ describe('Groceries tab: generate notices', () => {
         });
 
         const region = await notices();
-        expect(within(region).getByText('For the meals of Jan 6–16:')).toBeInTheDocument();
-        expect(within(region).getByText(`Taken off, no longer needed: ${eggsName}, ${groceryLineName(breadLine)}`))
+        expect(within(region).getByText(`For the meals of ${COVERED_TEXT}:`)).toBeInTheDocument();
+        expect(within(region).getByText(`Taken off, no longer needed: ${eggsName} (1x), ${groceryLineName(breadLine)} (1x)`))
             .toBeInTheDocument();
-        expect(within(region).getByText('flour: lowered from 400 g to 200 g')).toBeInTheDocument();
+        expect(within(region).getByText('Lowered: flour from 400 g to 200 g')).toBeInTheDocument();
         expect(within(region).getByText(/^No planned meal needs these/)).toHaveTextContent(`so they stay: ${milkName} (2x)`);
 
         await user.click(button(`Delete ${milkName}`));
         expect(within(region).queryByText(/^No planned meal needs these/)).not.toBeInTheDocument();
+    });
+
+    it('folds a list of more than eight items and shows its count', async () => {
+        const removed = Array.from({ length: 9 }, (_, index) => productLine(50 + index, { ...eggs, name: `Tin ${index}` }, 2));
+        renderGroceries({ generateResult: { ...emptyResult, removed } });
+
+        const summary = within(await notices()).getByText('Taken off, no longer needed: 9 items');
+        expect(summary.closest('details')).not.toHaveAttribute('open');
+        expect(within(summary.closest('details')!).getAllByRole('listitem', { hidden: true })).toHaveLength(9);
+    });
+
+    it('says in words when meals before the generated week were counted', async () => {
+        const dayKey = (days: number) => toDateKey(addDays(startOfWeek(new Date()), days));
+        const { unmount } = renderGroceries({
+            generateResult: { ...emptyResult, coversFrom: dayKey(6), coversTo: dayKey(13) }
+        });
+        expect(within(await notices()).getByText(/, including what is left of this week:$/)).toBeInTheDocument();
+        unmount();
+
+        renderGroceries({ generateResult: { ...emptyResult, coversFrom: dayKey(8), coversTo: dayKey(20) } });
+        expect(within(await notices()).getByText(/, including meals planned before that week:$/)).toBeInTheDocument();
+    });
+
+    it('takes the focus once per result, and gives it to the heading on Dismiss', async () => {
+        const user = userEvent.setup();
+        const generateResult = { ...emptyResult, sufficient: true };
+        const { unmount } = renderGroceries({ generateResult });
+        const region = await notices();
+        await waitFor(() => expect(region).toHaveFocus());
+        expect(region).toHaveAccessibleDescription(/^Nothing more to add/);
+
+        await user.click(button('Dismiss'));
+        expect(screen.getByRole('heading', { name: 'Grocery List' })).toHaveFocus();
+        unmount();
+
+        renderGroceries({ generateResult });
+        await listRows();
+        expect(await notices()).not.toHaveFocus();
     });
 
     it('says so when a line is checked off that is no longer on the list', async () => {

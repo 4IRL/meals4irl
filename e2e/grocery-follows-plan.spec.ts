@@ -43,7 +43,7 @@ test.beforeEach(async ({ request }) => {
 test.afterEach(async ({ request }) => {
   for (const id of mealIds.splice(0)) await request.delete(`/api/meal_plan/${id}`)
   await request.delete(`/api/recipe/${recipeId}`)
-  await request.post(`/api/grocery_items/generate?start_date=${SEEDED_WEEK}`)
+  await request.post(`/api/grocery_items/generate?start_date=${SEEDED_WEEK}&take_off=true`)
   await request.delete(`/api/ingredient/${ingredientId}`)
 })
 
@@ -69,7 +69,7 @@ test('two weeks both count, and a cleared meal comes off the list', async ({ pag
     expect(page.getByRole('button', { name: `Edit quantity of ${INGREDIENT}: ${text}` })).toBeVisible()
   await generate(page, 0)
   await amount('200 g')
-  await generate(page, 1)
+  await expect(await generate(page, 1)).toContainText('including what is left of this week')
   await amount('400 g')
   await generate(page, 0)
   await amount('400 g')
@@ -77,7 +77,7 @@ test('two weeks both count, and a cleared meal comes off the list', async ({ pag
 
   await request.delete(`/api/meal_plan/${mealIds[1]}`)
   let notice = await generate(page, 0)
-  await expect(notice.getByText(`${INGREDIENT}: lowered from 400 g to 200 g`)).toBeVisible()
+  await expect(notice.getByText(`Lowered: ${INGREDIENT} from 400 g to 200 g`)).toBeVisible()
   await amount('200 g')
 
   await request.delete(`/api/meal_plan/${mealIds[0]}`)

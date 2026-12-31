@@ -282,7 +282,11 @@ def _shrink_line(session: Session, write: LineWrite) -> None:
 
 
 @router.post("/grocery_items/generate", response_model=GroceryGenerateResult)
-def generate_grocery_items(*, session: Session = Depends(get_session), start_date: date = Query()):
+def generate_grocery_items(
+    *, session: Session = Depends(get_session), start_date: date = Query(), take_off: bool = Query(default=False)
+):
+    # `take_off` says the caller shows what was lowered and taken off. A page loaded before F55
+    # does not send it and cannot show that, so for it the list only grows.
     # A fixed collection-level path: no trailing slash, and the literal must
     # match exactly so the `/api` proxy never sees a 307 redirect.
     _lock_for_write(session)
@@ -297,6 +301,7 @@ def generate_grocery_items(*, session: Session = Depends(get_session), start_dat
         inputs.lines,
         earlier_meals=inputs.earlier_meals,
         kept_meals=inputs.kept_meals,
+        take_off=take_off,
     )
     lowered_from = {write.line_id: inputs.lines_by_id[write.line_id].qty for write in plan.writes if write.kind == "lower"}
     # Read before the delete, which leaves nothing to name.
@@ -315,7 +320,7 @@ def generate_grocery_items(*, session: Session = Depends(get_session), start_dat
             ],
             removed=removed,
             notNeeded=_public_lines(session, plan.not_needed),
-            coversFrom=today if any(not meal.leftover for meal in inputs.earlier_meals) else start_date,
+            coversFrom=min((meal.date for meal in inputs.earlier_meals if not meal.leftover), default=start_date),
             coversTo=start_date + timedelta(days=6),
             manualConflicts=plan.manual_conflicts,
             unresolved=plan.unresolved,

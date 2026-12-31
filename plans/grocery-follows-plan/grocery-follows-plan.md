@@ -36,6 +36,8 @@ and never takes off what a later planned meal needs.
 | Week 2 first | 0 | week 2 | 400: week 1 comes before it (guess 1) |
 | Then week 1, or either one again | 400 | any | 400 |
 | Week 2's meal cleared | 400 | week 1 or 2 | 200 |
+| Both generated, then a meal added to week 1 | 400 | week 1 | 400, though 600 is needed until week 2 is generated (guess 2) |
+| The same | 400 | week 2 | 600 |
 | Both cleared | 200 or 400 | any | line taken off |
 | Week 1's meal cleared, week 2 never asked for | 200 | week 1 | 200 (guess 2) |
 | This week's meal was yesterday, next week generated | 0 | next week | 200 (guess 3) |
@@ -56,13 +58,28 @@ and never takes off what a later planned meal needs.
 1. **An earlier week that was never generated is added too** when a later week is. The other choice is
    the bug above. It can add groceries nobody asked for, in plain sight; it never misses any. The
    notice's first line gives the dates it counted.
-2. **A line may outlive its week** when another planned week needs the same ingredient, asked for or
-   not. It errs towards keeping.
+2. **A later week's need is kept, not remembered as asked for.** So a line may outlive its week when
+   another planned week needs the ingredient. And when both weeks were generated and a meal is added to
+   this week, generating only this week finds 400 g, enough for this week's 400, and adds nothing; the
+   600 is reached when next week is generated. The notice gives the dates it looked at.
 3. **Meals already past count only in the week that is generated**, not when a later week is. Counting
    them would put this week's eaten meals back on the list each time next week is planned. Every meal
    still ahead is covered.
 4. **A line checked off and put back by a Generate** counts as the app's own from then on (as before),
    so a later one may lower it.
+5. **Groceries bought without the pantry knowing come back** (held for the owner; built: they come back).
+   After "Check off only", or after deleting a line by hand because it is in the house, nothing records
+   the purchase. Generating the same week again always put them back; now a later week does too, for
+   this week's meals still ahead. A deleted line leaves no trace at all. A checked line does, but not
+   when it was checked. Counting it as bought for the days still ahead would be right in the first case
+   below and hide a needed grocery in the second, and the stored rows are the same:
+   - flour checked off yesterday for tomorrow's meal, next week generated: nothing to buy for tomorrow;
+   - flour checked off and eaten a month ago, this week never generated, next week generated: tomorrow's
+     flour is needed, and would silently be left out.
+
+   So no rule without a schema change is safe. Options: (a) they come back, visible and quick to check
+   off (built); (b) a checked line counts as bought for the days still ahead, with the risk above.
+   Stocking the bought Product, rather than "Check off only", avoids it today.
 
 ### Several lines for one ingredient
 
@@ -76,6 +93,15 @@ Raising stops at the first amount that covers *needed*; lowering stops at the la
 *kept*, which is never less. An amount short by less than 1/20000 of a container counts as covered
 (unit factors do not match exactly: 4 quarts are 0.002 mL more than a gallon).
 
+## The notice
+
+- Only a page that sends `take_off=true` has lines lowered or taken off. A page loaded before this
+  feature could not show it, so for that page Generate only adds. A new page on an older backend fills
+  in the missing fields (`groceryAPI.generateGroceryList`).
+- Lines taken off are named with their amounts, lowered ones with both. A list of more than 8 folds
+  behind its count (`NoticeList.tsx`). When meals before the generated week were counted, it says so.
+- The notice takes the focus after Generate, once, which reads it out; Dismiss gives it to the heading.
+
 ## Never lost
 
 - Only an unchecked `generated` line is ever lowered or deleted, by a write that repeats that condition.
@@ -86,6 +112,9 @@ Raising stops at the first amount that covers *needed*; lowering stops at the la
 - SQLite gives a deleted line's number to the next new line, and a phone may still show the old line:
   its check-off or delayed delete would hit the new one. `services/line_ids.py` counts upward in memory
   from the highest number the process has read or given. After a restart it starts from the table again.
+
+- A lock still held after 5 seconds answers 503, "The app is busy saving another change. Please try
+  again.", on every route (`app.py`); nothing was saved.
 
 ## Files
 

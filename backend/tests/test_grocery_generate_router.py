@@ -279,7 +279,7 @@ def test_regenerating_twice_adds_nothing(client, session: Session):
     assert _list(client) == before
 
 
-def test_swapping_a_recipe_adds_its_shortfall_and_takes_off_the_old_one(client, session: Session):
+def test_swapping_a_recipe_adds_only_its_shortfall(client, session: Session):
     sauce = _seed_ingredient(session, "sauce")
     sauce_product = _seed_product(session, "Ragu", sauce, 24, "fl oz")
     egg = _seed_ingredient(session, "egg")
@@ -293,9 +293,10 @@ def test_swapping_a_recipe_adds_its_shortfall_and_takes_off_the_old_one(client, 
     assert client.put(f"/meal_plan/{meal_id}", json={"recipe_id": omelette}).status_code == 200
     second = _generate(client)
     assert [(line["product_id"], line["qty"]) for line in second["lines"]] == [(egg_product, 1)]
-    # The sauce only the old recipe needed is taken off, and named (F55).
-    assert [(line["product_id"], line["product"]["name"]) for line in second["removed"]] == [(sauce_product, "Ragu")]
-    assert [(line["product_id"], line["qty"]) for line in _list(client)] == [(egg_product, 1)]
+    assert sorted((line["product_id"], line["qty"]) for line in _list(client)) == [
+        (sauce_product, 1),
+        (egg_product, 1),
+    ]
 
 
 def test_manual_line_below_need_is_unchanged_and_reported(client, session: Session):
@@ -498,7 +499,7 @@ def _seed_one_write_setup(session: Session) -> None:
     oil_product = _seed_product(session, "Oil", oil, 24, "fl oz")
     _seed_pantry(session, sauce_product, 0, STOCKED)
     # An unchecked line that already covers the oil need: loaded, never written.
-    _seed_line(session, product_id=oil_product, qty=1, source=grocerySourceEnum.GENERATED)
+    _seed_line(session, product_id=oil_product, qty=10, source=grocerySourceEnum.GENERATED)
     _seed_week(session, [(sauce, 50, "fl oz"), (oil, 24, "fl oz")])
 
 

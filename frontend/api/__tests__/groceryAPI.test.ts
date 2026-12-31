@@ -106,15 +106,27 @@ describe('groceryAPI requests', () => {
     });
 
     it('generateGroceryList POSTs the local start date, ignoring the clock time', async () => {
-        const result = { lines: [], manualConflicts: [], unresolved: [], sufficient: true, reset: [] };
+        const result = {
+            lines: [], lowered: [], removed: [], notNeeded: [], coversFrom: '2026-12-05', coversTo: '2026-12-12',
+            manualConflicts: [], unresolved: [], sufficient: true, reset: []
+        };
         fetchMock.mockResolvedValue(fetchResponse(200, result));
 
         await expect(groceryAPI.generateGroceryList(new Date(2026, 11, 6, 15, 30))).resolves.toEqual(result);
 
         const [url, options] = fetchMock.mock.calls[0];
-        expect(url).toBe('/api/grocery_items/generate?start_date=2026-12-06');
+        expect(url).toBe('/api/grocery_items/generate?start_date=2026-12-06&take_off=true');
         expect(options?.method).toBe('POST');
         expect(options?.body).toBeUndefined();
+    });
+
+    it('generateGroceryList fills in what an older backend does not send', async () => {
+        const older = { lines: [], manualConflicts: [], unresolved: [], sufficient: true, reset: [] };
+        fetchMock.mockResolvedValue(fetchResponse(200, older));
+
+        await expect(groceryAPI.generateGroceryList(new Date(2026, 11, 6))).resolves.toEqual({
+            ...older, lowered: [], removed: [], notNeeded: [], coversFrom: '2026-12-06', coversTo: '2026-12-12'
+        });
     });
 
     it('rejects with an APIError carrying the backend status and detail', async () => {

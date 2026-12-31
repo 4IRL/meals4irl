@@ -78,7 +78,7 @@ def _line(session: Session, **fields: object) -> int:
 
 
 def _generate(client: TestClient, week: date) -> dict:
-    response = client.post("/grocery_items/generate", params={"start_date": week.isoformat()})
+    response = client.post("/grocery_items/generate", params={"start_date": week.isoformat(), "take_off": True})
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -277,6 +277,48 @@ def test_the_users_lines_and_checked_lines_stay(client, session: Session, flour:
     assert (body["removed"], body["sufficient"]) == ([], True)
 
 
+def test_a_page_that_cannot_show_removals_only_adds(client, session: Session, flour: int):
+    sugar = _add(session, Ingredient(name="sugar"))
+    _line(session, ingredient_id=flour, qty=500, unit="g", source=GENERATED)
+    _line(session, ingredient_id=sugar, qty=50, unit="g", source=GENERATED)
+    _meal(session, TODAY, _recipe(session, (flour, 200, "g"), (sugar, 80, "g")))
+    old_page = client.post("/grocery_items/generate", params={"start_date": THIS_WEEK.isoformat()}).json()
+    assert (old_page["lowered"], old_page["removed"]) == ([], [])
+    assert _qtys(client) == [500, 80]
+
+
+def test_a_meal_added_to_one_of_two_generated_weeks_waits_for_the_later_one(client, session: Session, flour: int):
+    bread = _recipe(session, (flour, 200, "g"))
+    _meal(session, TODAY, bread)
+    _meal(session, NEXT_WEEK, bread)
+    _generate(client, NEXT_WEEK)
+    _meal(session, TODAY + timedelta(days=1), bread)
+    _generate(client, THIS_WEEK)
+    assert _qtys(client) == [400]
+    _generate(client, NEXT_WEEK)
+    assert _qtys(client) == [600]
+
+
+def test_groceries_checked_off_without_stocking_come_back_for_a_later_week(client, session: Session, flour: int):
+    # Held (guess 5 in the plan): a checked line does not say when it was bought.
+    bread = _recipe(session, (flour, 200, "g"))
+    _meal(session, TODAY, bread)
+    _meal(session, NEXT_WEEK, bread)
+    line_id = _generate(client, THIS_WEEK)["lines"][0]["id"]
+    assert client.put(f"/grocery_item/{line_id}", json={"checked": True}).status_code == 200
+    assert _generate(client, NEXT_WEEK)["reset"] == [line_id]
+    assert _qtys(client) == [400]
+
+
+def test_a_busy_database_asks_to_try_again(house):
+    client, path = house
+    with closing(sqlite3.connect(path, isolation_level=None)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        response = client.post("/grocery_items/generate", params={"start_date": THIS_WEEK.isoformat()})
+    assert response.status_code == 503
+    assert response.json() == {"detail": "The app is busy saving another change. Please try again."}
+
+
 def test_drift_between_unit_factors_never_buys_one_more_each_run(client, session: Session, flour: int):
     _product(session, flour, 3785.41, "mL", "Gallon")
     _meal(session, TODAY, _recipe(session, (flour, 4, "qt")))
@@ -314,7 +356,7 @@ WEEKS = [THIS_WEEK + timedelta(days=7 * offset) for offset in range(-1, 4)]
 
 
 def _file_engine(path: Path):
-    engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False, "timeout": 30})
+    engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False, "timeout": 1})
     enable_sqlite_foreign_keys(engine)
     return engine
 
@@ -556,7 +598,7 @@ def test_two_devices_at_once_end_as_one_after_the_other(house, tmp_path: Path):
             return "DELETE", url, None
         if kind == "add":
             return "POST", "/grocery_item", {"ingredient_id": rng.randint(1, 4), "qty": 7, "unit": "g"}
-        return "POST", f"/grocery_items/generate?start_date={rng.choice(WEEKS)}", None
+        return "POST", f"/grocery_items/generate?take_off=true&start_date={rng.choice(WEEKS)}", None
 
     def send(call: tuple[str, str, dict | None]) -> int:
         method, url, body = call
@@ -569,7 +611,7 @@ def test_two_devices_at_once_end_as_one_after_the_other(house, tmp_path: Path):
         # Two of three rounds start from a list that a generate will change.
         if rng.random() < 0.6:
             _sql(path, "UPDATE grocerylistitem SET source='generated', checked=0, qty=qty+3")
-        calls = [("POST", f"/grocery_items/generate?start_date={rng.choice(WEEKS)}", None), request()]
+        calls = [("POST", f"/grocery_items/generate?take_off=true&start_date={rng.choice(WEEKS)}", None), request()]
         copy(path, snapshot)
         serial = []
         for order in ([0, 1], [1, 0]):
