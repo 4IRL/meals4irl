@@ -10,6 +10,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 import models  # noqa: F401 — ensures all table models are registered in SQLModel metadata
 from database import create_db_and_tables, engine, ensure_required_database
@@ -346,14 +348,53 @@ async def request_validation_error_handler(request: Request, exc: RequestValidat
         content={"detail": _json_safe(jsonable_encoder(exc.errors()))},
     )
 
+# Origins besides the app's own that may use the API: a frontend built with VITE_API_BASE_URL.
+ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "https://localhost:5173",
+    "http://localhost:8000",
+    "https://localhost:8000",
+]
+
+
+class SameOriginWrites:
+    """Accepts a write from a browser only when it comes from the app itself or `ALLOWED_ORIGINS`.
+
+    `Sec-Fetch-Site` settles it where the browser sends it. Older Safari, and any browser on plain
+    http, sends only `Origin`, which must name the host the request came for; the proxies (Vite,
+    Caddy) pass `Host` on unchanged. A request with neither header does not come from a web page.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD", "OPTIONS"):
+            if not self._is_allowed(Headers(scope=scope)):
+                response = JSONResponse(status_code=403, content={"detail": "Changes are only accepted from the app itself."})
+                await response(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def _is_allowed(headers: Headers) -> bool:
+        origin = headers.get("origin")
+        if origin in ALLOWED_ORIGINS:
+            return True
+        site = headers.get("sec-fetch-site")
+        if site in ("same-origin", "none"):
+            return True
+        if site == "cross-site":
+            return False
+        # `same-site` too: another port or a neighbouring subdomain is not the app.
+        return origin is None or origin.partition("://")[2].lower() == headers.get("host", "").lower()
+
+
+app.add_middleware(SameOriginWrites)
+# Added last, so it runs first and answers preflight requests.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "https://localhost:5173",
-        "http://localhost:8000",
-        "https://localhost:8000",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type"],
 )
