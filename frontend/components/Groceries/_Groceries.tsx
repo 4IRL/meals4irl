@@ -21,6 +21,7 @@ import {
 } from '@/lib/groceries';
 import { ingredientOptionLabel } from '@/lib/ingredients';
 import { productLabel } from '@/lib/products';
+import { formatDateRange, fromDateKey } from '@/lib/weeks';
 import {
     GroceryGenerateResult,
     GroceryListItem,
@@ -57,10 +58,15 @@ const errorMessage = (err: unknown, fallback: string): string =>
 
 // A product line counts containers ("2x"); an ingredient line carries its own
 // unit, with the count unit 'ea' displayed as 'x' (F31).
-const lineQtyLabel = (line: GroceryListItem): string =>
+const lineQtyLabel = (line: GroceryListItem, qty = line.qty): string =>
     line.product_id !== null
-        ? `${formatQty(line.qty)}x`
-        : formatQtyUnit(formatQty(line.qty), line.unit ?? 'ea');
+        ? `${formatQty(qty)}x`
+        : formatQtyUnit(formatQty(qty), line.unit ?? 'ea');
+
+// An action on a line another device or a generate took off the list. Its row
+// is gone after the reload, so the status region says it.
+const goneMessage = (err: unknown, line: GroceryListItem): string | null =>
+    err instanceof APIError && err.status === 404 ? `${groceryLineName(line)} is no longer on the list.` : null;
 
 // A conflict's quantity: containers for a product, the line's unit otherwise.
 const conflictQtyLabel = (conflict: GroceryManualConflict, qty: number): string =>
@@ -340,7 +346,9 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 }
             } catch (err) {
                 console.error('Check off grocery item error:', err);
-                failure = errorMessage(err, 'Failed to check off the item');
+                const gone = goneMessage(err, line);
+                if (gone !== null) setStatusError(gone);
+                failure = gone ?? errorMessage(err, 'Failed to check off the item');
             }
             // Reloaded on failure too, so the row reflects the server (DD-33);
             // sendDelete reloads by itself.
@@ -494,7 +502,9 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 await groceryAPI.updateGroceryItem(line.id, { qty });
             } catch (err) {
                 console.error('Update grocery quantity error:', err);
-                failure = errorMessage(err, 'Failed to save the quantity');
+                const gone = goneMessage(err, line);
+                if (gone !== null) setStatusError(gone);
+                failure = gone ?? errorMessage(err, 'Failed to save the quantity');
             }
             await loadList();
             if (failure === null) setQtyEditLineId(null);
@@ -540,6 +550,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         loadList();
     };
 
+    const listedLines = lines.filter(line => !hiddenLineIds.includes(line.id));
+
     const renderGenerateNotices = () => {
         if (generateResult === null || !listSettled || !catalogSettled) return null;
         const linesById = new Map(lines.map(line => [line.id, line]));
@@ -565,16 +577,44 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
             return line ? groceryLineName(line) : `Item #${lineId}`;
         });
         const writtenCount = generateResult.lines.length;
+        const meals = `the meals of ${formatDateRange(
+            fromDateKey(generateResult.coversFrom),
+            fromDateKey(generateResult.coversTo),
+            new Date()
+        )}`;
+        const listedIds = new Set(listedLines.map(line => line.id));
+        // Only those still there: the user may take one off while reading this.
+        const notNeeded = generateResult.notNeeded.filter(line => !loaded || listedIds.has(line.id));
         return (
             <section
                 aria-label="Grocery list generated"
                 className="flex items-start gap-2 p-3 mb-2 rounded-lg bg-gray-800"
             >
                 <div className="flex-grow min-w-0 flex flex-col gap-1 [overflow-wrap:anywhere]">
-                    {generateResult.sufficient && <p>Nothing to buy for this week.</p>}
+                    {generateResult.sufficient ? (
+                        <p>
+                            {loaded && listedLines.length === 0 ? 'Nothing to buy' : 'Nothing more to add'} for {meals}.
+                        </p>
+                    ) : (
+                        <p>For {meals}:</p>
+                    )}
                     {writtenCount > 0 && (
                         <p>
                             Grocery list updated: {writtenCount} {writtenCount === 1 ? 'line' : 'lines'} added or updated.
+                        </p>
+                    )}
+                    {generateResult.removed.length > 0 && (
+                        <p>Taken off, no longer needed: {generateResult.removed.map(groceryLineName).join(', ')}</p>
+                    )}
+                    {generateResult.lowered.map(({ line, previousQty }) => (
+                        <p key={`lowered-${line.id}`}>
+                            {groceryLineName(line)}: lowered from {lineQtyLabel(line, previousQty)} to {lineQtyLabel(line)}
+                        </p>
+                    ))}
+                    {notNeeded.length > 0 && (
+                        <p>
+                            No planned meal needs these, but you added or changed them, so they stay:{' '}
+                            {notNeeded.map(line => `${groceryLineName(line)} (${lineQtyLabel(line)})`).join(', ')}
                         </p>
                     )}
                     {generateResult.manualConflicts.map(conflict => (
@@ -621,7 +661,6 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     const storesById = new Map(stores.map(store => [store.id, store]));
     // Guards the render between a reload and the filter reset in loadList.
     const activeFilter = storeFilter !== null && storesById.has(storeFilter) ? storeFilter : null;
-    const listedLines = lines.filter(line => !hiddenLineIds.includes(line.id));
     const sortedLines = sortGroceryLines(listedLines, stores);
     const visibleLines = filterGroceryLines(sortedLines, activeFilter, stores);
     const movesEnabled = catalog !== null && catalogError === null && !rowWritePending;

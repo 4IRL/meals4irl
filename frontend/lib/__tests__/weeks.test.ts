@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addWeeks, formatWeekRange, fromDateKey, startOfWeek, toDateKey } from '@/lib/weeks';
+import { addDays, addWeeks, formatDateRange, formatWeekRange, fromDateKey, startOfWeek, toDateKey } from '@/lib/weeks';
 
 // The DST cases (addDays, addWeeks) assume a US DST zone (the dev machine runs America/New_York); the TZ is not pinned (DD-15).
 
@@ -84,6 +84,14 @@ describe('fromDateKey', () => {
 
     it('round-trips with toDateKey', () => {
         expect(toDateKey(fromDateKey('2027-01-03'))).toBe('2027-01-03');
+    });
+});
+
+describe('formatDateRange', () => {
+    it('takes any two days', () => {
+        expect(formatDateRange(new Date(2027, 0, 6), new Date(2027, 0, 16), new Date(2027, 0, 6))).toBe('Jan 6–16');
+        expect(formatDateRange(new Date(2026, 11, 31), new Date(2027, 0, 9), new Date(2026, 11, 31)))
+            .toBe('Dec 31–Jan 9, 2027');
     });
 });
 

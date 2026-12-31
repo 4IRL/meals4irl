@@ -145,7 +145,8 @@ describe('Meals4IRL Groceries tab', () => {
 
 describe('Meals4IRL generate result', () => {
     const fixture: GroceryGenerateResult = {
-        lines: [], manualConflicts: [], unresolved: [], sufficient: true, reset: []
+        lines: [], lowered: [], removed: [], notNeeded: [], coversFrom: '2026-12-06', coversTo: '2026-12-12',
+        manualConflicts: [], unresolved: [], sufficient: true, reset: []
     };
     const fixture2: GroceryGenerateResult = { ...fixture, sufficient: false, reset: [7] };
 
@@ -184,7 +185,8 @@ describe('Meals4IRL generate result', () => {
 
 describe('Meals4IRL planner week', () => {
     const fixture: GroceryGenerateResult = {
-        lines: [], manualConflicts: [], unresolved: [], sufficient: true, reset: []
+        lines: [], lowered: [], removed: [], notNeeded: [], coversFrom: '2026-12-06', coversTo: '2026-12-12',
+        manualConflicts: [], unresolved: [], sufficient: true, reset: []
     };
 
     // The planner unmounts on every tab switch, so the week lives in M4I.
