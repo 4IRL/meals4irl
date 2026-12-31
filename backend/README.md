@@ -41,4 +41,4 @@ All tests live under `backend/tests/`. Run from the `backend/` directory:
 
 Tests use an in-memory SQLite engine per test via `conftest.py`. They do not touch `M4I.db`.
 
-Skipped tests anchor contracts for deferred features — see `tests/test_deferred_features.py` for the inventory (the five DailyNote skips are intentional).
+No test is skipped.
