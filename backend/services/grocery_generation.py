@@ -1,8 +1,10 @@
 """Pure grocery-generation engine behind `POST /grocery_items/generate`.
 
-Implements the META-PLAN F12 contract: collate the visible week's meal plans,
-sum each ingredient's recipe needs, subtract what is already available and
-plan only the shortfall as grocery-list writes. The module is pure: it takes
+Implements the META-PLAN F12 and F55 contracts: collate the planned meals, sum
+each ingredient's recipe needs, subtract what is already available, raise the
+list by the shortfall and lower `generated` lines that cover more than any
+planned meal needs (the rule: `plans/grocery-follows-plan/grocery-follows-plan.md`).
+The module is pure: it takes
 plain input models, opens no Session and runs no queries. The router loads the
 rows, converts them to these inputs, applies the resulting writes and commits.
 
@@ -110,10 +112,11 @@ class LineWrite(BaseModel):
     Exactly one of `product_id`/`ingredient_id` is set, matching the CHECKs on
     `GroceryListItem`: a product-target write has `unit = None` and `qty`
     counting containers; an ingredient-target write has a non-null `unit`.
-    `line_id` is the existing line for `raise`/`reset`, `None` for `create`.
+    `line_id` is the existing line, `None` for `create`. `lower` and `delete`
+    only ever name an unchecked `generated` line; a `delete` has `qty = 0`.
     """
 
-    kind: Literal["create", "raise", "reset"]
+    kind: Literal["create", "raise", "reset", "lower", "delete"]
     line_id: int | None
     product_id: int | None
     ingredient_id: int | None
@@ -122,12 +125,18 @@ class LineWrite(BaseModel):
 
 
 class GenerationPlan(BaseModel):
-    """The writes and reports one generation produces (Algorithm 9)."""
+    """The writes and reports one generation produces (Algorithm 9).
+
+    `sufficient` says nothing was missing; lines may still have been lowered or
+    deleted. `not_needed` holds the ids of the user's own lines whose ingredient
+    no kept meal uses.
+    """
 
     writes: list[LineWrite]
     manual_conflicts: list[GroceryManualConflict]
     unresolved: list[GroceryUnresolved]
     sufficient: bool
+    not_needed: list[int] = []
 
 
 class _Target(BaseModel):
@@ -359,19 +368,22 @@ def _failures(needs: list[Amount], reasons: list[str | None]) -> list[tuple[Amou
     return pairs
 
 
-def _round_delta(shortfall_amount: float, target: _Target) -> float:
+def _round_delta(shortfall_amount: float, target: _Target, has_available: bool) -> float:
     """Round a positive shortfall up to what is added to the list (DD-10).
 
     A product target adds whole containers; an `ea` ingredient line adds a
     whole count; mass and volume lines round up to 2 decimals. Each value is
     rounded to 4 decimals before its ceiling so float drift cannot add a unit.
     The caller passes a shortfall already rounded to 4 decimals and positive,
-    so a product target buys at least 1 container (dd-261127-009).
+    so a product target buys at least 1 container when there is none of the
+    ingredient yet (dd-261127-009). Otherwise a rest that rounds to no container
+    is conversion drift and buys nothing, or each run would add one more.
     """
     if target.product is not None:
         # a pathological containerSize (e.g. 1e-300) can make this ratio
         # non-finite and raise; accepted, unguarded (2026-11-27, dd-261127-010)
-        return max(1, math.ceil(round(shortfall_amount / target.product.containerSize, 4)))
+        containers = math.ceil(round(shortfall_amount / target.product.containerSize, 4))
+        return containers if has_available else max(1, containers)
     if target.unit == countUnitsEnum.EACH.value:
         return math.ceil(round(shortfall_amount, 4))
     return math.ceil(round(round(shortfall_amount, 4) * 100, 4)) / 100
@@ -425,6 +437,121 @@ def _decide_write(
     )
 
 
+def _group_needs(meals: list[MealSlot], links: list[NeedLine]) -> dict[int, list[Amount]]:
+    """The amounts the meals need, by ingredient."""
+    grouped: dict[int, list[Amount]] = {}
+    for link in collate_needs(meals, links):
+        assert link.qty is not None  # collate_needs drops "to taste" links
+        grouped.setdefault(link.ingredient_id, []).append(
+            Amount(qty=link.qty, unit=link.unit, recipe_id=link.recipe_id)
+        )
+    return grouped
+
+
+def _line_ingredient(line: ListLine, products: dict[int, ProductInfo]) -> int | None:
+    """The ingredient a line is for; None for a Product linked to none."""
+    if line.product_id is None:
+        return line.ingredient_id
+    product = products.get(line.product_id)
+    return product.ingredient_id if product is not None else None
+
+
+def _line_amount(line: ListLine, products: dict[int, ProductInfo]) -> Amount:
+    if line.product_id is None:
+        return Amount(qty=line.qty, unit=line.unit)
+    product = products[line.product_id]
+    return Amount(qty=line.qty * product.containerSize, unit=product.containerUnit)
+
+
+def _is_own(line: ListLine) -> bool:
+    """Whether generation may lower or delete the line: unchecked, and never set by the user."""
+    return not line.checked and line.source is grocerySourceEnum.GENERATED
+
+
+def _shrink(line: ListLine, write_qty: float | None) -> LineWrite:
+    """The write that lowers `line` to `write_qty`, or deletes it for None."""
+    return LineWrite(
+        kind="delete" if write_qty is None else "lower",
+        line_id=line.id,
+        product_id=line.product_id,
+        ingredient_id=line.ingredient_id,
+        qty=0 if write_qty is None else write_qty,
+        unit=line.unit,
+    )
+
+
+def _lowered_qty(line: ListLine, amount: float, excess: float, is_target: bool) -> float | None:
+    """What stays of a line holding `amount` when `excess` of it is too much; None for nothing.
+
+    `amount` and `excess` are in one unit. A Product line and an `ea` line keep
+    whole counts, other lines 2 decimals, rounded up as when they were added.
+    """
+    if round(amount - excess, 4) <= 0:
+        return None
+    if line.product_id is not None:
+        # The target's own line forgives the drift that _round_delta forgives; on
+        # another line that much could make the target one container short.
+        containers = math.floor(round(excess * line.qty / amount, 4 if is_target else 9))
+        return line.qty - containers if containers < line.qty else line.qty - math.ceil(line.qty) + 1
+    kept = line.qty * (amount - excess) / amount
+    if line.unit == countUnitsEnum.EACH.value:
+        return min(line.qty, math.ceil(round(kept, 6)))
+    return min(line.qty, math.ceil(round(kept * 100, 6)) / 100)
+
+
+def _plan_lowering(
+    own_lines: list[ListLine],
+    write: LineWrite | None,
+    fixed: list[Amount],
+    needs: list[Amount],
+    target: _Target,
+    ranked_products: list[ProductInfo],
+    ingredient: IngredientInfo,
+) -> list[LineWrite]:
+    """Lower or delete `own_lines` until the list covers no more than `needs`.
+
+    `write` is the raise this run already plans: it counts, and its line is not
+    touched again. `fixed` is stock plus the user's lines. The ingredient's own
+    line goes first, then its Products from the least to the most preferred, the
+    target last. A line that does not convert to the target unit is left alone.
+    """
+    products = {product.id: product for product in ranked_products}
+    ranks = {product.id: rank for rank, product in enumerate(ranked_products)}
+
+    def is_target(line: ListLine) -> bool:
+        return line.product_id == (target.product.id if target.product is not None else None)
+
+    def order(line: ListLine) -> tuple[bool, int]:
+        return (is_target(line), -ranks[line.product_id] if line.product_id is not None else -len(ranks) - 1)
+
+    ignored: list[UnresolvedAmount] = []
+
+    def total(amounts: list[Amount]) -> float:
+        return _convert_total(amounts, target.unit, ingredient, ignored)
+
+    lowerable: list[tuple[ListLine, float]] = []
+    for line in sorted(own_lines, key=order):
+        amount = _line_amount(line, products)
+        if (write is None or line.id != write.line_id) and _convertible(amount, target.unit, ingredient):
+            lowerable.append((line, total([amount])))
+    excess = total(fixed) + sum(amount for _line, amount in lowerable) - total(needs)
+    if write is not None:
+        size = target.product.containerSize if target.product is not None else 1
+        excess += total([Amount(qty=write.qty * size, unit=target.unit)])
+
+    writes: list[LineWrite] = []
+    for line, amount in lowerable:
+        if round(excess, 4) <= 0:
+            break
+        if amount <= 0:
+            continue
+        kept_qty = _lowered_qty(line, amount, excess, is_target(line))
+        if kept_qty is None or kept_qty < line.qty:
+            writes.append(_shrink(line, kept_qty))
+            excess -= amount if kept_qty is None else amount * (1 - kept_qty / line.qty)
+    return writes
+
+
 def plan_generation(
     meals: list[MealSlot],
     links: list[NeedLine],
@@ -432,23 +559,37 @@ def plan_generation(
     products: list[ProductInfo],
     stock: list[StockRow],
     lines: list[ListLine],
+    *,
+    earlier_meals: list[MealSlot] | None = None,
+    kept_meals: list[MealSlot] | None = None,
 ) -> GenerationPlan:
-    """Plan the grocery-list writes that cover the week's shortfall (Algorithm 1-9).
+    """Plan the grocery-list writes for one generated week (Algorithm 1-9, F55).
 
-    Precondition: `ingredients` must hold every ingredient the links name (the
-    loader supplies them; a missing id raises KeyError, unguarded by design,
-    dd-261127-011). Needs are grouped
-    by ingredient and processed in ascending id order. Unchecked lines count as
-    available, so a second run plans nothing new. An unchecked `manual` line is
-    never written: a shortfall on it becomes a conflict. `unresolved` holds one
-    entry per distinct `(ingredient_id, recipe_id, qty, unit, reason)` (DD-22).
+    `meals` is the generated week. `earlier_meals` are the meals still ahead
+    before it: with `meals` they are what the list must cover. `kept_meals` are
+    further meals whose needs are never added, but never taken off either.
+
+    Precondition: `ingredients` must hold every ingredient the links and the
+    lines name, and `products` every Product of those (the loader supplies them;
+    a missing ingredient raises KeyError, unguarded by design, dd-261127-011).
+    Ingredients are processed in ascending id order, each raised first and then
+    lowered. Unchecked lines count as available, so a second run plans nothing
+    new. An unchecked `manual` line is never written: a shortfall on it becomes a
+    conflict. `unresolved` holds one entry per distinct `(ingredient_id,
+    recipe_id, qty, unit, reason)` (DD-22).
     """
-    needs_by_ingredient: dict[int, list[Amount]] = {}
-    for link in collate_needs(meals, links):
-        assert link.qty is not None  # collate_needs drops "to taste" links
-        needs_by_ingredient.setdefault(link.ingredient_id, []).append(
-            Amount(qty=link.qty, unit=link.unit, recipe_id=link.recipe_id)
-        )
+    needed_meals = [*(earlier_meals or []), *meals]
+    all_meals = [*needed_meals, *(kept_meals or [])]
+    week_needs = _group_needs(meals, links)
+    needed = _group_needs(needed_meals, links)
+    kept = _group_needs(all_meals, links)
+
+    products_by_id = {product.id: product for product in products}
+    own_lines: dict[int, list[ListLine]] = {}
+    for line in sorted(lines, key=lambda line: line.id):
+        ingredient_id = _line_ingredient(line, products_by_id)
+        if ingredient_id is not None and _is_own(line):
+            own_lines.setdefault(ingredient_id, []).append(line)
 
     writes: list[LineWrite] = []
     manual_conflicts: list[GroceryManualConflict] = []
@@ -470,12 +611,18 @@ def plan_generation(
             )
         )
 
-    for ingredient_id in sorted(needs_by_ingredient):
-        needs = needs_by_ingredient[ingredient_id]
+    for ingredient_id in sorted(kept.keys() | own_lines.keys()):
+        lines_to_lower = own_lines.get(ingredient_id, [])
+        if ingredient_id not in kept:
+            writes.extend(_shrink(line, None) for line in lines_to_lower)
+            continue
+        needs = needed.get(ingredient_id, [])
+        if not needs and not lines_to_lower:
+            continue
         ingredient = ingredients[ingredient_id]
-        ingredient_products = [
-            product for product in products if product.ingredient_id == ingredient_id
-        ]
+        ranked_products = rank_products(
+            [product for product in products if product.ingredient_id == ingredient_id]
+        )
         ingredient_line = next(
             (
                 line
@@ -488,40 +635,92 @@ def plan_generation(
             ingredient_line if ingredient_line is not None and not ingredient_line.checked else None
         )
 
-        target = _target_for(
-            needs, rank_products(ingredient_products), unchecked_ingredient_line, ingredient
-        )
-        if isinstance(target, list):
-            for need, reason in target:
+        # The generated week's own needs choose the target, as when it is the only one.
+        target: _Target | None = None
+        failures: list[tuple[Amount, str]] = []
+        kept_needs = kept[ingredient_id] if lines_to_lower else []
+        for candidate in (week_needs.get(ingredient_id, []), needs, kept_needs):
+            if not candidate:
+                continue
+            resolved = _target_for(candidate, ranked_products, unchecked_ingredient_line, ingredient)
+            if isinstance(resolved, _Target):
+                target = resolved
+                break
+            failures.extend(resolved)
+        if target is None:
+            for need, reason in failures:
                 report(ingredient_id, need, reason)
             continue
 
-        available = availability_from(ingredient_products, stock, lines, ingredient_id)
-        result = shortfall(needs, available, target.unit, ingredient)
-        for entry in result.unresolved:
-            report(ingredient_id, entry.amount, entry.reason)
-        if result.amount <= 0:
-            continue
-        delta = _round_delta(result.amount, target)
-        if delta <= 0:
-            continue
+        write: LineWrite | None = None
+        if needs:
+            available = availability_from(ranked_products, stock, lines, ingredient_id)
+            result = shortfall(needs, available, target.unit, ingredient)
+            for entry in result.unresolved:
+                report(ingredient_id, entry.amount, entry.reason)
+            has_available = _convert_total(available, target.unit, ingredient, []) > 0
+            delta = _round_delta(result.amount, target, has_available) if result.amount > 0 else 0
+            if delta > 0:
+                if target.product is not None:
+                    target_product_id = target.product.id
+                    target_line = next(
+                        (line for line in lines if line.product_id == target_product_id), None
+                    )
+                else:
+                    target_line = ingredient_line
+                decision = _decide_write(target, ingredient_id, delta, target_line)
+                if isinstance(decision, LineWrite):
+                    write = decision
+                    writes.append(decision)
+                else:
+                    manual_conflicts.append(decision)
 
-        if target.product is not None:
-            target_product_id = target.product.id
-            target_line = next(
-                (line for line in lines if line.product_id == target_product_id), None
-            )
-        else:
-            target_line = ingredient_line
-        decision = _decide_write(target, ingredient_id, delta, target_line)
-        if isinstance(decision, LineWrite):
-            writes.append(decision)
-        else:
-            manual_conflicts.append(decision)
+        if not lines_to_lower:
+            continue
+        lowering = _plan_lowering(
+            lines_to_lower,
+            write,
+            availability_from(
+                ranked_products, stock, [line for line in lines if not _is_own(line)], ingredient_id
+            ),
+            kept_needs,
+            target,
+            ranked_products,
+            ingredient,
+        )
+        # A line that cannot be compared stays, and so do all when a need cannot be; the reason is told.
+        for line in lines_to_lower:
+            amount = _line_amount(line, products_by_id)
+            if (reason := _conversion_error(amount, target.unit, ingredient)) is not None:
+                report(ingredient_id, amount, reason)
+        uncounted = [
+            (need, reason)
+            for need in kept_needs
+            if (reason := _conversion_error(need, target.unit, ingredient)) is not None
+        ]
+        if not uncounted:
+            writes.extend(lowering)
+        elif lowering:
+            for need, reason in uncounted:
+                report(ingredient_id, need, reason)
 
+    fresh_recipes = {meal.recipe_id for meal in all_meals if not meal.leftover}
+    # "To taste" counts here: a planned meal does use the ingredient.
+    used_ingredients = {link.ingredient_id for link in links if link.recipe_id in fresh_recipes}
+    not_needed = [
+        line.id
+        for line in sorted(lines, key=lambda line: line.id)
+        if not line.checked
+        and line.source is grocerySourceEnum.MANUAL
+        and (ingredient_id := _line_ingredient(line, products_by_id)) is not None
+        and ingredient_id not in used_ingredients
+    ]
+
+    missing = any(write.kind in ("create", "raise", "reset") for write in writes)
     return GenerationPlan(
         writes=writes,
         manual_conflicts=manual_conflicts,
         unresolved=unresolved,
-        sufficient=not writes and not manual_conflicts and not unresolved,
+        sufficient=not missing and not manual_conflicts and not unresolved,
+        not_needed=not_needed,
     )
