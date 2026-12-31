@@ -476,6 +476,7 @@ formatting.
 |---|---|---|
 | `UNPARSED_INGREDIENT` | An ingredient line has no quantity and no `qtyText`, has nothing left for `name`, or has an unreadable quantity; message `Could not parse ingredient line: '<cleaned line, truncated>'` | `"recipeIngredients[i]"` |
 | `AMBIGUOUS_UNIT` | A primary or `alt` unit is a bare `oz`/`ounce`/`ounces`, read as weight `ozm` | `"recipeIngredients[i]"` |
+| `ALT_MEASURE` (a second amount) | A parsed line has an `extraAmount` (§3 *Two measures*); message `Line has a second amount ('<amount>') in: '<raw>'; check the amount that is stored.` | `"recipeIngredients[i]"` |
 | `PRE_HEADER_TEXT` | Non-URL text after the title and before the first header (once per draft) | `"notes"` |
 | `UNKNOWN_SECTION` | A Notes line (or prepended pre-header line) is a lone capitalized word | `"notes"` |
 | `REF_UNIT_MISMATCH` | A step mention names candidate lines but none has a measure in the written unit (incl. a longest match that resolves to no line); the span stays text. Message `No line accepts the unit of '<mention>'; it names recipeIngredients[k] '<raw>', …. Kept as text.` | `"instructions[i]"` |
@@ -483,7 +484,7 @@ formatting.
 | `SUSPECT_SIZE_WORD` | A parsed line's name starts with a size word glued to more letters (§3 *Size words*); message `Size word glued to more letters kept in the name: '<raw>'` | `"recipeIngredients[i]"` |
 | `UNMATCHED_INGREDIENT` | With a catalog, a parsed line has no unique catalog match: no catalog name is a prefix of its name, the name is known but not with its qualifier set, several rows match, or a row of that name has unreadable qualifiers (§3 *Catalog identification*, five message forms) | `"recipeIngredients[i]"` |
 | `REF_NAME_PARTIAL` | A step mention names a line by a name suffix (§3 *Instructions and refs*). One line: the ref is made and the message is `Step names '<written name>' for recipeIngredients[k] '<raw>'; confirm it.` Several lines: the span stays text and the message is `Step names '<written name>', which could be recipeIngredients[a] '<raw>', …; kept as text.` | `"instructions[i]"` |
-| `ALT_MEASURE` | A parsed line has an `alt` (an amount in parentheses restating the base amount; §3 *Two measures*); message `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is stored.` Also a parsed line with an `extraAmount`; message `Line has a second amount ('<amount>') in: '<raw>'; check the amount that is stored.` | `"recipeIngredients[i]"` |
+| `ALT_MEASURE` | A parsed line has an `alt` (an amount in parentheses restating the base amount; §3 *Two measures*); message `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is stored.` | `"recipeIngredients[i]"` |
 | `WARNINGS_TRUNCATED` | The 50-warning cap was reached; appended once, last | `None` |
 
 **Caps [10].** The request is at most 50 000 characters. Reflected input in every warning `message` (any code) is capped at 200
