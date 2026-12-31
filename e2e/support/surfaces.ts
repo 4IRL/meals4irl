@@ -125,7 +125,9 @@ async function collectSurfaceIssues(page: Page, within: string): Promise<string[
         const range = document.createRange()
         range.selectNodeContents(node)
         // A label cut with an ellipsis is a choice, not a spill.
-        const truncated = parent.closest('.truncate, .line-clamp-2')
+        const truncated = parent.closest('.truncate, .line-clamp-1, .line-clamp-2')
+        // Its other lines are laid out below the cut, but not on screen.
+        const cut = truncated?.getBoundingClientRect()
         const holder: Element = parent.closest('button, [role=dialog], [role=alertdialog], .cursor-pointer, li') ?? root
         const limit = holder.getBoundingClientRect()
         const pane = scrollerOf(parent)?.getBoundingClientRect()
@@ -145,10 +147,11 @@ async function collectSurfaceIssues(page: Page, within: string): Promise<string[
             if (button.contains(node) || stickyBar(button) !== stickyBar(parent)) return false
             const box = button.getBoundingClientRect()
             const buttonPane = scrollerOf(button)?.getBoundingClientRect()
-            const top = Math.max(line.top, box.top, pane?.top ?? 0, buttonPane?.top ?? 0)
+            const top = Math.max(line.top, box.top, cut?.top ?? 0, pane?.top ?? 0, buttonPane?.top ?? 0)
             const bottom = Math.min(
               line.bottom,
               box.bottom,
+              cut?.bottom ?? Infinity,
               pane?.bottom ?? Infinity,
               buttonPane?.bottom ?? Infinity,
             )

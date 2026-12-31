@@ -27,6 +27,8 @@ busy day prompts a simpler recipe. Tapping the cell opens a small editor.
 - `DayNoteDialog.tsx`: reads the note when it opens, since a kiosk's grid can be hours old. After a 409 it shows the note
   the date holds now, keeps the typed text, and the next Save replaces what was shown. No answer (or a 5xx, or 20 s) is
   reported as unknown. Closing with unsaved text, or after an unanswered save, asks first. Every close reloads the notes.
+- The row's least height sits on its Days cell, so a row grows for a note in large text. `ConfirmDialog`'s buttons wrap, for the
+  same reason.
 - It is a modal: it pauses the idle week reset, and F21's outside click ignores taps in it.
 
 ## Decisions
@@ -46,5 +48,5 @@ Held: the owner has not answered; the built option can be flipped in the place n
 ## Status
 
 - [x] Backend routes; two devices at once tested on a real database file.
-- [ ] Planner cells and editor, with Vitest.
-- [ ] `e2e/day-notes.spec.ts`: two devices, lost answers, layout, 200% text.
+- [x] Planner cells and editor, with Vitest.
+- [x] `e2e/day-notes.spec.ts`: two devices, lost answers, layout, 200% text. WebKit was not available on the build machine.

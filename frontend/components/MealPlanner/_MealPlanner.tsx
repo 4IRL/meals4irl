@@ -13,11 +13,13 @@ import MealSelectionPanel from './MealSelectionPanel/_MealSelectionPanel';
 import RecipePanel from "./RecipePanel/_RecipePanel";
 import EditRecipeModal from "./EditRecipeModal/_EditRecipeModal";
 import ImportRecipe from "./ImportRecipe/_ImportRecipe";
+import DayNoteDialog from "./DayNoteDialog";
 import { MealPlannerStates } from "./_MealPlannerStates";
 import LeftoverOfferDialog from "./LeftoverOfferDialog";
 import { addLeftoverLunches, fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
 import { closeAllPanels, handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
 import { clearSlot, restoreSlot } from "./_MealPlannerFunctions/slotWrites";
+import { useDailyNotes } from "./_MealPlannerFunctions/useDailyNotes";
 import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
 import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 
@@ -78,6 +80,10 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     const weekRef = useRef(week.start);
     useLayoutEffect(() => { weekRef.current = week.start; }, [week.start]);
     const reloadMealPlans = useCallback(() => loadMealPlans({ weekStart: weekRef.current, showLoading: false }), [loadMealPlans]);
+
+    const dailyNotes = useDailyNotes(week.start);
+    // The date whose note is being edited; null while the editor is closed.
+    const [noteDay, setNoteDay] = useState<Date | null>(null);
 
     // The cell the panels are open on, for writes that finish after another was opened.
     const selectedCellRef = useRef(selectedCell);
@@ -191,6 +197,8 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         if (cellClickBool) setSlotError(null);
         handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
     };
+    // Ignored while a panel is open, like a tap on a meal cell.
+    const openDayNote = (day: Date) => { if (cellClickBool) setNoteDay(day); };
     const boundHandleChangeMeal = () => handleChangeMeal(panelSetters);
     const boundFetchRecipes = () => fetchRecipes({ setRecipes, setError: setRecipesError });
     const boundRetryFetchMealPlans = () => loadMealPlans({ weekStart: week.start, showLoading: true });
@@ -378,11 +386,23 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                 <p role="alert" className="mb-4 text-red-500 [overflow-wrap:anywhere]">{slotError}</p>
             )}
             {leftoverError && <p role="alert" className="mb-4 text-red-500">{leftoverError}</p>}
+            {dailyNotes.error && (
+                <div className="flex items-center justify-center gap-4 mb-4 text-center">
+                    <p role="alert" className="min-w-0 text-red-500 [overflow-wrap:anywhere]">
+                        {`Couldn't load the day notes: ${dailyNotes.error}`}
+                    </p>
+                    <button type="button" className="min-h-12 shrink-0 underline" onClick={dailyNotes.reload} aria-label="Retry loading day notes">
+                        Retry
+                    </button>
+                </div>
+            )}
             <MealPlanGrid
                 getRecipeFromId={boundGetRecipeFromId}
                 getMealPlan={boundGetMealPlan}
                 getRecipeKindColor={boundGetRecipeKindColor}
                 handleCellClick={boundHandleCellClick}
+                getDayNote={dailyNotes.noteOf}
+                handleDayClick={openDayNote}
                 dateWeekStartsWith={week.start}
                 mealPlansLoading={mealPlansLoading}
                 mealPlansError={mealPlansError}
@@ -412,6 +432,18 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipe={selectedRecipe}
                     onEdit={openRecipeEditor}
+                />
+            )}
+
+            {noteDay && (
+                <DayNoteDialog
+                    day={noteDay}
+                    onStored={note => dailyNotes.showNote(noteDay, note)}
+                    onClose={() => {
+                        setNoteDay(null);
+                        // Also after Cancel: an unanswered save may have been stored.
+                        dailyNotes.reload();
+                    }}
                 />
             )}
 

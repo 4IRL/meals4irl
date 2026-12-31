@@ -1,7 +1,6 @@
 import { useState } from "react";
-import dayjs from 'dayjs';
 
-
+import DayCell from './DayCell';
 import MealPlanCell from './MealPlanCell';
 import { HiddenColumnsState } from '@/types/UITypes';
 import { daysOfWeek, mealsOfDay } from '@/assets/constants';
@@ -14,13 +13,15 @@ type MealPlanGridProps = {
     getMealPlan: (dayOfWeek: string, mealOfDay: string) => MealPlan | null;
     getRecipeKindColor: (recipe: Recipe) => string;
     handleCellClick: (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => void
+    getDayNote: (day: Date) => string | null;
+    handleDayClick: (day: Date) => void;
     dateWeekStartsWith: Date,
     mealPlansLoading: boolean,
     mealPlansError: string | null,
     retryFetchMealPlans: () => void,
 }
 
-function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handleCellClick, dateWeekStartsWith, mealPlansLoading, mealPlansError, retryFetchMealPlans }: MealPlanGridProps) {
+function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handleCellClick, getDayNote, handleDayClick, dateWeekStartsWith, mealPlansLoading, mealPlansError, retryFetchMealPlans }: MealPlanGridProps) {
 
     // Start with all columns visible
     const [hiddenColumns, setHiddenColumns] = useState<HiddenColumnsState>({
@@ -69,20 +70,17 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                 ) : (
                     /* Build each row */
                     daysOfWeek.map((dayOfWeek, dayIndex) => (
-                        <div key={`day-${dayIndex}`} data-day-row className="flex gap-1 flex-1 min-h-11 tall:min-h-15 sm:gap-2">
-                            {/* Day cell */}
-                            <div className={`${getColumnWidth('Days')} transition-all duration-300 ease-in-out`}>
+                        <div key={`day-${dayIndex}`} data-day-row className="flex gap-1 flex-1 sm:gap-2">
+                            {/* Day cell. It holds the row's least height, not the row itself, so that a
+                                row still grows for a note in large text. */}
+                            <div className={`${getColumnWidth('Days')} min-h-11 tall:min-h-15 transition-all duration-300 ease-in-out`}>
                                 {!hiddenColumns.Days && (
-                                    <div
-                                        className="h-full leading-tight cursor-pointer bg-gray-800 rounded-lg flex flex-col items-center justify-center border border-gray-700"
-                                    // onClick={}
-                                    >
-                                        <p className="font-medium">
-                                            <span className="sm:hidden">{dayOfWeek.slice(0, 3)}</span>
-                                            <span className="hidden sm:inline">{dayOfWeek}</span>
-                                        </p>
-                                        <p className="text-sm leading-tight text-gray-400">{dayjs(addDays(dateWeekStartsWith, dayIndex)).format('M/D')}</p>
-                                    </div>
+                                    <DayCell
+                                        date={addDays(dateWeekStartsWith, dayIndex)}
+                                        dayOfWeek={dayOfWeek}
+                                        note={getDayNote(addDays(dateWeekStartsWith, dayIndex))}
+                                        onClick={() => handleDayClick(addDays(dateWeekStartsWith, dayIndex))}
+                                    />
                                 )}
                             </div>
 

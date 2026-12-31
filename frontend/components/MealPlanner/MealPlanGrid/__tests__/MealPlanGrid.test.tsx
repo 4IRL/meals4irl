@@ -28,6 +28,8 @@ function grid(overrides: GridOverrides = {}) {
             getMealPlan={() => null}
             getRecipeKindColor={() => ''}
             handleCellClick={() => undefined}
+            getDayNote={() => null}
+            handleDayClick={() => undefined}
             dateWeekStartsWith={WEEK_START}
             mealPlansLoading={false}
             mealPlansError={null}

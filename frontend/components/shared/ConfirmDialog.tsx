@@ -63,7 +63,7 @@ const ConfirmDialog = ({
             >
                 <h3 id={titleId} className="text-xl font-bold mb-4">{title}</h3>
                 <div className="mb-6">{children}</div>
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                     <button
                         ref={confirmRef}
                         type="button"
