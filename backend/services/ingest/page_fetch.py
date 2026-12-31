@@ -39,7 +39,9 @@ _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 _PASTE_INSTEAD = "Copy the recipe's text from the page and paste it here instead."
 # The one message for an address that is refused, unknown, closed or too slow: telling these apart
 # would let the import map the home network.
-UNREACHABLE = f"This page could not be opened. Check the address. If it is right: {_PASTE_INSTEAD}"
+UNREACHABLE = (
+    "This page could not be opened. Check the address, or copy the recipe's text from the page and paste it here instead."
+)
 NOT_AN_ADDRESS = "This is not a web address the app can read. It starts with http:// or https://."
 HAS_LOGIN = "This address holds a user name or password. Take that part out and try again."
 OTHER_PORT = "This address names a port the app does not use. Only ordinary web pages can be read."

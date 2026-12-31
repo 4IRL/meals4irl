@@ -301,7 +301,11 @@ class _Steps:
             elif parts and _is_type(value, "HowToStep"):
                 # A step's directions and tips are one step. Its own text often repeats them.
                 text = _line(value.get("text"))
-                more = [part for part in map(_named, _as_list(parts)) if part and part not in text]
+                more = [part for part in map(_named, _as_list(parts)) if part]
+                # Checked before each part is looked for in the text, which is slow on long ones.
+                if len(text) + sum(map(len, more)) > MAX_RECIPE_TEXT:
+                    raise RecipeTooLong
+                more = [part for part in more if part not in text]
                 self._add(_step_text({"name": value.get("name"), "text": " ".join([text, *more]).strip()}))
             elif parts:
                 self.read(parts, depth + 1)

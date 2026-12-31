@@ -58,12 +58,14 @@ Held: the owner has not answered; the built default can be flipped in the place 
 
 **Left as is.** The home's own public IPv4 address is not known to the app, so it is not refused; it reaches only what the
 router already shows to the internet or to its own side of that address. Amounts and times inside the recipe's text are
-read by the same rules as pasted text, with their limits.
+read by the same rules as pasted text, with their limits. Pages that carry their recipe as microdata, not JSON-LD, get the
+same message as pages without data. A shared text that holds more than the address ("Plum slab https://…") is read as
+pasted text. A letter such as `ß` in a site's name is looked up as `ss` (Python's own, older rule for such names).
 
 ## Steps
 
-1. [ ] `page_fetch.py` with tests against a local server, through an injected lookup and connection.
-2. [ ] `json_ld.py` with invented pages.
-3. [ ] The adapter, the route, the warning code; the spec, schema snapshot and TS mirror.
-4. [ ] The import box. Vitest and Playwright.
-5. [ ] Look at 360, 390 and 1366 px; full checks; a trial merge with the open branches.
+1. [x] `page_fetch.py` with tests against a local server, through an injected lookup and connection.
+2. [x] `json_ld.py` with invented pages.
+3. [x] The adapter, the route, the warning code; the spec, schema snapshot and TS mirror.
+4. [x] The import box. Vitest and Playwright.
+5. [x] Look at 360, 390 and 1366 px; full checks; a trial merge with the open branches.

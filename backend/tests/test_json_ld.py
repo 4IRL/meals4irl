@@ -299,6 +299,14 @@ def test_hostile_pages_are_read_in_linear_time(piece: str) -> None:
     assert time.monotonic() - started < 10
 
 
+def test_a_step_with_endless_parts_is_refused_quickly() -> None:
+    started = time.monotonic()
+    step = {"@type": "HowToStep", "text": "a" * 2**21, "itemListElement": ["aab"] * 100_000}
+    with pytest.raises(RecipeTooLong):
+        recipe(recipeInstructions=[step])
+    assert time.monotonic() - started < 10
+
+
 # --- The adapter and the route ----------------------------------------------------
 
 

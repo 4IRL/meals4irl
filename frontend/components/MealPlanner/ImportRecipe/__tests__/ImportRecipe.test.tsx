@@ -9,7 +9,7 @@ import { undefinedRecipeKindColor } from '@/assets/constants';
 import ImportRecipe from '@/components/MealPlanner/ImportRecipe/_ImportRecipe';
 import { draftLine, draftStep, recipeDraft } from '@/test-utils/recipeDraft';
 import type { Ingredient, Recipe } from '@/types/MealPlanTypes';
-import type { RecipeDraft } from '@/types/RecipeDraftTypes';
+import type { DraftSource, RecipeDraft } from '@/types/RecipeDraftTypes';
 
 vi.mock('@/api/recipesAPI', () => ({
     recipesAPI: { draftRecipe: vi.fn(), draftRecipeFromUrl: vi.fn(), getRecipes: vi.fn(), createRecipe: vi.fn() },
@@ -86,7 +86,7 @@ describe('a web address', () => {
     it('has the server read the page, and is saved as the source', async () => {
         draftRecipeFromUrl.mockResolvedValue(recipeDraft({
             ...CLEAN,
-            sources: [{ kind: 'url', url: 'https://cook.example/pie', label: 'Mara' }],
+            sources: [{ kind: 'url', url: 'https://cook.example/pie', label: 'Mara' } as DraftSource],
         }));
         const user = await readAddress('cook.example/pie');
         expect(await screen.findByRole('heading', { name: 'Review recipe' })).toBeInTheDocument();
