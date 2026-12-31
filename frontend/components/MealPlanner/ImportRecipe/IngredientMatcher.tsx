@@ -1,6 +1,6 @@
 import IngredientPicker from '@/components/MealPlanner/RecipeLine/IngredientPicker';
 import { secondaryButtonClasses } from '@/components/shared/buttonStyles';
-import { dropQualifier, editLine, ReviewLine } from '@/lib/recipeDraft';
+import { dropQualifier, pickIngredient, ReviewLine } from '@/lib/recipeDraft';
 import type { Ingredient } from '@/types/MealPlanTypes';
 
 import type { UpdateReview } from './_ImportRecipe';
@@ -48,7 +48,7 @@ const IngredientMatcher = ({ line, catalog, update }: IngredientMatcherProps) =>
         <IngredientPicker
             catalog={catalog}
             suggested={{ name: line.draft.name, qualifiers: line.qualifiers }}
-            onPick={ingredient => update(state => editLine(state, line.key, { ingredient }))}
+            onPick={ingredient => update(state => pickIngredient(state, line.key, ingredient))}
         />
     </div>
 );

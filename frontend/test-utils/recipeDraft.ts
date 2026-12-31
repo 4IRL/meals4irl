@@ -10,8 +10,8 @@ export const recipeDraft = (fields: Partial<RecipeDraft> = {}): RecipeDraft => (
 });
 
 export const draftLine = (fields: Partial<DraftIngredientLine> & { raw: string; name: string }): DraftIngredientLine => ({
-    parsed: true, qty: null, qtyMax: null, qtyText: null, unit: null, unitRaw: null, alt: null,
-    qualifiers: [], modifiers: null, ingredientId: null, groupIndex: 0, groupTitle: null,
+    parsed: true, qty: null, qtyMax: null, qtyText: null, unit: null, unitRaw: null, alt: null, extraAmount: null,
+    qualifiers: [], modifiers: null, ingredientId: null, offer: null, groupIndex: 0, groupTitle: null,
     ...fields
 });
 

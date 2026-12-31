@@ -8,6 +8,7 @@ import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import {
     canConvert,
     chooseAmount,
+    clearMatch,
     draftMeasures,
     dropQualifier,
     editLine,
@@ -40,7 +41,8 @@ type ReviewLineCardProps = {
 
 const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: ReviewLineCardProps) => {
     const fieldId = useId();
-    const { ingredient } = line;
+    const { ingredient, offer } = line;
+    const setAside = offer ? offer.setAside.map(phrase => `“${phrase}”`).join(', ') : '';
     const flags = review.flags.filter(({ place }) => place.kind === 'line' && place.key === line.key);
     const measures = draftMeasures(line.draft);
     const amountError = lineAmountError(line);
@@ -49,6 +51,17 @@ const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: Rev
     const { unit: primaryUnit, alt } = line.draft;
     const convertible = Boolean(stored && primaryUnit && alt?.unit && canConvert(stored, primaryUnit, alt.unit));
     const unusedAmount = line.useAlt ? measures.primary : measures.alt;
+
+    const changeButton = (
+        <button
+            type="button"
+            aria-label={`Change the match of ingredient ${number}`}
+            className={secondaryButtonClasses}
+            onClick={() => update(state => clearMatch(state, line.key))}
+        >
+            Change
+        </button>
+    );
 
     return (
         <li className={cardClasses}>
@@ -75,24 +88,37 @@ const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: Rev
                     tabIndex={-1}
                     role="group"
                     aria-label={`Ingredient ${number} match`}
-                    className={ingredient ? '' : openItemClasses}
+                    className={!ingredient || (offer && !line.offerConfirmed) ? openItemClasses : offer ? settledItemClasses : ''}
                 >
                     {ingredient ? (
                         <>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <p className="flex-1 min-w-32">
-                                    {ingredient.id === null ? 'New ingredient: ' : 'Matched to: '}
-                                    <span className="font-medium">{ingredientText(ingredient)}</span>
-                                </p>
-                                <button
-                                    type="button"
-                                    aria-label={`Change the match of ingredient ${number}`}
-                                    className={secondaryButtonClasses}
-                                    onClick={() => update(state => editLine(state, line.key, { ingredient: null }))}
-                                >
-                                    Change
-                                </button>
-                            </div>
+                            {offer ? (
+                                <>
+                                    <p>
+                                        {line.offerConfirmed ? 'Matched to: ' : 'Match to confirm: '}
+                                        <span className="font-medium">{ingredientText(ingredient)}</span>
+                                    </p>
+                                    <p className="mb-2 text-sm">
+                                        {setAside ? `Set aside, now in the prep note: ${setAside}` : 'The recipe writes it another way.'}
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        <ConfirmToggle
+                                            confirmed={line.offerConfirmed}
+                                            onChange={offerConfirmed => update(state => editLine(state, line.key, { offerConfirmed }))}
+                                            subject={`ingredient ${number}, “${line.draft.raw}”, is ${ingredientText(ingredient)}${setAside && `, with ${setAside} set aside`}`}
+                                        />
+                                        {changeButton}
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <p className="flex-1 min-w-32">
+                                        {ingredient.id === null ? 'New ingredient: ' : 'Matched to: '}
+                                        <span className="font-medium">{ingredientText(ingredient)}</span>
+                                    </p>
+                                    {changeButton}
+                                </div>
+                            )}
                             {extras.length > 0 && (
                                 <>
                                     <p className="mt-2 text-sm text-gray-300">Also kept in the prep note:</p>

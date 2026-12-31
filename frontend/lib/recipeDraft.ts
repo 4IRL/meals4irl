@@ -9,6 +9,7 @@ import type {
     DraftIngredientLine,
     DraftInstruction,
     DraftMeasure,
+    DraftOffer,
     DraftWarning,
     DraftWarningCode,
     RecipeDraft
@@ -47,6 +48,10 @@ export interface ReviewLine {
     // As written in the source. A qualifier the matched ingredient lacks is kept in the prep note.
     qualifiers: string[];
     ingredient: ReviewIngredient | null;
+    // Set while `ingredient` is the parser's offer: the line fits it only with words set aside, so it
+    // blocks saving until confirmed. Null once the user changes the match.
+    offer: DraftOffer | null;
+    offerConfirmed: boolean;
     modifiers: string;
     qty: string;
     unit: IngredientLineUnit | '';
@@ -223,11 +228,15 @@ export const startReview = (draft: RecipeDraft): ReviewState => {
     const lines = draft.recipeIngredients.map((line, index): ReviewLine => ({
         key: index,
         draft: line,
-        qualifiers: line.qualifiers,
-        ingredient: line.ingredientId === null
-            ? null
-            : { id: line.ingredientId, name: line.name, qualifiers: line.qualifiers },
-        modifiers: line.modifiers ?? '',
+        qualifiers: (line.offer ?? line).qualifiers,
+        ingredient: line.offer
+            ? { id: line.offer.ingredientId, name: line.offer.name, qualifiers: line.offer.qualifiers }
+            : line.ingredientId === null
+                ? null
+                : { id: line.ingredientId, name: line.name, qualifiers: line.qualifiers },
+        offer: line.offer,
+        offerConfirmed: false,
+        modifiers: (line.offer ?? line).modifiers ?? '',
         qty: line.qty === null ? '' : String(line.qty),
         unit: line.unit ?? '',
         useAlt: false,
@@ -260,6 +269,13 @@ export const startReview = (draft: RecipeDraft): ReviewState => {
         confirmed: false,
         unlinked: null
     }]);
+    const secondAmounts = draft.recipeIngredients.flatMap((line, index): Omit<ReviewFlag, 'key'>[] => line.extraAmount === null ? [] : [{
+        code: 'ALT_MEASURE',
+        message: `This line has a second amount: “${line.extraAmount}”. Check the amount below.`,
+        place: { kind: 'line', key: index },
+        confirmed: false,
+        unlinked: null
+    }]);
     const warned = draft.warnings
         .filter(warning => !LINE_STATE_CODES.has(warning.code))
         .map((warning): Omit<ReviewFlag, 'key'> => {
@@ -282,7 +298,7 @@ export const startReview = (draft: RecipeDraft): ReviewState => {
         notes: draft.notes ?? '',
         lines,
         steps,
-        flags: [...unread, ...warned].map(flag => ({ ...flag, key: newKey() })),
+        flags: [...unread, ...secondAmounts, ...warned].map(flag => ({ ...flag, key: newKey() })),
         nextKey
     };
 };
@@ -305,7 +321,7 @@ const patchLine = (state: ReviewState, key: number, patch: Partial<ReviewLine>):
 export const editLine = (
     state: ReviewState,
     key: number,
-    patch: Partial<Pick<ReviewLine, 'qty' | 'unit' | 'modifiers' | 'ingredient' | 'amountConfirmed'>>
+    patch: Partial<Pick<ReviewLine, 'qty' | 'unit' | 'modifiers' | 'amountConfirmed' | 'offerConfirmed'>>
 ): ReviewState => patchLine(state, key, patch);
 
 const sameText = (first: string, second: string): boolean =>
@@ -354,6 +370,35 @@ export const dropQualifier = (
             modifiers: [line.modifiers.trim(), line.qualifiers[index]].filter(Boolean).join(', ')
         }),
         ...(matches.length === 1 && { ingredient: toReviewIngredient(matches[0]) })
+    });
+};
+
+const wordsOf = (text: string): string[] => text.toLowerCase().split(/[\s,;]+/);
+
+/** Matches a line to the ingredient the user picked or planned. */
+export const pickIngredient = (state: ReviewState, key: number, ingredient: ReviewIngredient): ReviewState => {
+    const line = state.lines.find(candidate => candidate.key === key);
+    if (!line) return state;
+    // Words set aside for an offer that was turned down go to the prep note, unless they are kept elsewhere.
+    const kept = new Set(wordsOf([ingredientText(ingredient), ...line.qualifiers, line.modifiers].join(' ')));
+    const lost = (line.draft.offer?.setAside ?? []).filter(phrase => !wordsOf(phrase).every(word => kept.has(word)));
+    return patchLine(state, key, {
+        ingredient, offer: null, modifiers: [...lost, line.modifiers.trim()].filter(Boolean).join(', ')
+    });
+};
+
+/** Takes the match off a line. One that was only offered leaves the line as it is written. */
+export const clearMatch = (state: ReviewState, key: number): ReviewState => {
+    const line = state.lines.find(candidate => candidate.key === key);
+    if (!line) return state;
+    return patchLine(state, key, {
+        ingredient: null,
+        ...(line.offer && {
+            offer: null,
+            qualifiers: line.draft.qualifiers,
+            // A note the user has edited is theirs.
+            ...(line.modifiers === (line.offer.modifiers ?? '') && { modifiers: line.draft.modifiers ?? '' })
+        })
     });
 };
 
@@ -629,7 +674,7 @@ export const openItems = (state: ReviewState): string[] => {
     items.push(...flagsAt(place => place.kind === 'recipe'));
     for (const line of state.lines) {
         items.push(...flagsAt(place => place.kind === 'line' && place.key === line.key));
-        if (!line.ingredient) items.push(lineAnchor(line.key));
+        if (!line.ingredient || (line.offer && !line.offerConfirmed)) items.push(lineAnchor(line.key));
         if (!line.amountConfirmed || lineAmountError(line)) items.push(lineAmountAnchor(line.key));
     }
     for (const step of state.steps) {
@@ -743,6 +788,7 @@ export const toRecipeCreate = (state: ReviewState, today: string): RecipeCreateW
         notes: notes || null,
         recipeIngredients: state.lines.map((line, order) => {
             if (!line.ingredient || line.ingredient.id === null) throw new Error(`No ingredient for: ${line.draft.raw}`);
+            if (line.offer && !line.offerConfirmed) throw new Error(`Not confirmed: ${line.draft.raw}`);
             const qty = parseAmount(line.qty);
             const modifiers = [line.modifiers.trim(), ...extraQualifiers(line)].filter(Boolean).join(', ');
             return {

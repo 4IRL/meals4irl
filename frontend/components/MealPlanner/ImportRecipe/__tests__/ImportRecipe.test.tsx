@@ -209,6 +209,48 @@ describe('reviewing and saving', () => {
     });
 });
 
+describe('a match offered with words set aside', () => {
+    const OFFERED = recipeDraft({
+        ...CLEAN,
+        recipeIngredients: [draftLine({
+            raw: '5 tsp coarse salt, toasted', name: 'coarse salt', modifiers: 'toasted', qty: 5, unit: 'tsp',
+            offer: { ingredientId: 2, name: 'salt', qualifiers: [], modifiers: 'coarse, toasted', setAside: ['coarse', 'toasted'] },
+        })],
+    });
+    const match = () => screen.getByRole('group', { name: 'Ingredient 1 match' });
+    const confirmName = 'Confirm: ingredient 1, “5 tsp coarse salt, toasted”, is salt, with “coarse”, “toasted” set aside';
+
+    it('says what was set aside and is saved only after one tap', async () => {
+        const { user } = await renderReview(OFFERED);
+        await chooseKind(user);
+        expect(match()).toHaveTextContent('Match to confirm: salt');
+        expect(match()).toHaveTextContent('Set aside, now in the prep note: “coarse”, “toasted”');
+        expect(screen.getByLabelText('Prep note (optional)')).toHaveValue('coarse, toasted');
+        expect(screen.getByRole('status')).toHaveTextContent('1 left to check');
+        expect(saveButton()).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Next' }));
+        expect(match()).toHaveFocus();
+        await user.click(within(match()).getByRole('button', { name: confirmName }));
+        expect(within(match()).getByRole('button', { name: confirmName })).toHaveFocus();
+        expect(match()).toHaveTextContent('Matched to: salt');
+        await user.click(saveButton());
+        await waitFor(() => expect(createRecipe.mock.calls[0][0].recipeIngredients).toEqual([
+            { ingredient_id: 2, order: 0, qty: 5, unit: 'tsp', modifiers: 'coarse, toasted' },
+        ]));
+    });
+
+    it('can be turned down for a new ingredient, named as in the recipe', async () => {
+        const { user } = await renderReview(OFFERED);
+        await user.click(screen.getByRole('button', { name: 'Change the match of ingredient 1' }));
+        await user.click(within(match()).getByRole('button', { name: 'Create new ingredient' }));
+        expect(screen.getByLabelText('New ingredient name')).toHaveValue('coarse salt');
+        await user.click(screen.getByRole('button', { name: 'Use new ingredient' }));
+        expect(match()).toHaveTextContent('New ingredient: coarse salt');
+        expect(within(match()).queryByRole('button', { name: /^Confirm/ })).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Prep note (optional)')).toHaveValue('toasted');
+    });
+});
+
 describe('new ingredients', () => {
     const planZaatar = async (user: ReturnType<typeof userEvent.setup>) => {
         await user.click(screen.getByRole('button', { name: 'Create new ingredient' }));
