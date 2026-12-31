@@ -76,7 +76,8 @@ export type DraftWarningCode =
   | "SUSPECT_SIZE_WORD"
   | "ALT_MEASURE"
   | "REF_NAME_PARTIAL"
-  | "UNMATCHED_INGREDIENT";
+  | "UNMATCHED_INGREDIENT"
+  | "SEVERAL_RECIPES";
 
 export interface DraftWarning {
   code: DraftWarningCode;
@@ -98,4 +99,8 @@ export interface RecipeDraft {
 
 export interface RecipeDraftRequest {
   rawText: string;
+}
+
+export interface RecipeUrlDraftRequest {
+  url: string;
 }

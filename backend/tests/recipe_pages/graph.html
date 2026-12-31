@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- Invented. The way many blogs do it: everything in one @graph, people and videos by @id, text escaped twice. -->
+<head>
+<meta charset="utf-8">
+<title>Harbor Lentil Soup - The Paper Spoon</title>
+<script>window.settings = {"comment": "<!-- not the end of anything", "type": "application/ld+json"};</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"The Paper Spoon"}</script>
+<script type="application/ld+json" class="seo-graph">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {"@type": "WebPage", "@id": "https://paperspoon.example/soup/", "name": "Harbor Lentil Soup"},
+    {"@type": "Person", "@id": "https://paperspoon.example/#/person/1", "name": "Mara O&#8217;Quill"},
+    {"@type": "VideoObject", "@id": "https://paperspoon.example/soup/#video", "contentUrl": "https://video.example/soup.mp4"},
+    {
+      "@type": ["Recipe", "NewsArticle"],
+      "@id": "https://paperspoon.example/soup/#recipe",
+      "url": "http://192.168.1.1/admin",
+      "name": "Harbor Lentil Soup &amp; Toast",
+      "description": "<p>A soup for <b>cold</b> evenings.</p><p>Freezes well &ndash; for months.</p>",
+      "author": {"@id": "https://paperspoon.example/#/person/1"},
+      "video": {"@id": "https://paperspoon.example/soup/#video"},
+      "image": ["https://paperspoon.example/soup.jpg"],
+      "recipeYield": ["4", "4 bowls"],
+      "prepTime": "PT15M",
+      "cookTime": "PT1H5M",
+      "totalTime": "PT1H20M",
+      "recipeIngredient": [
+        "1 &frac12; cups red lentils, rinsed",
+        "2&nbsp;tbsp olive oil",
+        "1 tsp salt (or &amp;lt; 1 tsp)",
+        "",
+        "Pepper"
+      ],
+      "recipeInstructions": [
+        {"@type": "HowToStep", "name": "Heat 2 tbsp olive oil.", "text": "Heat 2 tbsp olive oil.", "url": "https://paperspoon.example/soup/#step-1"},
+        {"@type": "HowToStep", "name": "Simmer", "text": "Add the lentils &amp; water.<br>Cook 30 minutes."}
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body><h1>Harbor Lentil Soup</h1></body>
+</html>
