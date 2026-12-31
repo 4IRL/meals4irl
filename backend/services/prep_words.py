@@ -3,276 +3,280 @@ modifiers*; F53). Pure text rules, used by `services.recipe_draft`.
 
 Prep is what this recipe does to the food (chopped, melted, 90F) and belongs to the recipe line.
 Identity is what the food is bought or kept as (ground beef, smoked paprika) and belongs to the
-Ingredient. When a word could be either, it stays identity: the review then asks, while a word taken
-off wrongly could match the wrong Ingredient without a word.
+Ingredient. The word lists only have to make good offers: an Ingredient found by setting words
+aside is offered in the review, never taken, so a wrong guess costs a tap and saves nothing.
 """
 
 import re
+from enum import Enum
 from typing import NamedTuple
 
-# These are prep after a comma whatever the food (`onion, diced`), as they always were.
+# These are prep after a comma, whatever the food (`onion, diced`), and need no confirming there.
 _CUTS: frozenset[str] = frozenset(
     """
     minced diced chopped sliced grated shredded cubed beaten divided melted softened cold peeled crushed
     julienned zested juiced sifted packed toasted rinsed drained trimmed halved quartered freshly
     """.split()
 )
-# These are not prep of every food in either place: `_names_product` has the exceptions.
-_PREP_WORDS: frozenset[str] = _CUTS - {"freshly"} | frozenset(
-    """
-    slivered shaved flaked smashed mashed crumbled torn spiralized cracked pounded butterflied scored
-    unpeeled cored seeded pitted stemmed hulled deveined squeezed washed scrubbed
-    undrained strained unsifted pressed soaked whisked separated uncooked
-    thawed defrosted chilled cooled warmed heated scalded warm lukewarm hot boiling
-    """.split()
-)
-# Never prep, before the name or after it (held, plan decision 1): cooking changes the amount, and
-# 3 cups of cooked rice are not 3 cups of rice. The line stays flagged. This set is the whole rule:
-# take a word out of it and add it to `_PREP_WORDS` to read it as prep.
+# So is a comma part that starts with one of these.
+_CUT_STARTS: frozenset[str] = frozenset("in into for at to until from with".split())
+# Cooking changes the amount: 3 cups of cooked rice are not 3 cups of rice.
 _COOKED: frozenset[str] = frozenset(
     "cooked boiled steamed poached grilled sautéed sauteed blanched browned roasted baked fried".split()
 )
-# Prep as part of a comma part only: before a name they mean something else or nothing.
-_PART_WORDS: frozenset[str] = _PREP_WORDS | {"optional", "removed", "reserved", "discarded", "tied", "patted"}
-# A comma part that starts with one of these says how or what for.
-_PART_STARTS: frozenset[str] = frozenset("in into for at to until from with".split())
-# These too, but only with no amount of their own: `or 1 tsp dried` is a choice the user makes.
-_PART_STARTS_UNCOUNTED: frozenset[str] = frozenset("about if or preferably such".split())
-# How a prep word was done; never prep on their own, except `freshly`.
+# Before a name these are as often part of it (`hot sauce`, `baked beans`, `crushed tomatoes`), so
+# they leave it only for an Ingredient the catalog has.
+_OFTEN_NAMES: frozenset[str] = _COOKED | frozenset(
+    "hot cold boiling toasted crushed mashed flaked pressed strained whipped pureed puréed soft".split()
+)
 _ADVERBS: frozenset[str] = frozenset(
     """
     freshly finely roughly coarsely thinly thickly lightly loosely firmly tightly gently very well
     fully partially barely slightly evenly diagonally crosswise lengthwise
     """.split()
 )
-PREP_JOINERS = frozenset({"and", "&", "or", "then"})
-
-# --- When unsure, don't split: the line then stays flagged ---
-
-_LIQUIDS = frozenset("water milk cream broth stock coffee tea buttermilk".split())
-_CHILLED = _LIQUIDS | frozenset("butter margarine shortening lard eggs egg".split())
-_ANIMALS = frozenset(
+_PREP_WORDS: frozenset[str] = (_CUTS - _ADVERBS - _OFTEN_NAMES) | frozenset(
     """
-    beef pork lamb veal turkey chicken duck bison venison meat ham bacon steak steaks sausage
-    fish salmon tuna cod shrimp prawns crab lobster clams mussels oysters squid seafood anchovies sardines
+    slivered shaved smashed crumbled torn spiralized pounded butterflied scored unpeeled cored seeded
+    pitted stemmed hulled shelled shucked deveined squeezed washed scrubbed undrained unsifted soaked
+    whisked separated uncooked thawed defrosted chilled cooled warmed heated scalded warm lukewarm
     """.split()
 )
-_NUTS_AND_SEEDS = frozenset(
-    "walnuts pecans hazelnuts almonds cashews pistachios peanuts macadamias nuts pepitas seeds breadcrumbs crumbs bread".split()
-)
-_SWELLING = frozenset(
-    "beans bean chickpeas lentils peas rice pasta spaghetti noodles macaroni quinoa barley oats couscous grains corn".split()
-)
-# Sold cut already, in a can or a bag, so a cut before the name can be the product.
-_SOLD_CUT = frozenset(
-    """
-    tomato tomatoes coconut almond almonds pineapple chile chiles chili chilies chilli chillies pimientos
-    clams mussels oysters anchovies wheat
-    """.split()
-)
-# A food made from the one it is named after: a cut before it says what it is made of or like.
-_MADE_FOODS = frozenset(
-    """
-    oil sauce dressing mustard vinegar paste powder flour juice mix seasoning spread jam jelly syrup soup
-    salsa salad cereal wine flakes salt relish dip pie filling
-    """.split()
-)
-_CUT_WORDS = frozenset(
-    "chopped diced crushed sliced shredded grated flaked peeled minced cubed slivered shaved smashed".split()
-)
-# The only foods some words are prep of.
-_ONLY_OF: dict[str, frozenset[str]] = {
-    "hot": _LIQUIDS,
-    "boiling": _LIQUIDS,
-    "cold": _CHILLED,
-    "warm": _CHILLED,
-    "beaten": frozenset("egg eggs white whites yolk yolks".split()),
-    "toasted": _NUTS_AND_SEEDS,
-    "crushed": _NUTS_AND_SEEDS | frozenset("garlic cloves crackers cookies pretzels chips peppercorns".split()),
-    # Flaked fish is cooked; flaked oats, almonds and salt are products.
-    "flaked": frozenset(),
-    "mashed": frozenset("banana bananas avocado avocados".split()),
-    "pounded": frozenset("chicken breast breasts cutlets pork veal".split()),
-    "pressed": frozenset("garlic cloves tofu".split()),
-    "seeded": frozenset(
-        "jalapeño jalapeños jalapeno jalapenos pepper peppers chile chiles chili chilies cucumber cucumbers tomato tomatoes".split()
-    ),
-    "hulled": frozenset({"strawberry", "strawberries"}),
-    "strained": frozenset("juice broth stock".split()),
-    "squeezed": frozenset("juice".split()),
-    "shaved": frozenset("parmesan cheese chocolate fennel asparagus carrot carrots".split()),
-    # On its own `cracked pepper` is a product; `freshly cracked` is not.
-    "cracked": frozenset(),
-}
-# Foods some words name a product with, or a state that changes the amount.
-_NEVER_OF: dict[str, frozenset[str]] = {
-    "minced": _ANIMALS,
-    "sliced": frozenset({"bread"}),
-    "packed": _ANIMALS,
-    "drained": _SWELLING,
-    "rinsed": _SWELLING,
-    "soaked": _SWELLING,
-    "undrained": _SWELLING | {"tomatoes"},
-    # Cooled, warmed or cut up, these were cooked first.
-    "crumbled": _ANIMALS | {"cornbread"},
-    "shredded": _ANIMALS,
-    **dict.fromkeys(("chilled", "cooled", "warmed", "heated"), _SWELLING | {"potato", "potatoes"}),
-    **dict.fromkeys(("chopped", "diced", "cubed"), frozenset({"chicken", "turkey", "steak", "steaks"})),
-}
-_DRINKS = frozenset({"brew", "brewed", "foam", "pressed", "smoked", "chocolate", "malted"})
+_ALL_WORDS = _PREP_WORDS | _OFTEN_NAMES
+# Prep in a comma part only.
+_PART_WORDS: frozenset[str] = frozenset("optional removed reserved discarded tied patted".split())
+_PART_STARTS: frozenset[str] = _CUT_STARTS | frozenset("about if or plus preferably ideally such without cut".split())
+_JOINERS: frozenset[str] = frozenset({"and", "&", "or", "then"})
 
-
-# More of the same food: harmless without an amount (`plus more for garnish`); with one, or with
-# `plus a cup`, the line's own amount is too small, and only the user can add the two.
-_MORE_RE = re.compile(r"plus (?:some |a little |a bit )?(?:more|extra|additional)\b[^0-9½⅓⅔¼¾⅛]*")
-_COUNT_RE = re.compile(r"[0-9½⅓⅔¼¾⅛]|\b(?:one|two|three|four|five|six|eight|ten|half|quarter|couple|few)\b")
-
-# What a food comes packed in, or how it is sold, though it starts like a prep part.
-_IDENTITY_PART_RE = re.compile(r"(?:in (?:\S+ )?(?:oil|brine|water|juice|syrup)|(?:not )?from concentrate)")
-_NUMBER = r"[0-9]+(?:\.[0-9]+)?"
+_NUMBER = r"(?:[0-9]+(?:[./][0-9]+)?[½⅓⅔¼¾⅛]?|[½⅓⅔¼¾⅛])"
+_RANGE = rf"{_NUMBER}(?:\s?(?:-|–|to)\s?{_NUMBER})?"
+# A bare `C` is Celsius from 30 up; `2 C` are two cups.
 _TEMPERATURE = (
-    rf"(?:(?:about|around|at) )?(?<![\w./]){_NUMBER}(?:\s?(?:-|–|to)\s?{_NUMBER})?"
-    r"(?:\s?[°º]\s?[FCfc]?|\s?(?i:degrees?(?: (?:fahrenheit|celsius|[fc]))?)|\s?[FC]|f)(?!\w)"
+    rf"(?:(?:about|around|at) )?(?<![\w./])(?:{_RANGE}"
+    r"(?:\s?[°º]\s?[FCfc]?|\s?(?i:degrees?(?: (?:fahrenheit|celsius|[fc]))?)|\s?F|f)"
+    r"|(?:[3-9][0-9]|[1-9][0-9]{2})(?:\s?[-–]\s?[0-9]{2,3})?\s?C)(?!\w)"
 )
 _TEMPERATURE_RE = re.compile(_TEMPERATURE)
-_ROOM_TEMPERATURE_RE = re.compile(r"room[ -]temperature(?!\w)", re.IGNORECASE)
+_ROOM_TEMPERATURE_RE = re.compile(r"room[ -]temp(?:erature)?(?!\w)", re.IGNORECASE)
 _WORD_RE = re.compile(r"\S+")
 
-# Far more prep than any line has; keeps a line of thousands of prep words linear.
-_MAX_LEADING_WORDS = 12
-_MAX_NAME_WORDS = 12
+# --- A second amount ---
+
+_UNITS = (
+    r"(?:cups?|c|tbsps?|tbs|tablespoons?|tsps?|teaspoons?|fl\.? oz|oz|ozm|ounces?|lbs?|lbm|pounds?|g|gr|grams?|kg"
+    r"|kilograms?|ml|millilit(?:er|re)s?|l|lit(?:er|re)s?|pints?|pt|quarts?|qt|gallons?|gal)(?!\w)"
+)
+_SOME = (
+    r"(?:cup|tablespoon|teaspoon|spoon|spoonful|pound|ounce|pint|quart|gallon|lit(?:er|re)|can|tin|jar|bag|box|package"
+    r"|packet|bottle|pinch|dash|splash|drizzle|handful|knob|stick|clove|bunch|sprig|few|couple|half|quarter|third|dozen)s?"
+)
+_COUNT_WORDS = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|half(?!\s*(?:and|&|-))|quarter)"
+# A number that measures something else: `1/4-inch dice`, `2% milk`, `00 flour`.
+_OTHER_NUMBER_RE = re.compile(
+    rf"(?<![\w./]){_NUMBER}[\s-]*(?:%|\"|”|(?:percent|inch(?:es)?|in|cm|mm|days?|hours?|hrs?|minutes?|mins?|months?|years?|lean)(?!\w))"
+    r"|(?<![\w./])0+(?![\w./])",
+    re.IGNORECASE,
+)
+_AMOUNT_RE = re.compile(
+    rf"""
+    (?<![\w&-])(?:plus|or|(?<!half\ )and|\+|about|around|approx\.?|approximately|roughly)\s+
+      (?:(?:about|another|an?\s+(?:additional|extra)|additional|extra|up\s+to|more|,|\()\s*){{0,4}}
+      (?:{_NUMBER}(?!\w*-\w)|{_COUNT_WORDS}(?!\w)|(?:an?|another|some|a\s+scant|a\s+heaping)\s+{_SOME}(?!\w))
+    | (?<![\w./-]){_RANGE}[\s-]*{_UNITS}
+    | (?<=[,;(])\s*{_NUMBER}(?=\s+[^\W\d])
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+_AMOUNT_END_RE = re.compile(r"[,;)]|$")
+# `1 cup plus 2 tablespoons flour`: the rest of the amount, written before the name.
+_LEADING_AMOUNT_RE = re.compile(rf"\s*(?:plus|and|or|&|\+)\s+(?:an?|{_RANGE})\s*{_UNITS}", re.IGNORECASE)
 
 
-_COMPOUND_STARTS = _ADVERBS | _PREP_WORDS | PREP_JOINERS | {"fresh", "ice"}
-# `cold-pressed`, `hot-smoked`, `pre-shredded`: how it is made or sold.
-_PRODUCT_STARTS = frozenset({"cold", "hot", "pre"})
+def _blank(match: re.Match[str]) -> str:
+    return " " * len(match.group())
 
 
-def _is_prep_compound(word: str) -> bool:
-    """`thinly-sliced`, `ice-cold`, but not `cold-pressed`, `hard-boiled`, `oil-packed` or `steel-cut`."""
-    *before, last = word.split("-")
+def second_amount(text: str) -> str | None:
+    """An amount written on a line beside its own (`plus 2 tablespoons`, `or 2 C milk`), as written.
+    `text` is the line after its amount. Only the user can say what is stored then."""
+    plain = _TEMPERATURE_RE.sub(_blank, _OTHER_NUMBER_RE.sub(_blank, text))
+    found = _AMOUNT_RE.search(plain)
+    if found is None:
+        return None
+    end = _AMOUNT_END_RE.search(text, found.end())
+    return text[found.start() : len(text) if end is None else end.start()].strip(" ,;(")
+
+
+# --- Prep words ---
+
+
+def _pieces(word: str) -> list[str]:
+    return [piece for piece in re.split(r"[\s-]+", word.strip(",.()").lower()) if piece]
+
+
+def _is_prep_word(word: str, before: str, everything: bool) -> bool:
+    """Whether a word before the name is prep (`chopped`, `well-drained`). With `everything` that takes in
+    the words that are often part of a name, and any `x-chopped`."""
+    *starts, last = _pieces(word) or [""]
+    if last in ("ground", "cracked"):
+        # `ground cumin` is bought so; `freshly ground pepper` is ground here.
+        return (starts[-1] if starts else before) in _ADVERBS | {"fresh"}
+    if everything:
+        return last in _ALL_WORDS or word.lower() == "fresh"
+    return last in _PREP_WORDS and all(piece in _PREP_WORDS | _ADVERBS | {"fresh"} for piece in starts)
+
+
+def _is_cut_part(part: str) -> bool:
+    pieces = _pieces(part)
+    return bool(pieces) and (pieces[0] in _CUT_STARTS or not _CUTS.isdisjoint(pieces))
+
+
+def is_cooked(part: str) -> bool:
+    return not _COOKED.isdisjoint(_pieces(part))
+
+
+def _is_prep_part(part: str, everything: bool) -> bool:
+    """Whether a comma part after the name is prep (`finely chopped`, `90F`, `plus 2 tablespoons`)."""
+    pieces = _pieces(part)
+    if not pieces:
+        return False
     return (
-        bool(before)
-        and before[0] not in _PRODUCT_STARTS
-        and all(piece in _COMPOUND_STARTS for piece in before)
-        and (last in _PREP_WORDS or last == "ground")
+        _is_cut_part(part)
+        or pieces[0] in _PART_STARTS
+        or not (_ALL_WORDS | _PART_WORDS).isdisjoint(pieces)
+        or any(_is_prep_word(word, before, False) for before, word in zip(["", *pieces], pieces))
+        or (everything and pieces == ["fresh"])
+        or second_amount(f",{part}") is not None
+        or _TEMPERATURE_RE.search(part) is not None
+        or _ROOM_TEMPERATURE_RE.search(part) is not None
     )
 
 
-def _is_prep_of(word: str, food: list[str]) -> bool:
-    """Whether a prep word is prep of this food, judged by the food's last word, which says what it is."""
-    if word not in _PREP_WORDS or not food:
-        return False
-    head = food[-1]
-    if word in _ONLY_OF and head not in _ONLY_OF[word]:
-        return False
-    if word in ("cold", "hot") and food[0] in _DRINKS:
-        return False
-    # `cooked chicken` says itself what the amount is of, so it may be shredded.
-    return head not in _NEVER_OF.get(word, frozenset()) or not _COOKED.isdisjoint(food)
-
-
-def _is_sold_as(word: str, food: list[str]) -> bool:
-    """Whether a cut before the name may be what the food is sold as (`diced green chiles`)."""
-    return word in _CUT_WORDS and (food[-1] in _MADE_FOODS or not _SOLD_CUT.isdisjoint(food))
-
-
-def _words(text: str) -> list[str]:
-    return [word.strip(",").lower() for word in text.split()]
-
-
-def name_words(name: str) -> list[str]:
-    """What `is_prep_part` needs of a name, read once per line: its last words, which say what the food is."""
-    return _words(name)[-_MAX_NAME_WORDS:]
-
-
-def is_prep_part(part: str, food: list[str]) -> bool:
-    """Whether a comma part after the name (`food`, its `name_words`) is prep (`finely chopped`,
-    `90F`). Anything else is a qualifier, which keeps the line from matching a plainer Ingredient."""
-    words = _words(part)
-    text = " ".join(words)
-    if not words or _IDENTITY_PART_RE.fullmatch(text):
-        return False
-    if "plus" in words:
-        return _MORE_RE.fullmatch(text) is not None
-    if words[0] in _PART_STARTS:
+def is_all_prep(text: str) -> bool:
+    """Whether the words left after a name are nothing but prep: `onion finely chopped`, `butter plus 2 tbsp`."""
+    if _TEMPERATURE_RE.fullmatch(text.strip("()")) or _ROOM_TEMPERATURE_RE.fullmatch(text.strip("()")):
         return True
-    pieces = {piece for word in words for piece in word.split("-")}
-    if not _COOKED.isdisjoint(pieces):
-        return False
-    if words[0] == "cut" or _TEMPERATURE_RE.search(part) or _ROOM_TEMPERATURE_RE.search(part):
+    amount = _AMOUNT_RE.match(text.lstrip("("))
+    if amount is not None and amount.group()[0].isalpha():
         return True
-    if words[0] in _PART_STARTS_UNCOUNTED:
-        return _COUNT_RE.search(text) is None
-
-    def is_prep(word: str, before: str) -> bool:
-        if word == "ground":
-            return before in _ADVERBS or before == "fresh"
-        if word in _PREP_WORDS and word not in _CUTS or word == "minced":
-            return _is_prep_of(word, food) and not (word != "minced" and _is_sold_as(word, food))
-        if word in _PART_WORDS or word == "freshly":
-            return True
-        # A size may come first (`1/2-inch-diced`).
-        return _is_prep_compound(re.sub(r"^[0-9/.]+-inch-", "finely-", word))
-
-    return any(is_prep(word, before) for before, word in zip(["", *words], words))
+    words = [word.strip(",()").lower() for word in text.split()]
+    return any(word not in _JOINERS | _ADVERBS for word in words) and all(
+        word in _JOINERS | _ADVERBS or _is_prep_word(word, before, True) for before, word in zip(["", *words], words)
+    )
 
 
-class LeadingPrep(NamedTuple):
-    """`prep` and `rest` as written, with nothing between them but spaces or a comma."""
-
-    prep: str
-    rest: str
+# Far more prep than any line has; keeps a line of thousands of prep words linear.
+_MAX_LEADING_WORDS = 12
 
 
-def split_leading_prep(text: str) -> LeadingPrep:
+def _split_lead(text: str, everything: bool) -> tuple[str, str]:
     """Takes the prep words off the front of a line's text (after its amount): `finely chopped fresh
-    parsley` → `finely chopped`, `fresh parsley`. `prep` is empty when there is none, or when
+    parsley` → `finely chopped`, `fresh parsley`. The first is empty when there is none, or when
     nothing would be left to name the ingredient. The run may cross commas (`peeled, diced potatoes`)."""
-    end = 0
-    pos = 0
-    # Words that only count when a prep word follows them.
-    adverbs: list[str] = []
+    amount = _LEADING_AMOUNT_RE.match(text) if everything else None
+    end = pos = 0 if amount is None else amount.end()
+    # The words since the last prep word; they count only when another follows them.
+    held: list[str] = []
+    before = ""
     for _ in range(_MAX_LEADING_WORDS):
         while pos < len(text) and (text[pos].isspace() or text[pos] == ","):
             pos += 1
         phrase = _TEMPERATURE_RE.match(text, pos) or _ROOM_TEMPERATURE_RE.match(text, pos)
-        if phrase is not None:
-            end = pos = phrase.end()
-            adverbs = []
-            continue
-        match = _WORD_RE.match(text, pos)
+        match = phrase or _WORD_RE.match(text, pos)
         if match is None:
             break
         word = match.group().strip(",").lower()
-        after = _words(text[match.end() :].lstrip(" ,").partition(",")[0])
-        if word in _ADVERBS or word == "fresh" or word in PREP_JOINERS:
-            if word in PREP_JOINERS and (end == 0 or adverbs):
-                break
-            adverbs.append(word)
-            pos = match.end()
-            continue
-        by_hand = bool(adverbs) and adverbs[-1] in ("fresh", "freshly")
-        if word in ("ground", "cracked"):
-            # `ground cumin` and `cracked pepper` are bought so; `freshly ground` is done here.
-            is_prep = (by_hand and _ANIMALS.isdisjoint(after)) or (
-                bool(adverbs) and adverbs[-1] in _ADVERBS and "pepper" in after
-            )
+        pos = match.end()
+        if phrase is not None or _is_prep_word(word, before, everything):
+            end, held = pos, []
+        elif word in _ADVERBS or word == "fresh" or (word in _JOINERS and end > 0 and not held):
+            held.append(word)
         else:
-            # `1 cup soaked cashews` was measured after soaking, `1 cup cashews, soaked` before.
-            is_prep = bool(after) and (
-                (_is_prep_of(word, after) and not _is_sold_as(word, after) and word != "soaked") or _is_prep_compound(word)
-            )
-        # `fresh` is identity (`fresh parsley`) unless it says when the prep was done.
-        if not is_prep or ("fresh" in adverbs and word not in ("ground", "grated", "squeezed", "cracked")):
             break
-        end = pos = match.end()
-        adverbs = []
-    prep, rest = text[:end].strip().rstrip(","), text[end:].lstrip().lstrip(",").strip()
-    first_part = rest.partition(",")[0].strip()
+        before = word
+    lead, rest = text[:end].strip().rstrip(","), text[end:].lstrip(" ,").strip()
+    first_part = _pieces(rest.partition(",")[0])
     # `washed and dried lettuce`: half a phrase is worse than none.
-    if all(word in _PREP_WORDS or word in _ADVERBS for word in _words(first_part)):
-        return LeadingPrep("", text.strip())
-    if not prep or not first_part or first_part.split()[0].lower() in _PART_STARTS | _PART_STARTS_UNCOUNTED | PREP_JOINERS | {"plus", "cut"}:
-        return LeadingPrep("", text.strip())
-    return LeadingPrep(prep, rest)
+    names_nothing = all(piece in _ALL_WORDS | _ADVERBS for piece in first_part)
+    if names_nothing or first_part[0] in _PART_STARTS | _JOINERS:
+        return "", text.strip()
+    return lead, rest
+
+
+# --- Reading a line ---
+
+
+class Reading(Enum):
+    """How much of a line is taken for prep."""
+
+    # What needs no confirming: only cuts after a comma.
+    AS_WRITTEN = 1
+    # The split a draft shows when no Ingredient was found.
+    USUAL = 2
+    # All that may be prep, to look for an Ingredient to offer.
+    EVERYTHING = 3
+
+
+class LineParts(NamedTuple):
+    """A line's text after its amount. Together the fields hold every word of it."""
+
+    # Prep written before the name; "" when there is none.
+    lead: str
+    name: str
+    qualifiers: list[str]
+    # The prep parts written after the name, and what follows the `;`.
+    after: list[str]
+    tail: str
+
+
+def split_line(text: str, reading: Reading) -> LineParts:
+    head, _, tail = text.partition(";")
+    everything = reading is Reading.EVERYTHING
+    lead = ""
+    if reading is not Reading.AS_WRITTEN:
+        lead, head = _split_lead(head, everything)
+    name, *parts = head.split(",")
+    qualifiers: list[str] = []
+    after: list[str] = []
+    for part in filter(None, map(str.strip, parts)):
+        is_prep = _is_cut_part(part) if reading is Reading.AS_WRITTEN else _is_prep_part(part, everything)
+        (after if is_prep else qualifiers).append(part)
+    return LineParts(lead, name.strip(), qualifiers, after, tail.strip())
+
+
+def join_modifiers(aside: list[str], tail: str) -> str | None:
+    """Prep in written order, then what follows the `;`; None when there is nothing."""
+    return "; ".join(filter(None, [", ".join(filter(None, aside)), tail])) or None
+
+
+# --- Prep a catalog row has as a qualifier ---
+
+
+def _bare(prep: list[str]) -> list[str]:
+    return [word.strip(",").lower() for word in prep]
+
+
+def phrases(prep: list[str]) -> set[str]:
+    """Every run of the prep words before a name, as a catalog qualifier would be written."""
+    words = _bare(prep)
+    return {" ".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
+
+
+def without_phrases(prep: list[str], claimed: frozenset[str]) -> list[str]:
+    """The prep before a name without the phrases a row has as qualifiers, as the runs that are left.
+    An `and` left with nothing to join goes with them."""
+    runs = [prep]
+    for phrase in claimed:
+        wanted = phrase.split()
+        for index, run in enumerate(runs):
+            words = _bare(run)
+            start = next((i for i in range(len(words)) if words[i : i + len(wanted)] == wanted), None)
+            if start is not None:
+                runs[index : index + 1] = [run[:start], run[start + len(wanted) :]]
+                break
+    for run in runs:
+        while claimed and run and run[0].lower() in _JOINERS:
+            run.pop(0)
+        while claimed and run and run[-1].lower() in _JOINERS:
+            run.pop()
+    return [" ".join(run).strip(",") for run in runs if run]

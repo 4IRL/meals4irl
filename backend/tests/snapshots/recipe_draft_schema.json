@@ -28,6 +28,18 @@
             ],
             "default": null
           },
+          "extraAmount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Extraamount"
+          },
           "groupIndex": {
             "default": 0,
             "title": "Groupindex",
@@ -72,6 +84,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DraftOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "parsed": {
             "default": true,
@@ -274,6 +297,51 @@
           }
         },
         "title": "DraftMeasure",
+        "type": "object"
+      },
+      "DraftOffer": {
+        "description": "The catalog row a line fits once some of its words are set aside (F53). It counts only when\nthe user confirms it: the line itself stays unmatched, so nothing can take it for a match.",
+        "properties": {
+          "ingredientId": {
+            "title": "Ingredientid",
+            "type": "integer"
+          },
+          "modifiers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Modifiers"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "qualifiers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Qualifiers",
+            "type": "array"
+          },
+          "setAside": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Setaside",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ingredientId",
+          "name"
+        ],
+        "title": "DraftOffer",
         "type": "object"
       },
       "DraftRefSegment": {

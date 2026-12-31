@@ -5,9 +5,8 @@ changed, from one question: would you buy or keep it under that name (identity),
 food for this recipe (prep)? Identity stays in the name or a qualifier; prep goes to the modifiers,
 in written order. Never fit an answer to the parser: a line it gets wrong belongs in `KNOWN_MISSES`.
 
-24 answers in the first two tables changed after the first review, when the rule became: a line that
-could save a wrong amount or Ingredient stays flagged. Cooked, soaked or shelled food,
-counted extras (`plus a pinch`) and food sold already cut then became identity.
+The answers hold for a user who has that Ingredient. With only a plainer one (`rice` for `cooked rice`) the
+line is offered that, with the other words set aside, and nothing is saved until the user confirms it.
 """
 
 from typing import NamedTuple
@@ -416,12 +415,194 @@ REVIEW_SAMPLES = _read("""
 1 cup cold heavy cream | heavy cream | | cold
 """)
 
-# Lines the parser still gets wrong; each keeps its words and is left for the review.
+# The tables above give the split when the catalog has the Ingredient they name. Without it a line reads
+# the same but for these. The words of these foods may be part of a name, so they wait for an Ingredient
+# before they leave it (`hot sauce` is no sauce, `hot water` is water).
+KEPT_WHOLE = _read("""
+1/2 cup cold butter | cold butter |  |
+1/2 cup cold unsalted butter | cold unsalted butter |  |
+1 cup cold water | cold water |  |
+1 cup ice-cold water | ice-cold water |  |
+2 cups boiling water | boiling water |  |
+1 cup hot water | hot water |  |
+2 cups hot chicken broth | hot chicken broth |  |
+1 cup toasted walnuts | toasted walnuts |  |
+1/2 cup toasted chopped pecans | toasted chopped pecans |  |
+1/2 cup toasted sesame seeds | toasted sesame seeds |  |
+3 crushed garlic cloves | crushed garlic cloves |  |
+1 cup crushed graham crackers | crushed graham crackers |  |
+2 mashed bananas | mashed bananas |  |
+1 tbsp crushed fennel seeds | crushed fennel seeds |  |
+1 cup crushed potato chips | crushed potato chips |  |
+1/4 cup very soft butter | very soft butter |  |
+2 cups coarsely chopped toasted hazelnuts | toasted hazelnuts |  | coarsely chopped
+2 cups washed and dried lettuce | washed and dried lettuce |  |
+2 tbsp strained lemon juice | strained lemon juice |  |
+1 cup boiling chicken stock | boiling chicken stock |  |
+2 tbsp toasted pumpkin seeds | toasted pumpkin seeds |  |
+2 pressed garlic cloves | pressed garlic cloves |  |
+1 cup cold heavy cream | cold heavy cream |  |
+""")
+# And here the word is prep, though an Ingredient of the whole name comes first (`sliced almonds`).
+SPLIT_WITHOUT_THE_ROW = _read("""
+1/2 cup sliced almonds | almonds |  | sliced
+1/4 cup slivered almonds | almonds |  | slivered
+1 cup shredded coconut | coconut |  | shredded
+2 cups shredded wheat | wheat |  | shredded
+400g minced beef | beef |  | minced
+500g minced lamb | lamb |  | minced
+1 cup hulled barley | barley |  | hulled
+2 cubed steaks | steaks |  | cubed
+1 cup drained chickpeas | chickpeas |  | drained
+1 cup rinsed and drained black beans | black beans |  | rinsed and drained
+1 cup soaked raw cashews | raw cashews |  | soaked
+1/2 cup minced crushed pineapple | crushed pineapple |  | minced
+2 tbsp olive oil, cold-pressed | olive oil |  | cold-pressed
+3 eggs, hard-boiled, halved | eggs |  | hard-boiled, halved
+1 cup tuna, oil-packed | tuna |  | oil-packed
+1 lb freshly ground beef | beef |  | freshly ground
+1 lb shelled and deveined prawns | prawns |  | shelled and deveined
+1 cup shelled edamame | edamame |  | shelled
+8 oz pasta, cooked al dente | pasta |  | cooked al dente
+1 can sardines, in olive oil | can sardines |  | in olive oil
+1 cup orange juice, from concentrate | orange juice |  | from concentrate
+1 cup sausage, Italian, hot | sausage | [Italian] | hot
+1 rye loaf, seeded | rye loaf |  | seeded
+1 lb lamb, minced | lamb |  | minced
+2 onions, about 300g, sliced | onions |  | about 300g, sliced
+1 tbsp sugar, or to taste | sugar |  | or
+1 tsp salt, plus a pinch | salt |  | plus a pinch
+2 ears corn, shucked | ears corn |  | shucked
+1 cup almonds, whole, blanched | almonds | [whole] | blanched
+1 cup sugar, plus 2 tablespoons | sugar |  | plus 2 tablespoons
+2 cups flour, plus 1 cup for dusting | flour |  | plus 1 cup for dusting
+1/2 cup butter, melted, plus 1 tbsp | butter |  | melted, plus 1 tbsp
+1 cup stock, plus a cup if needed | stock |  | plus a cup if needed
+2 tbsp parsley, chopped plus 1 tsp | parsley |  | chopped plus 1 tsp
+1 cup oil, plus two tablespoons | oil |  | plus two tablespoons
+1 tbsp thyme, or 1 tsp dried | thyme |  | or 1 tsp dried
+3 cups rice, cooked | rice |  | cooked
+2 cups potatoes, boiled | potatoes |  | boiled
+1 cup broccoli, steamed | broccoli |  | steamed
+2 cups chicken, cooked and shredded | chicken |  | cooked and shredded
+1 cup cooked, cooled rice | cooked |  | cooled rice
+1 lb shrimp, peeled, cooked | shrimp |  | peeled, cooked
+1 cup rinsed and drained kidney beans | kidney beans |  | rinsed and drained
+1 cup soaked lentils | lentils |  | soaked
+1 cup crumbled bacon | bacon |  | crumbled
+2 cups beaten rice | rice |  | beaten
+1 tbsp seeded mustard | mustard |  | seeded
+2 seeded buns | buns |  | seeded
+6 oz minced clams | clams |  | minced
+1 lb minced fish | fish |  | minced
+1 lb minced chicken | chicken |  | minced
+4 oz diced green chiles | green chiles |  | diced
+4 oz chopped green chilies | green chilies |  | chopped
+400g chopped tomatoes | tomatoes |  | chopped
+400g peeled plum tomatoes | plum tomatoes |  | peeled
+1 cup chopped clams | clams |  | chopped
+2 cups pounded yam | yam |  | pounded
+1 cup almonds, blanched | almonds |  | blanched
+1 tbsp minced garlic paste | garlic paste |  | minced
+1 tbsp chopped garlic in oil | garlic in oil |  | chopped
+1 cup shredded potato mix | potato mix |  | shredded
+2 cups diced tomato soup | tomato soup |  | diced
+2 tbsp grated horseradish sauce | horseradish sauce |  | grated
+4 warm tortillas | tortillas |  | warm
+4 chicken thighs, without skin | chicken thighs |  | without skin
+2 cups packed tuna | tuna |  | packed
+2 cups shaved ham | ham |  | shaved
+""")
+
+# From the second review, and more of their kind: lines that must not match a plainer food without a word.
+# Each has to be settled by a person, and a second amount must be flagged (`test_a_second_amount_is_flagged`).
+SECOND_REVIEW_LINES = """
+1 cup well-drained chickpeas
+2 cups well-drained rice
+2 cups finely-shredded chicken
+1 lb finely-minced beef
+1 cup finely-ground almonds
+2 cups finely-chopped tomatoes
+1 lb thinly-sliced turkey
+1 pint cream, or 2 C milk
+1 lb strawberries, about 2 C
+1 cup flour, 2 C
+2 cups strawberries, about a pound
+4 cups stock, or a can of broth
+1 cup drained tuna
+1 cup drained tomatoes
+1 cup drained pineapple
+1 cup undrained tuna
+2 cups shredded chicken breast
+2 cups shredded pork shoulder
+2 cups cooled chicken
+2 cups room temperature rice
+8 oz sliced turkey
+8 oz thinly sliced turkey
+1 lb chicken, smoked at 225F
+1 lb fresh ground chuck
+1 lb freshly ground sirloin
+1 lb minced turkey thigh
+1 lb chopped beef
+1 cup hot coffee
+1 cup cold coffee
+1 cup cooled coffee
+1 cup coffee, hot
+1 cup coffee, cooled
+1 cup hot tea
+1 cup sugar, preferably brown
+1 cup butter, preferably unsalted
+2 tbsp mustard, preferably Dijon
+1 lb salmon, preferably wild
+1 cup cheese, such as cheddar
+1 cup chopped liver
+1 cup peeled chestnuts
+1 cup thawed peas
+1 cup plus 2 tablespoons sugar
+1 cup sugar plus 2 tablespoons
+1/2 cup butter plus 1 tablespoon, melted
+1 cup and 2 tbsp flour
+1 large onion (about 2 cups), chopped
+1 onion chopped
+1 onion finely chopped
+1 onion, diced (2 cups)
+1 can (14 oz) black beans, drained
+1 cup butter, 2 sticks
+2 chicken breasts, 6 oz each
+3 hard-boiled eggs
+2 tbsp fresh parsley
+2 tbsp chopped fresh parsley
+1 cup basil, fresh
+1 cup milk, or half and half
+1 cup 2% milk
+1 cup milk, 2%
+1 cup 00 flour
+1 tsp 5-spice powder
+2 potatoes, cut into 1 inch cubes
+2 potatoes, cut into 1/4-inch dice
+2 potatoes, cut into 8 wedges
+1 cup water, 100 C
+1 gallon water, about 16 C
+1 loaf bread, 1 day old
+1 lb beef, 80/20
+4 cups broth, or 12 C water
+1 cup sugar; plus 2 tablespoons for dusting
+1 cup cheese, or a similar hard cheese
+2 tbsp lemon juice (from 1 lemon)
+1 cup warm water (110°F)
+3 large eggs, beaten
+2 tbsp butter, or more
+1 cup cream (or 1/2 cup milk)
+1 cup boiled, peeled potatoes
+2 cups dates, pitted and chopped
+1 cup walnuts or pecans
+1 tsp salt and 1/2 tsp pepper
+2 x 400g tins chopped tomatoes
+1 14-oz can tomatoes
+""".strip().splitlines()
+
+# Lines the parser still gets wrong even with the row; each keeps its words and is left for the review.
 KNOWN_MISSES = {
-    "1/4 cup very soft butter",  # `soft` is identity before a name (`soft goat cheese`)
-    "2 cups washed and dried lettuce",  # so is `dried`
-    "1 cup cream, whipped to soft peaks",  # so is `whipped`
+    "2 cups washed and dried lettuce",  # `dried` is identity before a name
     "1 tbsp sugar, or to taste",  # `to taste` becomes `qtyText`, which leaves `or`
-    "1 cup cooked, cooled rice",  # the food is after the comma; no such name, so it is flagged
-    "1 cup lentils, soaked overnight",  # left flagged: the amount may be dry or soaked
 }
