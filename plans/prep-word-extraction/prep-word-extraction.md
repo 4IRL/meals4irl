@@ -24,14 +24,15 @@ confirms it with one tap (owner, 2026-12-31). No word is dropped.
 
 ## Measured
 
-`backend/tests/prep_word_samples.py`: 373 invented lines in three sets with the right split, and 82 from the second review and of its kind.
+`backend/tests/prep_word_samples.py`: 373 invented lines in three sets with the right split, and 88 from the later reviews and of their kind.
 
 - With the ingredient in the catalog, 371 of 373 come out right, matched or offered. The two misses are in `KNOWN_MISSES`; neither matches.
-- The answers in the tables did not change. What did is how 90 lines read when the catalog has no such ingredient:
+- 23 answers in the first two tables changed on 2026-12-29, after the first review, and are still changed. No answer changed
+  with the offers. What did is how 90 lines read when the catalog has no such ingredient:
   `KEPT_WHOLE` (23) and `SPLIT_WITHOUT_THE_ROW` (67) list each with its new reading.
 - Every line, against each food named in it alone and all together: one that the old parser flagged is never matched
   now, only offered or left open. The old rule is copied into the test. The same was checked against the real `origin/main` with
-  60,000 random lines and catalogs.
+  60,000 random lines heavy in brackets, quotes and full stops.
 - One kind of line that matched before asks now: a cut part that also says the food is cooked (`chicken, cooked and shredded`).
 - Twelve offered lines at 360 px: at most one "Next" and one "Confirm" each, both in reach without scrolling.
 
@@ -47,8 +48,10 @@ Held (the built default is the first option, and can be flipped in the place nam
 2. **One button to confirm all offers?** Built: no. It would bring back the unread match that the offer is there to stop.
 3. **Which words leave the name suggested for a new ingredient?** Built: clear prep only. Flip: `_OFTEN_NAMES`.
 
-**Left as is.** A size word (`3 large eggs, beaten`) still blocks a match and an offer; so do identity words split by a comma before the
-name (`boneless, skinless chicken thighs`) and `1 cup walnuts or pecans`.
+A size word before the name, and `fresh`, are set aside for an offer too (`3 large eggs, beaten` → `eggs`).
+
+**Left as is.** Identity words split by a comma before the name (`boneless, skinless chicken thighs`) and
+`1 cup walnuts or pecans` get no offer.
 
 ## Steps
 

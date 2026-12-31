@@ -43,6 +43,8 @@ _PREP_WORDS: frozenset[str] = (_CUTS - _ADVERBS - _OFTEN_NAMES) | frozenset(
     """.split()
 )
 _ALL_WORDS = _PREP_WORDS | _OFTEN_NAMES
+# Neither is prep, but the plain food is still worth an offer (`fresh parsley`, `peeled medium carrots`).
+_BEFORE_NAMES: frozenset[str] = frozenset("fresh small medium large jumbo".split())
 # Prep in a comma part only.
 _PART_WORDS: frozenset[str] = frozenset("optional removed reserved discarded tied patted".split())
 _PART_STARTS: frozenset[str] = _CUT_STARTS | frozenset("about if or plus preferably ideally such without cut".split())
@@ -122,12 +124,14 @@ def _is_prep_word(word: str, before: str, everything: bool) -> bool:
         # `ground cumin` is bought so; `freshly ground pepper` is ground here.
         return (starts[-1] if starts else before) in _ADVERBS | {"fresh"}
     if everything:
-        return last in _ALL_WORDS or word.lower() == "fresh"
+        return last in _ALL_WORDS | _BEFORE_NAMES
     return last in _PREP_WORDS and all(piece in _PREP_WORDS | _ADVERBS | {"fresh"} for piece in starts)
 
 
 def _is_cut_part(part: str) -> bool:
-    pieces = _pieces(part)
+    """The one rule that needs no confirming, so it takes no more than it did before F53: a word counts
+    only with nothing but spaces and hyphens around it, never in brackets or before a full stop."""
+    pieces = [piece for piece in re.split(r"[\s-]+", part.lower()) if piece]
     return bool(pieces) and (pieces[0] in _CUT_STARTS or not _CUTS.isdisjoint(pieces))
 
 

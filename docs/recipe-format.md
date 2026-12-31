@@ -308,8 +308,8 @@ lists know nothing about foods: a match they lead to is an offer the user confir
 in `qualifiers` and blocks the exact catalog match, leaving the line unmatched for review. The quiche's
 `flour, AP, King Arthur Unbleached` gives qualifiers `["AP", "King Arthur Unbleached"]`, and
 `cheddar, grated, Garlic & Herb, Cabot` gives `["Garlic & Herb", "Cabot"]` (modifiers `grated`). LLM adapters (F25+) put
-recognized brands in `modifiers`. Size words (`large`, `medium-large`) are handled like brands: they stay in `qualifiers`,
-block the exact match, and review lets the user remove them or move them to `modifiers`.
+recognized brands in `modifiers`. Size words (`large`, `medium-large`) also stay in `qualifiers` and
+block the exact match, but the plain food is offered with the size set aside.
 
 ### Instructions and refs [9]
 
@@ -412,7 +412,8 @@ and no `UNMATCHED_INGREDIENT` is added (the §8 examples and the canonical round
 
 With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed line is untouched) is identified:
 1. **As written.** The name is the first comma part, prep included; a later part is a modifier only when it holds a plain cut
-   (`diced`, `melted`, `_CUTS`) or starts with a word such as `for`, and is a qualifier otherwise. A catalog name is trimmed of
+   (`diced`, `melted`, `_CUTS`) or starts with a word such as `for`, and is a qualifier otherwise. A cut beside a bracket or
+   a full stop (`tomatoes, (drained)`) does not count. A catalog name is trimmed of
    all whitespace, split into words and compared case-insensitively. The longest catalog name whose words equal the first
    words of the line's name counts, whole words only (`olive oil` beats `olive` for `olive oil`; `broth` does not match
    `brothy`). Nothing later in the line is searched.
@@ -425,7 +426,8 @@ With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed
    `almonds [sliced]`, else `almonds`). Qualifiers are compared in Python, never in SQL (a stored `None` is the JSON string
    `"null"`, which `IS NULL` misses). **Only this sets `ingredientId`, and the user is not asked.**
 3. **An offer.** Otherwise the line is read again with everything set aside that may be prep: before the name, in the comma
-   parts, and right after the name (`onion finely chopped`, `butter plus 2 tbsp`). A catalog name may start among the words
+   parts, and right after the name (`onion finely chopped`, `butter plus 2 tbsp`); so are a size word and `fresh` before the
+   name (`3 large eggs, beaten` offers `eggs`). A catalog name may start among the words
    before the name, so the row written most like the line comes first (`diced tomatoes`, then `tomatoes`). A row fits when it
    has every qualifier left, and nothing besides but prep of the line; the one with the most of it is offered (`pitted olives` →
    `olives [pitted]`), and two alike are not. The row goes in `offer` with the words set aside, and `ingredientId` stays `null`:
@@ -555,7 +557,7 @@ F24 maps a reviewed draft onto the `POST /recipe` body (`RecipeCreateWithNested`
   warns the user, naming each step changed this way.
 - **Brands:** a line left unmatched because a qualifier is a brand (`King Arthur Unbleached`, `Cabot`) is resolved in
   review, which lets the user remove a qualifier or move it to `modifiers` before save, so brands never create duplicate
-  catalog `Ingredient` rows. A line left unmatched by a size word (`large`, `medium-large`) is resolved the same way.
+  catalog `Ingredient` rows.
 
 ## 7. schema.org mapping
 

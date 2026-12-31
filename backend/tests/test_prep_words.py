@@ -147,6 +147,12 @@ def test_a_name_of_prep_words_alone_is_kept_and_flagged() -> None:
         ("1 cup finely chopped walnuts", 7, "chopped walnuts", [], "finely", True),
         # Leftover words of the name and the size word stay qualifiers.
         ("2 large halved tomatoes yellow", 5, "tomatoes", ["yellow", "large"], "halved", True),
+        # So does a size word when no row has it, wherever it stands before the name.
+        ("3 large onion, chopped", 8, "onion", [], "large, chopped", True),
+        ("2 extra-large onion", 8, "onion", [], "extra-large", True),
+        ("2 peeled medium onion", 8, "onion", [], "peeled medium", True),
+        ("2 large tomatoes, yellow", 5, "tomatoes", ["large", "yellow"], None, False),
+        ("2 large tomatoes", 3, "tomatoes", [], "large", True),
         # A cut after a comma needs no confirming, as before.
         ("1 cup onion, finely chopped", 8, "onion", [], "finely chopped", False),
         # Unless the food was cooked too.
@@ -235,6 +241,14 @@ def test_the_catalogs_own_row_comes_before_the_word_lists(
     assert _settled(found)[2] == modifiers
     assert found.ingredientId == (None if is_offer else ingredient_id)
     assert (found.offer and found.offer.ingredientId) == (ingredient_id if is_offer else None)
+
+
+@pytest.mark.parametrize(
+    "part", ["(in oil)", "(with skin)", "(drained)", "(melted)", "diced.", "“diced”", "diced!", "diced/sliced", "[sliced]", "in: oil"]
+)
+def test_a_cut_beside_punctuation_is_offered(part: str) -> None:
+    """The parser before F53 did not read these as cuts, so the user was asked."""
+    assert _identify(f"1 cup tuna, {part}", CatalogEntry(1, "tuna")).ingredientId is None
 
 
 def test_an_offer_says_what_was_set_aside_and_leaves_the_line_unmatched() -> None:

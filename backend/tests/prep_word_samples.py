@@ -7,6 +7,8 @@ in written order. Never fit an answer to the parser: a line it gets wrong belong
 
 The answers hold for a user who has that Ingredient. With only a plainer one (`rice` for `cooked rice`) the
 line is offered that, with the other words set aside, and nothing is saved until the user confirms it.
+23 answers in the first two tables are not the ones first written: they changed after the first review
+(cooked, soaked, drained or shelled food, counted extras, food sold cut) and have stood since.
 """
 
 from typing import NamedTuple
@@ -517,6 +519,12 @@ SPLIT_WITHOUT_THE_ROW = _read("""
 # From the second review, and more of their kind: lines that must not match a plainer food without a word.
 # Each has to be settled by a person, and a second amount must be flagged (`test_a_second_amount_is_flagged`).
 SECOND_REVIEW_LINES = """
+1 cup tuna, (in oil)
+4 chicken thighs, (with skin)
+2 cups tomatoes, (drained)
+1/2 cup butter, (melted)
+1 onion, diced.
+2 medium carrots, peeled
 1 cup well-drained chickpeas
 2 cups well-drained rice
 2 cups finely-shredded chicken

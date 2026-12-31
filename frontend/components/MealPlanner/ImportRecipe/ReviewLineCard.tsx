@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { X } from 'lucide-react';
 
 import { ingredientLineUnitOptions } from '@/assets/constants';
@@ -41,6 +41,8 @@ type ReviewLineCardProps = {
 
 const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: ReviewLineCardProps) => {
     const fieldId = useId();
+    // Change takes itself off the screen, so focus moves on to the picker it opens.
+    const [changed, setChanged] = useState<boolean>(false);
     const { ingredient, offer } = line;
     const setAside = offer ? offer.setAside.map(phrase => `“${phrase}”`).join(', ') : '';
     const flags = review.flags.filter(({ place }) => place.kind === 'line' && place.key === line.key);
@@ -57,7 +59,7 @@ const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: Rev
             type="button"
             aria-label={`Change the match of ingredient ${number}`}
             className={secondaryButtonClasses}
-            onClick={() => update(state => clearMatch(state, line.key))}
+            onClick={() => { setChanged(true); update(state => clearMatch(state, line.key)); }}
         >
             Change
         </button>
@@ -146,7 +148,7 @@ const ReviewLineCard = ({ line, number, review, catalog, update, onRemove }: Rev
                             <p className="mb-3 text-sm">
                                 {unmatchedReason(review, line.key) ?? 'Not matched to one of your ingredients yet.'}
                             </p>
-                            <IngredientMatcher line={line} catalog={catalog} update={update} />
+                            <IngredientMatcher line={line} catalog={catalog} update={update} autoFocus={changed} />
                         </>
                     )}
                 </div>

@@ -242,6 +242,7 @@ describe('a match offered with words set aside', () => {
     it('can be turned down for a new ingredient, named as in the recipe', async () => {
         const { user } = await renderReview(OFFERED);
         await user.click(screen.getByRole('button', { name: 'Change the match of ingredient 1' }));
+        expect(within(match()).getByLabelText('Pick an ingredient')).toHaveFocus();
         await user.click(within(match()).getByRole('button', { name: 'Create new ingredient' }));
         expect(screen.getByLabelText('New ingredient name')).toHaveValue('coarse salt');
         await user.click(screen.getByRole('button', { name: 'Use new ingredient' }));

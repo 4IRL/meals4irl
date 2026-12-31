@@ -1206,7 +1206,8 @@ class _CatalogIndex:
     def _match(self, parts: LineParts, size: str | None, everything: bool) -> _Match | None:
         """The row a reading fits, or None. A row fits when it has every qualifier of the line, and
         besides them only prep of the line (`olives [pitted]`); the row with the most of it is taken,
-        and two alike are none. Words left of the name are qualifiers, or prep when `everything` may be."""
+        and two alike are none. The size word and the words left of the name are qualifiers, unless
+        `everything` that can be is set aside."""
         lead, words, lowered = _words_of(parts)
         for start in range(len(lead) + 1):
             rows, end = self._longest(lowered, start)
@@ -1219,9 +1220,12 @@ class _CatalogIndex:
             left = words[end:]
             left_prep = [" ".join(left)] if everything and left and is_all_prep(" ".join(left)) else []
             after = [*left_prep, *parts.after]
-            qualifiers = [*filter(None, [size]), *([] if left_prep else left), *parts.qualifiers]
+            sizes = [size] if size else []
+            qualifiers = [*([] if everything else sizes), *([] if left_prep else left), *parts.qualifiers]
             wanted = _qualifier_set(qualifiers)
             spoken = {part.lower() for part in after} | phrases(lead[:start])
+            if everything:
+                spoken |= _qualifier_set(sizes)
             fitting = [
                 (row.entry, row.qualifiers - wanted)
                 for row in rows
@@ -1232,7 +1236,9 @@ class _CatalogIndex:
             if len(best) == 1:
                 entry, claimed = best[0]
                 named = [part for part in after if part.lower() in claimed]
-                aside = [*without_phrases(lead[:start], claimed), *(part for part in after if part.lower() not in claimed)]
+                after = [part for part in after if part.lower() not in claimed]
+                first = [word for word in sizes if everything and word.lower() not in claimed]
+                aside = [*first, *without_phrases(lead[:start], claimed), *after]
                 is_plain = sum(not claimed for _, claimed in fitting) == 1
                 return _Match(entry, rows[0].entry.name.strip(), [*qualifiers, *named], aside, is_plain)
             if best:
