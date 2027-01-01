@@ -25,6 +25,17 @@ from sqlmodel import Session, select
 from enums import IngredientLineUnit, massUnitsEnum, unit_value
 from models.ingredient import Ingredient
 from models.recipe_instruction_segments import TextSegment
+from services.prep_words import (
+    LineParts,
+    Reading,
+    is_all_prep,
+    is_cooked,
+    join_modifiers,
+    phrases,
+    second_amount,
+    split_line,
+    without_phrases,
+)
 
 # Header-shaped line: one capitalized word of two or more letters. Rule 4 flags
 # such a line inside Notes as UNKNOWN_SECTION, and rule 6 reads it as a group
@@ -110,44 +121,6 @@ _UNIT_ALIASES: dict[str, str] = {
     "each": "ea",
 }
 
-# A comma part with any of these words is a per-recipe modifier (rule 7).
-_PREP_WORDS: frozenset[str] = frozenset(
-    {
-        "minced",
-        "diced",
-        "chopped",
-        "sliced",
-        "grated",
-        "shredded",
-        "cubed",
-        "beaten",
-        "divided",
-        "melted",
-        "softened",
-        "cold",
-        "peeled",
-        "crushed",
-        "julienned",
-        "zested",
-        "juiced",
-        "sifted",
-        "packed",
-        "toasted",
-        "rinsed",
-        "drained",
-        "trimmed",
-        "halved",
-        "quartered",
-        "freshly",
-    }
-)
-
-# A comma part whose first word is one of these is a modifier (rule 7).
-_PREP_PREPOSITIONS: frozenset[str] = frozenset(
-    {"in", "into", "for", "at", "to", "until", "from", "with"}
-)
-
-
 def _truncate_for_warning(line: str) -> str:
     """Cap reflected user input embedded in warning messages."""
     if len(line) <= _MAX_WARNING_LINE_LEN:
@@ -173,6 +146,19 @@ class DraftMeasure(BaseModel):
     unitRaw: str | None = None
 
 
+class DraftOffer(BaseModel):
+    """The catalog row a line fits once some of its words are set aside (F53). It counts only when
+    the user confirms it: the line itself stays unmatched, so nothing can take it for a match."""
+
+    ingredientId: int
+    name: str
+    qualifiers: list[str] = Field(default_factory=list)
+    # The line's modifiers with this row, `setAside` included.
+    modifiers: str | None = None
+    # The words set aside, as written.
+    setAside: list[str] = Field(default_factory=list)
+
+
 class DraftIngredientLine(BaseModel):
     raw: str
     parsed: bool = True
@@ -182,10 +168,13 @@ class DraftIngredientLine(BaseModel):
     unit: IngredientLineUnit | None = None
     unitRaw: str | None = None
     alt: DraftMeasure | None = None
+    # Another amount written further on in the line (`plus 2 tablespoons`), as written.
+    extraAmount: str | None = None
     name: str
     qualifiers: list[str] = Field(default_factory=list)
     modifiers: str | None = None
     ingredientId: int | None = None
+    offer: DraftOffer | None = None
     groupIndex: int = 0
     groupTitle: str | None = None
 
@@ -630,6 +619,9 @@ class _Written(NamedTuple):
     alt_text: str | None = None
     # The size word read before the name, which leads the line's qualifiers.
     size: str | None = None
+    # The line's text after its amount, and its usual split.
+    rest: str = ""
+    parts: LineParts | None = None
 
 
 def _has_suspect_size_word(name: str) -> bool:
@@ -662,29 +654,6 @@ def _read_alt(text: str, pos: int) -> tuple[DraftMeasure | None, int]:
         return None, pos
     qty, qty_max, unit, unit_raw, _ = measure
     return DraftMeasure(qty=qty, qtyMax=qty_max, unit=unit, unitRaw=unit_raw), closing.end()
-
-
-def _split_parts(rest: str) -> tuple[str, list[str], str | None]:
-    """Rule 7's name and parts: `(name, qualifiers, modifiers)`."""
-    head, _, tail = rest.partition(";")
-    parts = head.split(",")
-    name = parts[0].strip()
-    qualifiers: list[str] = []
-    modifier_parts: list[str] = []
-    for part in parts[1:]:
-        part = part.strip()
-        if not part:
-            continue
-        words = [word for word in re.split(r"[\s-]+", part.lower()) if word]
-        is_modifier = any(word in _PREP_WORDS for word in words) or (
-            bool(words) and words[0] in _PREP_PREPOSITIONS
-        )
-        (modifier_parts if is_modifier else qualifiers).append(part)
-    modifiers = ", ".join(modifier_parts)
-    tail = tail.strip()
-    if tail:
-        modifiers = f"{modifiers}; {tail}" if modifiers else tail
-    return name, qualifiers, modifiers or None
 
 
 def _parse_ingredient_line(line: str) -> DraftIngredientLine | None:
@@ -744,11 +713,11 @@ def _parse_ingredient_line_written(line: str) -> tuple[DraftIngredientLine, _Wri
             alt = primary
             written = _Written(written.alt_spelling, written.alt_text, written.spelling, written.text)
 
-    name, qualifiers, modifiers = _split_parts(text[pos:])
-    if not name:
+    rest = text[pos:]
+    parts = split_line(rest, Reading.USUAL)
+    if not parts.name:
         return None
-    if size is not None:
-        qualifiers = [size, *qualifiers]
+    qualifiers = parts.qualifiers if size is None else [size, *parts.qualifiers]
     return DraftIngredientLine(
         raw=line.strip(),
         qty=qty,
@@ -757,10 +726,11 @@ def _parse_ingredient_line_written(line: str) -> tuple[DraftIngredientLine, _Wri
         unit=unit,
         unitRaw=unit_raw,
         alt=alt,
-        name=name,
+        extraAmount=second_amount(rest),
+        name=parts.name,
         qualifiers=qualifiers,
-        modifiers=modifiers,
-    ), written._replace(size=size)
+        modifiers=join_modifiers([parts.lead, *parts.after], parts.tail),
+    ), written._replace(size=size, rest=rest, parts=parts)
 
 
 def _is_bare_ounce(unit_raw: str | None) -> bool:
@@ -1197,71 +1167,159 @@ def _qualifier_list(qualifiers: Sequence[str]) -> str:
     return _truncate_for_warning(f"[{', '.join(qualifiers)}]")
 
 
+class _Row(NamedTuple):
+    """A catalog row with its qualifiers ready to compare."""
+
+    entry: CatalogEntry
+    qualifiers: frozenset[str]
+
+
+class _Match(NamedTuple):
+    """The one catalog row a reading of a line fits."""
+
+    entry: CatalogEntry
+    name: str
+    qualifiers: list[str]
+    # The prep that is no qualifier of the row, in written order.
+    aside: list[str]
+    # Another row, or this one, fits without any prep as a qualifier.
+    is_plain: bool
+
+
+def _words_of(parts: LineParts) -> tuple[list[str], list[str], list[str]]:
+    """The prep words before a name, then those and the name's, as written and as a catalog name is compared."""
+    lead, name = parts.lead.split(), parts.name.split()
+    return lead, [*lead, *name], [*(word.strip(",").lower() for word in lead), *(word.lower() for word in name)]
+
+
 class _CatalogIndex:
     """The catalog by name, as a tuple of lowercased whole words, built once per
     draft so identifying a line costs at most one lookup per word of its name."""
 
     def __init__(self, catalog: Sequence[CatalogEntry]) -> None:
-        self._by_words: dict[tuple[str, ...], list[CatalogEntry]] = {}
+        self._by_words: dict[tuple[str, ...], list[_Row]] = {}
         for entry in catalog:
             words = tuple(entry.name.lower().split())
             if words:
-                self._by_words.setdefault(words, []).append(entry)
+                self._by_words.setdefault(words, []).append(_Row(entry, _qualifier_set(entry.qualifiers)))
         self._max_words = max((len(words) for words in self._by_words), default=0)
 
-    def identify(self, line: DraftIngredientLine, has_size: bool, warnings: _Warnings, path: str) -> None:
-        """Rule 12: put `line` in catalog form and set `ingredientId` on exactly one
-        match, or add UNMATCHED_INGREDIENT. Never guesses a name: only the longest
-        catalog name that is a whole-word prefix of the line's name counts."""
-        words = line.name.split()
-        lowered = [word.lower() for word in words]
-        entries: list[CatalogEntry] | None = None
-        length = 0
-        for length in range(min(self._max_words, len(words)), 0, -1):
-            entries = self._by_words.get(tuple(lowered[:length]))
-            if entries:
-                break
+    def _longest(self, lowered: list[str], start: int) -> tuple[list[_Row] | None, int]:
+        """The rows of the longest catalog name whose words start at `start`, and where it ends."""
+        for length in range(min(self._max_words, len(lowered) - start), 0, -1):
+            rows = self._by_words.get(tuple(lowered[start : start + length]))
+            if rows:
+                return rows, start + length
+        return None, start
+
+    def _match(self, parts: LineParts, size: str | None, everything: bool) -> _Match | None:
+        """The row a reading fits, or None. A row fits when it has every qualifier of the line, and
+        besides them only prep of the line (`olives [pitted]`); the row with the most of it is taken,
+        and two alike are none. The size word and the words left of the name are qualifiers, unless
+        `everything` that can be is set aside."""
+        lead, words, lowered = _words_of(parts)
+        for start in range(len(lead) + 1):
+            rows, end = self._longest(lowered, start)
+            # A row named only by prep words (`chopped`) says nothing about the food.
+            if not rows or end <= len(lead):
+                continue
+            if any(row.entry.malformed for row in rows):
+                # An unreadable row could be the one the line means: never pick around it.
+                return None
+            left = words[end:]
+            left_prep = [" ".join(left)] if everything and left and is_all_prep(" ".join(left)) else []
+            after = [*left_prep, *parts.after]
+            sizes = [size] if size else []
+            qualifiers = [*([] if everything else sizes), *([] if left_prep else left), *parts.qualifiers]
+            wanted = _qualifier_set(qualifiers)
+            spoken = {part.lower() for part in after} | phrases(lead[:start])
+            if everything:
+                spoken |= _qualifier_set(sizes)
+            fitting = [
+                (row.entry, row.qualifiers - wanted)
+                for row in rows
+                if wanted <= row.qualifiers and row.qualifiers - wanted <= spoken
+            ]
+            most = max((len(claimed) for _, claimed in fitting), default=0)
+            best = [(entry, claimed) for entry, claimed in fitting if len(claimed) == most]
+            if len(best) == 1:
+                entry, claimed = best[0]
+                named = [part for part in after if part.lower() in claimed]
+                after = [part for part in after if part.lower() not in claimed]
+                first = [word for word in sizes if everything and word.lower() not in claimed]
+                aside = [*first, *without_phrases(lead[:start], claimed), *after]
+                is_plain = sum(not claimed for _, claimed in fitting) == 1
+                return _Match(entry, rows[0].entry.name.strip(), [*qualifiers, *named], aside, is_plain)
+            if best:
+                return None
+        return None
+
+    def identify(self, line: DraftIngredientLine, written: _Written, warnings: _Warnings, path: str) -> None:
+        """Rule 12: put `line` in catalog form and set `ingredientId` on exactly one match as written, or
+        add UNMATCHED_INGREDIENT, with an `offer` when a row fits once words are set aside. Never
+        guesses a name: only the longest catalog name that is a whole-word prefix of the line's name
+        counts, or one that starts among the prep before it (`diced tomatoes`)."""
+        as_written = split_line(written.rest, Reading.AS_WRITTEN)
+        match = self._match(as_written, written.size, everything=False)
+        if match is not None and match.is_plain and not any(map(is_cooked, match.aside)):
+            line.name, line.qualifiers = match.name, match.qualifiers
+            line.modifiers = join_modifiers(match.aside, as_written.tail)
+            line.ingredientId = match.entry.id
+            return
         raw = _truncate_for_warning(line.raw)
-        if not entries:
-            warnings.add(
-                draftWarningCodeEnum.UNMATCHED_INGREDIENT,
+        reason, readable = self._describe_unmatched(line, written, raw)
+        if match is None and readable:
+            match = self._match(split_line(written.rest, Reading.EVERYTHING), written.size, everything=True)
+        if match is not None:
+            line.offer = DraftOffer(
+                ingredientId=match.entry.id,
+                name=match.entry.name.strip(),
+                qualifiers=list(match.entry.qualifiers),
+                modifiers=join_modifiers(match.aside, as_written.tail),
+                setAside=match.aside,
+            )
+            offered = _truncate_for_warning(", ".join([line.offer.name, *line.offer.qualifiers]))
+            reason = f"'{raw}' is not written as your Ingredient '{offered}'; pick that one or another, or create one."
+        warnings.add(draftWarningCodeEnum.UNMATCHED_INGREDIENT, reason, path)
+
+    def _describe_unmatched(self, line: DraftIngredientLine, written: _Written, raw: str) -> tuple[str, bool]:
+        """Puts the name of a line without a match in catalog form when the catalog has that name, and
+        says why nothing matched. False when a row of that name is unreadable: then nothing is offered."""
+        parts = split_line(written.rest, Reading.USUAL)
+        lead, words, lowered = _words_of(parts)
+        rows: list[_Row] | None = None
+        start = end = 0
+        for start in range(len(lead) + 1):
+            rows, end = self._longest(lowered, start)
+            if rows and end > len(lead):
+                break
+            rows = None
+        if not rows:
+            return (
                 f"No Ingredient named '{_truncate_for_warning(line.name)}' in the catalog for: '{raw}'; "
-                "pick or create one.",
-                path,
-            )
-            return
+                "pick or create one."
+            ), True
         # The size word was written first; the name's leftover words follow it.
-        lead = line.qualifiers[:1] if has_size else []
-        rest = line.qualifiers[1:] if has_size else line.qualifiers
-        line.name = entries[0].name.strip()
-        line.qualifiers = [*lead, *words[length:], *rest]
-        malformed = next((entry for entry in entries if entry.malformed), None)
+        line.name = rows[0].entry.name.strip()
+        line.qualifiers = [*filter(None, [written.size]), *words[end:], *parts.qualifiers]
+        line.modifiers = join_modifiers([" ".join(lead[:start]).rstrip(","), *parts.after], parts.tail)
+        name, qualifiers = _truncate_for_warning(line.name), _qualifier_list(line.qualifiers)
+        malformed = next((row.entry for row in rows if row.entry.malformed), None)
         if malformed is not None:
-            # An unreadable row could be the one the line means: never pick around it.
-            warnings.add(
-                draftWarningCodeEnum.UNMATCHED_INGREDIENT,
-                f"Ingredient '{_truncate_for_warning(line.name)}' has unreadable qualifiers in the catalog "
-                f"(id {malformed.id}) for: '{raw}'; fix the Ingredient or pick another.",
-                path,
-            )
-            return
+            return (
+                f"Ingredient '{name}' has unreadable qualifiers in the catalog "
+                f"(id {malformed.id}) for: '{raw}'; fix the Ingredient or pick another."
+            ), False
         wanted = _qualifier_set(line.qualifiers)
-        matches = [entry for entry in entries if _qualifier_set(entry.qualifiers) == wanted]
-        if len(matches) == 1:
-            line.ingredientId = matches[0].id
-            return
-        name = _truncate_for_warning(line.name)
-        if matches:
-            message = (
-                f"Ingredient '{name}' with qualifiers {_qualifier_list(line.qualifiers)} matches "
-                f"{len(matches)} catalog rows for: '{raw}'; pick one."
-            )
-        else:
-            message = (
-                f"Ingredient '{name}' is in the catalog but not with qualifiers "
-                f"{_qualifier_list(line.qualifiers)} for: '{raw}'; pick or create one."
-            )
-        warnings.add(draftWarningCodeEnum.UNMATCHED_INGREDIENT, message, path)
+        alike = sum(row.qualifiers == wanted for row in rows)
+        if alike > 1:
+            return (
+                f"Ingredient '{name}' with qualifiers {qualifiers} matches {alike} catalog rows for: '{raw}'; pick one."
+            ), True
+        return (
+            f"Ingredient '{name}' is in the catalog but not with qualifiers {qualifiers} for: '{raw}'; "
+            "pick or create one."
+        ), True
 
 
 # --- The parser -------------------------------------------------------------------
@@ -1308,6 +1366,13 @@ def _read_lines_and_steps(
                 f"'{_truncate_for_warning(written.alt_text or '')}'); choose which is stored.",
                 path,
             )
+        if parsed.extraAmount is not None:
+            warnings.add(
+                draftWarningCodeEnum.ALT_MEASURE,
+                f"Line has a second amount ('{_truncate_for_warning(parsed.extraAmount)}') in: "
+                f"'{_truncate_for_warning(parsed.raw)}'; check the amount that is stored.",
+                path,
+            )
         if parsed.parsed and _has_suspect_size_word(parsed.name):
             warnings.add(
                 draftWarningCodeEnum.SUSPECT_SIZE_WORD,
@@ -1316,10 +1381,11 @@ def _read_lines_and_steps(
             )
         parsed.groupIndex = group_index
         parsed.groupTitle = group_title
-        # Ref recovery matches the name as written, so it keeps the line as parsed.
-        ref_lines.append(parsed.model_copy(deep=True) if catalog_index is not None else parsed)
+        # Ref recovery matches the name as written: with the prep before it, and before the catalog.
+        lead = "" if written.parts is None else written.parts.lead
+        ref_lines.append(parsed.model_copy(update={"name": f"{lead} {parsed.name}".lstrip()}, deep=True))
         if catalog_index is not None and parsed.parsed:
-            catalog_index.identify(parsed, written.size is not None, warnings, path)
+            catalog_index.identify(parsed, written, warnings, path)
         ingredient_lines.append(parsed)
         written_measures.append(written)
 

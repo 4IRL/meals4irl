@@ -66,12 +66,24 @@ All are plain `pydantic.BaseModel` classes in `backend/services/recipe_draft.py`
 | `unit` | `IngredientLineUnit \| None` | optional, `None` | Normalized through `_UNIT_ALIASES`; `ea` for a bare count | yes: `RecipeIngredientLink.unit` |
 | `unitRaw` | `str \| None` | optional, `None` | The unit token as written; `None` for a bare count | draft-only |
 | `alt` | `DraftMeasure \| None` | optional, `None` | The second measure (§3 *Two measures*) | draft-only |
+| `extraAmount` | `str \| None` | optional, `None` | Another amount written in the line, as written (§3 *Two measures*) | draft-only |
 | `name` | `str` | required | First comma part (or the cleaned line when unparsed); with a catalog, the identified catalog name (§3 *Catalog identification*) | yes: `Ingredient.name` |
 | `qualifiers` | `list[str]` | optional, `[]` | Identity comma parts (§3 *Qualifiers vs modifiers*); with a catalog, the size word, then the name's leftover words, then these | yes: `Ingredient.qualifiers` |
-| `modifiers` | `str \| None` | optional, `None` | Per-line prep comma parts, then any `;` tail | yes: `RecipeIngredientLink.modifiers` |
+| `modifiers` | `str \| None` | optional, `None` | Per-line prep: before the name, comma parts, then any `;` tail (§3 *Qualifiers vs modifiers*) | yes: `RecipeIngredientLink.modifiers` |
 | `ingredientId` | `int \| None` | optional, `None` | Exact unique catalog match (§3 *Catalog identification*) | yes: `RecipeIngredientLink.ingredient_id` |
+| `offer` | `DraftOffer \| None` | optional, `None` | The row the line fits once words are set aside; only with `ingredientId` `None` (§3 *Catalog identification*) | once confirmed (§6) |
 | `groupIndex` | `int` | optional, `0` | Block index in the Ingredients section (§3 *Groups*) | draft-only |
 | `groupTitle` | `str \| None` | optional, `None` | The block's heading, trailing `:` removed | draft-only |
+
+**`DraftOffer`** (a match for the user to confirm)
+
+| Key | Type | Required / default | Normalization rule | Persisted today? |
+|---|---|---|---|---|
+| `ingredientId` | `int` | required | The offered row | yes, once confirmed |
+| `name` | `str` | required | The row's name | no |
+| `qualifiers` | `list[str]` | optional, `[]` | The row's qualifiers | no |
+| `modifiers` | `str \| None` | optional, `None` | The line's `modifiers` with this row: the words set aside, then any `;` tail | yes, once confirmed |
+| `setAside` | `list[str]` | optional, `[]` | The words set aside, as written; empty when the row has them all as qualifiers | no |
 
 **`DraftMeasure`** (the `alt` measure)
 
@@ -277,27 +289,41 @@ stored.` Each amount is the measure's text as written on the line (quantity or r
 mass-first swap: `1 1/2 cups (180g) flour` → `('180g' and '1 1/2 cups')`. Review picks which one is stored (§6); the
 mass-first rule only pre-selects that choice.
 
+An amount further on in the line (`plus 2 tablespoons`, `or 2 C milk`, `about a pound`, `2 sticks`, `(14 oz)`) is kept as written
+in `extraAmount` and adds an `ALT_MEASURE` warning of its own, whether the line matches or not: `Line has a second amount
+('<amount>') in: '<raw>'; check the amount that is stored.` Nothing is added up. Temperatures (`90F`, `32 C`; a bare `C` counts
+from 30 up, so `2 C` are two cups), percentages, lengths and times are not amounts.
+
 ### Qualifiers vs modifiers [7]
 
-The rest of the line is split once on `;`; the tail is a modifier part. The head is split on `,`: the first part is the
-`name`. Each later part is:
-- a **modifier** (per-recipe prep, stored on the recipe line) if any of its words (split on spaces and hyphens, lowercased) is in
-  `_PREP_WORDS` or its first word is in `_PREP_PREPOSITIONS`;
-- otherwise a **qualifier** (ingredient identity, stored on the catalog `Ingredient` and portable across recipes).
+Prep is what this recipe does to the food; it is stored on the recipe line. Identity is what the food is bought or kept as;
+it is stored on the catalog `Ingredient` and is the same in every recipe. The word lists and rules are in
+`backend/services/prep_words.py`, and `backend/tests/prep_word_samples.py` holds some 450 lines with the right answer.
 
-`_PREP_WORDS`: `minced diced chopped sliced grated shredded cubed beaten divided melted softened cold peeled crushed
-julienned zested juiced sifted packed toasted rinsed drained trimmed halved quartered freshly`.
-`_PREP_PREPOSITIONS`: `in into for at to until from with`.
+The rest of the line is split once on `;`; the tail is a modifier part. In the head:
 
-`modifiers` joins the modifier parts with `, `, then appends `; <tail>` (or just the tail); `None` when empty.
+1. **Prep before the name** moves to the modifiers: `finely chopped onion`, `freshly ground pepper`, `peeled and diced
+   potatoes`, `90F water`. The run may cross a comma (`peeled, cubed butternut squash`). An adverb (`finely`) or `and` counts
+   only with a prep word after it, and `ground` only with an adverb before it (`ground beef` is bought so). When nothing would
+   be left to name the food (`1 cup chopped`), the text stays the name.
+2. **What is left is split on `,`:** the first part is the `name`. Each later part is a **modifier** when it holds a prep
+   word, a temperature (`90F`, `200°C`, `room temperature`) or a second amount, or starts with a word such as `for`, `into`,
+   `cut`, `or` or `preferably`; otherwise a **qualifier**.
+
+**Words that are often part of a name** (`hot`, `cold`, `cooked`, `baked`, `toasted`, `crushed` and the like, `_OFTEN_NAMES`) leave the front of
+a name only for an `Ingredient` the catalog has: `hot water` is offered as `water`, while `hot sauce` stays `hot sauce`. The word
+lists know nothing about foods: a match they lead to is an offer the user confirms (*Catalog identification*), never a match.
+
+`modifiers` keeps the prep in written order: what stood before the name, the modifier parts, joined with `, `, then
+`; <tail>`; `None` when empty. No word is dropped: each stays in the name, a qualifier or the modifiers.
 `70g butter, cubed; let rise to room temperature` → modifiers `cubed; let rise to room temperature`.
 
 **Brands are not qualifiers**, but the deterministic parser cannot tell a brand from an identity word, so a brand stays
 in `qualifiers` and blocks the exact catalog match, leaving the line unmatched for review. The quiche's
 `flour, AP, King Arthur Unbleached` gives qualifiers `["AP", "King Arthur Unbleached"]`, and
 `cheddar, grated, Garlic & Herb, Cabot` gives `["Garlic & Herb", "Cabot"]` (modifiers `grated`). LLM adapters (F25+) put
-recognized brands in `modifiers`. Size words (`large`, `medium-large`) are handled like brands: they stay in `qualifiers`,
-block the exact match, and review lets the user remove them or move them to `modifiers`.
+recognized brands in `modifiers`. Size words (`large`, `medium-large`) also stay in `qualifiers` and
+block the exact match, but the plain food is offered with the size set aside.
 
 ### Instructions and refs [9]
 
@@ -393,36 +419,47 @@ catalog=None)` takes the catalog as an immutable sequence of `CatalogEntry(id, n
 builds it with `load_catalog(session)` (one read-only select of `Ingredient` id, name and qualifiers), so the parser stays
 pure and never touches the database. A stored `qualifiers` of `None` (JSON `null`) is the empty set; any other value that
 is not a list of strings (a string, an object, a number, a list with a non-string element such as `["a", 5]`) marks the
-entry **malformed**: it still counts in steps 1-2, but never gives a line an `ingredientId` (step 4). A row with no id or
+entry **malformed**: its name still counts, but it never gives a line an `ingredientId` or an offer (step 4). A row with no id or
 a non-string name is skipped; the schema guarantees both. With `catalog=None` nothing is identified: names stay as parsed, `ingredientId` stays `null`
 and no `UNMATCHED_INGREDIENT` is added (the §8 examples and the canonical round trip run this way). An empty catalog
 (`()`) identifies nothing, so every parsed line warns.
 
 With a catalog, each parsed line (with a quantity or only `qtyText`; an unparsed line is untouched) is identified:
-1. **Name words.** The line's `name` as parsed above (the text after the amount, unit and size word, before the first
-   comma), split on whitespace. A catalog name is normalized the same way: trimmed of all whitespace, split into words,
-   compared case-insensitively.
-2. **Longest prefix.** The longest catalog name whose words equal the first words of the line's name, whole words only
-   (`olive oil` beats `olive` for `olive oil`; `broth` does not match `brothy`). Nothing later in the line is searched.
-3. **A prefix matches:** `name` becomes the catalog name's spelling (trimmed; with several rows of one name, the first
-   row's), and each leftover word of the name becomes its own qualifier. Qualifiers keep written order: the size word,
-   then the leftover words, then the comma-part qualifiers. `2 cups broth chicken low-sodium` and `2 cups broth, chicken,
-   low-sodium` both give `name` `broth`, `qualifiers` `["chicken", "low-sodium"]`, the catalog form `2 cups broth,
-   chicken, low-sodium`. `ingredientId` is set only when exactly one row of that name has the same qualifier set
-   (case-insensitive, trimmed, order-free; `None` ≡ `[]`) and no row of that name is malformed. Qualifiers are
-   compared in Python, never in SQL (a stored `None` is the JSON string `"null"`, which `IS NULL` misses).
-4. **Otherwise `UNMATCHED_INGREDIENT`** (path `recipeIngredients[i]`), `ingredientId` `null`:
-   - no catalog name is a prefix: `name` stays as parsed (`2 cups low-sodium chicken broth`): `No Ingredient named
-     '<name>' in the catalog for: '<raw>'; pick or create one.`
+1. **As written.** The name is the first comma part, prep included; a later part is a modifier only when it holds a plain cut
+   (`diced`, `melted`, `_CUTS`) or starts with a word such as `for`, and is a qualifier otherwise. A cut beside a bracket or
+   a full stop (`tomatoes, (drained)`) does not count. A catalog name is trimmed of
+   all whitespace, split into words and compared case-insensitively. The longest catalog name whose words equal the first
+   words of the line's name counts, whole words only (`olive oil` beats `olive` for `olive oil`; `broth` does not match
+   `brothy`). Nothing later in the line is searched.
+2. **A match:** each leftover word of the name becomes its own qualifier. Qualifiers keep written order: the size word, then
+   the leftover words, then the comma-part qualifiers. `2 cups broth chicken low-sodium` and `2 cups broth, chicken,
+   low-sodium` both give `name` `broth`, `qualifiers` `["chicken", "low-sodium"]`. `ingredientId` is set, and `name` becomes the
+   catalog's spelling (trimmed; with several rows of one name, the first row's), when exactly one row of that name has the
+   same qualifier set (case-insensitive, trimmed, order-free; `None` ≡ `[]`), no row of that name is malformed and no part
+   says the food is cooked. A row that also has cuts of the line as qualifiers comes first (`almonds, sliced` →
+   `almonds [sliced]`, else `almonds`). Qualifiers are compared in Python, never in SQL (a stored `None` is the JSON string
+   `"null"`, which `IS NULL` misses). **Only this sets `ingredientId`, and the user is not asked.**
+3. **An offer.** Otherwise the line is read again with everything set aside that may be prep: before the name, in the comma
+   parts, and right after the name (`onion finely chopped`, `butter plus 2 tbsp`); so are a size word and `fresh` before the
+   name (`3 large eggs, beaten` offers `eggs`). A catalog name may start among the words
+   before the name, so the row written most like the line comes first (`diced tomatoes`, then `tomatoes`). A row fits when it
+   has every qualifier left, and nothing besides but prep of the line; the one with the most of it is offered (`pitted olives` →
+   `olives [pitted]`), and two alike are not. The row goes in `offer` with the words set aside, and `ingredientId` stays `null`:
+   the line is unmatched until the user confirms it. `cooked rice` offers `rice`, with `cooked` set aside.
+4. **Without a match, `UNMATCHED_INGREDIENT`** (path `recipeIngredients[i]`). When the catalog has the name, `name` and
+   `qualifiers` take the form of step 2, with prep before the name already in the modifiers; else `name` stays as parsed.
+   - there is an offer: `'<raw>' is not written as your Ingredient '<name, q1, q2>'; pick that one or another, or create one.`
+   - no catalog name is a prefix: `No Ingredient named '<name>' in the catalog for: '<raw>'; pick or create one.`
    - the name is known but no row has the qualifier set: `Ingredient '<name>' is in the catalog but not with qualifiers
      [<q1, q2>] for: '<raw>'; pick or create one.`
    - several rows have the name and the qualifier set: `Ingredient '<name>' with qualifiers [<q1, q2>] matches <n>
      catalog rows for: '<raw>'; pick one.`
-   - a row of that name is malformed (checked first, since it could be the row the line means; the first such row's
-     id): `Ingredient '<name>' has unreadable qualifiers in the catalog (id <id>) for: '<raw>'; fix the Ingredient or
-     pick another.`
+   - a row of that name is malformed (checked first, since it could be the row the line means, and nothing is offered; the
+     first such row's id): `Ingredient '<name>' has unreadable qualifiers in the catalog (id <id>) for: '<raw>'; fix the
+     Ingredient or pick another.`
 
-Ref recovery (rule 9) matches the line's name **as written**, before identification: the written name, its qualifier
+Ref recovery (rule 9) matches the line's name **as written**, before identification and with the prep before it
+(`freshly ground pepper`, not `pepper`): the written name, its qualifier
 suffix and its name suffixes. The catalog-form text (`broth` for `2 cups broth chicken low-sodium`) is not an extra
 candidate, so `Add 2 cups broth` stays text there.
 
@@ -455,12 +492,13 @@ formatting.
 |---|---|---|
 | `UNPARSED_INGREDIENT` | An ingredient line has no quantity and no `qtyText`, has nothing left for `name`, or has an unreadable quantity; message `Could not parse ingredient line: '<cleaned line, truncated>'` | `"recipeIngredients[i]"` |
 | `AMBIGUOUS_UNIT` | A primary or `alt` unit is a bare `oz`/`ounce`/`ounces`, read as weight `ozm` | `"recipeIngredients[i]"` |
+| `ALT_MEASURE` (a second amount) | A parsed line has an `extraAmount` (§3 *Two measures*); message `Line has a second amount ('<amount>') in: '<raw>'; check the amount that is stored.` | `"recipeIngredients[i]"` |
 | `PRE_HEADER_TEXT` | Non-URL text after the title and before the first header (once per draft) | `"notes"` |
 | `UNKNOWN_SECTION` | A Notes line (or prepended pre-header line) is a lone capitalized word | `"notes"` |
 | `REF_UNIT_MISMATCH` | A step mention names candidate lines but none has a measure in the written unit (incl. a longest match that resolves to no line); the span stays text. Message `No line accepts the unit of '<mention>'; it names recipeIngredients[k] '<raw>', …. Kept as text.` | `"instructions[i]"` |
 | `REF_AMOUNT_RESTATED` | A single-amount ref to a line's primary or `alt` measure whose step amount is spelled differently from the line (quantity spelling, or unit base word with singular and plural equal; §3 *Instructions and refs*); message `Step amount '<amount>' restates recipeIngredients[k] '<raw>' written differently; confirm it.` | `"instructions[i]"` |
 | `SUSPECT_SIZE_WORD` | A parsed line's name starts with a size word glued to more letters (§3 *Size words*); message `Size word glued to more letters kept in the name: '<raw>'` | `"recipeIngredients[i]"` |
-| `UNMATCHED_INGREDIENT` | With a catalog, a parsed line has no unique catalog match: no catalog name is a prefix of its name, the name is known but not with its qualifier set, several rows match, or a row of that name has unreadable qualifiers (§3 *Catalog identification*, four message forms) | `"recipeIngredients[i]"` |
+| `UNMATCHED_INGREDIENT` | With a catalog, a parsed line has no unique catalog match: no catalog name is a prefix of its name, the name is known but not with its qualifier set, several rows match, or a row of that name has unreadable qualifiers (§3 *Catalog identification*, five message forms) | `"recipeIngredients[i]"` |
 | `REF_NAME_PARTIAL` | A step mention names a line by a name suffix (§3 *Instructions and refs*). One line: the ref is made and the message is `Step names '<written name>' for recipeIngredients[k] '<raw>'; confirm it.` Several lines: the span stays text and the message is `Step names '<written name>', which could be recipeIngredients[a] '<raw>', …; kept as text.` | `"instructions[i]"` |
 | `ALT_MEASURE` | A parsed line has an `alt` (an amount in parentheses restating the base amount; §3 *Two measures*); message `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is stored.` | `"recipeIngredients[i]"` |
 | `SEVERAL_RECIPES` | A web page holds more than one recipe and one was read (§7); message `This page holds N recipes and only one was read. Not read: <names>.` with at most five names | `None` |
@@ -493,7 +531,7 @@ the exact list and names are settled by the optional-recipe-columns feature take
 | `qtyMax` | `RecipeIngredientLink.qtyMax` |
 | `qtyText` | `RecipeIngredientLink.qtyText` |
 | `alt` | none: review picks one authoritative measure (§6), owner 2026-12-14 |
-| `raw`, `unitRaw`, `parsed` | none planned: review-time aids, not recipe data |
+| `raw`, `unitRaw`, `parsed`, `extraAmount`, `offer` | none planned: review-time aids, not recipe data |
 
 **Until the columns exist (F24 rule, DD-3):** review shows these fields read-only, and saving folds the recipe-data ones
 (`recipeYield`, `times`, `sources`, the groups, `qtyMax`, `qtyText`) into the recipe's `notes` text, so nothing the source said is lost.
@@ -518,6 +556,11 @@ F24 maps a reviewed draft onto the `POST /recipe` body (`RecipeCreateWithNested`
 - **Unmatched lines** (`UNMATCHED_INGREDIENT`, `ingredientId` `null`): review offers a search-as-you-type picker to link
   the line to an existing `Ingredient`, or creates a new one (name and qualifiers in catalog form); saving is blocked
   until every such line has an `ingredient_id`.
+- **Offered matches (owner, 2026-12-31):** a line with an `offer` shows the row and the words set aside, and blocks saving until
+  the user confirms it with one tap. It is then saved with the offer's `ingredientId` and `modifiers`. Turned down, the line is
+  back as it is written and is settled as an unmatched one; the words set aside go to the prep note unless the ingredient
+  taken instead has them.
+- **A second amount** (`extraAmount`) is confirmed on its own, so the user sees it beside the amount that is stored.
 - **Authoritative measure (owner, 2026-12-14):** for a line with an `alt` (`ALT_MEASURE`), review prompts the user to
   pick which amount and unit, the primary or the `alt`, is stored as the line's `qty`/`unit`. DD-11's mass-first primary
   only pre-selects the choice. Other units are shown by converting through the ingredient's density (F31); if the
@@ -533,7 +576,7 @@ F24 maps a reviewed draft onto the `POST /recipe` body (`RecipeCreateWithNested`
   warns the user, naming each step changed this way.
 - **Brands:** a line left unmatched because a qualifier is a brand (`King Arthur Unbleached`, `Cabot`) is resolved in
   review, which lets the user remove a qualifier or move it to `modifiers` before save, so brands never create duplicate
-  catalog `Ingredient` rows. A line left unmatched by a size word (`large`, `medium-large`) is resolved the same way.
+  catalog `Ingredient` rows.
 
 ## 7. schema.org mapping
 
@@ -638,12 +681,14 @@ Draft JSON:
       "unit": "g",
       "unitRaw": "g",
       "alt": null,
+      "extraAmount": null,
       "name": "flour",
       "qualifiers": [
         "whole wheat"
       ],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     },
@@ -656,12 +701,14 @@ Draft JSON:
       "unit": "g",
       "unitRaw": "g",
       "alt": null,
+      "extraAmount": null,
       "name": "flour",
       "qualifiers": [
         "all-purpose"
       ],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     },
@@ -674,10 +721,12 @@ Draft JSON:
       "unit": "g",
       "unitRaw": "g",
       "alt": null,
+      "extraAmount": null,
       "name": "water",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     },
@@ -690,12 +739,14 @@ Draft JSON:
       "unit": "g",
       "unitRaw": "g",
       "alt": null,
+      "extraAmount": null,
       "name": "salt",
       "qualifiers": [
         "kosher"
       ],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     },
@@ -708,12 +759,14 @@ Draft JSON:
       "unit": "g",
       "unitRaw": "g",
       "alt": null,
+      "extraAmount": null,
       "name": "yeast",
       "qualifiers": [
         "active dry"
       ],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     }
@@ -1121,10 +1174,10 @@ Instructions
 
 - `title` `"Lemon Chicken Almondine"`; the `Prep: 20 minutes …` line is a pre-header line, so it is `notes` with
   `PRE_HEADER_TEXT`; 14 ingredient lines (14 parsed), one group; 4 steps.
-- Line names, in order: `chicken` (qualifiers `["breast", "skinless", "boneless", "butterflied", "pounded to 1/4-inch
-  thickness"]`), `lemon juice`, `Dijon mustard`, `garlic cloves` (modifiers `finely chopped`), `freshly ground pepper`,
-  `olive oil`, `sliced almonds` (`2.5 oz`, read as `ozm`), `margarine`, `chicken broth`, `cornstarch`, `water`,
-  `chopped fresh parsley`, `cayenne pepper`, `lemon slices`.
+- Line names, in order: `chicken` (qualifiers `["breast", "skinless", "boneless"]`, modifiers
+  `butterflied, pounded to 1/4-inch thickness`), `lemon juice`, `Dijon mustard`, `garlic cloves` (modifiers `finely chopped`), `pepper` (modifiers `freshly ground`),
+  `olive oil`, `almonds` (modifiers `sliced`; `2.5 oz`, read as `ozm`), `margarine`, `chicken broth`, `cornstarch`, `water`,
+  `fresh parsley` (modifiers `chopped`), `cayenne pepper`, `lemon slices`.
 - Step 0: text `"Place chicken in a large shallow …"`, ref 1, text `", "`, ref 2, text `", "`, ref 3, text
   `", and 0.25 tsp pepper in a small bowl. Beat in "`, ref 5, text `". Pour over chicken. …"`. `pepper` is a suffix of
   lines 4 and 12, so it stays text; `oil` is a suffix of line 5 only.
@@ -1157,10 +1210,12 @@ Instructions
       "unit": "lbm",
       "unitRaw": "lb",
       "alt": null,
+      "extraAmount": null,
       "name": "chicken",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     },
@@ -1173,10 +1228,12 @@ Instructions
       "unit": "tbsp",
       "unitRaw": "tbsp",
       "alt": null,
+      "extraAmount": null,
       "name": "flour",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     },
@@ -1189,10 +1246,12 @@ Instructions
       "unit": "tsp",
       "unitRaw": "tsp",
       "alt": null,
+      "extraAmount": null,
       "name": "salt",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     },
@@ -1205,10 +1264,12 @@ Instructions
       "unit": null,
       "unitRaw": null,
       "alt": null,
+      "extraAmount": null,
       "name": "black pepper",
       "qualifiers": [],
       "modifiers": "freshly-ground",
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 0,
       "groupTitle": null
     },
@@ -1221,10 +1282,12 @@ Instructions
       "unit": "ozm",
       "unitRaw": "oz",
       "alt": null,
+      "extraAmount": null,
       "name": "mushrooms",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 1,
       "groupTitle": null
     },
@@ -1237,10 +1300,12 @@ Instructions
       "unit": "tbsp",
       "unitRaw": "tbsp",
       "alt": null,
+      "extraAmount": null,
       "name": "margarine",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 1,
       "groupTitle": null
     },
@@ -1253,10 +1318,12 @@ Instructions
       "unit": "ea",
       "unitRaw": "x",
       "alt": null,
+      "extraAmount": null,
       "name": "shallot",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 1,
       "groupTitle": null
     },
@@ -1269,10 +1336,12 @@ Instructions
       "unit": "ea",
       "unitRaw": "x",
       "alt": null,
+      "extraAmount": null,
       "name": "garlic cloves",
       "qualifiers": [],
       "modifiers": "minced",
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 1,
       "groupTitle": null
     },
@@ -1285,10 +1354,12 @@ Instructions
       "unit": "cup",
       "unitRaw": "cup",
       "alt": null,
+      "extraAmount": null,
       "name": "marsala wine",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 2,
       "groupTitle": null
     },
@@ -1301,10 +1372,12 @@ Instructions
       "unit": "cup",
       "unitRaw": "cup",
       "alt": null,
+      "extraAmount": null,
       "name": "chicken broth",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 2,
       "groupTitle": null
     },
@@ -1317,10 +1390,12 @@ Instructions
       "unit": "ea",
       "unitRaw": "x",
       "alt": null,
+      "extraAmount": null,
       "name": "fresh thyme sprigs",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 2,
       "groupTitle": null
     },
@@ -1333,10 +1408,12 @@ Instructions
       "unit": "tbsp",
       "unitRaw": "tbsp",
       "alt": null,
+      "extraAmount": null,
       "name": "margarine",
       "qualifiers": [],
       "modifiers": null,
       "ingredientId": null,
+      "offer": null,
       "groupIndex": 2,
       "groupTitle": null
     }

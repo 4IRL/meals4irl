@@ -295,7 +295,7 @@ const ImportRecipe = ({ recipeKinds, onClose, onSaved }: ImportRecipeProps) => {
                     <footer className="border-t border-gray-700 px-4 py-3">
                         <div className="mx-auto max-w-2xl">
                             {error && <p role="alert" className="mb-2 text-sm text-red-400">{error}</p>}
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                                 <p role="status" className="flex-1 text-sm">
                                     {open.length === 0 ? 'Ready to save' : `${open.length} left to check`}
                                 </p>

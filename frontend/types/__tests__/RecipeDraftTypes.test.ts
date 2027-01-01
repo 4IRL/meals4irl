@@ -6,6 +6,7 @@ import type {
     DraftIngredientLine,
     DraftInstruction,
     DraftMeasure,
+    DraftOffer,
     DraftRefSegment,
     DraftSource,
     DraftSourceKind,
@@ -39,10 +40,12 @@ const sourdough = {
             unit: 'g',
             unitRaw: 'g',
             alt: null,
+            extraAmount: null,
             name: 'flour',
             qualifiers: ['whole wheat'],
             modifiers: null,
             ingredientId: null,
+            offer: null,
             groupIndex: 0,
             groupTitle: null,
         },
@@ -55,10 +58,12 @@ const sourdough = {
             unit: 'g',
             unitRaw: 'g',
             alt: null,
+            extraAmount: null,
             name: 'flour',
             qualifiers: ['all-purpose'],
             modifiers: null,
             ingredientId: null,
+            offer: null,
             groupIndex: 0,
             groupTitle: null,
         },
@@ -71,10 +76,12 @@ const sourdough = {
             unit: 'g',
             unitRaw: 'g',
             alt: null,
+            extraAmount: null,
             name: 'water',
             qualifiers: [],
             modifiers: null,
             ingredientId: null,
+            offer: null,
             groupIndex: 0,
             groupTitle: null,
         },
@@ -121,6 +128,7 @@ const kinds = ['text', 'url', 'video', 'image'] as const satisfies readonly Draf
 const textSegment = { t: 'text', v: '' } satisfies TextSegment;
 const measure = { qty: 1, qtyMax: null, unit: 'cup', unitRaw: 'cup' } satisfies DraftMeasure;
 const ingredientLine = sourdough.recipeIngredients[0] satisfies DraftIngredientLine;
+const offer = { ingredientId: 1, name: 'rice', qualifiers: [], modifiers: 'cooked', setAside: ['cooked'] } satisfies DraftOffer;
 const refSegment = { t: 'ref', ingredientIndex: 0, qty: 30, unit: 'g' } satisfies DraftRefSegment;
 const instruction = sourdough.instructions[0] satisfies DraftInstruction;
 const recipeYield = { qty: 2, qtyMax: null, unit: 'loaves', raw: 'Yields 2 loaves' } satisfies DraftYield;
@@ -155,6 +163,7 @@ describe('RecipeDraftTypes', () => {
     it('mirrors every model key of the pinned backend schema', () => {
         expect(sortedKeys(measure)).toEqual(sortedKeys(defs.DraftMeasure.properties));
         expect(sortedKeys(ingredientLine)).toEqual(sortedKeys(defs.DraftIngredientLine.properties));
+        expect(sortedKeys(offer)).toEqual(sortedKeys(defs.DraftOffer.properties));
         expect(sortedKeys(textSegment)).toEqual(sortedKeys(defs.TextSegment.properties));
         expect(sortedKeys(refSegment)).toEqual(sortedKeys(defs.DraftRefSegment.properties));
         expect(sortedKeys(instruction)).toEqual(sortedKeys(defs.DraftInstruction.properties));

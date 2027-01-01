@@ -9,6 +9,15 @@ export interface DraftMeasure {
   unitRaw: string | null;
 }
 
+// The catalog row a line fits once some of its words are set aside; it counts only when the user confirms it.
+export interface DraftOffer {
+  ingredientId: number;
+  name: string;
+  qualifiers: string[];
+  modifiers: string | null;
+  setAside: string[];
+}
+
 export interface DraftIngredientLine {
   raw: string;
   parsed: boolean;
@@ -18,10 +27,12 @@ export interface DraftIngredientLine {
   unit: IngredientLineUnit | null;
   unitRaw: string | null;
   alt: DraftMeasure | null;
+  extraAmount: string | null;
   name: string;
   qualifiers: string[];
   modifiers: string | null;
   ingredientId: number | null;
+  offer: DraftOffer | null;
   groupIndex: number;
   groupTitle: string | null;
 }

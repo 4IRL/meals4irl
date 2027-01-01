@@ -5,6 +5,7 @@ import {
     canConvert,
     catalogMatches,
     chooseAmount,
+    clearMatch,
     confirmFlag,
     confirmLink,
     confirmRef,
@@ -21,6 +22,7 @@ import {
     measureText,
     openItems,
     parseAmount,
+    pickIngredient,
     recordCreated,
     removeLine,
     removeStep,
@@ -396,9 +398,9 @@ describe('matching', () => {
     });
 
     it('keeps the qualifiers a picked ingredient lacks, for that pick only', () => {
-        const wrong = editLine(start(), 0, { ingredient: { id: 2, name: 'flour', qualifiers: ['bread'] } });
+        const wrong = pickIngredient(start(), 0, { id: 2, name: 'flour', qualifiers: ['bread'] });
         expect(extraQualifiers(wrong.lines[0])).toEqual(['AP', 'King Arthur']);
-        const right = editLine(wrong, 0, { ingredient: { id: 1, name: 'Flour', qualifiers: ['ap'] } });
+        const right = pickIngredient(wrong, 0, { id: 1, name: 'Flour', qualifiers: ['ap'] });
         expect(extraQualifiers(right.lines[0])).toEqual(['King Arthur']);
         expect(toRecipeCreate(ready(right), TODAY).recipeIngredients[0].modifiers).toBe('sifted, King Arthur');
     });
@@ -406,13 +408,68 @@ describe('matching', () => {
     it('creates an ingredient planned on two lines once', () => {
         const lines = [SALT, SALT].map(line => ({ ...line, ingredientId: null }));
         let state = startReview(recipeDraft({ recipeIngredients: lines }));
-        state = editLine(state, 0, { ingredient: { id: null, name: 'salt', qualifiers: ['kosher'] } });
-        state = editLine(state, 1, { ingredient: { id: null, name: 'Salt', qualifiers: ['Kosher'] } });
+        state = pickIngredient(state, 0, { id: null, name: 'salt', qualifiers: ['kosher'] });
+        state = pickIngredient(state, 1, { id: null, name: 'Salt', qualifiers: ['Kosher'] });
         const planned = ingredientsToCreate(state);
         expect(planned).toEqual([{ name: 'salt', qualifiers: ['kosher'] }]);
         state = recordCreated(state, planned[0], { id: 9, name: 'salt', qualifiers: ['kosher'] });
         expect(state.lines.map(line => line.ingredient?.id)).toEqual([9, 9]);
         expect(ingredientsToCreate(state)).toEqual([]);
+    });
+});
+
+describe('an offered match', () => {
+    const COOKED_RICE = draftLine({
+        raw: '3 cups cooked rice, fresh, rinsed', name: 'cooked rice', qualifiers: ['fresh'], modifiers: 'rinsed', qty: 3, unit: 'cup',
+        offer: { ingredientId: 6, name: 'rice', qualifiers: [], modifiers: 'cooked, fresh, rinsed', setAside: ['cooked', 'fresh', 'rinsed'] }
+    });
+    const start = () => ready(startReview(recipeDraft({ recipeIngredients: [COOKED_RICE] })));
+
+    it('blocks saving until it is confirmed, and again when that is taken back', () => {
+        const state = start();
+        expect(openItems(state)).toEqual(['import-line-0']);
+        expect(() => toRecipeCreate(state, TODAY)).toThrow('Not confirmed');
+        const confirmed = editLine(state, 0, { offerConfirmed: true });
+        expect(openItems(confirmed)).toEqual([]);
+        expect(toRecipeCreate(confirmed, TODAY).recipeIngredients[0]).toMatchObject({
+            ingredient_id: 6, qty: 3, modifiers: 'cooked, fresh, rinsed'
+        });
+        expect(openItems(editLine(confirmed, 0, { offerConfirmed: false }))).toEqual(['import-line-0']);
+    });
+
+    it('leaves the line as written when it is turned down', () => {
+        const state = clearMatch(start(), 0);
+        expect(state.lines[0]).toMatchObject({ ingredient: null, qualifiers: ['fresh'], modifiers: 'rinsed' });
+        expect(openItems(state)).toEqual(['import-line-0']);
+        // A note that was edited stays.
+        const edited = clearMatch(editLine(start(), 0, { modifiers: 'cooked well' }), 0);
+        expect(edited.lines[0].modifiers).toBe('cooked well');
+    });
+
+    it('keeps every word whichever ingredient is taken instead', () => {
+        const turnedDown = clearMatch(start(), 0);
+        const saved = (name: string, qualifiers: string[] = []) => {
+            const state = pickIngredient(turnedDown, 0, { id: 8, name, qualifiers });
+            expect(openItems(state)).toEqual([]);
+            return toRecipeCreate(state, TODAY).recipeIngredients[0].modifiers;
+        };
+        expect(saved('brown rice')).toBe('cooked, rinsed, fresh');
+        expect(saved('cooked rice')).toBe('rinsed, fresh');
+        expect(saved('rice', ['Cooked', 'fresh'])).toBe('rinsed');
+    });
+});
+
+describe('a second amount in a line', () => {
+    it('is confirmed on its own, whatever the match and the warnings say', () => {
+        const line = draftLine({ raw: '1 cup salt, plus 2 tbsp', name: 'salt', qty: 1, unit: 'cup', ingredientId: 2, extraAmount: 'plus 2 tbsp' });
+        const state = ready(startReview(recipeDraft({
+            recipeIngredients: [line],
+            warnings: [{ code: 'ALT_MEASURE', message: 'Line has a second amount', path: 'recipeIngredients[0]' }]
+        })));
+        expect(state.flags).toHaveLength(1);
+        expect(state.flags[0].message).toContain('“plus 2 tbsp”');
+        expect(openItems(state)).toHaveLength(1);
+        expect(openItems(confirmFlag(state, state.flags[0].key, true))).toEqual([]);
     });
 });
 

@@ -232,7 +232,11 @@ def test_owner_recipes_parse_as_workshopped_lemon_chicken() -> None:
     assert draft.notes == "Prep: 20 minutes Marinate: 1 hour Cook: 20 minutes Serves: 6"
     lines = draft.recipeIngredients
     assert len(lines) == 14
-    assert [line.name for line in lines[4:7]] == ["freshly ground pepper", "olive oil", "sliced almonds"]
+    assert (lines[0].name, lines[0].qualifiers) == ("chicken", ["breast", "skinless", "boneless"])
+    assert lines[0].modifiers == "butterflied, pounded to 1/4-inch thickness"
+    assert [line.name for line in lines[4:7]] == ["pepper", "olive oil", "almonds"]
+    assert lines[6].modifiers == "sliced"
+    assert (lines[4].modifiers, lines[11].name, lines[11].modifiers) == ("freshly ground", "fresh parsley", "chopped")
     assert lines[12].name == "cayenne pepper"
     assert len(draft.instructions) == 4
 

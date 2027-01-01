@@ -1,6 +1,6 @@
 import IngredientPicker from '@/components/MealPlanner/RecipeLine/IngredientPicker';
 import { secondaryButtonClasses } from '@/components/shared/buttonStyles';
-import { dropQualifier, editLine, ReviewLine } from '@/lib/recipeDraft';
+import { dropQualifier, pickIngredient, ReviewLine } from '@/lib/recipeDraft';
 import type { Ingredient } from '@/types/MealPlanTypes';
 
 import type { UpdateReview } from './_ImportRecipe';
@@ -9,11 +9,12 @@ type IngredientMatcherProps = {
     line: ReviewLine;
     catalog: Ingredient[];
     update: UpdateReview;
+    autoFocus: boolean;
 };
 
 // Matches an unmatched line to the catalog: trim its qualifiers, pick an existing ingredient, or
 // plan a new one (created only when the recipe is saved).
-const IngredientMatcher = ({ line, catalog, update }: IngredientMatcherProps) => (
+const IngredientMatcher = ({ line, catalog, update, autoFocus }: IngredientMatcherProps) => (
     <div className="flex flex-col gap-3">
         {line.qualifiers.length > 0 && (
             <div>
@@ -47,8 +48,9 @@ const IngredientMatcher = ({ line, catalog, update }: IngredientMatcherProps) =>
         )}
         <IngredientPicker
             catalog={catalog}
+            autoFocus={autoFocus}
             suggested={{ name: line.draft.name, qualifiers: line.qualifiers }}
-            onPick={ingredient => update(state => editLine(state, line.key, { ingredient }))}
+            onPick={ingredient => update(state => pickIngredient(state, line.key, ingredient))}
         />
     </div>
 );
