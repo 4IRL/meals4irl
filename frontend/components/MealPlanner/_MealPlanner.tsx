@@ -5,7 +5,7 @@ import { groceryAPI } from '@/api/groceryAPI';
 import { GroceryGenerateResult, MealPlan, MealPlanCellSelection, Recipe, RecipeKind, User } from '@/types/MealPlanTypes';
 import { daysOfWeek } from '@/assets/constants';
 import type { PlannerWeek } from '@/hooks/usePlannerWeek';
-import { describeSlot, sameSlotRows, slotLabel, slotRows } from '@/lib/mealSlots';
+import { describeSlot, everyoneHasIt, sameSlotRows, slotBoxes, slotKey, slotLabel, slotMeals, slotRows, slotUsers, type SlotMeal } from '@/lib/mealSlots';
 import { toDateKey } from '@/lib/weeks';
 
 import MealPlanGrid from './MealPlanGrid/_MealPlanGrid';
@@ -16,11 +16,12 @@ import ImportRecipe from "./ImportRecipe/_ImportRecipe";
 import DayNoteDialog from "./DayNoteDialog";
 import { MealPlannerStates } from "./_MealPlannerStates";
 import LeftoverOfferDialog from "./LeftoverOfferDialog";
+import SameMealDialog from "./SameMealDialog";
 import { addLeftoverLunches, fetchMealPlans, fetchRecipes, handleMealSelect } from "./_MealPlannerFunctions/APIFunctions";
 import { closeAllPanels, handleCellClick, handleChangeMeal } from "./_MealPlannerFunctions/UIFunctions";
 import { clearSlot, restoreSlot } from "./_MealPlannerFunctions/slotWrites";
 import { useDailyNotes } from "./_MealPlannerFunctions/useDailyNotes";
-import { getMealPlan, getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
+import { getRecipeFromId, getRecipeKindColorFromRecipe } from "./_MealPlannerFunctions/DataFunctions";
 import { useApplyHooks } from "./_MealPlannerFunctions/useEffectFunctions";
 
 // The same window as the Groceries tab's Undo (U2).
@@ -128,6 +129,12 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     // write drops it.
     const partialClearRef = useRef<PartialClear | null>(null);
 
+    // Slots the user split whose meals do not differ yet. Only meals are stored, so a split left
+    // before anyone's meal changed is forgotten with the tab.
+    const [splitSlots, setSplitSlots] = useState<ReadonlySet<string>>(new Set());
+    // The "Same meal for everyone?" question is open.
+    const [askSameMeal, setAskSameMeal] = useState<boolean>(false);
+
     const [generating, setGenerating] = useState<boolean>(false);
     const [generateError, setGenerateError] = useState<string | null>(null);
 
@@ -163,6 +170,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     useEffect(() => {
         setShowMealSelectionPanel(false);
         setShowRecipePanel(false);
+        setAskSameMeal(false);
         setLeftoverError(null);
         setSlotError(null);
         setGenerateError(null);
@@ -190,12 +198,13 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     });
 
     const boundGetRecipeFromId = (recipe_id: number) => getRecipeFromId(recipes, recipe_id);
-    const boundGetMealPlan = (dayOfWeek: string, mealOfDay: string) => getMealPlan(mealPlans, dayOfWeek, mealOfDay);
+    const getSlotBoxes = (date: Date, mealOfDay: string) =>
+        slotBoxes(slotRows(mealPlans, { date, mealOfDay }), users, splitSlots.has(slotKey({ date, mealOfDay })));
     const boundGetRecipeKindColor = (recipe: Recipe) => getRecipeKindColorFromRecipe(recipeKinds, recipe);
-    const boundHandleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => {
+    const boundHandleCellClick = (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string, user_id?: number) => {
         // The last notice was about another tap; keep it off this cell's panel.
         if (cellClickBool) setSlotError(null);
-        handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor);
+        handleCellClick({ cellClickBool, setSelectedCell, setCellClickBool, setSelectedRecipe, setShowRecipePanel, setShowMealSelectionPanel }, cellDate, mealOfDay, recipe, recipeKindColor, user_id);
     };
     // Ignored while a panel is open, like a tap on a meal cell.
     const openDayNote = (day: Date) => { if (cellClickBool) setNoteDay(day); };
@@ -209,6 +218,8 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
 
     const numDayOfWeek: number = selectedCell ? new Date(selectedCell.date).getDay() : 0;
     const mealOfDay: string = selectedCell?.mealOfDay ?? '';
+    // Whose box is open, in a split slot.
+    const person = selectedCell?.user_id === undefined ? undefined : slotUsers(selectedCell, users)[0]?.name;
     // The week and cell are captured at tap time, so a write that finishes after either
     // changed opens no offer and closes no panel opened since.
     const guardsAtTap = () => {
@@ -224,20 +235,47 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
     // The post-save reload is silent: it must not swap the cells for the loading
     // placeholder on every meal pick. A failed reload still surfaces through the
     // meal-plan error, since the cells really are stale at that point.
-    const boundSelectMeal = (recipe_id: number, user_id?: number) => runSlotWrite(() => {
+    const pickMeal = (slot: MealPlanCellSelection | null, recipe_id: number, leftover?: boolean) => runSlotWrite(() => {
         setClearUndo(null);
         partialClearRef.current = null;
         return handleMealSelect(
-            { selectedCell, shownRows: selectedSlotRows, users, recipes, reloadMealPlans, ...guardsAtTap(), setSlotError, setLeftoverError, setLeftoverOffer, panelSetters },
+            { selectedCell: slot, shownRows: slot ? slotRows(mealPlans, slot) : [], users, recipes, reloadMealPlans, ...guardsAtTap(), setSlotError, setLeftoverError, setLeftoverOffer, panelSetters },
             recipe_id,
-            user_id
+            leftover
         );
     });
+    const boundSelectMeal = (recipe_id: number) => pickMeal(selectedCell, recipe_id);
+
+    // The open slot with everyone's rows, also when one person's box was opened.
+    const wholeSlot = selectedCell && { date: selectedCell.date, mealOfDay: selectedCell.mealOfDay };
+    const wholeSlotMeals = wholeSlot ? slotMeals(slotRows(mealPlans, wholeSlot)) : [];
+    const markSplit = (split: boolean) => {
+        if (!wholeSlot) return;
+        setSplitSlots(previous => {
+            const next = new Set(previous);
+            if (split) next.add(slotKey(wholeSlot));
+            else next.delete(slotKey(wholeSlot));
+            return next;
+        });
+    };
+    // Splitting writes nothing: it closes the panel, and the cell then has a box per person.
+    const toggleSplit = () => {
+        const split = selectedCell?.user_id !== undefined;
+        const nothingToAsk = wholeSlotMeals.length === 0 || (wholeSlotMeals.length === 1 && everyoneHasIt(wholeSlotMeals[0], users));
+        if (split && !nothingToAsk) return setAskSameMeal(true);
+        markSplit(!split);
+        closeAllPanels(panelSetters);
+    };
+    const keepForEveryone = ({ recipe_id, leftover }: SlotMeal) => {
+        setAskSameMeal(false);
+        markSplit(false);
+        return pickMeal(wholeSlot, recipe_id, leftover);
+    };
 
     // Deletes the selected slot's rows at once and offers Undo, which adds them back.
     const clearSelectedSlot = () => runSlotWrite(async () => {
         if (!selectedCell || selectedSlotRows.length === 0) return;
-        const slot = { date: selectedCell.date, mealOfDay: selectedCell.mealOfDay };
+        const slot = selectedCell;
         const { isWeekCurrent, isCellCurrent } = guardsAtTap();
         setSlotError(null);
         setLeftoverError(null);
@@ -258,7 +296,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         if (error !== null) return;
         // Nothing to add back when another device deleted the rows first.
         if (deleted.length > 0) {
-            setClearUndo({ slot, deleted, text: `Cleared ${slotLabel(slot)}: ${describeSlot(deleted, recipes, users)}` });
+            setClearUndo({ slot, deleted, text: `Cleared ${slotLabel(slot, users)}: ${describeSlot(deleted, recipes, slotUsers(slot, users))}` });
         }
         if (isWeekCurrent() && isCellCurrent()) closeAllPanels(panelSetters);
     });
@@ -400,7 +438,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
             )}
             <MealPlanGrid
                 getRecipeFromId={boundGetRecipeFromId}
-                getMealPlan={boundGetMealPlan}
+                getSlotBoxes={getSlotBoxes}
                 getRecipeKindColor={boundGetRecipeKindColor}
                 handleCellClick={boundHandleCellClick}
                 getDayNote={dailyNotes.noteOf}
@@ -419,6 +457,8 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     saving={slotSaving}
                     error={slotError}
                     onAddRecipe={() => { closeImportToast(); setShowImport(true); }}
+                    toggleSplit={users.length > 1 ? toggleSplit : undefined}
+                    person={person}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipes={recipes}
                     dayOfWeek={daysOfWeek[numDayOfWeek]}
@@ -433,6 +473,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     changeMeal={boundHandleChangeMeal}
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipe={selectedRecipe}
+                    mealLabel={person && `${daysOfWeek[numDayOfWeek]}'s ${mealOfDay} for ${person}`}
                     onEdit={openRecipeEditor}
                     clearMeal={slotHoldsRecipe ? clearSelectedSlot : undefined}
                     saving={slotSaving}
@@ -449,6 +490,16 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                         // Also after Cancel: an unanswered save may have been stored.
                         dailyNotes.reload();
                     }}
+                />
+            )}
+
+            {askSameMeal && showMealSelectionPanel && (
+                <SameMealDialog
+                    meals={wholeSlotMeals}
+                    recipes={recipes}
+                    users={users}
+                    onConfirm={keepForEveryone}
+                    onCancel={() => setAskSameMeal(false)}
                 />
             )}
 

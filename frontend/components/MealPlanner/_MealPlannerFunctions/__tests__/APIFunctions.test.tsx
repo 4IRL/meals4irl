@@ -218,8 +218,8 @@ describe('handleMealSelect', () => {
 
         await handleMealSelect(
             {
-                selectedCell: { date: WEEK_START, mealOfDay: 'dinner' },
-                users: [],
+                selectedCell: { date: WEEK_START, mealOfDay: 'dinner', user_id: 2 },
+                users: [{ id: 2, name: 'Sam' }],
                 reloadMealPlans,
                 isWeekCurrent: () => true,
                 isCellCurrent: () => true,
@@ -231,7 +231,6 @@ describe('handleMealSelect', () => {
                 panelSetters,
             },
             1,
-            2,
         );
 
         expect(mealPlanAPI.createMealPlan).toHaveBeenCalledTimes(1);
@@ -292,9 +291,8 @@ describe('handleMealSelect leftover offer', () => {
 
     function selectMeal(selectedCell: { date: Date; mealOfDay: string } = tuesdayDinner, user_id?: number) {
         return handleMealSelect(
-            { selectedCell, shownRows: [], users, recipes: [], reloadMealPlans, isWeekCurrent: () => weekCurrent, isCellCurrent: () => cellCurrent, setSlotError, setLeftoverError, setLeftoverOffer, panelSetters },
+            { selectedCell: { ...selectedCell, user_id }, shownRows: [], users, recipes: [], reloadMealPlans, isWeekCurrent: () => weekCurrent, isCellCurrent: () => cellCurrent, setSlotError, setLeftoverError, setLeftoverOffer, panelSetters },
             4,
-            user_id,
         );
     }
 
@@ -582,8 +580,8 @@ describe('handleMealSelect failure logging', () => {
 
         await handleMealSelect(
             {
-                selectedCell: { date: WEEK_START, mealOfDay: 'dinner' },
-                users: [],
+                selectedCell: { date: WEEK_START, mealOfDay: 'dinner', user_id: 2 },
+                users: [{ id: 2, name: 'Sam' }],
                 reloadMealPlans,
                 isWeekCurrent: () => true,
                 isCellCurrent: () => true,
@@ -599,7 +597,6 @@ describe('handleMealSelect failure logging', () => {
                 },
             },
             1,
-            2,
         );
 
         expect(console.error).toHaveBeenCalledWith('Error handling meal plan item:', failure);

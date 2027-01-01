@@ -2,7 +2,7 @@ import { Recipe } from '@/types/MealPlanTypes';
 import MealOptionListItem from './MealOptionListItem';
 
 interface MealOptionsListProps {
-    selectMeal: (recipe_id: number, user_id?: number) => void;
+    selectMeal: (recipe_id: number) => void;
     saving: boolean;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipes: Recipe[];

@@ -1,5 +1,5 @@
 import { Dispatch, SetStateAction } from "react";
-import { MealPlan, MealPlanCellSelection, Recipe } from "@/types/MealPlanTypes";
+import { MealPlanCellSelection, Recipe } from "@/types/MealPlanTypes";
 import { recipesAPI } from "@/api/recipesAPI";
 
 export type PanelSetters = {
@@ -21,7 +21,7 @@ export const handleChangeMeal = ({ setShowMealSelectionPanel, setShowRecipePanel
 
 type CellClickSetters = {
     cellClickBool: boolean;
-    setSelectedCell: Dispatch<SetStateAction<MealPlan | MealPlanCellSelection | null>>;
+    setSelectedCell: Dispatch<SetStateAction<MealPlanCellSelection | null>>;
     setCellClickBool: Dispatch<SetStateAction<boolean>>;
     setSelectedRecipe: Dispatch<SetStateAction<Recipe | null>>;
     setShowRecipePanel: Dispatch<SetStateAction<boolean>>;
@@ -33,11 +33,12 @@ export const handleCellClick = (
     cellDate: Date,
     mealOfDay: string,
     recipe?: Recipe,
-    recipeKindColor?: string
+    recipeKindColor?: string,
+    user_id?: number
 ): void => {
     if (!cellClickBool) return;
 
-    setSelectedCell({ date: cellDate, mealOfDay });
+    setSelectedCell({ date: cellDate, mealOfDay, user_id });
     setCellClickBool(false);
 
     if (recipe && recipeKindColor) {

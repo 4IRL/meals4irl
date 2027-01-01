@@ -30,7 +30,7 @@ export const MealPlannerStates = () => {
      const [showMealSelectionPanel, setShowMealSelectionPanel] = useState<boolean>(false);
 
     // Read or Update meals
-     const [selectedCell, setSelectedCell] = useState<MealPlan | MealPlanCellSelection | null>(null);
+     const [selectedCell, setSelectedCell] = useState<MealPlanCellSelection | null>(null);
 
     // Recipe Panel
      const [showRecipePanel, setShowRecipePanel] = useState<boolean>(false);

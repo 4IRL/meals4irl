@@ -39,7 +39,7 @@ const serve = (rows: MealPlan[]) => {
 const held = () => slotRows(server.fake.rows, slot);
 // 'user:recipe', with '+LO' for a leftover.
 const meals = () => held().map(row => `${row.user_id}:${row.recipe_id}${row.leftover ? '+LO' : ''}`).sort();
-const pick = (shownRows: MealPlan[], user_id?: number) => replaceSlot({ slot, shownRows, users, recipes, recipe_id: 3, user_id });
+const pick = (shownRows: MealPlan[], user_id?: number) => replaceSlot({ slot: { ...slot, user_id }, shownRows, users, recipes, recipe_id: 3 });
 const clear = (shownRows: MealPlan[]) => clearSlot({ slot, shownRows, users, recipes });
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -95,8 +95,46 @@ describe('replaceSlot', () => {
 
     it("replaces only that user's row on a single-user pick", async () => {
         serve(SOUP_FOR_BOTH);
-        expect(await pick(SOUP_FOR_BOTH, 2)).toEqual({ saved: true, notice: null });
+        expect(await pick([SOUP_FOR_BOTH[1]], 2)).toEqual({ saved: true, notice: null });
         expect(meals()).toEqual(['1:1', '2:3']);
+        expect(server.fake.writes).toEqual([{ method: 'PUT', id: 11, recipe_id: 3 }]);
+    });
+
+    it("adds only that user's row when they had none", async () => {
+        serve([SOUP_FOR_BOTH[0]]);
+        expect(await pick([], 2)).toEqual({ saved: true, notice: null });
+        expect(meals()).toEqual(['1:1', '2:3']);
+    });
+
+    it("is not stopped by a change to another person's meal, and keeps that change", async () => {
+        serve([mealRow(10, DAY, 'Dinner', 1, 2), SOUP_FOR_BOTH[1]]);
+        expect(await pick([SOUP_FOR_BOTH[1]], 2)).toEqual({ saved: true, notice: null });
+        expect(meals()).toEqual(['1:2', '2:3']);
+    });
+
+    it("stops when that person's own meal changed, and names the person", async () => {
+        serve([SOUP_FOR_BOTH[0], mealRow(11, DAY, 'Dinner', 2, 2)]);
+        expect(await pick([SOUP_FOR_BOTH[1]], 2)).toEqual({
+            saved: false,
+            error: 'Mon 1/5 Dinner for Alex was changed on another device, so it was left as it is. It is now Tacos.',
+        });
+    });
+
+    it('gives everyone one of the separate meals, a leftover staying a leftover', async () => {
+        const separate = [mealRow(10, DAY, 'Dinner', 1, 1, true), mealRow(11, DAY, 'Dinner', 2, 2)];
+        serve(separate);
+        const result = await replaceSlot({ slot, shownRows: separate, users, recipes, recipe_id: 1, leftover: true });
+        expect(result).toEqual({ saved: true, notice: null });
+        expect(meals()).toEqual(['1:1+LO', '2:1+LO']);
+    });
+
+    it('puts separate meals back when sharing a leftover fails for one person', async () => {
+        const separate = [mealRow(10, DAY, 'Dinner', 1, 2), mealRow(11, DAY, 'Dinner', 2, 1)];
+        serve(separate);
+        server.fake.onWrite = write => (write.id === 11 ? 'refuse' : 'ok');
+        const result = await replaceSlot({ slot, shownRows: separate, users, recipes, recipe_id: 1, leftover: true });
+        expect(result.saved).toBe(false);
+        expect(held()).toEqual(separate);
     });
 
     it('puts the old meal back when one user cannot be saved', async () => {
@@ -365,5 +403,27 @@ describe('restoreSlot', () => {
         server.fake.onRead = () => {};
         expect(await undo(SOUP_FOR_BOTH)).toEqual(DONE);
         expect(meals()).toEqual(['1:1', '2:1']);
+    });
+});
+
+describe("one person's part of a split slot", () => {
+    const alexSlot = { ...slot, user_id: 2 };
+    const separate = [mealRow(10, DAY, 'Dinner', 1, 1), mealRow(11, DAY, 'Dinner', 2, 2)];
+
+    it("clears and restores only that person's meal, beside the other one", async () => {
+        serve(separate);
+        const cleared = await clearSlot({ slot: alexSlot, shownRows: [separate[1]], users, recipes });
+        expect(cleared).toEqual({ deleted: [separate[1]], error: null, left: [] });
+        expect(meals()).toEqual(['1:1']);
+
+        expect(await restoreSlot({ slot: alexSlot, deleted: cleared.deleted, users, recipes })).toEqual({ error: null, canRetry: false });
+        expect(meals()).toEqual(['1:1', '2:2']);
+    });
+
+    it('says whose meal could not be cleared', async () => {
+        serve(separate);
+        server.fake.onWrite = () => 'refuse';
+        const { error } = await clearSlot({ slot: alexSlot, shownRows: [separate[1]], users, recipes });
+        expect(error).toBe("Couldn't clear Mon 1/5 Dinner for Alex. It is still Tacos.");
     });
 });

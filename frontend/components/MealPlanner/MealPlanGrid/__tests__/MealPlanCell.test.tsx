@@ -2,11 +2,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 import MealPlanCell from '@/components/MealPlanner/MealPlanGrid/MealPlanCell';
-import { Recipe } from '@/types/MealPlanTypes';
+import { Recipe, User } from '@/types/MealPlanTypes';
 
 const RECIPE: Recipe = { id: 3, title: 'Baked Cod', recipe_kind_id: 1, abbreviation: 'BC' } as Recipe;
 
-function renderCell(recipe: Recipe | null, leftover?: boolean) {
+function renderCell(recipe: Recipe | null, leftover?: boolean, person?: User) {
     return render(
         <MealPlanCell
             handleCellClick={vi.fn()}
@@ -16,6 +16,7 @@ function renderCell(recipe: Recipe | null, leftover?: boolean) {
             recipe={recipe}
             recipeKindColor="#3366ff"
             leftover={leftover}
+            person={person}
         />,
     );
 }
@@ -48,6 +49,17 @@ describe('MealPlanCell label', () => {
         renderCell({ ...RECIPE, abbreviation }, true);
 
         expect(screen.getByText('Baked Cod LO')).toBeInTheDocument();
+    });
+
+    it("offers the abbreviation beside the title in one person's box only", () => {
+        const { unmount } = renderCell(RECIPE);
+        expect(screen.queryByText('BC')).not.toBeInTheDocument();
+        unmount();
+
+        renderCell(RECIPE, false, { id: 7, name: 'Sam' });
+        expect(screen.getByText('Sam')).toBeInTheDocument();
+        expect(screen.getByText('BC')).toBeInTheDocument();
+        expect(screen.getByTitle('Sam: Baked Cod')).toBeInTheDocument();
     });
 
     it('shows Add Meal when the slot has no recipe', () => {
