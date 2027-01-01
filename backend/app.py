@@ -9,6 +9,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -335,6 +336,16 @@ def _json_safe(value: object) -> object:
     if isinstance(value, (list, tuple)):
         return [_json_safe(item) for item in value]
     return value
+
+
+@app.exception_handler(OperationalError)
+async def busy_database_handler(request: Request, exc: OperationalError) -> JSONResponse:
+    # Another request held SQLite's lock past the wait (5 s). Nothing was saved, so trying again is safe.
+    if "database is locked" not in str(exc.orig):
+        raise exc
+    return JSONResponse(
+        status_code=503, content={"detail": "The app is busy saving another change. Please try again."}
+    )
 
 
 @app.exception_handler(RequestValidationError)

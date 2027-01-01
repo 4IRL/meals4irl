@@ -1,3 +1,4 @@
+from datetime import date
 from typing import TYPE_CHECKING, Optional, Self, get_args
 
 from pydantic import ValidationInfo, field_validator, model_validator
@@ -128,13 +129,27 @@ class GroceryUnresolved(SQLModel):
     reason: str
 
 
+class GroceryLowered(SQLModel):
+    """A line generation lowered, as it now is, with the quantity it had (F55)."""
+    line: GroceryListItemPublic
+    previousQty: float
+
+
 class GroceryGenerateResult(SQLModel):
     """Response schema for `POST /grocery_items/generate` (plain, non-table).
 
-    `reset` holds the ids of checked lines that were unchecked and reset, and
-    each of them also appears in `lines`.
+    `lines` holds the lines added or raised. `reset` holds the ids of checked
+    lines that were unchecked and reset, and each of them also appears in `lines`.
+    `removed` holds deleted lines as they were, so a client can still name them.
+    `notNeeded` holds the user's own lines whose ingredient no planned meal uses.
+    The run counted the meals of `coversFrom` to `coversTo`, both included.
     """
     lines: list[GroceryListItemPublic]
+    lowered: list[GroceryLowered]
+    removed: list[GroceryListItemPublic]
+    notNeeded: list[GroceryListItemPublic]
+    coversFrom: date
+    coversTo: date
     manualConflicts: list[GroceryManualConflict]
     unresolved: list[GroceryUnresolved]
     sufficient: bool

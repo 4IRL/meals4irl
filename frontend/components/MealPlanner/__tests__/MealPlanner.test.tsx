@@ -48,7 +48,8 @@ const updateRecipe = vi.mocked(recipesAPI.updateRecipe);
 const generateGroceryList = vi.mocked(groceryAPI.generateGroceryList);
 
 const EMPTY_GENERATE_RESULT: GroceryGenerateResult = {
-    lines: [], manualConflicts: [], unresolved: [], sufficient: true, reset: [],
+    lines: [], lowered: [], removed: [], notNeeded: [], coversFrom: '2026-12-06', coversTo: '2026-12-12',
+    manualConflicts: [], unresolved: [], sufficient: true, reset: [],
 };
 
 const USERS: User[] = [{ id: 1, name: 'Sam' }];

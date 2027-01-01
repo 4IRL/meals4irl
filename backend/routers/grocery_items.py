@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, update
+from sqlalchemy import and_, delete, func, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
@@ -15,6 +15,7 @@ from models.grocery_list_item import (
     GroceryListItemCreate,
     GroceryListItemPublic,
     GroceryListItemUpdate,
+    GroceryLowered,
 )
 from models.ingredient import Ingredient
 from models.meal_plan import MealPlan
@@ -23,9 +24,11 @@ from models.pantry_restock import PantryRestock
 from models.product import Product
 from models.recipe_ingredient import RecipeIngredientLink
 from routers._utils import apply_update, is_fk_violation
+from services import line_ids  # noqa: F401 — registers the id numbering of new lines
 from services.grocery_generation import (
     GenerationPlan,
     IngredientInfo,
+    LineWrite,
     ListLine,
     MealSlot,
     NeedLine,
@@ -43,17 +46,29 @@ RESTOCK_FIELDS = frozenset({"restock_product_id", "restockQty"})
 
 
 def _today() -> date:
-    # The check-off restock's "today"; monkeypatched in tests.
+    # "Today" for the check-off restock and for generation; monkeypatched in tests.
     return date.today()
+
+
+def _lock_for_write(session: Session) -> None:
+    """Take SQLite's write lock before anything is read (F55).
+
+    Every write here starts with it, so two devices run one after the other and
+    each acts on what the other stored: generation never lowers or deletes a line
+    that was just edited or checked off. An UPDATE takes the lock also when it
+    matches no row, and id 0 never exists.
+    """
+    session.connection().execute(
+        update(GroceryListItem).where(GroceryListItem.id == 0).values(qty=GroceryListItem.qty)
+    )
 
 
 def _integrity_detail(exc: IntegrityError) -> str:
     if is_fk_violation(exc):
         return "Referenced product or ingredient does not exist."
-    # Reachable: two concurrent POSTs for the same product/ingredient can both
-    # miss the existing-line lookup, and the second then trips UNIQUE. The
-    # detail tells the client to retry, which upserts onto the line the first
-    # one created.
+    # The write lock keeps two POSTs for the same product/ingredient from both
+    # missing the existing-line lookup. Should one still trip UNIQUE, the detail
+    # tells the client to retry, which upserts onto the line that is there.
     if "UNIQUE" in str(exc.orig).upper():
         return "A grocery line for this product or ingredient already exists; retry to update it."
     return "Database integrity constraint violated."
@@ -74,12 +89,17 @@ def read_grocery_items(*, session: Session = Depends(get_session), include_check
 
 @dataclass
 class _GenerationInputs:
-    """The week's rows as service inputs, plus the loaded list lines by id (DD-9).
+    """The planned meals' rows as service inputs, plus the loaded list lines by id (DD-9).
+
+    `meals` is the generated week, `earlier_meals` the meals still ahead before it
+    and `kept_meals` every other meal from this week on (F55).
 
     A plain dataclass, not a BaseModel: `lines_by_id` holds live ORM rows.
     """
 
     meals: list[MealSlot]
+    earlier_meals: list[MealSlot]
+    kept_meals: list[MealSlot]
     links: list[NeedLine]
     ingredients: dict[int, IngredientInfo]
     products: list[ProductInfo]
@@ -88,18 +108,31 @@ class _GenerationInputs:
     lines_by_id: dict[int, GroceryListItem]
 
 
-def _load_generation_inputs(session: Session, start_date: date) -> _GenerationInputs:
-    """Load the visible week in a fixed number of queries (no per-row queries)."""
+def _load_generation_inputs(session: Session, start_date: date, today: date) -> _GenerationInputs:
+    """Load the generated week and all from this week on, in a fixed number of queries."""
     # Accepted (dd-261127-012): a start_date within 7 days of date.max overflows
     # here (OverflowError, a 500), the same idiom and limit as read_meal_plans.
     end_date = start_date + timedelta(days=7)
+    # This week starts on the same weekday as the generated one.
+    this_week = today - timedelta(days=(today.weekday() - start_date.weekday()) % 7)
     meal_rows = session.exec(
-        select(MealPlan).where(MealPlan.date >= start_date).where(MealPlan.date < end_date)
+        select(MealPlan).where(
+            or_(MealPlan.date >= this_week, and_(MealPlan.date >= start_date, MealPlan.date < end_date))
+        )
     ).all()
-    meals = [
-        MealSlot(date=meal.date, mealOfDay=meal.mealOfDay, recipe_id=meal.recipe_id, leftover=meal.leftover)
-        for meal in meal_rows
-    ]
+    meals: list[MealSlot] = []
+    earlier_meals: list[MealSlot] = []
+    kept_meals: list[MealSlot] = []
+    for meal in meal_rows:
+        if start_date <= meal.date < end_date:
+            group = meals
+        elif today <= meal.date < start_date:
+            group = earlier_meals
+        else:
+            group = kept_meals
+        group.append(
+            MealSlot(date=meal.date, mealOfDay=meal.mealOfDay, recipe_id=meal.recipe_id, leftover=meal.leftover)
+        )
 
     recipe_ids = {meal.recipe_id for meal in meal_rows}
     link_rows = session.exec(
@@ -116,7 +149,17 @@ def _load_generation_inputs(session: Session, start_date: date) -> _GenerationIn
         for link in link_rows
     ]
 
-    ingredient_ids = {link.ingredient_id for link in link_rows}
+    # The lines' ingredients too: a line nothing needs any more must be judged.
+    line_rows = session.exec(select(GroceryListItem)).all()
+    line_product_ids = {line.product_id for line in line_rows if line.product_id is not None}
+    line_product_ingredients = session.exec(
+        select(Product.ingredient_id).where(Product.id.in_(line_product_ids)).where(Product.ingredient_id.is_not(None))
+    ).all()
+    ingredient_ids = {
+        *(link.ingredient_id for link in link_rows),
+        *(line.ingredient_id for line in line_rows if line.ingredient_id is not None),
+        *line_product_ingredients,
+    }
     ingredient_rows = session.exec(select(Ingredient).where(Ingredient.id.in_(ingredient_ids))).all()
     ingredients = {
         ingredient.id: IngredientInfo(
@@ -155,7 +198,6 @@ def _load_generation_inputs(session: Session, start_date: date) -> _GenerationIn
     ).all()
     stock = [StockRow(product_id=item.product_id, qty=item.qty) for item in stock_rows]
 
-    line_rows = session.exec(select(GroceryListItem)).all()
     lines = [
         ListLine(
             id=line.id,
@@ -169,13 +211,31 @@ def _load_generation_inputs(session: Session, start_date: date) -> _GenerationIn
         for line in line_rows
     ]
     lines_by_id = {line.id: line for line in line_rows}
-    return _GenerationInputs(meals, links, ingredients, products, stock, lines, lines_by_id)
+    return _GenerationInputs(
+        meals, earlier_meals, kept_meals, links, ingredients, products, stock, lines, lines_by_id
+    )
 
 
-def _apply_plan(session: Session, plan: GenerationPlan, lines_by_id: dict[int, GroceryListItem]) -> list[int]:
-    """Apply the plan's writes, flush once and return the written ids in plan order (DD-8)."""
+def _public_lines(session: Session, line_ids: list[int]) -> list[GroceryListItemPublic]:
+    """The lines in the order of `line_ids`, each embedded row loaded in one extra SELECT."""
+    if not line_ids:
+        return []
+    rows = session.exec(
+        select(GroceryListItem)
+        .options(selectinload(GroceryListItem.product), selectinload(GroceryListItem.ingredient))
+        .where(GroceryListItem.id.in_(line_ids))
+        .execution_options(populate_existing=True)
+    ).all()
+    by_id = {line.id: line for line in rows}
+    return [GroceryListItemPublic.model_validate(by_id[line_id]) for line_id in line_ids]
+
+
+def _apply_raises(session: Session, plan: GenerationPlan, lines_by_id: dict[int, GroceryListItem]) -> list[int]:
+    """Add, raise and reset lines, flush once and return their ids in plan order (DD-8)."""
     written: list[GroceryListItem] = []
     for write in plan.writes:
+        if write.kind in ("lower", "delete"):
+            continue
         if write.kind == "create":
             line = GroceryListItem(
                 product_id=write.product_id,
@@ -201,47 +261,82 @@ def _apply_plan(session: Session, plan: GenerationPlan, lines_by_id: dict[int, G
     return [line.id for line in written]
 
 
+def _shrink_line(session: Session, write: LineWrite) -> None:
+    """Lower or delete one line, only while it is unchecked and still generation's own (F55).
+
+    The write lock already keeps other devices out; the condition repeats the rule
+    where the data is, and a miss undoes the whole run.
+    """
+    statement = (
+        delete(GroceryListItem) if write.kind == "delete" else update(GroceryListItem).values(qty=write.qty)
+    )
+    changed = session.execute(
+        statement.where(GroceryListItem.id == write.line_id)
+        .where(GroceryListItem.checked == False)  # noqa: E712 — SQLAlchemy expression
+        .where(GroceryListItem.source == grocerySourceEnum.GENERATED)
+        .execution_options(synchronize_session=False)
+    )
+    if changed.rowcount != 1:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="The grocery list changed meanwhile; generate it again.")
+
+
 @router.post("/grocery_items/generate", response_model=GroceryGenerateResult)
-def generate_grocery_items(*, session: Session = Depends(get_session), start_date: date = Query()):
+def generate_grocery_items(
+    *, session: Session = Depends(get_session), start_date: date = Query(), take_off: bool = Query(default=False)
+):
+    # `take_off` says the caller shows what was lowered and taken off. A page loaded before F55
+    # does not send it and cannot show that, so for it the list only grows.
     # A fixed collection-level path: no trailing slash, and the literal must
     # match exactly so the `/api` proxy never sees a 307 redirect.
-    inputs = _load_generation_inputs(session, start_date)
+    _lock_for_write(session)
+    today = _today()
+    inputs = _load_generation_inputs(session, start_date, today)
     plan = plan_generation(
-        inputs.meals, inputs.links, inputs.ingredients, inputs.products, inputs.stock, inputs.lines
+        inputs.meals,
+        inputs.links,
+        inputs.ingredients,
+        inputs.products,
+        inputs.stock,
+        inputs.lines,
+        earlier_meals=inputs.earlier_meals,
+        kept_meals=inputs.kept_meals,
+        take_off=take_off,
     )
-    # Accepted lost-update race (DD-15): a user edit that lands between the load
-    # above and the commit below can be overwritten; the user can re-edit it.
-    # Likewise a line deleted by another request between the load and the flush
-    # raises StaleDataError, or between the commit and the re-select a KeyError;
-    # both are a 500 and the user retries (accepted 2026-11-27, dd-261127-013).
+    lowered_from = {write.line_id: inputs.lines_by_id[write.line_id].qty for write in plan.writes if write.kind == "lower"}
+    # Read before the delete, which leaves nothing to name.
+    removed = _public_lines(session, [write.line_id for write in plan.writes if write.kind == "delete"])
     try:
-        written_ids = _apply_plan(session, plan, inputs.lines_by_id)
+        written_ids = _apply_raises(session, plan, inputs.lines_by_id)
+        for write in plan.writes:
+            if write.kind in ("lower", "delete"):
+                _shrink_line(session, write)
+        # Read before the commit, while no other device can change them.
+        result = GroceryGenerateResult(
+            lines=_public_lines(session, written_ids),
+            lowered=[
+                GroceryLowered(line=line, previousQty=lowered_from[line.id])
+                for line in _public_lines(session, list(lowered_from))
+            ],
+            removed=removed,
+            notNeeded=_public_lines(session, plan.not_needed),
+            coversFrom=min((meal.date for meal in inputs.earlier_meals if not meal.leftover), default=start_date),
+            coversTo=start_date + timedelta(days=6),
+            manualConflicts=plan.manual_conflicts,
+            unresolved=plan.unresolved,
+            sufficient=plan.sufficient,
+            reset=[write.line_id for write in plan.writes if write.kind == "reset"],
+        )
         session.commit()
     except IntegrityError as exc:
-        # The flush can trip UNIQUE when a concurrent request created the same line.
         session.rollback()
         raise HTTPException(status_code=409, detail=_integrity_detail(exc)) from exc
-
-    lines: list[GroceryListItemPublic] = []
-    if written_ids:
-        reloaded = session.exec(
-            select(GroceryListItem)
-            .options(selectinload(GroceryListItem.product), selectinload(GroceryListItem.ingredient))
-            .where(GroceryListItem.id.in_(written_ids))
-        ).all()
-        by_id = {line.id: line for line in reloaded}
-        lines = [GroceryListItemPublic.model_validate(by_id[line_id]) for line_id in written_ids]
-    return GroceryGenerateResult(
-        lines=lines,
-        manualConflicts=plan.manual_conflicts,
-        unresolved=plan.unresolved,
-        sufficient=plan.sufficient,
-        reset=[write.line_id for write in plan.writes if write.kind == "reset"],
-    )
+    return result
 
 
 @router.post("/grocery_item", response_model=GroceryListItemPublic)
 def create_grocery_item(*, session: Session = Depends(get_session), grocery_item: GroceryListItemCreate):
+    _lock_for_write(session)
     if grocery_item.product_id is not None:
         lookup = select(GroceryListItem).where(GroceryListItem.product_id == grocery_item.product_id)
     else:
@@ -341,6 +436,7 @@ def update_grocery_item(
     grocery_item_id: int,
     grocery_item_data: GroceryListItemUpdate,
 ):
+    _lock_for_write(session)
     db_item = session.get(GroceryListItem, grocery_item_id)
     if not db_item:
         raise HTTPException(status_code=404, detail="Grocery item not found.")
@@ -398,6 +494,7 @@ def update_grocery_item(
 
 @router.delete("/grocery_item/{grocery_item_id}", response_model=GroceryListItemPublic)
 def delete_grocery_item(*, session: Session = Depends(get_session), grocery_item_id: int):
+    _lock_for_write(session)
     db_item = session.get(GroceryListItem, grocery_item_id)
     if not db_item:
         raise HTTPException(status_code=404, detail="Grocery item not found.")

@@ -20,6 +20,19 @@ from models.user import User
 WEEK = date(2026, 11, 22)
 STOCKED = date(2026, 11, 1)
 
+_NOTHING_TO_DO = {
+    "lines": [],
+    "lowered": [],
+    "removed": [],
+    "notNeeded": [],
+    "coversFrom": "2026-11-22",
+    "coversTo": "2026-11-28",
+    "manualConflicts": [],
+    "unresolved": [],
+    "sufficient": True,
+    "reset": [],
+}
+
 
 def _seed_kind(session: Session) -> int:
     kind = RecipeKind(name="Dinner", color="#000000")
@@ -227,7 +240,7 @@ def test_to_taste_link_is_skipped(client, session: Session):
     salt = _seed_ingredient(session, "salt")
     _seed_week(session, [(salt, None, None)])
     body = _generate(client)
-    assert body == {"lines": [], "manualConflicts": [], "unresolved": [], "sufficient": True, "reset": []}
+    assert body == _NOTHING_TO_DO
 
 
 def test_zero_product_ingredient_writes_ingredient_line(client, session: Session):
@@ -345,7 +358,7 @@ def test_manual_line_above_need_is_not_lowered(client, session: Session):
     _seed_line(session, product_id=product_id, qty=5, source=grocerySourceEnum.MANUAL)
     before = _list(client)
     body = _generate(client)
-    assert body == {"lines": [], "manualConflicts": [], "unresolved": [], "sufficient": True, "reset": []}
+    assert body == _NOTHING_TO_DO
     assert _list(client) == before
 
 
@@ -398,7 +411,7 @@ def test_meals_outside_the_week_are_ignored(client, session: Session):
     _seed_meal(session, WEEK - timedelta(days=1), "Dinner", recipe_id, user_id)
     _seed_meal(session, WEEK + timedelta(days=7), "Dinner", recipe_id, user_id)
     body = _generate(client)
-    assert body == {"lines": [], "manualConflicts": [], "unresolved": [], "sufficient": True, "reset": []}
+    assert body == _NOTHING_TO_DO
 
 
 def test_unconvertible_need_is_reported(client, session: Session):
@@ -452,7 +465,7 @@ def test_archived_pantry_row_is_not_stock_but_sets_default(client, session: Sess
 
 def test_empty_week(client):
     body = _generate(client)
-    assert body == {"lines": [], "manualConflicts": [], "unresolved": [], "sufficient": True, "reset": []}
+    assert body == _NOTHING_TO_DO
 
 
 @pytest.mark.parametrize("params", [{}, {"start_date": "not-a-date"}, {"start_date": "2026-13-40"}])

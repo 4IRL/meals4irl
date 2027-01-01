@@ -11,6 +11,7 @@ import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { ingredientLineUnitOptions } from '@/assets/constants';
 import { groceryLineName } from '@/lib/groceries';
 import { productLabel } from '@/lib/products';
+import { addDays, startOfWeek, toDateKey } from '@/lib/weeks';
 import {
     GroceryGenerateResult,
     GroceryListItem,
@@ -106,6 +107,11 @@ const eggLine = ingredientLine(6, egg, 3, 'ea');
 
 // Deliberately out of order: the tab must sort them.
 const fixtureList: GroceryListItem[] = [breadLine, flourLine, eggsLine, milkLine, eggLine, candleLine];
+
+const emptyGenerateResult: GroceryGenerateResult = {
+    lines: [], lowered: [], removed: [], notNeeded: [], coversFrom: '2026-12-06', coversTo: '2026-12-12',
+    manualConflicts: [], unresolved: [], sufficient: false, reset: []
+};
 
 // Every test renders through this helper, so the required props never break a
 // test that doesn't care about them (DD-16).
@@ -835,7 +841,7 @@ describe('Groceries tab: delete with Undo', () => {
         await click(`Delete ${milkName}`);
         rerender(
             <Groceries
-                generateResult={{ lines: [milkLine], manualConflicts: [], unresolved: [], sufficient: false, reset: [] }}
+                generateResult={{ ...emptyGenerateResult, lines: [milkLine] }}
                 onDismissGenerateResult={vi.fn()}
             />
         );
@@ -1742,18 +1748,20 @@ describe('Groceries tab: manual add', () => {
     });
 });
 
+const COVERED = { coversFrom: `${new Date().getFullYear()}-01-10`, coversTo: `${new Date().getFullYear()}-01-16` };
+const COVERED_TEXT = 'Jan 10–16';
+
 describe('Groceries tab: generate notices', () => {
     const REGION = { name: 'Grocery list generated' };
     const notices = () => screen.findByRole('region', REGION);
 
-    const emptyResult: GroceryGenerateResult = {
-        lines: [], manualConflicts: [], unresolved: [], sufficient: false, reset: []
-    };
+    const emptyResult: GroceryGenerateResult = { ...emptyGenerateResult, ...COVERED };
 
     // Milk (line 1) is listed as a manual line the plan needs more of; egg has
     // no conversion; Eggs (line 3) was checked off and generate put it back.
     const manualMilkLine: GroceryListItem = { ...milkLine, source: 'manual' };
     const fullResult: GroceryGenerateResult = {
+        ...emptyResult,
         lines: [eggsLine],
         manualConflicts: [{
             grocery_item_id: 1, product_id: 11, ingredient_id: null, qty: 2, neededQty: 3, unit: null
@@ -1786,7 +1794,7 @@ describe('Groceries tab: generate notices', () => {
         expect(within(region).getByText('egg: no density for cup')).toBeInTheDocument();
         expect(within(region).getByText(`Back on the list: ${eggsName}`)).toBeInTheDocument();
         expect(within(region).getByText('Grocery list updated: 1 line added or updated.')).toBeInTheDocument();
-        expect(within(region).queryByText('Nothing to buy for this week.')).not.toBeInTheDocument();
+        expect(within(region).queryByText(/^Nothing/)).not.toBeInTheDocument();
     });
 
     it('shows an ingredient conflict with its unit', async () => {
@@ -1802,10 +1810,93 @@ describe('Groceries tab: generate notices', () => {
         expect(within(await notices()).getByText('flour: you set 2 cup, the plan needs 3.5 cup')).toBeInTheDocument();
     });
 
-    it('says "Nothing to buy for this week." when the pantry covers the week', async () => {
+    it('says there is nothing to buy, and for which days, only over an empty list', async () => {
+        mockedGrocery.getGroceryItems.mockResolvedValue([]);
         renderGroceries({ generateResult: { ...emptyResult, sufficient: true } });
 
-        expect(within(await notices()).getByText('Nothing to buy for this week.')).toBeInTheDocument();
+        expect(within(await notices()).getByText(`Nothing to buy for the meals of ${COVERED_TEXT}.`)).toBeInTheDocument();
+    });
+
+    it('says there is nothing more to add above lines still to buy', async () => {
+        renderGroceries({ generateResult: { ...emptyResult, sufficient: true } });
+
+        const region = await notices();
+        expect(within(region).getByText(`Nothing more to add for the meals of ${COVERED_TEXT}.`)).toBeInTheDocument();
+        expect(within(region).queryByText(/Nothing to buy/)).not.toBeInTheDocument();
+    });
+
+    it('names lines taken off, lowered, and kept though nothing needs them', async () => {
+        const user = userEvent.setup();
+        renderGroceries({
+            generateResult: {
+                ...emptyResult,
+                removed: [eggsLine, breadLine],
+                lowered: [{ line: ingredientLine(5, flour, 200, 'g'), previousQty: 400 }],
+                notNeeded: [manualMilkLine]
+            }
+        });
+
+        const region = await notices();
+        expect(within(region).getByText(`For the meals of ${COVERED_TEXT}:`)).toBeInTheDocument();
+        expect(within(region).getByText(`Taken off, no longer needed: ${eggsName} (1x), ${groceryLineName(breadLine)} (1x)`))
+            .toBeInTheDocument();
+        expect(within(region).getByText('Lowered: flour from 400 g to 200 g')).toBeInTheDocument();
+        expect(within(region).getByText(/^No planned meal needs these/)).toHaveTextContent(`so they stay: ${milkName} (2x)`);
+
+        await user.click(button(`Delete ${milkName}`));
+        expect(within(region).queryByText(/^No planned meal needs these/)).not.toBeInTheDocument();
+    });
+
+    it('folds a list of more than eight items and shows its count', async () => {
+        const removed = Array.from({ length: 9 }, (_, index) => productLine(50 + index, { ...eggs, name: `Tin ${index}` }, 2));
+        renderGroceries({ generateResult: { ...emptyResult, removed } });
+
+        const summary = within(await notices()).getByText('Taken off, no longer needed: 9 items');
+        expect(summary.closest('details')).not.toHaveAttribute('open');
+        expect(within(summary.closest('details')!).getAllByRole('listitem', { hidden: true })).toHaveLength(9);
+    });
+
+    it('says in words when meals before the generated week were counted', async () => {
+        const dayKey = (days: number) => toDateKey(addDays(startOfWeek(new Date()), days));
+        const { unmount } = renderGroceries({
+            generateResult: { ...emptyResult, coversFrom: dayKey(6), coversTo: dayKey(13) }
+        });
+        expect(within(await notices()).getByText(/, including what is left of this week:$/)).toBeInTheDocument();
+        unmount();
+
+        renderGroceries({ generateResult: { ...emptyResult, coversFrom: dayKey(8), coversTo: dayKey(20) } });
+        expect(within(await notices()).getByText(/, including meals planned before that week:$/)).toBeInTheDocument();
+    });
+
+    it('takes the focus once per result, and gives it to the heading on Dismiss', async () => {
+        const user = userEvent.setup();
+        const generateResult = { ...emptyResult, sufficient: true };
+        const { unmount } = renderGroceries({ generateResult });
+        const region = await notices();
+        await waitFor(() => expect(region).toHaveFocus());
+        expect(region).toHaveAccessibleDescription(/^Nothing more to add/);
+
+        await user.click(button('Dismiss'));
+        expect(screen.getByRole('heading', { name: 'Grocery List' })).toHaveFocus();
+        unmount();
+
+        renderGroceries({ generateResult });
+        await listRows();
+        expect(await notices()).not.toHaveFocus();
+    });
+
+    it('says so when a line is checked off that is no longer on the list', async () => {
+        const user = userEvent.setup();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        renderGroceries();
+        await rowFor('Milk');
+        mockedGrocery.updateGroceryItem.mockRejectedValueOnce(new APIError('Grocery item not found.', 404));
+        mockedGrocery.getGroceryItems.mockResolvedValue([breadLine]);
+
+        await user.click(button(`Check off ${milkName}`));
+
+        expect(await screen.findByText(`${milkName} is no longer on the list.`)).toBeInTheDocument();
+        expect(screen.queryByText(milkName)).not.toBeInTheDocument();
     });
 
     it('counts the written lines in the plural', async () => {

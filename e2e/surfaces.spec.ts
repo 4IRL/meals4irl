@@ -243,6 +243,11 @@ test('Groceries', async ({ page }, testInfo) => {
 test('Grocery list generated from the planner', async ({ page }, testInfo) => {
   await stubWrite(page, 'POST', '**/api/grocery_items/generate*', () => ({
     lines: [],
+    lowered: [],
+    removed: [],
+    notNeeded: [],
+    coversFrom: '2025-10-08',
+    coversTo: '2025-10-18',
     manualConflicts: [
       { grocery_item_id: 1, product_id: null, ingredient_id: 6, qty: 1, neededQty: 946.36, unit: 'mL' },
     ],

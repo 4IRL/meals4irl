@@ -309,6 +309,11 @@ def test_generate_result_round_trips_every_field_name():
                 "source": "generated",
             }
         ],
+        "lowered": [],
+        "removed": [],
+        "notNeeded": [],
+        "coversFrom": "2026-11-22",
+        "coversTo": "2026-11-28",
         "manualConflicts": [
             {
                 "grocery_item_id": 9,
@@ -335,7 +340,7 @@ def test_generate_result_round_trips_every_field_name():
     result = GroceryGenerateResult.model_validate(payload)
     dumped = result.model_dump(mode="json")
 
-    assert set(dumped) == {"lines", "manualConflicts", "unresolved", "sufficient", "reset"}
+    assert set(dumped) == set(payload)
     assert dumped["manualConflicts"] == payload["manualConflicts"]
     assert dumped["unresolved"] == payload["unresolved"]
     assert dumped["sufficient"] is False

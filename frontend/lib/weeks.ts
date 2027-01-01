@@ -24,14 +24,16 @@ export const fromDateKey = (key: string): Date => {
     return new Date(year, month - 1, day);
 };
 
-// "Dec 13–19", "Nov 29–Dec 5", and ", <year>" appended only when the week's last
-// day falls in a year other than today's ("Dec 27–Jan 2, 2027").
-export const formatWeekRange = (weekStart: Date, today: Date): string => {
-    const end = addDays(weekStart, 6);
-    const startText = dayjs(weekStart).format('MMM D');
+// "Dec 13–19", "Nov 29–Dec 5", and ", <year>" appended only when the last day
+// falls in a year other than today's ("Dec 27–Jan 2, 2027").
+export const formatDateRange = (start: Date, end: Date, today: Date): string => {
+    const startText = dayjs(start).format('MMM D');
     const sameMonth =
-        end.getMonth() === weekStart.getMonth() && end.getFullYear() === weekStart.getFullYear();
+        end.getMonth() === start.getMonth() && end.getFullYear() === start.getFullYear();
     const endText = dayjs(end).format(sameMonth ? 'D' : 'MMM D');
     const yearText = end.getFullYear() !== today.getFullYear() ? `, ${end.getFullYear()}` : '';
     return `${startText}–${endText}${yearText}`;
 };
+
+export const formatWeekRange = (weekStart: Date, today: Date): string =>
+    formatDateRange(weekStart, addDays(weekStart, 6), today);

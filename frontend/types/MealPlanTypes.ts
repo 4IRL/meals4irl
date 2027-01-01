@@ -410,8 +410,18 @@ export interface GroceryUnresolved {
   unit: string | null;
   reason: string;
 }
+// A line generate lowered, as it now is, with the quantity it had.
+export interface GroceryLowered {
+  line: GroceryListItem;
+  previousQty: number;
+}
 export interface GroceryGenerateResult {
-  lines: GroceryListItem[];
+  lines: GroceryListItem[]; // added or raised
+  lowered: GroceryLowered[];
+  removed: GroceryListItem[]; // as they were; no longer on the list
+  notNeeded: GroceryListItem[]; // the user's own lines no planned meal needs
+  coversFrom: string; // the first and last day whose meals were counted, 'YYYY-MM-DD'
+  coversTo: string;
   manualConflicts: GroceryManualConflict[];
   unresolved: GroceryUnresolved[];
   sufficient: boolean;

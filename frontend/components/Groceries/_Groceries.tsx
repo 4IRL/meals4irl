@@ -8,6 +8,7 @@ import { productsAPI } from '@/api/productsAPI';
 import { storesAPI } from '@/api/storesAPI';
 import GroceryAddForm from '@/components/Groceries/GroceryAddForm';
 import GroceryQtyForm from '@/components/Groceries/GroceryQtyForm';
+import NoticeList from '@/components/Groceries/NoticeList';
 import RestockDialog, { CreateAndStockResult } from '@/components/Groceries/RestockDialog';
 import { ProductCreatePayload } from '@/components/Pantry/ScanModal/ProductCreateForm';
 import { formatQty, formatQtyUnit } from '@/lib/format';
@@ -21,6 +22,7 @@ import {
 } from '@/lib/groceries';
 import { ingredientOptionLabel } from '@/lib/ingredients';
 import { productLabel } from '@/lib/products';
+import { addDays, addWeeks, formatDateRange, fromDateKey, startOfWeek } from '@/lib/weeks';
 import {
     GroceryGenerateResult,
     GroceryListItem,
@@ -57,16 +59,24 @@ const errorMessage = (err: unknown, fallback: string): string =>
 
 // A product line counts containers ("2x"); an ingredient line carries its own
 // unit, with the count unit 'ea' displayed as 'x' (F31).
-const lineQtyLabel = (line: GroceryListItem): string =>
+const lineQtyLabel = (line: GroceryListItem, qty = line.qty): string =>
     line.product_id !== null
-        ? `${formatQty(line.qty)}x`
-        : formatQtyUnit(formatQty(line.qty), line.unit ?? 'ea');
+        ? `${formatQty(qty)}x`
+        : formatQtyUnit(formatQty(qty), line.unit ?? 'ea');
+
+// An action on a line another device or a generate took off the list. Its row
+// is gone after the reload, so the status region says it.
+const goneMessage = (err: unknown, line: GroceryListItem): string | null =>
+    err instanceof APIError && err.status === 404 ? `${groceryLineName(line)} is no longer on the list.` : null;
 
 // A conflict's quantity: containers for a product, the line's unit otherwise.
 const conflictQtyLabel = (conflict: GroceryManualConflict, qty: number): string =>
     conflict.product_id !== null
         ? `${formatQty(qty)}x`
         : formatQtyUnit(formatQty(qty), conflict.unit ?? 'ea');
+
+// Generate results whose notice already took the focus, so coming back to the tab does not take it again.
+const focusedResults = new WeakSet<GroceryGenerateResult>();
 
 type GroceriesProps = {
     // The last planner "Generate grocery list" result, shown until dismissed (DD-3).
@@ -122,6 +132,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
 
     // Only the latest in-flight load may write state (as _Pantry's fetchSeqRef).
     const fetchSeqRef = useRef(0);
+    const noticeRef = useRef<HTMLElement>(null);
+    const headingRef = useRef<HTMLHeadingElement>(null);
     const catalogSeqRef = useRef(0);
     const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // A check-off that resolves after unmount must not arm a new Undo timer.
@@ -203,6 +215,14 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         prevGenerateResultRef.current = generateResult;
         if (generateResult !== null) loadList();
     }, [generateResult, loadList]);
+
+    // Generate leaves the planner, and with it the focused button. The notice takes
+    // the focus, which also reads it out, unless the user is already elsewhere.
+    useEffect(() => {
+        if (generateResult === null || noticeRef.current === null || focusedResults.has(generateResult)) return;
+        focusedResults.add(generateResult);
+        if (document.activeElement === document.body) noticeRef.current.focus();
+    }, [generateResult, listSettled, catalogSettled, loaded]);
 
     const clearUndoTimer = useCallback(() => {
         if (undoTimerRef.current !== null) {
@@ -340,7 +360,9 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 }
             } catch (err) {
                 console.error('Check off grocery item error:', err);
-                failure = errorMessage(err, 'Failed to check off the item');
+                const gone = goneMessage(err, line);
+                if (gone !== null) setStatusError(gone);
+                failure = gone ?? errorMessage(err, 'Failed to check off the item');
             }
             // Reloaded on failure too, so the row reflects the server (DD-33);
             // sendDelete reloads by itself.
@@ -494,7 +516,9 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                 await groceryAPI.updateGroceryItem(line.id, { qty });
             } catch (err) {
                 console.error('Update grocery quantity error:', err);
-                failure = errorMessage(err, 'Failed to save the quantity');
+                const gone = goneMessage(err, line);
+                if (gone !== null) setStatusError(gone);
+                failure = gone ?? errorMessage(err, 'Failed to save the quantity');
             }
             await loadList();
             if (failure === null) setQtyEditLineId(null);
@@ -540,6 +564,8 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         loadList();
     };
 
+    const listedLines = lines.filter(line => !hiddenLineIds.includes(line.id));
+
     const renderGenerateNotices = () => {
         if (generateResult === null || !listSettled || !catalogSettled) return null;
         const linesById = new Map(lines.map(line => [line.id, line]));
@@ -565,18 +591,51 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
             return line ? groceryLineName(line) : `Item #${lineId}`;
         });
         const writtenCount = generateResult.lines.length;
+        const [from, to, today] = [fromDateKey(generateResult.coversFrom), fromDateKey(generateResult.coversTo), new Date()];
+        // Meals before the generated week were counted too: said in words, since the user did not ask for them.
+        const earlier = from >= addDays(to, -6) ? ''
+            : from < addWeeks(startOfWeek(today), 1) ? ', including what is left of this week'
+            : ', including meals planned before that week';
+        const meals = `the meals of ${formatDateRange(from, to, today)}${earlier}`;
+        const listedIds = new Set(listedLines.map(line => line.id));
+        // Only those still there: the user may take one off while reading this.
+        const notNeeded = generateResult.notNeeded.filter(line => !loaded || listedIds.has(line.id));
         return (
             <section
+                ref={noticeRef}
+                tabIndex={-1}
                 aria-label="Grocery list generated"
-                className="flex items-start gap-2 p-3 mb-2 rounded-lg bg-gray-800"
+                aria-describedby="grocery-notice-text"
+                className="shrink-0 flex flex-wrap items-start justify-end gap-2 p-3 mb-2 rounded-lg bg-gray-800 outline-none"
             >
-                <div className="flex-grow min-w-0 flex flex-col gap-1 [overflow-wrap:anywhere]">
-                    {generateResult.sufficient && <p>Nothing to buy for this week.</p>}
+                {/* Dismiss wraps below the text when that would get narrow. */}
+                <div id="grocery-notice-text" className="flex-1 basis-48 min-w-0 flex flex-col gap-1 [overflow-wrap:anywhere]">
+                    {generateResult.sufficient ? (
+                        <p>
+                            {loaded && listedLines.length === 0 ? 'Nothing to buy' : 'Nothing more to add'} for {meals}.
+                        </p>
+                    ) : (
+                        <p>For {meals}:</p>
+                    )}
                     {writtenCount > 0 && (
                         <p>
                             Grocery list updated: {writtenCount} {writtenCount === 1 ? 'line' : 'lines'} added or updated.
                         </p>
                     )}
+                    <NoticeList
+                        label="Taken off, no longer needed"
+                        items={generateResult.removed.map(line => `${groceryLineName(line)} (${lineQtyLabel(line)})`)}
+                    />
+                    <NoticeList
+                        label="Lowered"
+                        items={generateResult.lowered.map(({ line, previousQty }) =>
+                            `${groceryLineName(line)} from ${lineQtyLabel(line, previousQty)} to ${lineQtyLabel(line)}`
+                        )}
+                    />
+                    <NoticeList
+                        label="No planned meal needs these, but you added or changed them, so they stay"
+                        items={notNeeded.map(line => `${groceryLineName(line)} (${lineQtyLabel(line)})`)}
+                    />
                     {generateResult.manualConflicts.map(conflict => (
                         <p key={`conflict-${conflict.grocery_item_id}`}>
                             {conflictName(conflict)}: you set {conflictQtyLabel(conflict, conflict.qty)}, the plan
@@ -586,12 +645,16 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                     {generateResult.unresolved.map((entry, index) => (
                         <p key={`unresolved-${index}`}>{ingredientName(entry.ingredient_id)}: {entry.reason}</p>
                     ))}
-                    {resetNames.length > 0 && <p>Back on the list: {resetNames.join(', ')}</p>}
+                    <NoticeList label="Back on the list" items={resetNames} />
                 </div>
                 <button
                     type="button"
                     className={`${TAP_TARGET} shrink-0 flex items-center justify-center gap-1 px-2 rounded-lg hover:bg-gray-700`}
-                    onClick={onDismissGenerateResult}
+                    onClick={() => {
+                        // The button goes away, so the focus moves to the list's heading.
+                        headingRef.current?.focus();
+                        onDismissGenerateResult();
+                    }}
                 >
                     <X size={20} aria-hidden="true" />
                     Dismiss
@@ -621,7 +684,6 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     const storesById = new Map(stores.map(store => [store.id, store]));
     // Guards the render between a reload and the filter reset in loadList.
     const activeFilter = storeFilter !== null && storesById.has(storeFilter) ? storeFilter : null;
-    const listedLines = lines.filter(line => !hiddenLineIds.includes(line.id));
     const sortedLines = sortGroceryLines(listedLines, stores);
     const visibleLines = filterGroceryLines(sortedLines, activeFilter, stores);
     const movesEnabled = catalog !== null && catalogError === null && !rowWritePending;
@@ -669,7 +731,7 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
     return (
         <div className="h-full flex flex-col overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
-                <h2 className="text-xl font-bold">Grocery List</h2>
+                <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold outline-none">Grocery List</h2>
             </div>
 
             {renderGenerateNotices()}
