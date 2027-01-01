@@ -384,3 +384,27 @@ describe('Changing a planned meal', () => {
         expect(server.fake.rows).toHaveLength(2);
     });
 });
+
+describe('a click beside an open panel', () => {
+    it('closes it, and does not open the meal that was clicked', async () => {
+        await renderPlanner();
+        await userEvent.click(await screen.findByTitle('Soup'));
+        const recipePanel = () => screen.queryByTitle('Exit recipe panel');
+        expect(recipePanel()).toBeInTheDocument();
+        await userEvent.click(screen.getAllByText('Add Meal')[0]);
+        expect(recipePanel()).not.toBeInTheDocument();
+        expect(panel()).not.toBeInTheDocument();
+        await userEvent.click(screen.getAllByText('Add Meal')[0]);
+        expect(panel()).toBeInTheDocument();
+    });
+
+    it('leaves it open for a click inside, and for the change from the recipe to the meal picker', async () => {
+        await renderPlanner();
+        await openFilled('Soup');
+        expect(panel()).toBeInTheDocument();
+        await userEvent.type(screen.getByPlaceholderText('Search meals...'), 'Ta');
+        expect(panel()).toBeInTheDocument();
+        await userEvent.click(screen.getAllByText('Add Meal')[0]);
+        expect(panel()).not.toBeInTheDocument();
+    });
+});

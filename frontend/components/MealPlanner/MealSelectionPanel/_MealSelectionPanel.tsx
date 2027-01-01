@@ -6,7 +6,7 @@ import MealSearchBar from './MealSearchBar';
 import MealOptionsList from './MealOptionsList';
 import AddRecipeButton from './AddRecipeButton';
 import SplitMealButton from './SplitMealButton';
-import { useOutsideClick } from "@/components/MealPlanner/_MealPlannerFunctions/UIFunctions";
+import PlannerPanel from "@/components/MealPlanner/PlannerPanel";
 
 interface MealSelectionPanelProps {
     setShowMealSelectionPanel: (useState: boolean) => void;
@@ -37,15 +37,11 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, clearMeal, 
         meal.title.toLowerCase().includes(searchQuery.toLowerCase())
     );
 
-    const ref = useOutsideClick(() => {
-        console.log('Clicked outside of MyComponent');
-    });
-
     return (
-        <div
+        <PlannerPanel
             id="mealSelectionPanel"
             className="fixed inset-y-0 right-0 w-full sm:w-96 xl:w-1/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 p-6 flex flex-col border-l border-gray-700"
-            ref={ref}
+            onOutsideClick={() => setShowMealSelectionPanel(false)}
         >
             {/* Meal Selection Panel Header */}
             <MealSelectionPanelHeader
@@ -79,7 +75,7 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, clearMeal, 
                 {/* Assign Different Meals for Users for Selected Slot */}
                 <SplitMealButton onClick={onAddRecipe} />
             </div>
-        </div>
+        </PlannerPanel>
     )
 }
 

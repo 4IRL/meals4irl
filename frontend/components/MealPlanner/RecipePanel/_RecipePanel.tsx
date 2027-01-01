@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import PlannerPanel from '@/components/MealPlanner/PlannerPanel';
 import { Recipe } from '@/types/MealPlanTypes';
 import RecipePanelHeader from "./RecipePanelHeader";
 import IngredientsList from "./IngredientsList";
@@ -33,7 +34,7 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
         setSwaps(previous => new Map(previous).set(lineId, substituteId));
 
     return (
-        <div id="recipePanel" className="fixed inset-x-0 bottom-0 h-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-t border-gray-700 rounded-t-xl">
+        <PlannerPanel id="recipePanel" onOutsideClick={() => hidePanel(false)} className="fixed inset-x-0 bottom-0 h-3/4 bg-gray-800 text-white shadow-lg transform transition-transform z-10 overflow-auto border-t border-gray-700 rounded-t-xl">
             <div className="p-4 sm:p-6">
                 {/* Recipe Panel Header */}
                 <RecipePanelHeader
@@ -70,7 +71,7 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
                     </>
                 )}
             </div>
-        </div>
+        </PlannerPanel>
     )
 }
 

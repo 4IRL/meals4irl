@@ -129,9 +129,9 @@ describe('useApplyHooks panel listeners', () => {
         expect(closeRecipeEditor).toHaveBeenCalled();
     });
 
-    // The listener effects depend on the panelSetters object, so a stable
-    // (memoised) object must not re-subscribe them on an unrelated rerender.
-    it('does not re-subscribe the window listeners when panelSetters keeps its identity', () => {
+    // The Escape effect depends on the panelSetters object, so a stable
+    // (memoised) object must not re-subscribe it on an unrelated rerender.
+    it('does not re-subscribe the window listener when panelSetters keeps its identity', () => {
         const addListenerSpy = vi.spyOn(window, 'addEventListener');
         const { rerender } = renderHook((props) => useApplyHooks(props), {
             initialProps: makeProps(WEEK_ONE),
@@ -145,7 +145,7 @@ describe('useApplyHooks panel listeners', () => {
 
     // Counter-case: the effects key on the object's identity, which is why the
     // caller (_MealPlanner.tsx) must memoise panelSetters.
-    it('re-subscribes the window listeners when panelSetters gets a new identity', () => {
+    it('re-subscribes the window listener when panelSetters gets a new identity', () => {
         const addListenerSpy = vi.spyOn(window, 'addEventListener');
         const { rerender } = renderHook((props) => useApplyHooks(props), {
             initialProps: makeProps(WEEK_ONE),
@@ -154,6 +154,6 @@ describe('useApplyHooks panel listeners', () => {
 
         rerender({ ...makeProps(WEEK_ONE), panelSetters: { ...panelSetters } });
 
-        expect(addListenerSpy.mock.calls.length).toBe(subscriptionsAfterMount + 2);
+        expect(addListenerSpy.mock.calls.length).toBe(subscriptionsAfterMount + 1);
     });
 });

@@ -45,26 +45,6 @@ const Utils = ({fetchUsers, fetchRecipeKinds, users, recipeKinds}: UtilsProps) =
         };
     }, []);
 
-    // TODO: Close all panels if user clicks outside of them
-    // https://react.dev/reference/react/useRef
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            const mealSelectionPanel = document.getElementById('mealSelectionPanelHeader');
-            const recipePanel = document.getElementById('recipePanelHeader');
-
-            if (mealSelectionPanel && !mealSelectionPanel.contains(event.target as Node) &&
-                recipePanel && !recipePanel.contains(event.target as Node)) {
-                closeAllPanels();
-            }
-        };
-
-        window.addEventListener('click', handleClickOutside);
-
-        return () => {
-            window.removeEventListener('click', handleClickOutside);
-        };
-    }, []);
-
     // Initialize on-load
     useEffect(() => {
         fetchUsers();

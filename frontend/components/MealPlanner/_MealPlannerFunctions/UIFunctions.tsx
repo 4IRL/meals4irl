@@ -1,4 +1,4 @@
-import { Dispatch, SetStateAction, useEffect, useRef } from "react";
+import { Dispatch, SetStateAction } from "react";
 import { MealPlan, MealPlanCellSelection, Recipe } from "@/types/MealPlanTypes";
 import { recipesAPI } from "@/api/recipesAPI";
 
@@ -60,26 +60,4 @@ export const handleCellClick = (
     } else {
         setShowMealSelectionPanel(true);
     }
-};
-
-export const useOutsideClick = (callback: () => void) => {
-    const ref = useRef<HTMLDivElement>(null);
-
-    useEffect(() => {
-        const handleClickOutOfPanel = (event: MouseEvent | TouchEvent) => {
-            if (ref.current && !ref.current.contains(event.target as Node)) {
-                callback();
-            }
-        };
-
-        document.addEventListener('mousedown', handleClickOutOfPanel);
-        document.addEventListener('touchstart', handleClickOutOfPanel);
-
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutOfPanel);
-            document.removeEventListener('touchstart', handleClickOutOfPanel);
-        };
-    }, [callback]);
-
-    return ref;
 };
