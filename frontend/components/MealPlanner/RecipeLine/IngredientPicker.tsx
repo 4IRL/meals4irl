@@ -13,12 +13,15 @@ type IngredientPickerProps = {
     // Prefills a new ingredient; without it, the text typed into the search does.
     suggested?: { name: string; qualifiers: string[] };
     autoFocus?: boolean;
+    label?: string;
+    // False: only what the catalog has.
+    canCreate?: boolean;
     onPick: (ingredient: ReviewIngredient) => void;
 };
 
 // Picks a recipe line's ingredient from the catalog, or plans a new one (created only when the
 // recipe is saved). Shared by the import review and the saved recipe's editor.
-const IngredientPicker = ({ catalog, suggested, autoFocus = false, onPick }: IngredientPickerProps) => {
+const IngredientPicker = ({ catalog, suggested, autoFocus = false, label = 'Pick an ingredient', canCreate = true, onPick }: IngredientPickerProps) => {
     const fieldId = useId();
     const [typed, setTyped] = useState<string>('');
     const [creating, setCreating] = useState<boolean>(false);
@@ -56,7 +59,7 @@ const IngredientPicker = ({ catalog, suggested, autoFocus = false, onPick }: Ing
     return (
         <>
             <div>
-                <label htmlFor={`${fieldId}-pick`} className={labelClasses}>Pick an ingredient</label>
+                <label htmlFor={`${fieldId}-pick`} className={labelClasses}>{label}</label>
                 <Autocomplete
                     id={`${fieldId}-pick`}
                     options={sortedCatalog}
@@ -68,7 +71,7 @@ const IngredientPicker = ({ catalog, suggested, autoFocus = false, onPick }: Ing
                     getOptionLabel={ingredientOptionLabel}
                     getOptionKey={ingredient => ingredient.id}
                     // The list covers the button below, so its message is a button too.
-                    noOptionsText={(
+                    noOptionsText={!canCreate ? <p className="px-4 py-3">No other ingredient by that name.</p> : (
                         <button type="button" className="min-h-12 w-full bg-transparent px-4 py-2 text-left hover:bg-gray-700" onClick={startCreating}>
                             No such ingredient. <span className="text-indigo-300 underline">Create it</span>
                         </button>
@@ -77,7 +80,7 @@ const IngredientPicker = ({ catalog, suggested, autoFocus = false, onPick }: Ing
                     renderInput={params => <TextField {...params} placeholder="Type to search" autoFocus={autoFocus} sx={comboboxInputSx} />}
                 />
             </div>
-            {creating ? (
+            {!canCreate ? null : creating ? (
                 <div className="flex flex-col gap-3">
                     <div>
                         <label htmlFor={`${fieldId}-name`} className={labelClasses}>New ingredient name</label>

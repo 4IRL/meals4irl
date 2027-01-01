@@ -6,7 +6,10 @@ import { checkSurface, plannerCells } from './support/surfaces'
 // stays in the throwaway database, and plans it two weeks after the seeded week until it ends.
 
 const DIALOG = '[role=dialog]'
-type Line = { id: number; ingredient_id: number; qty: number | null; unit: string | null; modifiers: string | null }
+type Amount = { qty: number | null; unit: string | null }
+type Line = Amount & {
+  id: number; ingredient_id: number; modifiers: string | null; substitutes: (Amount & { ingredient: { id: number } })[]
+}
 type Saved = { id: number; recipeIngredients: Line[] }
 
 let recipeId = 0
@@ -20,7 +23,10 @@ const call = async <T>(page: Page, method: string, path: string, data?: unknown)
 }
 const storedLines = async (page: Page) => (await call<Saved>(page, 'GET', `/recipe/${recipeId}`)).recipeIngredients
 const asSent = (lines: Line[]) =>
-  lines.map(({ id, ingredient_id, qty, unit, modifiers }) => ({ id, ingredient_id, qty, unit, modifiers }))
+  lines.map(({ id, ingredient_id, qty, unit, modifiers, substitutes }) => ({
+    id, ingredient_id, qty, unit, modifiers,
+    substitutes: substitutes.map(({ ingredient, qty, unit }) => ({ substitute_id: ingredient.id, qty, unit })),
+  }))
 const amounts = (lines: Line[]) => lines.map(({ id, qty, unit }) => [id, qty, unit])
 
 async function openEditor(page: Page, testInfo: TestInfo) {

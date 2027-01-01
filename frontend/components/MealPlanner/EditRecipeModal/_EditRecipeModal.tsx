@@ -423,7 +423,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
             >
                 <p>
                     {askedLine
-                        ? `${editedLineName(askedLine)} will be taken out of the recipe when you save.`
+                        ? `${editedLineName(askedLine)}${askedLine.substitutes.length > 0 ? ' and its substitutes' : ''} will be taken out of the recipe when you save.`
                         : isInDoubt()
                             ? 'The last save got no answer, so it may be stored or not. Later changes are not saved.'
                             : 'The changes to this recipe have not been saved.'}

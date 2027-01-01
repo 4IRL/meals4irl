@@ -87,7 +87,7 @@ def test_post_recipe_stores_nested_substitutes_with_amounts(
     ]
 
 
-def test_post_recipe_response_has_no_substitutes_key(
+def test_post_recipe_response_carries_each_lines_substitutes(
     client: TestClient, recipe_kind_id: int
 ) -> None:
     butter_id = _create_ingredient(client, "butter")
@@ -95,11 +95,22 @@ def test_post_recipe_response_has_no_substitutes_key(
     response = _post_recipe(
         client,
         recipe_kind_id,
-        [{"ingredient_id": butter_id, "order": 0, "substitutes": [{"substitute_id": oil_id}]}],
+        [
+            {
+                "ingredient_id": butter_id,
+                "order": 0,
+                "substitutes": [{"substitute_id": oil_id, "qty": 3, "unit": "tbsp"}],
+            },
+            {"ingredient_id": oil_id, "order": 1},
+        ],
     )
     assert response.status_code == 200
     body = response.json()
-    assert all("substitutes" not in line for line in body["recipeIngredients"])
+    substitutes = [
+        [(sub["ingredient"]["name"], sub["qty"], sub["unit"]) for sub in line["substitutes"]]
+        for line in body["recipeIngredients"]
+    ]
+    assert substitutes == [[("oil", 3, "tbsp")], []]
     assert "substitutes" not in body
 
     read_back = client.get(f"/recipe/{body['id']}")

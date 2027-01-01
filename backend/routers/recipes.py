@@ -104,11 +104,38 @@ def _substitute_integrity_detail(exc: IntegrityError) -> str:
     return "Database integrity constraint violated."
 
 
+def _lock_for_write(session: Session, recipe_id: int) -> None:
+    """Take SQLite's write lock before anything is read, so two writes to one recipe (a double tap,
+    two devices) run one after the other and the second sees what the first stored."""
+    session.connection().execute(
+        update(Recipe).where(Recipe.id == recipe_id).values(title=Recipe.title)
+    )
+
+
+def _substitutes_by_line(
+    session: Session, line_ids: list[int]
+) -> dict[int, list[RecipeIngredientSubstituteDetail]]:
+    details: dict[int, list[RecipeIngredientSubstituteDetail]] = {line_id: [] for line_id in line_ids}
+    statement = (
+        select(RecipeIngredientSubstitute, Ingredient)
+        .join(Ingredient, RecipeIngredientSubstitute.substitute_id == Ingredient.id)
+        .where(RecipeIngredientSubstitute.recipe_ingredient_id.in_(line_ids))
+        .order_by(Ingredient.id)
+    )
+    for link, ingredient in session.exec(statement).all():
+        details[link.recipe_ingredient_id].append(
+            RecipeIngredientSubstituteDetail(
+                ingredient=IngredientPublic.model_validate(ingredient), qty=link.qty, unit=link.unit
+            )
+        )
+    return details
+
+
 def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePublicFull:
     """Hydrate a `RecipePublicFull` from the DB given an existing `Recipe` row.
 
-    Queries the junction (joined with `Ingredient` for nested name/qualifiers/density)
-    and the instruction rows separately, then composes the nested response. The same
+    Queries the junction (joined with `Ingredient` for nested name/qualifiers/density), the
+    lines' substitutes and the instruction rows separately, then composes the nested response. The same
     helper is used by `create_recipe`, `read_recipe`, and `update_recipe` so the
     response shape stays uniform across all three.
     """
@@ -118,6 +145,7 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
         .where(RecipeIngredientLink.recipe_id == db_recipe.id)
         .order_by(RecipeIngredientLink.order, RecipeIngredientLink.id)
     ).all()
+    substitutes = _substitutes_by_line(session, [link.id for link, _ in ingredient_rows])
     response_recipe_ingredients = [
         RecipeIngredientLinkPublic(
             id=link.id,
@@ -127,6 +155,7 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
             modifiers=link.modifiers,
             ingredient_id=link.ingredient_id,
             ingredient=IngredientPublic.model_validate(ingredient),
+            substitutes=substitutes[link.id],
         )
         for link, ingredient in ingredient_rows
     ]
@@ -306,11 +335,7 @@ def update_recipe(
     recipe_data: RecipeUpdate,
 ):
     wanted, base = recipe_data.recipeIngredients, recipe_data.recipeIngredientsBase
-    # Takes SQLite's write lock before anything is read, so two saves of one recipe (a double tap,
-    # two devices) run one after the other and the second sees what the first stored.
-    session.connection().execute(
-        update(Recipe).where(Recipe.id == recipe_id).values(title=Recipe.title)
-    )
+    _lock_for_write(session, recipe_id)
     # Before any check below: also when this save is refused, the client has given up the others.
     spend(recipe_data.withdraws)
     if recipe_data.saveId is not None:
@@ -375,18 +400,7 @@ def read_line_substitutes(
     *, session: Session = Depends(get_session), recipe_id: int, line_id: RecipeLineId
 ):
     _get_recipe_line(session, recipe_id, line_id)
-    statement = (
-        select(RecipeIngredientSubstitute, Ingredient)
-        .join(Ingredient, RecipeIngredientSubstitute.substitute_id == Ingredient.id)
-        .where(RecipeIngredientSubstitute.recipe_ingredient_id == line_id)
-        .order_by(Ingredient.id)
-    )
-    return [
-        RecipeIngredientSubstituteDetail(
-            ingredient=IngredientPublic.model_validate(ingredient), qty=link.qty, unit=link.unit
-        )
-        for link, ingredient in session.exec(statement).all()
-    ]
+    return _substitutes_by_line(session, [line_id])[line_id]
 
 
 @router.post(
@@ -401,6 +415,8 @@ def create_line_substitute(
     substitute_id: int,
     amount: RecipeIngredientSubstituteCreate | None = None,
 ):
+    # Before the line is read: a save may be giving it this very ingredient.
+    _lock_for_write(session, recipe_id)
     line = _get_recipe_line(session, recipe_id, line_id)
     # No DB CHECK can see the line's ingredient, so "not itself" is enforced here only.
     if substitute_id == line.ingredient_id:

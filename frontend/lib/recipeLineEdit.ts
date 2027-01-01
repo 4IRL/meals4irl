@@ -1,11 +1,20 @@
 import { ingredientLineUnitOptions } from '@/assets/constants';
 import { formatQtyUnit } from '@/lib/format';
 import { catalogMatches, ingredientText, lineAmountError, parseAmount, ReviewIngredient, toReviewIngredient } from '@/lib/recipeDraft';
-import type { RecipeIngredient, RecipeInstruction, RecipeLineBase, RecipeLineUpdate } from '@/types/MealPlanTypes';
+import type {
+    Ingredient, RecipeIngredient, RecipeInstruction, RecipeLineBase, RecipeLineSubstitute, RecipeLineUpdate, RecipeSubstitute
+} from '@/types/MealPlanTypes';
 
 // The state behind the ingredient lines of the recipe edit modal (F38). The backend saves the
 // difference between the lines as shown (`base`) and as edited, so an untouched field always goes
-// back exactly as it was stored, whatever the form displays.
+// back exactly as it was stored, whatever the form displays. A line's substitutes (F37) are one of
+// its values, as its amount is: whatever is compared, sent or read again covers them.
+
+export interface EditSubstitute {
+    ingredient: Ingredient;
+    qty: string;
+    unit: string;
+}
 
 export interface EditLine {
     key: number;
@@ -15,6 +24,7 @@ export interface EditLine {
     qty: string;
     unit: string;
     modifiers: string;
+    substitutes: EditSubstitute[];
     // What is stored instead of this line, when saving would replace something the user has not seen.
     notice: string | null;
     // Moved here, or another line past it.
@@ -43,6 +53,7 @@ const fromStored = (stored: RecipeIngredient, key: number, notice: string | null
     qty: qtyText(stored.qty),
     unit: stored.unit ?? '',
     modifiers: stored.modifiers ?? '',
+    substitutes: (stored.substitutes ?? []).map(({ ingredient, qty, unit }) => ({ ingredient, qty: qtyText(qty), unit: unit ?? '' })),
     notice,
     moved: false
 });
@@ -53,20 +64,48 @@ export const startLineEdit = (stored: RecipeIngredient[]): LineEdit => ({
     nextKey: stored.length
 });
 
-export const toBase = ({ id, ingredient_id, qty, unit, modifiers }: RecipeIngredient): RecipeLineBase => ({
-    id, ingredient_id, qty: qty ?? null, unit: unit ?? null, modifiers: modifiers ?? null
+const withSubstitutes = (substitutes: RecipeLineSubstitute[]) => (substitutes.length > 0 ? { substitutes } : {});
+
+export const toBase = ({ id, ingredient_id, qty, unit, modifiers, substitutes = [] }: RecipeIngredient): RecipeLineBase => ({
+    id, ingredient_id, qty: qty ?? null, unit: unit ?? null, modifiers: modifiers ?? null,
+    ...withSubstitutes(substitutes.map(({ ingredient, qty, unit }) => ({ substitute_id: ingredient.id, qty: qty ?? null, unit: unit ?? null })))
 });
 
 // --- One line --------------------------------------------------------------------
 
-const amountTouched = ({ stored, qty, unit }: EditLine): boolean =>
+// An amount in the form, a line's or a substitute's, and what it was stored as.
+interface EditAmount {
+    stored: { qty?: number | null; unit?: string | null } | null;
+    qty: string;
+    unit: string;
+}
+
+const amountTouched = ({ stored, qty, unit }: EditAmount): boolean =>
     !stored || qty.trim() !== qtyText(stored.qty) || unit !== (stored.unit ?? '');
+
+const toAmount = (amount: EditAmount): { qty: number | null; unit: string | null } => {
+    const { stored, qty: text, unit } = amount;
+    const qty = stored && text.trim() === qtyText(stored.qty) ? stored.qty ?? null : parseAmount(text);
+    // A unit means nothing without an amount.
+    return { qty, unit: stored && !amountTouched(amount) ? stored.unit ?? null : qty === null ? null : unit || null };
+};
+
+const amountError = (amount: EditAmount): string | null => {
+    if (!amountTouched(amount)) return null;
+    return lineAmountError(amount)
+        ?? ((parseAmount(amount.qty) ?? 0) > MAX_QTY ? `Enter at most ${MAX_QTY.toLocaleString('en-US')}.` : null);
+};
+
+/** The substitute's amount beside what the line has stored for that ingredient. */
+export const substituteAmount = ({ stored }: EditLine, { ingredient, qty, unit }: EditSubstitute): EditAmount => {
+    const same = stored?.substitutes?.find((substitute: RecipeSubstitute) => substitute.ingredient.id === ingredient.id);
+    return { stored: same ?? null, qty, unit };
+};
 
 /** What the line saves. Call only when `lineError` is null. */
 const toUpdate = (line: EditLine): RecipeLineUpdate => {
     const { stored, ingredient } = line;
     if (!ingredient) throw new Error('The line has no ingredient.');
-    const qty = stored && line.qty.trim() === qtyText(stored.qty) ? stored.qty ?? null : parseAmount(line.qty);
     const modifiers = stored && line.modifiers === (stored.modifiers ?? '')
         ? stored.modifiers ?? null
         : line.modifiers.trim() || null;
@@ -75,12 +114,15 @@ const toUpdate = (line: EditLine): RecipeLineUpdate => {
         ...(ingredient.id === null
             ? { newIngredient: { name: ingredient.name, qualifiers: ingredient.qualifiers } }
             : { ingredient_id: ingredient.id }),
-        qty,
-        // A unit means nothing without an amount.
-        unit: stored && !amountTouched(line) ? stored.unit ?? null : qty === null ? null : line.unit || null,
-        modifiers
+        ...toAmount(line),
+        modifiers,
+        ...withSubstitutes(line.substitutes.map(substitute =>
+            ({ substitute_id: substitute.ingredient.id, ...toAmount(substituteAmount(line, substitute)) })))
     };
 };
+
+const substitutesKey = (substitutes: RecipeLineSubstitute[] = []): string =>
+    substitutes.map(({ substitute_id, qty, unit }) => JSON.stringify([substitute_id, qty, unit])).sort().join();
 
 const sameAsStored = (update: RecipeLineUpdate, stored: RecipeIngredient): boolean =>
     ('ingredient_id' in update
@@ -88,13 +130,28 @@ const sameAsStored = (update: RecipeLineUpdate, stored: RecipeIngredient): boole
         : catalogMatches([stored.ingredient], update.newIngredient.name, update.newIngredient.qualifiers).length > 0)
     && update.qty === (stored.qty ?? null)
     && update.unit === (stored.unit ?? null)
-    && update.modifiers === (stored.modifiers ?? null);
+    && update.modifiers === (stored.modifiers ?? null)
+    && substitutesKey(update.substitutes) === substitutesKey(toBase(stored).substitutes);
+
+export const substituteError = (line: EditLine, substitute: EditSubstitute): string | null => {
+    const { id } = substitute.ingredient;
+    const amount = substituteAmount(line, substitute);
+    // One stored so already is not this edit's doing.
+    if (id === line.ingredient?.id && !(amount.stored && line.stored?.ingredient_id === id)) {
+        return 'This is the ingredient of the line itself. Remove it here, or change the line.';
+    }
+    return amountError(amount);
+};
+
+/** What is wrong with the line without its substitutes. */
+export const ownLineError = (line: EditLine): string | null =>
+    line.ingredient ? amountError(line) : 'Choose an ingredient, or remove this line.';
 
 export const lineError = (line: EditLine): string | null => {
-    if (!line.ingredient) return 'Choose an ingredient, or remove this line.';
-    if (!amountTouched(line)) return null;
-    return lineAmountError(line)
-        ?? ((parseAmount(line.qty) ?? 0) > MAX_QTY ? `Enter at most ${MAX_QTY.toLocaleString('en-US')}.` : null);
+    const own = ownLineError(line);
+    if (own) return own;
+    const wrong = line.substitutes.find(substitute => substituteError(line, substitute));
+    return wrong ? `Substitute ${substituteName(wrong)}: ${substituteError(line, wrong)}` : null;
 };
 
 /** The line has something to save; one just added and still blank does not. */
@@ -107,6 +164,8 @@ export const isLineChanged = (line: EditLine): boolean => {
 export const editedLineName = (line: EditLine): string =>
     line.ingredient ? ingredientText(line.ingredient) : 'New ingredient';
 
+export const substituteName = ({ ingredient }: { ingredient: Ingredient }): string => ingredientText(toReviewIngredient(ingredient));
+
 const amountAndName = (qty: string, unit: string, name: string): string =>
     [qty && (unit ? formatQtyUnit(qty, unit) : qty), name].filter(Boolean).join(' ');
 
@@ -117,7 +176,7 @@ export const lineText = (line: EditLine): string =>
  * The units to offer: the known ones and, for an old line, the free text it was stored with. A
  * stored `x` stands in for `ea`, which is shown as `x` too.
  */
-export const lineUnits = ({ stored, unit: chosen }: EditLine): readonly string[] => {
+export const lineUnits = ({ stored, unit: chosen }: EditAmount): readonly string[] => {
     const own = stored ? stored.unit : chosen;
     if (own === 'x') return ingredientLineUnitOptions.map(unit => (unit === 'ea' ? own : unit));
     return !own || ingredientLineUnitOptions.some(unit => unit === own)
@@ -127,10 +186,12 @@ export const lineUnits = ({ stored, unit: chosen }: EditLine): readonly string[]
 
 // --- The list --------------------------------------------------------------------
 
+export type LinePatch = Partial<Pick<EditLine, 'ingredient' | 'qty' | 'unit' | 'modifiers' | 'substitutes'>>;
+
 export const editLine = (
     edit: LineEdit,
     key: number,
-    patch: Partial<Pick<EditLine, 'ingredient' | 'qty' | 'unit' | 'modifiers'>>
+    patch: LinePatch
 ): LineEdit => ({
     ...edit,
     lines: edit.lines.map(line => (line.key === key ? { ...line, ...patch } : line))
@@ -141,7 +202,7 @@ export const addLine = (edit: LineEdit): LineEdit => ({
     ...edit,
     nextKey: edit.nextKey + 1,
     lines: [...edit.lines, {
-        key: edit.nextKey, stored: null, ingredient: null, qty: '', unit: '', modifiers: '', notice: null, moved: false
+        key: edit.nextKey, stored: null, ingredient: null, qty: '', unit: '', modifiers: '', substitutes: [], notice: null, moved: false
     }]
 });
 
@@ -242,7 +303,7 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
             ...line,
             stored,
             notice: isNews(stored) && differs(line, stored)
-                ? `Stored now: “${storedText(stored)}”. Saving replaces that with this.`
+                ? `Stored now: “${storedText(stored, line)}”. Saving replaces that with this.`
                 : null
         }];
     });
@@ -264,9 +325,15 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
     return { base: latest, lines: merged, nextKey };
 };
 
-const storedText = (stored: RecipeIngredient): string => {
-    const text = lineText(fromStored(stored, 0));
-    return stored.modifiers ? `${text}, ${stored.modifiers}` : text;
+/** What is stored, in words; its substitutes only where it or the line on screen has any. */
+const storedText = (stored: RecipeIngredient, line: EditLine): string => {
+    const now = fromStored(stored, 0);
+    const substitutes = now.substitutes.map(substitute => amountAndName(substitute.qty, substitute.unit, substituteName(substitute)));
+    return [
+        lineText(now),
+        ...(stored.modifiers ? [stored.modifiers] : []),
+        ...(substitutes.length > 0 ? [`or ${substitutes.join(' or ')}`] : line.substitutes.length > 0 ? ['no substitutes'] : [])
+    ].join(', ');
 };
 
 // --- Steps -----------------------------------------------------------------------

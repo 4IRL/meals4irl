@@ -21,6 +21,8 @@ const ids = (edit: LineEdit) => edit.lines.map(line => line.stored?.id ?? null);
 const texts = (edit: LineEdit) => edit.lines.map(lineText);
 const withButter = (edit: LineEdit, qty = '1') =>
     editLine(addLine(edit), edit.nextKey, { ingredient: butter, qty, unit: 'g' });
+const ingredient = (id: number) => ({ id, name: NAMES[id] });
+const swap = (id: number, qty: number | null = null, unit: string | null = null) => ({ ingredient: ingredient(id), qty, unit });
 
 describe('what a save sends', () => {
     it('is nothing when nothing changed, also after a change is taken back', () => {
@@ -274,4 +276,66 @@ it('names the steps that use a line, with their own amounts', () => {
     ]);
     expect(stepsUsing(steps, LINES, 12)[0].amounts).toEqual([]);
     expect(stepsUsing(steps, LINES, 13)).toEqual([]);
+});
+
+describe('substitutes, one more value of their line', () => {
+    const LINE = { ...stored(11, 1, 2, 'cup'), substitutes: [swap(3, 1 / 3, 'pinch'), swap(4)] };
+    const start = () => startLineEdit([LINE, stored(12, 2)]);
+    const oil = { ingredient: ingredient(3), qty: '0.333', unit: 'pinch' };
+    const sent = (edit: LineEdit) => toLineSave(edit)?.recipeIngredients[0].substitutes;
+
+    it('go back exactly as stored with another change of the line, and as shown', () => {
+        const save = toLineSave(editLine(start(), 0, { qty: '3' }));
+        const asStored = [{ substitute_id: 3, qty: 1 / 3, unit: 'pinch' }, { substitute_id: 4, qty: null, unit: null }];
+        expect(save?.recipeIngredients[0].substitutes).toEqual(asStored);
+        expect(save?.recipeIngredientsBase[0].substitutes).toEqual(asStored);
+        expect(save?.recipeIngredients[1]).not.toHaveProperty('substitutes');
+    });
+
+    it('are a change when one is added, changed or removed, and none in another order', () => {
+        const [first, second] = start().lines[0].substitutes;
+        expect(isEdited(editLine(start(), 0, { substitutes: [second, first] }))).toBe(false);
+        expect(sent(editLine(start(), 0, { substitutes: [{ ...first, qty: '1 1/2', unit: 'tbsp' }, second] })))
+            .toEqual([{ substitute_id: 3, qty: 1.5, unit: 'tbsp' }, { substitute_id: 4, qty: null, unit: null }]);
+        expect(sent(editLine(start(), 0, { substitutes: [second] }))).toEqual([{ substitute_id: 4, qty: null, unit: null }]);
+        expect(isEdited(editLine(start(), 0, { substitutes: [] }))).toBe(true);
+        expect(sent(editLine(start(), 0, { substitutes: [] }))).toBeUndefined();
+    });
+
+    it('are checked as the amount of the line is, but only when touched', () => {
+        const withOil = (patch: object) => lineError(editLine(start(), 0, { substitutes: [{ ...oil, ...patch }] }).lines[0]);
+        expect(withOil({})).toBeNull();
+        expect(withOil({ qty: '0' })).toBe('Substitute oil: Enter an amount such as 1.5 or 1 1/2, or leave it empty.');
+        expect(withOil({ qty: '2000000' })).toMatch(/^Substitute oil: Enter at most/);
+        expect(withOil({ unit: '' })).toBe('Substitute oil: Choose a unit.');
+    });
+
+    it('cannot hold the ingredient of the line, whichever of the two was changed', () => {
+        const changed = editLine(start(), 0, { ingredient: butter });
+        expect(lineError(changed.lines[0])).toMatch(/^Substitute butter: This is the ingredient of the line itself/);
+        expect(lineError(editLine(start(), 0, { ingredient: butter, substitutes: [oil] }).lines[0])).toBeNull();
+        // One stored so before this was refused does not block a save of something else.
+        const odd = startLineEdit([{ ...LINE, substitutes: [swap(1)] }]);
+        expect(isLineChanged(odd.lines[0])).toBe(false);
+    });
+
+    it('read again: theirs are taken for an untouched line, and named beside a touched one', () => {
+        const theirs = [{ ...LINE, substitutes: [swap(3, 5, 'g')] }, stored(12, 2)];
+        const untouched = mergeLatest(editLine(start(), 1, { qty: '9' }), theirs);
+        expect(untouched.lines[0].substitutes).toEqual([{ ingredient: ingredient(3), qty: '5', unit: 'g' }]);
+        expect(untouched.lines[0].notice).toBeNull();
+
+        const touched = editLine(start(), 0, { qty: '9' });
+        expect(mergeLatest(touched, theirs).lines[0].notice).toMatch(/^Stored now: “2 cups? flour, or 5 g oil”\. Saving replaces that with this\.$/);
+        expect(mergeLatest(touched, [stored(11, 1, 2, 'cup')]).lines[0].notice).toMatch(/“2 cups? flour, no substitutes”/);
+        expect(mergeLatest(touched, theirs).lines[0].substitutes).toHaveLength(2);
+    });
+
+    it('of a new line whose save got no answer tell whether it is stored', () => {
+        const added = editLine(withButter(start()), 2, { substitutes: [oil] });
+        const found = stored(20, 4);
+        const again = (line: RecipeIngredient) => mergeLatest(added, [LINE, stored(12, 2), line], [added]);
+        expect(isEdited(again({ ...found, substitutes: [swap(3, 0.333, 'pinch')] }))).toBe(false);
+        expect(isEdited(again(found))).toBe(true);
+    });
 });

@@ -1,6 +1,11 @@
 import { APIError } from '@/api/baseAPI';
 import type { Ingredient, Recipe, RecipeLineBase, RecipeLineUpdate, RecipeUpdate } from '@/types/MealPlanTypes';
 
+// The substitutes in one order; they come in any.
+const sorted = ({ substitutes = [] }: RecipeLineBase) => [...substitutes].sort((first, second) => first.substitute_id - second.substitute_id);
+const valuesOf = (line: RecipeLineBase) =>
+    [line.ingredient_id, line.qty, line.unit, line.modifiers, sorted(line).map(({ substitute_id, qty, unit }) => [substitute_id, qty, unit])];
+
 /**
  * One stored recipe behind `PUT /recipe/{id}`, with the line rules of the backend's
  * `services/recipe_lines.py`: only the difference between the two lists is saved, or nothing.
@@ -25,9 +30,10 @@ export class FakeRecipeServer {
         if (saveId && this.spent.has(saveId)) throw new APIError('This save was already received or given up.', 503);
         if (saveId) this.spent.add(saveId);
         const { title, abbreviation, recipe_kind_id } = this.recipe;
-        const now = [title, abbreviation ?? null, recipe_kind_id, this.lines()];
+        const all = (lines: RecipeLineBase[]) => lines.map(line => [line.id, valuesOf(line)]);
+        const now = [title, abbreviation ?? null, recipe_kind_id, all(this.lines())];
         if (asRead && JSON.stringify(now) !== JSON.stringify(
-            [asRead.title, asRead.abbreviation, asRead.recipe_kind_id, asRead.recipeIngredients]
+            [asRead.title, asRead.abbreviation, asRead.recipe_kind_id, all(asRead.recipeIngredients)]
         )) throw new APIError('Nothing was saved: this recipe was changed since it was last read.', 409);
         const lines = wanted && base ? this.merge(wanted, base) : this.lines();
         this.recipe = {
@@ -35,15 +41,22 @@ export class FakeRecipeServer {
             ...fields,
             abbreviation: (fields.abbreviation === undefined ? this.recipe.abbreviation : fields.abbreviation)?.trim() || null,
             recipeIngredients: lines.map((line, order) => ({
-                ...line, order, ingredient: this.catalog.find(({ id }) => id === line.ingredient_id)
+                ...line, order, ingredient: this.ingredient(line.ingredient_id),
+                substitutes: sorted(line).map(({ substitute_id, qty, unit }) => ({ ingredient: this.ingredient(substitute_id), qty, unit }))
             })) as unknown as Recipe['recipeIngredients']
         } as Recipe;
         return this.read();
     }
 
+    private ingredient(id: number): Ingredient {
+        return this.catalog.find(candidate => candidate.id === id)!;
+    }
+
     private lines(): RecipeLineBase[] {
-        return (this.recipe.recipeIngredients ?? []).map(({ id, ingredient_id, qty, unit, modifiers }) =>
-            ({ id, ingredient_id, qty: qty ?? null, unit: unit ?? null, modifiers: modifiers ?? null }));
+        return (this.recipe.recipeIngredients ?? []).map(({ id, ingredient_id, qty, unit, modifiers, substitutes = [] }) => ({
+            id, ingredient_id, qty: qty ?? null, unit: unit ?? null, modifiers: modifiers ?? null,
+            substitutes: substitutes.map(({ ingredient, qty, unit }) => ({ substitute_id: ingredient.id, qty: qty ?? null, unit: unit ?? null }))
+        }));
     }
 
     private merge(wanted: RecipeLineUpdate[], base: RecipeLineBase[]): RecipeLineBase[] {
@@ -52,8 +65,7 @@ export class FakeRecipeServer {
         const target = ({ id, ...line }: RecipeLineUpdate): RecipeLineBase =>
             ({ ingredient_id: 0, ...line, id: id ?? 0 });
         const same = (first: RecipeLineBase, second: RecipeLineBase) =>
-            JSON.stringify([first.ingredient_id, first.qty, first.unit, first.modifiers])
-            === JSON.stringify([second.ingredient_id, second.qty, second.unit, second.modifiers]);
+            JSON.stringify(valuesOf(first)) === JSON.stringify(valuesOf(second));
         const refuse = ({ ingredient_id }: RecipeLineBase) => {
             const name = this.catalog.find(({ id }) => id === ingredient_id)?.name;
             return new APIError(`Nothing was saved: ${name} was changed since you opened this recipe.`, 409);
