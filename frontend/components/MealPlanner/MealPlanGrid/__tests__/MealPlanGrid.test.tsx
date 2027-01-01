@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import MealPlanGrid from '@/components/MealPlanner/MealPlanGrid/_MealPlanGrid';
+import type { SlotBox } from '@/lib/mealSlots';
 import { MealPlan, Recipe } from '@/types/MealPlanTypes';
 
 // The cell renders a meal's recipe; this suite only cares whether the grid body
@@ -25,7 +26,7 @@ function grid(overrides: GridOverrides = {}) {
     return (
         <MealPlanGrid
             getRecipeFromId={() => null}
-            getMealPlan={() => null}
+            getSlotBoxes={() => [{ plan: null }]}
             getRecipeKindColor={() => ''}
             handleCellClick={() => undefined}
             getDayNote={() => null}
@@ -103,14 +104,12 @@ describe('MealPlanGrid leftover threading', () => {
 
     // The fresh Dinner makes a `leftover={!!mealPlan}` mistake fail as well.
     it('passes leftover only to the cell whose meal plan is a leftover', () => {
-        const getMealPlan = (dayOfWeek: string, mealOfDay: string): MealPlan | null => {
-            if (dayOfWeek !== 'Thursday') return null;
-            if (mealOfDay === 'Lunch') return LEFTOVER_LUNCH;
-            if (mealOfDay === 'Dinner') return FRESH_DINNER;
-            return null;
+        const getSlotBoxes = (day: Date, mealOfDay: string): SlotBox[] => {
+            const plans: Record<string, MealPlan> = { Lunch: LEFTOVER_LUNCH, Dinner: FRESH_DINNER };
+            return [{ plan: (day.getDay() === 4 && plans[mealOfDay]) || null }];
         };
 
-        renderGrid({ getMealPlan, getRecipeFromId: () => RECIPE });
+        renderGrid({ getSlotBoxes, getRecipeFromId: () => RECIPE });
 
         const leftoverCells = screen
             .getAllByTestId('meal-plan-cell')

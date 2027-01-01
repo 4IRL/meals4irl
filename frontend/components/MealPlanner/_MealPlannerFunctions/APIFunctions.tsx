@@ -2,6 +2,7 @@ import { Dispatch, SetStateAction } from "react";
 import dayjs from "dayjs";
 import { recipesAPI } from "@/api/recipesAPI";
 import { mealPlanAPI } from "@/api/mealPlanAPI";
+import { slotUsers } from "@/lib/mealSlots";
 import { MealPlan, MealPlanCellSelection, Recipe, User } from "@/types/MealPlanTypes";
 import type { ErrorSetter } from "@/types/SetterTypes";
 import { replaceSlot } from "./slotWrites";
@@ -38,7 +39,8 @@ type HandleMealSelectArgs = {
     setLeftoverOffer: Dispatch<SetStateAction<LeftoverOffer | null>>;
     // A pick that was not (fully) saved, or saved beside someone else's change.
     setSlotError: ErrorSetter;
-    selectedCell: MealPlan | MealPlanCellSelection | null;
+    // With a `user_id`, the pick is for that person only.
+    selectedCell: MealPlanCellSelection | null;
     // The selected slot's rows on screen at the tap; the pick replaces exactly these.
     shownRows: MealPlan[];
     users: User[];
@@ -172,7 +174,7 @@ export const addLeftoverLunches = async (
 export const handleMealSelect = async (
     { selectedCell, shownRows, users, recipes, reloadMealPlans, isWeekCurrent, isCellCurrent, setSlotError, setLeftoverError, setLeftoverOffer, panelSetters }: HandleMealSelectArgs,
     recipe_id: number,
-    user_id?: number
+    leftover = false,
 ): Promise<void> => {
     if (!selectedCell) return;
     // The user's next pick is the retry, so it clears the previous notices and
@@ -182,8 +184,7 @@ export const handleMealSelect = async (
     setLeftoverOffer(null);
 
     try {
-        const slot = { date: selectedCell.date, mealOfDay: selectedCell.mealOfDay };
-        const result = await replaceSlot({ slot, shownRows, users, recipes, recipe_id, user_id });
+        const result = await replaceSlot({ slot: selectedCell, shownRows, users, recipes, recipe_id, leftover });
         if (!result.saved) {
             // The panel stays open for a retry, and the reload shows what the slot really holds.
             await reloadMealPlans();
@@ -193,8 +194,8 @@ export const handleMealSelect = async (
         let leftoverFailed = false;
         let offer: LeftoverOffer | null = null;
         // With a notice, the dinner may already be gone or need another pick.
-        if (selectedCell.mealOfDay === 'Dinner' && !result.notice) {
-            const dinnerUserIds = user_id !== undefined ? [user_id] : users.map((user: User) => user.id);
+        if (selectedCell.mealOfDay === 'Dinner' && !leftover && !result.notice) {
+            const dinnerUserIds = slotUsers(selectedCell, users).map((user: User) => user.id);
             // The no-duplicate rule lives only in the client: the mealplan table has no unique constraint.
             try {
                 offer = await findLeftoverOffer(new Date(selectedCell.date), recipe_id, dinnerUserIds, users);

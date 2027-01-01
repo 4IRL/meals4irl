@@ -10,7 +10,7 @@ import PlannerPanel from "@/components/MealPlanner/PlannerPanel";
 
 interface MealSelectionPanelProps {
     setShowMealSelectionPanel: (useState: boolean) => void;
-    selectMeal: (recipe_id: number, user_id?: number) => void;
+    selectMeal: (recipe_id: number) => void;
     // Clears the slot; left out while the slot is empty.
     clearMeal?: () => void;
     // A pick or clear is being saved.
@@ -18,13 +18,18 @@ interface MealSelectionPanelProps {
     // Why the last pick or clear did not (fully) go through.
     error: string | null;
     onAddRecipe: () => void;
+    // Gives each person their own meal in this slot, or everyone one meal again when `person` is
+    // set; left out with fewer than two users.
+    toggleSplit?: () => void;
+    // Whose meal is picked, in a split slot.
+    person?: string;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipes: Recipe[];
     dayOfWeek: string;
     mealOfDay: string;
 }
 
-const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, clearMeal, saving, error, onAddRecipe, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
+const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, clearMeal, saving, error, onAddRecipe, toggleSplit, person, getRecipeKindColor, recipes, dayOfWeek, mealOfDay }: MealSelectionPanelProps) => {
     const [searchQuery, setSearchQuery] = useState<string>('');
 
     // Sorts recipes by lastAssigned date value in Meal Object. TODO: update `...sampleMeals` with database input
@@ -48,6 +53,7 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, clearMeal, 
                 showMealSelectionPanel={setShowMealSelectionPanel}
                 dayOfWeek={dayOfWeek}
                 mealOfDay={mealOfDay}
+                person={person}
                 clearMeal={clearMeal}
                 saving={saving}
             />
@@ -73,7 +79,7 @@ const MealSelectionPanel = ({ setShowMealSelectionPanel, selectMeal, clearMeal, 
                 <AddRecipeButton onClick={onAddRecipe} />
 
                 {/* Assign Different Meals for Users for Selected Slot */}
-                <SplitMealButton onClick={onAddRecipe} />
+                {toggleSplit && <SplitMealButton onClick={toggleSplit} split={person !== undefined} disabled={saving} />}
             </div>
         </PlannerPanel>
     )

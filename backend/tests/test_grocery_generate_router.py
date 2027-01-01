@@ -225,6 +225,21 @@ def test_shared_dinner_is_counted_once(client, session: Session):
     assert [(line["product_id"], line["qty"]) for line in body["lines"]] == [(product_id, 3)]
 
 
+def test_separate_meals_count_each_recipe_once(client, session: Session):
+    pepper = _seed_ingredient(session, "red bell pepper")
+    product_id = _seed_product(session, "Pepper", pepper, 1, "ea")
+    fajitas = _seed_recipe(session, "Fajitas", [(pepper, 3, "x")])
+    soup = _seed_recipe(session, "Soup", [(pepper, 2, "x")])
+    ana, ben, cy = (_seed_user(session, name) for name in ("Ana", "Ben", "Cy"))
+    _seed_meal(session, WEEK, "Dinner", fajitas, ana)
+    _seed_meal(session, WEEK, "Dinner", soup, ben)
+    body = _generate(client)
+    assert [(line["product_id"], line["qty"]) for line in body["lines"]] == [(product_id, 5)]
+    # A second person on one of the two recipes adds nothing.
+    _seed_meal(session, WEEK, "Dinner", soup, cy)
+    assert _generate(client)["lines"] == []
+
+
 def test_leftover_lunch_adds_nothing(client, session: Session):
     pepper = _seed_ingredient(session, "red bell pepper")
     product_id = _seed_product(session, "Pepper", pepper, 1, "ea")

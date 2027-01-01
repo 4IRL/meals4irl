@@ -8,9 +8,9 @@ export const UNBROKEN_NAME = 'Supercalifragilisticexpialidociousness'
 /** The repo's touch-target size, for buttons. */
 const TOUCH_TARGET_PX = 48
 
-/** The planner's meal cells, in reading order. */
+/** The planner's meal cells, in reading order; a split cell counts once per person. */
 export const plannerCells = (page: Page) =>
-  page.locator('[data-day-row] > :not(:first-child) > .cursor-pointer')
+  page.locator('[data-day-row] > :not(:first-child) .cursor-pointer')
 
 /** Changes a GET response on its way to the app; the shared database is untouched. */
 export async function rewriteJson(
