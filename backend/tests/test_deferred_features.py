@@ -1,6 +1,5 @@
 from typing import get_args
 
-import pytest
 from sqlmodel import Session, select
 
 from app import (
@@ -14,29 +13,6 @@ from enums import ContainerUnit, IngredientLineUnit, countUnitsEnum, densityUnit
 from models.ingredient import Ingredient, IngredientCreate
 from models.pantry import PantryItem
 from services.sample_recipes_fixture import SAMPLE_RECIPE_INGREDIENTS
-
-
-@pytest.mark.skip(
-    reason="DailyNote router intentionally deferred — see "
-    "plans/backend/reviews/push-review-backend-consolidation.md "
-    "Review 1 item 11 and memory dailynote-feature-intent. "
-    "Schema is stable; CRUD/UI is future work."
-)
-class TestDailyNoteRouterDeferred:
-    def test_post_daily_note_creates(self, client):
-        pytest.fail("Awaiting routers/daily_notes.py — implement and remove skip when ready.")
-
-    def test_get_daily_notes_returns_list(self, client):
-        pytest.fail("Awaiting routers/daily_notes.py — implement and remove skip when ready.")
-
-    def test_get_daily_note_by_day(self, client):
-        pytest.fail("Awaiting routers/daily_notes.py — implement and remove skip when ready.")
-
-    def test_put_daily_note_updates_notes_field(self, client):
-        pytest.fail("Awaiting routers/daily_notes.py — implement and remove skip when ready.")
-
-    def test_delete_daily_note_removes(self, client):
-        pytest.fail("Awaiting routers/daily_notes.py — implement and remove skip when ready.")
 
 
 def test_mass_units_enum_values():

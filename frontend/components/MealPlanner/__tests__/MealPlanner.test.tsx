@@ -20,6 +20,7 @@ vi.mock('@/api/mealPlanAPI', () => ({
     // Every slot here starts empty; ClearAndReplace.test.tsx covers filled ones.
     mealPlanAPI: { getMealPlansDateBounded: vi.fn(), createMealPlan: vi.fn(), getSlotMealPlans: vi.fn() },
 }));
+vi.mock('@/api/dailyNoteAPI', () => ({ dailyNoteAPI: { getDailyNotes: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/api/recipesAPI', () => ({
     recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn(), updateRecipe: vi.fn(), draftRecipe: vi.fn(), createRecipe: vi.fn() },
 }));

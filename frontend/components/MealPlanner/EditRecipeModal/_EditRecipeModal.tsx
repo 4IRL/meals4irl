@@ -15,6 +15,7 @@ import { undefinedRecipeKindColor } from '@/assets/constants';
 import { useVisibleViewport } from '@/hooks/useVisibleViewport';
 import { hasNews, isFound, readAgain, RecipeEdit, startRecipeEdit, toAsRead, toRecipeSave } from '@/lib/recipeEdit';
 import { editedLineName, isLineChanged, LineEdit, lineError, removeLine } from '@/lib/recipeLineEdit';
+import { newSaveId } from '@/lib/saveId';
 
 import IngredientLines from './IngredientLines';
 import { ADD_LINE_ID, rowId } from './lineIds';
@@ -38,10 +39,6 @@ const UNKNOWN_SAVE_ERROR = 'The last save got no answer, so it may be stored or 
 const NOT_ALL_SAVED_ERROR = 'Your changes are not all saved. They are still here; save again.';
 const MAY_ARRIVE_ERROR = 'What you see is stored, but an earlier save got no answer and may still arrive. Save again to make sure.';
 const CHANGED_SINCE_ERROR = 'Check the changes, then save again.';
-
-// Not crypto.randomUUID, which a page served over plain HTTP on the home network does not have.
-const newSaveId = (): string =>
-    [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 
 const focusLater = (id: string) => setTimeout(() => {
     const element = document.getElementById(id);

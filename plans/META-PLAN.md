@@ -418,7 +418,7 @@ deploy poller come from `homelab`.
    `backend/M4I.db.bak` with `backend/.venv/bin/python`'s `sqlite3.Connection.backup()`
    (no `sqlite3` CLI; procedure in README "Backups"); migration scripts refuse to run
    without a fresh backup (pre-F-ID, #11).
-4. Quality gates stay at zero on `main`: pytest (5 expected DailyNote skips), Vitest,
+4. Quality gates stay at zero on `main`: pytest (no skips), Vitest,
    typecheck, lint (pre-F-ID, #13).
 5. Pantry items are never hard-deleted by the app's flows: quantity 0 archives
    (`listed=False`) and a later scan offers restore (pre-F-ID, #7).

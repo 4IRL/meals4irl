@@ -245,6 +245,22 @@ export interface MealPlanCellSelection {
   mealOfDay: string;
 }
 
+// The household's note for one calendar date, 'YYYY-MM-DD'. At most one per date.
+export interface DailyNote {
+  id: number;
+  day: string;
+  notes: string;
+}
+
+// What a date's note should be (backend `DailyNoteSet`): `notes`, blank for none. `shown` is the note the
+// user started from, null for none; `withdraws` names the saves before this one that got no answer.
+export interface DailyNoteSet {
+  notes: string;
+  shown: string | null;
+  saveId: string;
+  withdraws: string[];
+}
+
 // Product — wire mirror of backend `ProductPublic` (backend/models/product.py).
 // A specific purchasable item, usually identified by barcode, carrying its
 // package size (containerSize + containerUnit). Linked to an Ingredient so

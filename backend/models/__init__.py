@@ -51,7 +51,7 @@ from .recipe_instruction_segments import (
 )
 from .user import User
 from .meal_plan import MealPlan
-from .daily_note import DailyNote, DailyNoteCreate, DailyNotePublic
+from .daily_note import DailyNote, DailyNoteCreate, DailyNotePublic, DailyNoteSet, DailyNoteUpdate
 from .grocery_list_item import (
     GroceryListItem,
     GroceryListItemCreate,

@@ -18,6 +18,7 @@ vi.mock('@/api/mealPlanAPI', () => ({
         createMealPlan: vi.fn(), updateMealPlan: vi.fn(), deleteMealPlan: vi.fn(),
     },
 }));
+vi.mock('@/api/dailyNoteAPI', () => ({ dailyNoteAPI: { getDailyNotes: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/api/recipesAPI', () => ({ recipesAPI: { getRecipes: vi.fn(), getRecipe: vi.fn() } }));
 vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn().mockResolvedValue([]) } }));
 vi.mock('@/api/groceryAPI', () => ({ groceryAPI: { generateGroceryList: vi.fn() } }));
