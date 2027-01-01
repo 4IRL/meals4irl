@@ -231,6 +231,8 @@ class DraftSource(BaseModel):
     kind: Literal["text", "url", "video", "image"]
     url: str | None = None
     label: str | None = None
+    # The URL as written, when tracking parameters were taken off `url` (F51); else None.
+    originalUrl: str | None = None
 
 
 class draftWarningCodeEnum(str, Enum):

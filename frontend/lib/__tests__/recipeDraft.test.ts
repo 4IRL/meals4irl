@@ -6,6 +6,7 @@ import {
     catalogMatches,
     chooseAmount,
     confirmFlag,
+    confirmLink,
     confirmRef,
     dropQualifier,
     editLine,
@@ -14,6 +15,7 @@ import {
     foldedNotes,
     ingredientsToCreate,
     lineAmountError,
+    linkAnchor,
     linkChoices,
     linkMention,
     openItems,
@@ -23,6 +25,7 @@ import {
     removeStep,
     ReviewRef,
     ReviewState,
+    setLinkOriginal,
     setRefAmount,
     setStepText,
     startReview,
@@ -53,6 +56,44 @@ describe('parseAmount', () => {
         'reads %s', (text, amount) => expect(parseAmount(text)).toBe(amount));
     it('reads a blank as no amount', () => expect(parseAmount('  ')).toBeNull());
     it.each(['a few', '0', '-1', '1/0', '1e3', '1 2'])('rejects %s', text => expect(parseAmount(text)).toBeNaN());
+});
+
+describe('a link that lost its tracking', () => {
+    const PASTED = 'https://youtu.be/abc?si=$&x';
+    const SHORT = 'https://youtu.be/abc';
+    const VIDEO = { kind: 'video', url: SHORT, label: null, originalUrl: PASTED } as const;
+    const start = (notes: string | null) => ready(startReview(recipeDraft({
+        notes,
+        sources: [{ kind: 'url', url: 'https://a.example/pie', label: null, originalUrl: null }, VIDEO]
+    })));
+
+    it('waits to be confirmed, and an untouched link does not', () => {
+        const state = start(null);
+        expect(state.links).toMatchObject([{ key: 1, url: SHORT, originalUrl: PASTED, isVideo: true }]);
+        expect(openItems(state)).toEqual([linkAnchor(1)]);
+        const confirmed = confirmLink(state, 1, true);
+        expect(openItems(confirmed)).toEqual([]);
+        expect(openItems(confirmLink(confirmed, 1, false))).toEqual([linkAnchor(1)]);
+    });
+
+    it('is saved short, in the notes too', () => {
+        expect(toRecipeCreate(start(null), TODAY).notes).toBe(`Source: https://a.example/pie\nSource: ${SHORT}`);
+        const state = start(`Watch ${PASTED}. Not ${PASTED}2`);
+        expect(state.notes).toBe(`Watch ${SHORT}. Not ${PASTED}2`);
+        expect(foldedNotes(state)).toEqual(['Source: https://a.example/pie']);
+    });
+
+    it('can be put back and shortened again, keeping what the user typed in the notes', () => {
+        const typed = { ...confirmLink(start(`Watch ${PASTED}`), 1, true) };
+        const back = setLinkOriginal({ ...typed, notes: `${typed.notes} twice` }, 1, true);
+        expect(back.notes).toBe(`Watch ${PASTED} twice`);
+        expect(openItems(back)).toEqual([]);
+        expect(foldedNotes(setLinkOriginal(start(null), 1, true))).toContain(`Source: ${PASTED}`);
+        // Shortened again, it has to be checked again.
+        const again = setLinkOriginal(back, 1, false);
+        expect(again.notes).toBe(`Watch ${SHORT} twice`);
+        expect(openItems(again)).toEqual([linkAnchor(1)]);
+    });
 });
 
 describe('the amount of a line with two', () => {
@@ -411,8 +452,8 @@ describe('saving', () => {
             recipeYield: { qty: 2, qtyMax: null, unit: 'loaves', raw: '2 loaves' },
             times: { prepMin: 10, cookMin: 30, activeMin: null, totalMin: null, raw: null },
             sources: [
-                { kind: 'url', url: 'https://a.example/pie', label: null },
-                { kind: 'url', url: 'https://a.example', label: 'A' }
+                { kind: 'url', url: 'https://a.example/pie', label: null, originalUrl: null },
+                { kind: 'url', url: 'https://a.example', label: 'A', originalUrl: null }
             ],
             recipeIngredients: [
                 { ...FLOUR, groupIndex: 0, groupTitle: 'Crust' },

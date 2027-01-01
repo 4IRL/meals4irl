@@ -103,8 +103,20 @@ export interface ReviewFlag {
     unlinked: UnlinkedMention | null;
 }
 
+/** A source link that lost its tracking parameters. `key` is its index in the draft's sources. */
+export interface ReviewLink {
+    key: number;
+    url: string;
+    originalUrl: string;
+    isVideo: boolean;
+    // The user put the link back as it was written.
+    useOriginal: boolean;
+    confirmed: boolean;
+}
+
 export interface ReviewState {
     draft: RecipeDraft;
+    links: ReviewLink[];
     title: string;
     abbreviation: string;
     recipeKindId: number | null;
@@ -217,6 +229,15 @@ export const unmatchedReason = (state: ReviewState, lineKey: number): string | n
     state.draft.warnings.find(({ code, path }) =>
         code === 'UNMATCHED_INGREDIENT' && path === `recipeIngredients[${lineKey}]`)?.message ?? null;
 
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// The whole link in a text, not the start of a longer one.
+const linkPattern = (url: string): RegExp =>
+    new RegExp(`${escapeRegExp(url)}(?=[.,;:!?)]*(?:[\\s<>"]|$))`, 'g');
+
+// The notes are where a link is stored, so the one written there follows the review's choice.
+const swapInNotes = (notes: string, from: string, to: string): string => notes.replace(linkPattern(from), () => to);
+
 export const startReview = (draft: RecipeDraft): ReviewState => {
     let nextKey = 0;
     const newKey = () => nextKey++;
@@ -274,16 +295,44 @@ export const startReview = (draft: RecipeDraft): ReviewState => {
                 unlinked: mention && { ...mention, repeated: step !== undefined && findMentions(step, mention).length > 1 }
             };
         });
+    const links = draft.sources.flatMap(({ kind, url, originalUrl }, index): ReviewLink[] =>
+        url && originalUrl
+            ? [{ key: index, url, originalUrl, isVideo: kind === 'video', useOriginal: false, confirmed: false }]
+            : []);
     return {
         draft,
+        links,
         title: draft.title ?? '',
         abbreviation: '',
         recipeKindId: draft.recipeKindId,
-        notes: draft.notes ?? '',
+        notes: links.reduce((notes, link) => swapInNotes(notes, link.originalUrl, link.url), draft.notes ?? ''),
         lines,
         steps,
         flags: [...unread, ...warned].map(flag => ({ ...flag, key: newKey() })),
         nextKey
+    };
+};
+
+// --- Links -----------------------------------------------------------------------
+
+export const linkUrl = (link: ReviewLink): string => (link.useOriginal ? link.originalUrl : link.url);
+
+const patchLink = (state: ReviewState, key: number, patch: Partial<ReviewLink>): ReviewState => ({
+    ...state,
+    links: state.links.map(link => (link.key === key ? { ...link, ...patch } : link))
+});
+
+export const confirmLink = (state: ReviewState, key: number, confirmed: boolean): ReviewState =>
+    patchLink(state, key, { confirmed });
+
+/** Puts the link back as it was written, or shortens it again. */
+export const setLinkOriginal = (state: ReviewState, key: number, useOriginal: boolean): ReviewState => {
+    const link = state.links.find(candidate => candidate.key === key);
+    if (!link || link.useOriginal === useOriginal) return state;
+    const next = { ...link, useOriginal };
+    return {
+        ...patchLink(state, key, { useOriginal, confirmed: false }),
+        notes: swapInNotes(state.notes, linkUrl(link), linkUrl(next))
     };
 };
 
@@ -505,8 +554,6 @@ export const appendRef = (state: ReviewState, stepKey: number, lineKey: number):
     })
 });
 
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 // An amount as the parser reads one before a name (backend `_QTY_PATTERN`, `_UNIT_PATTERN` and
 // `_build_ref_pattern`), up to the end of the text it is tried on.
 const FRACTIONS = '½⅓⅔¼¾⅛';
@@ -613,6 +660,7 @@ const isStepEmpty = (step: ReviewStep): boolean =>
 // Ids of the elements the review screen's "Next" button jumps to.
 export const TITLE_ANCHOR = 'import-title';
 export const KIND_ANCHOR = 'import-kind';
+export const linkAnchor = (key: number): string => `import-link-${key}`;
 export const flagAnchor = (key: number): string => `import-flag-${key}`;
 export const refAnchor = (key: number): string => `import-ref-${key}`;
 export const lineAnchor = (key: number): string => `import-line-${key}`;
@@ -626,6 +674,7 @@ export const openItems = (state: ReviewState): string[] => {
         state.flags.filter(flag => !flag.confirmed && matches(flag.place)).map(flag => flagAnchor(flag.key));
     if (!state.title.trim()) items.push(TITLE_ANCHOR);
     if (!state.recipeKindId) items.push(KIND_ANCHOR);
+    items.push(...state.links.filter(link => !link.useOriginal && !link.confirmed).map(link => linkAnchor(link.key)));
     items.push(...flagsAt(place => place.kind === 'recipe'));
     for (const line of state.lines) {
         items.push(...flagsAt(place => place.kind === 'line' && place.key === line.key));
@@ -679,9 +728,11 @@ export const foldedNotes = (state: ReviewState): string[] => {
         const text = times.raw ?? parts.join(', ');
         if (text) folded.push(`Time: ${text}`);
     }
-    for (const { url, label } of sources) {
+    for (const [index, { url: draftUrl, label }] of sources.entries()) {
+        const link = state.links.find(({ key }) => key === index);
+        const url = link ? linkUrl(link) : draftUrl;
         // A link written in the notes is already there, unless the user took it out.
-        if (url && new RegExp(`${escapeRegExp(url)}(?=[.,;:!?)]*(?:[\\s<>"]|$))`).test(state.notes)) continue;
+        if (url && linkPattern(url).test(state.notes)) continue;
         const text = [label, url].filter(Boolean).join(', ');
         if (text) folded.push(`Source: ${text}`);
     }

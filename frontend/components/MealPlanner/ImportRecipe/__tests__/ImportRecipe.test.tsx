@@ -74,6 +74,50 @@ describe('recipe kind', () => {
     });
 });
 
+describe('a link that lost its tracking', () => {
+    const PASTED = 'https://youtu.be/abc?si=xyz';
+    const SHORT = 'https://youtu.be/abc';
+    const LINKED = recipeDraft({
+        ...CLEAN,
+        notes: `From ${PASTED}`,
+        sources: [
+            { kind: 'video', url: SHORT, label: null, originalUrl: PASTED },
+            { kind: 'url', url: 'https://a.example/pie', label: null, originalUrl: null },
+        ],
+    });
+    const notice = () => screen.getByRole('group', { name: 'Link to the video' });
+    const savedNotes = () => createRecipe.mock.calls[0][0].notes;
+
+    it('is opened by the user and confirmed before it can be saved', async () => {
+        const { user } = await renderReview(LINKED);
+        await chooseKind(user);
+        const link = within(notice()).getByRole('link', { name: `${SHORT} (opens in a new tab)` });
+        expect(link).toHaveAttribute('href', SHORT);
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        // Only the changed link asks.
+        expect(screen.getAllByRole('link')).toHaveLength(1);
+        expect(saveButton()).toBeDisabled();
+        await user.click(screen.getByRole('button', { name: 'Next' }));
+        expect(notice()).toHaveFocus();
+        await user.click(within(notice()).getByRole('button', { name: `Confirm: ${SHORT} still works` }));
+        await user.click(saveButton());
+        await waitFor(() => expect(savedNotes()).toBe(`From ${SHORT}\n\nSource: https://a.example/pie`));
+    });
+
+    it('can be put back as it was pasted', async () => {
+        const { user } = await renderReview(LINKED);
+        await chooseKind(user);
+        await user.click(within(notice()).getByRole('button', { name: `Use the pasted link: ${PASTED}` }));
+        expect(within(notice()).getByRole('link')).toHaveAttribute('href', PASTED);
+        expect(within(notice()).queryByRole('button', { name: /^Confirm/ })).not.toBeInTheDocument();
+        expect(within(notice()).getByRole('button', { name: `Remove the tracking: ${PASTED}` })).toHaveFocus();
+        expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue(`From ${PASTED}`);
+        await user.click(saveButton());
+        await waitFor(() => expect(savedNotes()).toBe(`From ${PASTED}\n\nSource: https://a.example/pie`));
+    });
+});
+
 describe('pasting', () => {
     it('asks for text, and keeps it when reading fails', async () => {
         const user = userEvent.setup();

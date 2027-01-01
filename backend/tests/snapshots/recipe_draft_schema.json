@@ -350,6 +350,18 @@
             "default": null,
             "title": "Label"
           },
+          "originalUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Originalurl"
+          },
           "url": {
             "anyOf": [
               {

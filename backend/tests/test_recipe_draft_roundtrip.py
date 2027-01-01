@@ -152,11 +152,13 @@ def test_owner_recipes_parse_as_workshopped_quiche() -> None:
             "kind": "url",
             "url": "https://www.kingarthurbaking.com/recipes/classic-single-pie-crust-recipe",
             "label": None,
+            "originalUrl": None,
         },
         {
             "kind": "url",
             "url": "https://www.kingarthurbaking.com/recipes/roasted-butternut-squash-spinach-quiche-recipe",
             "label": None,
+            "originalUrl": None,
         },
     ]
     assert draft.notes == "20 min caramelization\nDouble crust next time"
@@ -188,7 +190,7 @@ def test_owner_recipes_parse_as_workshopped_cinnamon_rolls() -> None:
 
     assert draft.title == "Cinnamon rolls"
     assert [source.model_dump() for source in draft.sources] == [
-        {"kind": "video", "url": "https://youtu.be/QsMNoGvPAJ4", "label": None}
+        {"kind": "video", "url": "https://youtu.be/QsMNoGvPAJ4", "label": None, "originalUrl": None}
     ]
     assert draft.notes is not None
     assert "Pumpkin spice version" in draft.notes.split("\n")

@@ -127,8 +127,9 @@ from `backend/models/recipe_instruction_segments.py`.
 | Key | Type | Required / default | Normalization rule | Persisted today? |
 |---|---|---|---|---|
 | `kind` | `"text" \| "url" \| "video" \| "image"` | required | `video` for a video host, else `url` (§3 *Sources*) | draft-only |
-| `url` | `str \| None` | optional, `None` | The URL token, trailing punctuation stripped | draft-only |
+| `url` | `str \| None` | optional, `None` | The URL token, trailing punctuation and tracking parameters stripped (§3 *Sources*) | draft-only |
 | `label` | `str \| None` | optional, `None` | Not set by the deterministic parser | draft-only |
+| `originalUrl` | `str \| None` | optional, `None` | The URL as written, when tracking parameters were stripped from `url`; else `None` | transient |
 
 **`DraftWarning`**
 
@@ -174,8 +175,14 @@ dropped). A notes line that is a lone capitalized word (`^[A-Z][a-zA-Z]+$`, e.g.
 A URL token is a match of `https?://[^\s<>"]+` with trailing `.,;:!?)` stripped. `kind` is `video` when the URL's host
 is `youtube.com`, `youtu.be`, `instagram.com` or `tiktok.com`, or a subdomain of one (`www.youtube.com` is a video,
 `notyoutube.com` is not); otherwise `url`. A host that cannot be read (`https://[abc`) gives `url`. `label` is `None`.
-Sources keep first-seen order and are de-duplicated by URL. URLs are kept as written, query string included; stripping
-tracking parameters (`si=`, `utm_*`) is a later feature.
+Sources keep first-seen order and are de-duplicated by URL.
+
+**Tracking parameters.** The extractor seam, not the parser, then takes tracking parameters off every source URL, so each
+adapter's URLs are covered (`backend/services/ingest/source_urls.py`). Names are compared decoded and in any case: on
+every site the `utm_` family and `fbclid gclid gclsrc dclid gbraid wbraid msclkid twclid ttclid yclid mc_cid mc_eid
+_hsenc _hsmi`; on YouTube also `si pp feature`; on Instagram also `igsh igshid`. Every other parameter stays, in order
+and spelled as written, and so does the fragment. A URL that had one keeps its written form in `originalUrl`; the notes
+text is unchanged. URLs that become equal are one source. No URL is ever opened by the app.
 
 ### Groups [6]
 
@@ -517,6 +524,9 @@ F24 maps a reviewed draft onto the `POST /recipe` body (`RecipeCreateWithNested`
   ingredient has no stored density, the amount not chosen is dropped on save (it is not folded into `notes`).
 - **Flagged amounts:** review lists every warning and every partial-amount ref, has the user reconcile each to one unit
   and affirm each step amount, and blocks saving until all are affirmed (plan fold-back intake 5).
+- **Shortened links:** each source with an `originalUrl` shows its short link, which the user opens, and blocks saving
+  until the user confirms that it still reaches the recipe or video, or puts the original back. The link written in the
+  notes follows that choice.
 - **Removing a line** re-indexes every later `ingredientIndex`. A ref to the removed line itself becomes a text segment
   that writes the amount it stood for the way the canonical renderer would (the ref's own `qty`/`unit`, else the line's
   primary `qty`/`unit`, then the line's `name` and qualifiers, e.g. `30g AP flour`), so no step text is lost, and review
