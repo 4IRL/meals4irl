@@ -19,7 +19,7 @@ describe('RecipePanel canonical view', () => {
     // refetch) when the title or abbreviation changes.
     it('refetches the canonical text after the recipe is renamed', async () => {
         const spy = vi.spyOn(recipesAPI, 'getRecipeCanonical').mockResolvedValue('text\n');
-        const props = { hidePanel: vi.fn(), changeMeal: vi.fn(), getRecipeKindColor: () => '#3366ff', onEdit: vi.fn() };
+        const props = { hidePanel: vi.fn(), changeMeal: vi.fn(), getRecipeKindColor: () => '#3366ff', onEdit: vi.fn(), saving: false, error: null };
 
         const { rerender } = render(<RecipePanel {...props} recipe={RECIPE} />);
         await userEvent.click(screen.getByRole('button', { name: 'Show canonical view' }));
@@ -53,7 +53,7 @@ describe('RecipePanel units', () => {
         ],
     };
     const PER_UNIT: Record<string, number> = { tbsp: 14.7868, tsp: 4.92892, cup: 236.588, mL: 1, L: 1000 };
-    const props = { hidePanel: vi.fn(), changeMeal: vi.fn(), getRecipeKindColor: () => '#3366ff', onEdit: vi.fn() };
+    const props = { hidePanel: vi.fn(), changeMeal: vi.fn(), getRecipeKindColor: () => '#3366ff', onEdit: vi.fn(), saving: false, error: null };
     const linesOf = () => screen.getAllByRole('listitem').map(item => item.textContent);
 
     const pick = async (line: HTMLElement, id: number, name: string, unit: string) => {

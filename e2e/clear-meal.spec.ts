@@ -90,6 +90,23 @@ test('swap, clear and undo a planned dinner', async ({ page, request }, testInfo
   expect(await groceries(request)).toEqual(listBefore)
 })
 
+test('clear a planned dinner from its recipe', async ({ page, request }, testInfo) => {
+  const [first] = recipes
+  for (const user of users) await plan(request, user.id, first.id)
+  await openWeek(page)
+  await plannerCells(page).nth(SUNDAY_DINNER).click()
+  await expect(page.getByRole('button', { name: 'Clear Assigned Meal' })).toBeVisible()
+  await checkSurface(page, testInfo, 'recipe-panel-planned', '#recipePanel')
+  await page.getByRole('button', { name: 'Clear Assigned Meal' }).click()
+
+  await expect(page.getByRole('status').getByText(`Cleared Sun 10/26 Dinner: ${first.title}`)).toBeVisible()
+  await expect(page.locator('#recipePanel')).toHaveCount(0)
+  expect(await slot(request)).toEqual([])
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(plannerCells(page).nth(SUNDAY_DINNER)).toHaveText(first.title)
+  expect(await slot(request)).toHaveLength(users.length)
+})
+
 test('undo of a stacked dinner keeps the order of its picks', async ({ page, request }) => {
   const [first, second] = recipes
   for (const recipe of [first, second, second]) for (const user of users) await plan(request, user.id, recipe.id)

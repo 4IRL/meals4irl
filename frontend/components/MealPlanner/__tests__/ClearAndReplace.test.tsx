@@ -190,6 +190,71 @@ describe('Clear Assigned Meal', () => {
     });
 });
 
+describe('Clear Assigned Meal in the recipe panel', () => {
+    const recipePanel = () => document.getElementById('recipePanel');
+    const openRecipe = async (title: string) => userEvent.click(await screen.findByTitle(title));
+
+    it('clears the slot, closes the recipe and puts the focus on Undo, which brings the meal back', async () => {
+        await renderPlanner();
+        await openRecipe('Soup');
+        expect(recipePanel()).toContainElement(clearButton());
+        await userEvent.click(clearButton());
+
+        await screen.findByText(`Cleared ${label(0, 'Dinner')}: Soup`);
+        expect(recipePanel()).not.toBeInTheDocument();
+        expect(ids()).toEqual([3, 4, 5, 6]);
+        const undo = screen.getByRole('button', { name: 'Undo' });
+        await waitFor(() => expect(undo).toHaveFocus());
+        await userEvent.click(undo);
+        expect(await screen.findByTitle('Soup')).toBeInTheDocument();
+    });
+
+    // Closing the panels closes the recipe editor too, with whatever was typed in it.
+    it('locks the editor and the picker while it deletes', async () => {
+        await renderPlanner();
+        await openRecipe('Soup');
+        const release = holdDeletes();
+        await userEvent.click(clearButton());
+
+        expect(clearButton()).toBeDisabled();
+        expect(screen.getByTitle('Edit recipe')).toBeDisabled();
+        expect(screen.getByTitle('Change meal')).toBeDisabled();
+        release();
+        await screen.findByText(/^Cleared /);
+    });
+
+    it('shows a failure once, in the open recipe, and clears on the next tap', async () => {
+        await renderPlanner();
+        await openRecipe('Soup');
+        server.fake.onWrite = () => 'refuse';
+        await userEvent.click(clearButton());
+
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent(`Couldn't clear ${label(0, 'Dinner')}. It is still Soup.`);
+        expect(recipePanel()).toContainElement(alert);
+        expect(screen.getByTitle('Edit recipe')).toBeEnabled();
+
+        server.fake.onWrite = () => 'ok';
+        await userEvent.click(clearButton());
+        await screen.findByText(/^Cleared /);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('stops on a meal another device swapped, and no longer offers to clear that one', async () => {
+        await renderPlanner();
+        await openRecipe('Soup');
+        server.fake.rows = server.fake.rows.map(row => (String(row.date) === day(0) ? { ...row, recipe_id: 2 } : row));
+        await userEvent.click(clearButton());
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('It is now Tacos.');
+        expect(recipePanel()).toBeInTheDocument();
+        expect(server.fake.writes).toEqual([]);
+        expect(screen.queryByRole('button', { name: 'Clear Assigned Meal' })).not.toBeInTheDocument();
+        await userEvent.click(screen.getByTitle('Change meal'));
+        expect(clearButton()).toBeEnabled();
+    });
+});
+
 describe('Undo of a clear', () => {
     const clearSunday = async () => {
         await renderPlanner();

@@ -211,6 +211,8 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
         };
     };
     const selectedSlotRows = selectedCell ? slotRows(mealPlans, selectedCell) : [];
+    // A slot another device changed can hold a meal other than the recipe on screen.
+    const slotHoldsRecipe = selectedSlotRows.some(row => row.recipe_id === selectedRecipe?.id);
     // The post-save reload is silent: it must not swap the cells for the loading
     // placeholder on every meal pick. A failed reload still surfaces through the
     // meal-plan error, since the cells really are stale at that point.
@@ -374,7 +376,7 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     </div>
                 )}
             </div>
-            {slotError && !showMealSelectionPanel && (
+            {slotError && !showMealSelectionPanel && !showRecipePanel && (
                 <p role="alert" className="mb-4 text-red-500 [overflow-wrap:anywhere]">{slotError}</p>
             )}
             {leftoverError && <p role="alert" className="mb-4 text-red-500">{leftoverError}</p>}
@@ -412,6 +414,9 @@ const MealPlanner = ({ users, recipeKinds, week, onGroceryListGenerated }: MealP
                     getRecipeKindColor={boundGetRecipeKindColor}
                     recipe={selectedRecipe}
                     onEdit={openRecipeEditor}
+                    clearMeal={slotHoldsRecipe ? clearSelectedSlot : undefined}
+                    saving={slotSaving}
+                    error={slotError}
                 />
             )}
 
