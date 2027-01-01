@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, Header, HTTPException, Path
 from fastapi.responses import PlainTextResponse
 from pydantic import ValidationError
 from sqlalchemy import update
@@ -30,7 +30,8 @@ from models.recipe_instruction_segments import RefSegmentCreate
 from routers._utils import apply_update, is_fk_violation
 from services.canonical_recipe import render_canonical
 from services.ingest import extract_draft
-from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, load_catalog
+from services.ingest.base import UnreadableSource
+from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, RecipeUrlDraftRequest, load_catalog
 from services.recipe_lines import LineSaveError, check_as_read, remove_lines, save_lines
 from services.spent_saves import is_spent, spend
 
@@ -157,6 +158,38 @@ def draft_recipe(*, session: Session = Depends(get_session), request: RecipeDraf
     Read-only DB access, no writes.
     """
     return extract_draft("text", request.rawText, load_catalog(session))
+
+
+def _refuse_other_websites(
+    content_type: Annotated[str, Header()] = "", sec_fetch_site: Annotated[str, Header()] = ""
+) -> None:
+    """A page on another website can make a browser at home send a POST. It cannot name the body
+    JSON without asking first (CORS), and FastAPI would read a body without a type as JSON."""
+    if content_type.partition(";")[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Send the address as application/json.")
+    if sec_fetch_site.lower() == "cross-site":
+        raise HTTPException(status_code=403, detail="Addresses are only read for this app.")
+
+
+@router.post(
+    "/recipe/draft/url", response_model=RecipeDraftResponse, dependencies=[Depends(_refuse_other_websites)]
+)
+def draft_recipe_from_url(
+    *, session: Session = Depends(get_session), request: RecipeUrlDraftRequest
+) -> RecipeDraftResponse:
+    """Read the recipe on a web page into a draft; nothing is saved.
+
+    The `url` adapter fetches the page under the limits of `services/ingest/page_fetch.py` and
+    reads its schema.org data. A page that gives no recipe is a 422 whose detail is a message for
+    the user.
+    """
+    catalog = load_catalog(session)
+    # A slow site must not hold a database connection while it answers.
+    session.close()
+    try:
+        return extract_draft("url", request.url, catalog)
+    except UnreadableSource as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
 
 
 @router.post("/recipe", response_model=RecipePublicFull)

@@ -23,10 +23,12 @@ type RecipeReviewProps = {
     onRemoveLine: (key: number) => void;
     onRemoveStep: (key: number) => void;
     onBack: () => void;
+    // The draft came from a web page, not from pasted text.
+    fromPage: boolean;
 };
 
 const RecipeReview = ({
-    review, recipeKinds, catalog, update, titleError, clearTitleError, onRemoveLine, onRemoveStep, onBack
+    review, recipeKinds, catalog, update, titleError, clearTitleError, onRemoveLine, onRemoveStep, onBack, fromPage
 }: RecipeReviewProps) => {
     const notesId = useId();
     const abbreviationId = useId();
@@ -40,12 +42,15 @@ const RecipeReview = ({
             <section aria-label="Recipe" className="flex flex-col gap-4">
                 {nothingRead && (
                     <p className="rounded-lg border border-yellow-600 bg-yellow-900/40 p-3 text-sm">
-                        No ingredients or no steps were found. Each list needs its heading, Ingredients or Instructions,
-                        on a line of its own.
+                        {fromPage
+                            ? 'The page’s recipe data has no ingredients or no steps. To have both, go back and paste the '
+                                + 'recipe’s text instead.'
+                            : 'No ingredients or no steps were found. Each list needs its heading, Ingredients or '
+                                + 'Instructions, on a line of its own.'}
                     </p>
                 )}
                 <button type="button" className={`${secondaryButtonClasses} self-start`} onClick={onBack}>
-                    Back to the text
+                    {fromPage ? 'Back to the address' : 'Back to the text'}
                 </button>
                 <div>
                     <label htmlFor={TITLE_ANCHOR} className={labelClasses}>Title</label>

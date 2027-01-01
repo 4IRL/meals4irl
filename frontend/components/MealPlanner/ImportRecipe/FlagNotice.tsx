@@ -16,7 +16,7 @@ const FlagNotice = ({ flag, review, update }: FlagNoticeProps) => {
     const choices = linkChoices(review, flag);
     const message = flagMessage(review, flag);
     return (
-        <div id={flagAnchor(flag.key)} tabIndex={-1} className={flag.confirmed ? settledItemClasses : openItemClasses}>
+        <div id={flagAnchor(flag.key)} tabIndex={-1} className={`wrap-anywhere ${flag.confirmed ? settledItemClasses : openItemClasses}`}>
             <p className="mb-2 text-sm">{message}</p>
             {flag.unlinked?.repeated && (
                 <p className="mb-2 text-sm">

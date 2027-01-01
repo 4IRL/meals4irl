@@ -159,6 +159,11 @@ class RecipeDraftRequest(BaseModel):
     rawText: str = Field(max_length=_MAX_RAW_TEXT_LEN)
 
 
+class RecipeUrlDraftRequest(BaseModel):
+    # The adapter's own, much lower limit answers with a message for the user.
+    url: str = Field(max_length=_MAX_RAW_TEXT_LEN)
+
+
 class DraftMeasure(BaseModel):
     """A second measure written on an ingredient line (the `alt`, DD-11)."""
 
@@ -240,6 +245,8 @@ class draftWarningCodeEnum(str, Enum):
     ALT_MEASURE = "ALT_MEASURE"
     REF_NAME_PARTIAL = "REF_NAME_PARTIAL"
     UNMATCHED_INGREDIENT = "UNMATCHED_INGREDIENT"
+    SEVERAL_RECIPES = "SEVERAL_RECIPES"
+    PAGE_PARTLY_READ = "PAGE_PARTLY_READ"
 
 
 class DraftWarning(BaseModel):

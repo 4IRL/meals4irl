@@ -122,3 +122,44 @@ test('a pasted recipe is reviewed and saved', async ({ page }, testInfo) => {
   ])
   await checkSurface(page, testInfo, 'imported-recipe', '#recipePanel')
 })
+
+test('a web address is read by the server, which refuses its own network', async ({ page }) => {
+  await openApp(page)
+  await openTab(page, 'Meals')
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await expect(page.getByText('Loading meal plans...')).toHaveCount(0)
+  await plannerCells(page).last().click()
+  await page.getByRole('button', { name: 'Add New Recipe' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import recipe' })
+  const box = dialog.getByRole('textbox')
+  // The real backend, asked for a page of its own machine.
+  await box.fill('http://127.0.0.1/healthz')
+  await dialog.getByRole('button', { name: 'Read recipe' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('This page could not be opened.')
+  await expect(box).toHaveValue('http://127.0.0.1/healthz')
+  await expectCleanLayout(page, 'Import recipe: address refused')
+
+  // No test reaches a real site, so the page's draft is the parser's, with the source an address gives.
+  const address = `https://cook.example/${'a-long-name-for-a-plum-slab-'.repeat(4)}`
+  await page.route('**/api/recipe/draft/url', async route => {
+    expect(route.request().postDataJSON()).toEqual({ url: address })
+    const rawText = 'Plum slab\n\nIngredients\n5 tsp salt, kosher\n\nInstructions\nAdd 5 tsp salt.'
+    const response = await route.fetch({
+      url: route.request().url().replace(/\/url$/, ''),
+      postData: { rawText },
+    })
+    const draft = await response.json()
+    await route.fulfill({ json: {
+      ...draft,
+      sources: [{ kind: 'url', url: address, label: 'Mara' }],
+      warnings: [{ code: 'SEVERAL_RECIPES', message: 'This page holds 2 recipes and only one was read. Not read: ' + 'Plumjam'.repeat(11) + '.', path: null }],
+    } })
+  })
+  await box.fill(address)
+  await dialog.getByRole('button', { name: 'Read recipe' }).click()
+  const review = page.getByRole('dialog', { name: 'Review recipe' })
+  await expect(review.getByLabel('Title')).toHaveValue('Plum slab')
+  await expect(review.getByText(/only one was read/)).toBeVisible()
+  await expect(review.getByText(`Source: Mara, ${address}`)).toBeVisible()
+  await expectCleanLayout(page, 'Import recipe: review of a page')
+})

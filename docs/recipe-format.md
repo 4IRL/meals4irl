@@ -10,11 +10,12 @@ screen turns a draft into a saved recipe. The deterministic text parser and the 
 this shape, so review is written once.
 
 - **Implementation:** `backend/services/recipe_draft.py` (the Pydantic models, `parse_recipe_draft(raw_text, catalog=None)`, `CatalogEntry`, `load_catalog`).
-- **Extractor seam:** `backend/services/ingest/` (`extract_draft(kind, content, catalog)`; one adapter per source kind, registered in `ADAPTERS`). The parser above is the `text` adapter.
+- **Extractor seam:** `backend/services/ingest/` (`extract_draft(kind, content, catalog)`; one adapter per source kind, registered in `ADAPTERS`). The parser above is the `text` adapter; the `url` adapter reads a web page (§7).
 - **Review and save:** `frontend/lib/recipeDraft.ts` (state, open items, the §6 mapping) behind `frontend/components/MealPlanner/ImportRecipe/`.
 - **Endpoint:** `POST /recipe/draft` (`backend/routers/recipes.py`): body `RecipeDraftRequest`, response `RecipeDraftResponse`.
   It loads the `Ingredient` catalog read-only (`load_catalog`: one select of id, name, qualifiers) and runs the
   deterministic parser with it, which identifies each line (§3, *Catalog identification*). It never writes the database.
+  `POST /recipe/draft/url` (body `RecipeUrlDraftRequest`) returns the same draft from a recipe page's address (§7).
 - **Frontend mirror:** `frontend/types/RecipeDraftTypes.ts`.
 
 Every key in the request and response is camelCase. A few `POST /recipe` keys are snake_case; F24 maps them (§6).
@@ -26,6 +27,12 @@ Every key in the request and response is camelCase. A few `POST /recipe` keys ar
 | Key | Type | Required / default | Rule |
 |---|---|---|---|
 | `rawText` | `str` | required; at most 50 000 characters | The recipe text. A body without `rawText` (the old `raw_text` key included) is a 422; over the cap is a 422. |
+
+### Request: `RecipeUrlDraftRequest` (`POST /recipe/draft/url`)
+
+| Key | Type | Required / default | Rule |
+|---|---|---|---|
+| `url` | `str` | required | The page's address. One that gives no recipe is a 422 whose `detail` is a message for the user (§7). |
 
 ### Response: `RecipeDraftResponse`
 
@@ -449,6 +456,8 @@ formatting.
 | `UNMATCHED_INGREDIENT` | With a catalog, a parsed line has no unique catalog match: no catalog name is a prefix of its name, the name is known but not with its qualifier set, several rows match, or a row of that name has unreadable qualifiers (§3 *Catalog identification*, four message forms) | `"recipeIngredients[i]"` |
 | `REF_NAME_PARTIAL` | A step mention names a line by a name suffix (§3 *Instructions and refs*). One line: the ref is made and the message is `Step names '<written name>' for recipeIngredients[k] '<raw>'; confirm it.` Several lines: the span stays text and the message is `Step names '<written name>', which could be recipeIngredients[a] '<raw>', …; kept as text.` | `"instructions[i]"` |
 | `ALT_MEASURE` | A parsed line has an `alt` (an amount in parentheses restating the base amount; §3 *Two measures*); message `Line gives two amounts ('<primary as written>' and '<alt as written>'); choose which is stored.` | `"recipeIngredients[i]"` |
+| `SEVERAL_RECIPES` | A web page holds more than one recipe and one was read (§7); message `This page holds N recipes and only one was read. Not read: <names>.` with at most five names | `None` |
+| `PAGE_PARTLY_READ` | A web page's recipe holds text the draft has no place for, named in the message (at most five), or a block of recipe data on the page is broken (§7) | `None` |
 | `WARNINGS_TRUNCATED` | The 50-warning cap was reached; appended once, last | `None` |
 
 **Caps [10].** The request is at most 50 000 characters. Reflected input in every warning `message` (any code) is capped at 200
@@ -459,7 +468,7 @@ dropped; `parsed: false` still marks unparsed lines, but an `oz` line's AMBIGUOU
 come in the order `UNPARSED_INGREDIENT` or `AMBIGUOUS_UNIT`, `ALT_MEASURE`, `SUSPECT_SIZE_WORD`, `UNMATCHED_INGREDIENT`. A step's warnings follow its mentions left to right; one mention
 gives `REF_NAME_PARTIAL` before `REF_AMOUNT_RESTATED`. In `REF_UNIT_MISMATCH` and `REF_NAME_PARTIAL` the list of named
 lines is capped as one reflected string. Warnings follow parse order: pre-header and notes, then ingredient lines (in
-line order), then steps (in step order).
+line order), then steps (in step order). `SEVERAL_RECIPES` and `PAGE_PARTLY_READ` come before them all and are not counted in the cap.
 
 ## 5. Draft-only fields and candidate columns
 
@@ -523,20 +532,38 @@ URL adapters read a page's schema.org `Recipe` (JSON-LD) into this draft (DD-1):
 | schema.org `Recipe` | Draft |
 |---|---|
 | `name` | `title` |
-| `description` | `notes` |
-| `recipeYield` | `recipeYield` (`raw` keeps the text) |
-| `prepTime` / `cookTime` / `totalTime` (ISO 8601 durations) | `times.prepMin` / `cookMin` / `totalMin` |
+| `description` | `notes`, line breaks kept |
+| `recipeYield` | `recipeYield` (`raw` keeps the text; of several, `["4", "4 servings"]`, the longest and what it does not say) |
+| `prepTime` / `cookTime` / `totalTime` (ISO 8601 durations) | `times.prepMin` / `cookMin` / `totalMin`; when one is not a duration, `times.raw` also says them all in words |
 | `recipeIngredient[]` (strings) | `recipeIngredients[].raw`, then parsed by the line grammar (§3) |
 | `recipeInstructions` (`HowToStep.text`, or `HowToSection.name` + its steps) | `instructions` (`groupTitle` = the section name) |
-| `url` | `sources[{kind: "url"}]` |
-| `video.contentUrl` | `sources[{kind: "video"}]` |
-| `author.name` | `sources[0].label` |
+| `url` | not used: `sources[0]` (`kind: "url"`) is the address the page was read from, after redirects |
+| `video.contentUrl` | `sources[{kind: "video"}]`, when it is an `http(s)` link |
+| `author.name` | `sources[0].label`, several joined with `, ` |
 | `recipeCategory`, `recipeCuisine`, `keywords`, `nutrition`, `image` | not mapped |
 
 Mapped steps get the same ref recovery (§3 *Instructions and refs*) against the mapped ingredient lines, so a URL draft
 links steps the way a pasted one does. Adapters call `draft_from_lines`
 (`backend/services/recipe_draft.py`) for this: it takes the lines and steps they found and applies the line grammar,
 catalog identification and ref recovery.
+
+**The `url` adapter** (`backend/services/ingest/url.py`) reads pages that carry this data and no others. It fetches the
+page (`page_fetch.py`: public addresses only, checked at every redirect, with limits on time and size), finds the recipe
+and maps it (`json_ld.py`). A page without a recipe that has ingredients or steps, one that cannot be opened and one
+over a limit give no draft but a message (`UnreadableSource`, a 422) that says to paste the text instead.
+- **Text** loses its HTML tags and entities; `<br>` and the ends of paragraphs and list items become line breaks. A
+  fraction sign the line grammar does not know is written out (`⅜` → `3/8`).
+- **Steps:** a string is one step per line. A `HowToStep` is one step with its directions and tips; a `name` its text does
+  not repeat goes in front (`Bake: Until golden.`). Steps outside a section are groups without a title.
+- **Shapes:** any value may be a list, `{"@value": …}` or a reference (`{"@id": …}`) to a part elsewhere on the page. A
+  part is read once: a second reference to it is named in `PAGE_PARTLY_READ`, not read again. An ingredient written as an object becomes one line, its amount and unit first. A named list is a group.
+- **Never drop:** the words in `recipeIngredient` and `recipeInstructions` are counted against the words the draft used;
+  a text with a word left over is named in `PAGE_PARTLY_READ`. Only what a part says about itself (`url`, `image`,
+  `position` and the like, `_NOT_TEXT` in `json_ld.py`) is not counted.
+- **Several recipes:** the first on the page with ingredients or steps, flagged `SEVERAL_RECIPES`. Of two with its name
+  the fuller one is read, and the other counts only when its lines hold a word that one does not.
+- **Limits:** a page holds at most 256 K characters of JSON-LD, checked before parsing, and a recipe at most 50 000
+  characters in all, as pasted text does. The time limit of the fetch covers the reading too.
 
 ## 8. Worked examples
 

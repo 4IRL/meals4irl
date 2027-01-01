@@ -11,10 +11,12 @@ from collections.abc import Sequence
 
 from services.ingest.base import RecipeSourceAdapter, SourceKind
 from services.ingest.text import TextAdapter
+from services.ingest.url import UrlAdapter
 from services.recipe_draft import CatalogEntry, RecipeDraftResponse
 
 ADAPTERS: dict[SourceKind, RecipeSourceAdapter] = {
     "text": TextAdapter(),
+    "url": UrlAdapter(),
 }
 
 

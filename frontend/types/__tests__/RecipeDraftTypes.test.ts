@@ -15,6 +15,7 @@ import type {
     DraftYield,
     RecipeDraft,
     RecipeDraftRequest,
+    RecipeUrlDraftRequest,
 } from '@/types/RecipeDraftTypes';
 // The pinned backend contract (backend/tests/test_recipe_draft_contract.py regenerates it).
 import schema from '../../../backend/tests/snapshots/recipe_draft_schema.json';
@@ -109,6 +110,8 @@ const codes = [
     'ALT_MEASURE',
     'REF_NAME_PARTIAL',
     'UNMATCHED_INGREDIENT',
+    'SEVERAL_RECIPES',
+    'PAGE_PARTLY_READ',
 ] as const satisfies readonly DraftWarningCode[];
 
 const kinds = ['text', 'url', 'video', 'image'] as const satisfies readonly DraftSourceKind[];
@@ -125,6 +128,7 @@ const times = { prepMin: 10, cookMin: 50, activeMin: null, totalMin: null, raw: 
 const source = { kind: 'url', url: 'https://example.com/', label: null } satisfies DraftSource;
 const warning = { code: 'AMBIGUOUS_UNIT', message: 'm', path: 'recipeIngredients[0]' } satisfies DraftWarning;
 const request = { rawText: '' } satisfies RecipeDraftRequest;
+const urlRequest = { url: '' } satisfies RecipeUrlDraftRequest;
 
 const sortedKeys = (value: object) => Object.keys(value).sort();
 const defs = schema.response.$defs;
@@ -143,9 +147,9 @@ describe('RecipeDraftTypes', () => {
         }
     });
 
-    it('lists the eleven warning codes', () => {
-        expect(codes).toHaveLength(11);
-        expect(new Set(codes).size).toBe(11);
+    it('lists the thirteen warning codes', () => {
+        expect(codes).toHaveLength(13);
+        expect(new Set(codes).size).toBe(13);
     });
 
     it('mirrors every model key of the pinned backend schema', () => {
@@ -160,6 +164,8 @@ describe('RecipeDraftTypes', () => {
         expect(sortedKeys(warning)).toEqual(sortedKeys(defs.DraftWarning.properties));
         expect(sortedKeys(sourdough)).toEqual(sortedKeys(schema.response.properties));
         expect(sortedKeys(request)).toEqual(sortedKeys(schema.request.properties));
+        // Not in the snapshot; pinned by test_recipe_draft_contract.py.
+        expect(sortedKeys(urlRequest)).toEqual(['url']);
     });
 
     it('mirrors the closed vocabularies of the pinned backend schema', () => {

@@ -552,7 +552,9 @@
           "SUSPECT_SIZE_WORD",
           "ALT_MEASURE",
           "REF_NAME_PARTIAL",
-          "UNMATCHED_INGREDIENT"
+          "UNMATCHED_INGREDIENT",
+          "SEVERAL_RECIPES",
+          "PAGE_PARTLY_READ"
         ],
         "title": "draftWarningCodeEnum",
         "type": "string"

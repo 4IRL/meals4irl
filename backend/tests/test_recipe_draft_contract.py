@@ -21,6 +21,7 @@ from services.recipe_draft import (
     DraftRefSegment,
     RecipeDraftRequest,
     RecipeDraftResponse,
+    RecipeUrlDraftRequest,
     draftWarningCodeEnum,
 )
 from services.unit_conversion import unit_family
@@ -48,6 +49,11 @@ def test_response_schema_is_pinned() -> None:
         "frontend/types/RecipeDraftTypes.ts, then regenerate the snapshot with: "
         f"{_REGENERATE_COMMAND}"
     )
+
+
+def test_url_request_takes_an_address_only() -> None:
+    schema = RecipeUrlDraftRequest.model_json_schema()
+    assert (list(schema["properties"]), schema["required"]) == (["url"], ["url"])
 
 
 def test_response_keys_are_camel_case() -> None:
@@ -102,4 +108,6 @@ def test_warning_codes() -> None:
         "ALT_MEASURE",
         "REF_NAME_PARTIAL",
         "UNMATCHED_INGREDIENT",
+        "SEVERAL_RECIPES",
+        "PAGE_PARTLY_READ",
     }
