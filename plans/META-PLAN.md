@@ -176,7 +176,7 @@ reused.
 | **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
 | **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
-| **F35 — Per-user meals (split slot)** | in-review | `claude/project-thread-t3qahw` | PRLINK |
+| **F35 — Per-user meals (split slot)** | in-review | `claude/project-thread-t3qahw` | [#103](https://github.com/4IRL/meals4irl/pull/103) |
 | **F37 — Substitute swap UI** | pending | `feature/substitute-swap-ui` | — |
 | **F39 — Recipe instruction editor** | pending | `feature/recipe-instruction-editor` | — |
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
