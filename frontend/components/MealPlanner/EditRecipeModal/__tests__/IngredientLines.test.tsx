@@ -62,7 +62,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('editing lines', () => {
     it('loads the lines itself and sends none when only the title changed', async () => {
         await open();
-        expect(rowTexts()).toEqual(['2 cup flour', '1x salt', '3 tbsp oil']);
+        expect(rowTexts()).toEqual(['2 cups flour', '1x salt', '3 tbsp oil']);
         await type('Recipe Title', 'Loaf');
         await save();
         expect(updateRecipe).toHaveBeenCalledWith(5, { title: 'Loaf', saveId: SAVE_ID });
@@ -88,7 +88,7 @@ describe('editing lines', () => {
 
     it('changes the ingredient of a line in place', async () => {
         await open();
-        await press('2 cup flour');
+        await press('2 cups flour');
         await press('Change the ingredient flour');
         await userEvent.click(screen.getByLabelText('Pick an ingredient'));
         await userEvent.click(await screen.findByRole('option', { name: 'butter' }));
@@ -133,16 +133,16 @@ describe('editing lines', () => {
 
     it('moves a line by button, keeping focus and saying where it is', async () => {
         await open();
-        const down = () => screen.getByRole('button', { name: 'Move 2 cup flour down' });
+        const down = () => screen.getByRole('button', { name: 'Move 2 cups flour down' });
         await userEvent.click(down());
         expect(down()).toHaveFocus();
         await userEvent.keyboard('{Enter}');
-        expect(rowTexts()).toEqual(['1x salt', '3 tbsp oil', '2 cup flour']);
-        expect(screen.getByRole('status')).toHaveTextContent('2 cup flour is now 3 of 3.');
+        expect(rowTexts()).toEqual(['1x salt', '3 tbsp oil', '2 cups flour']);
+        expect(screen.getByRole('status')).toHaveTextContent('2 cups flour is now 3 of 3.');
         expect(down()).toHaveFocus();
         expect(down()).toHaveAttribute('aria-disabled', 'true');
         await userEvent.keyboard('{Enter}');
-        expect(rowTexts()[2]).toBe('2 cup flour');
+        expect(rowTexts()[2]).toBe('2 cups flour');
         await save();
         expect(sentLines()?.map(sent => sent.id)).toEqual([12, 13, 11]);
     });
@@ -151,7 +151,7 @@ describe('editing lines', () => {
         getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [line(11, 1, 2, 'cup'), line(12, 1, 5, 'g')] });
         await open();
         expect(screen.getAllByRole('button', { name: /^Move/ }).map(button => button.getAttribute('aria-label')))
-            .toEqual(['Move 2 cup flour up', 'Move 2 cup flour down', 'Move 5 g flour up', 'Move 5 g flour down']);
+            .toEqual(['Move 2 cups flour up', 'Move 2 cups flour down', 'Move 5 g flour up', 'Move 5 g flour down']);
     });
 
     it('removes a line after asking', async () => {
@@ -159,7 +159,7 @@ describe('editing lines', () => {
         await press('1x salt');
         await press('Remove salt');
         await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
-        expect(rowTexts()).toEqual(['2 cup flour', '3 tbsp oil']);
+        expect(rowTexts()).toEqual(['2 cups flour', '3 tbsp oil']);
         await waitFor(() => expect(screen.getByRole('button', { name: '3 tbsp oil' })).toHaveFocus());
         await save();
         expect(sentLines()?.map(sent => sent.id)).toEqual([11, 13]);
@@ -168,7 +168,7 @@ describe('editing lines', () => {
 
     it('refuses to remove a line a step uses, naming the step', async () => {
         await open();
-        await press('2 cup flour');
+        await press('2 cups flour');
         expect(screen.getByText(/step 2 keeps its own 1 cup/)).toBeInTheDocument();
         await press('Remove flour');
         expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -258,7 +258,7 @@ describe('a save that does not go through', () => {
         getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [line(12, 2, 9, 'x'), line(11, 1, 5, 'cup')] });
         await save();
         expect(await screen.findByText(/Nothing was saved/)).toBeInTheDocument();
-        expect(rowTexts()).toEqual([expect.stringMatching(/^4x salt/), '5 cup flour']);
+        expect(rowTexts()).toEqual([expect.stringMatching(/^4x salt/), '5 cups flour']);
         expect(screen.getByText(/Stored now: “9x salt”/)).toBeInTheDocument();
         await save();
         expect(sentLines(1)?.[0]).toMatchObject({ id: 12, qty: 4 });

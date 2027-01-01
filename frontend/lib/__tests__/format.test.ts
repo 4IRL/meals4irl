@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatQty, formatQtyUnit, formatRecipeAmount, normalizeUnit, unitLabel } from '@/lib/format';
+import { massUnitsWithoutX, volumeUnits } from '@/assets/constants';
+import { formatQty, formatQtyUnit, formatRecipeAmount, normalizeUnit, unitAfter, unitLabel } from '@/lib/format';
 
 describe('formatQty', () => {
     it('leaves whole numbers bare', () => {
@@ -63,14 +64,35 @@ describe('formatQtyUnit', () => {
     });
 
     it('separates a measure quantity from its unit with a space', () => {
-        expect(formatQtyUnit(2, 'cup')).toBe('2 cup');
+        expect(formatQtyUnit(2, 'cup')).toBe('2 cups');
         expect(formatQtyUnit(1.5, 'fl oz')).toBe('1.5 fl oz');
+    });
+});
+
+describe('unit words', () => {
+    it.each([
+        [1, '1 cup'], [2, '2 cups'], [0.5, '0.5 cups'], [0, '0 cups'], [1.01, '1.01 cups'],
+        // Amounts already written out, as typed or as a range.
+        ['1', '1 cup'], ['1.0', '1.0 cup'], ['1/2', '1/2 cups'], ['1–2', '1–2 cups'], ['<0.01', '<0.01 cups']
+    ])('reads %s of a cup as "%s"', (qty, text) => expect(formatQtyUnit(qty, 'cup')).toBe(text));
+
+    it('follows the amount as shown, not as stored', () => {
+        expect(formatRecipeAmount(1.0004, 'cup')).toBe('1 cup');
+        expect(formatRecipeAmount(0.999, 'cup')).toBe('1 cup');
+    });
+
+    it.each([...massUnitsWithoutX, ...volumeUnits].filter(unit => unit !== 'cup'))('never changes %s', unit => {
+        expect(formatQtyUnit(2, unit)).toBe(`2 ${unit}`);
+    });
+
+    it('never changes a count, nor a unit it does not know', () => {
+        expect([unitAfter(2, 'ea'), unitAfter(2, 'x'), unitAfter(2, 'pinch'), unitAfter(2, 'cups')]).toEqual(['x', 'x', 'pinch', 'cups']);
     });
 });
 
 describe('formatRecipeAmount', () => {
     it.each([
-        [18.000048692208434, 'tsp', '18 tsp'], [1 / 3, 'cup', '0.33 cup'], [2, 'ea', '2x'], [0, 'g', '0 g'],
+        [18.000048692208434, 'tsp', '18 tsp'], [1 / 3, 'cup', '0.33 cups'], [2, 'ea', '2x'], [0, 'g', '0 g'],
         [0.0049, 'kg', '<0.01 kg']
     ])('shows %s %s as "%s"', (qty, unit, text) => {
         expect(formatRecipeAmount(qty, unit)).toBe(text);

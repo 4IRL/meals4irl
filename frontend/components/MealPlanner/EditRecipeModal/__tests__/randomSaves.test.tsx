@@ -26,7 +26,8 @@ const CATALOG: Ingredient[] = ['flour', 'salt', 'oil', 'butter', 'egg', 'milk', 
 const MINE = ['butter', 'egg', 'sugar'];
 const THEIRS = ['milk', 'rice', 'sugar'];
 const QTYS = [1, 5, 6];
-const UNITS = ['g', 'cup'];
+// No unit word: the screen puts those in the plural (F52).
+const UNITS = ['g', 'tbsp'];
 const KINDS = [{ id: 1, name: 'Baking', color: '#3366ff' }, { id: 2, name: 'Fish', color: '#33ff66' }];
 
 type Lines = Record<string, string[]>;
@@ -193,7 +194,7 @@ const playRound = async (seed: number): Promise<void> => {
         const field = (label: string) => document.getElementById([...row.querySelectorAll('label')]
             .find(element => element.textContent === label)!.htmlFor)!;
         fireEvent.change(field('Amount'), { target: { value: String(qty) } });
-        fireEvent.change(field('Unit'), { target: { value: unit } });
+        fireEvent.change(field('Unit'), { target: { value: unit.replace('cup', 'tbsp') } });
     };
     const pickOption = (input: Element, name: string) => {
         fireEvent.change(input, { target: { value: name } });
