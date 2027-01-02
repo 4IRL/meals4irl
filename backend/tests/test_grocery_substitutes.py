@@ -239,7 +239,7 @@ def test_a_need_that_does_not_convert_is_never_called_covered(client, session: S
 
 # --- random households ----------------------------------------------------------
 
-GRAMS = {BUTTER: {"g": 1, "kg": 1000}, OIL: {"g": 1, "kg": 1000, "mL": 0.9}}
+GRAMS = {BUTTER: {"g": 1, "kg": 1000}, OIL: {"g": 1, "kg": 1000, "mL": 0.9, "cup": 236.588 * 0.9}}
 GRAMS[MARGARINE] = GRAMS[LARD] = GRAMS[BUTTER]
 
 
