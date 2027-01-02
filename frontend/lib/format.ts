@@ -25,9 +25,9 @@ const PLURAL_UNITS: Readonly<Record<string, string>> = { cup: 'cups' };
 export const unitAfter = (qty: number | string, unit: string): string =>
     Number(qty) === 1 ? unitLabel(unit) : PLURAL_UNITS[unit] ?? unitLabel(unit);
 
-// A quantity with its unit; a count reads "3x" (never "3 ea"), a measure "2 cups" (F31, F52).
+// A quantity with its unit; a count reads "3x" (never "3 ea"), a measure "2 cups" (F31, F52), one without a unit "2".
 export const formatQtyUnit = (qty: number | string, unit: string): string =>
-    unitLabel(unit) === 'x' ? `${qty}x` : `${qty} ${unitAfter(qty, unit)}`;
+    unitLabel(unit) === 'x' ? `${qty}x` : `${qty} ${unitAfter(qty, unit)}`.trimEnd();
 
 
 // A recipe amount, to two decimals; one too small to show that way reads "<0.01", never "0".

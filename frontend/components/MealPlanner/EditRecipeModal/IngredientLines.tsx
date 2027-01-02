@@ -1,18 +1,20 @@
 import { Plus } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { secondaryButtonClasses } from '@/components/shared/buttonStyles';
-import { addLine, editLine, LineEdit, lineText, moveLine, stepsUsing } from '@/lib/recipeLineEdit';
-import type { Ingredient, RecipeInstruction } from '@/types/MealPlanTypes';
+import { addLine, editLine, LineEdit, lineText, moveLine } from '@/lib/recipeLineEdit';
+import { EditStep, stepsUsing } from '@/lib/recipeStepEdit';
+import type { Ingredient } from '@/types/MealPlanTypes';
 
 import IngredientLineRow from './IngredientLineRow';
-import { ADD_LINE_ID, moveId } from './lineIds';
+import { ADD_LINE_ID, moveId, rowId } from './lineIds';
+import { useHeldPlace } from './useHeldPlace';
 
 const HEADING_ID = 'recipe-lines-heading';
 
 type IngredientLinesProps = {
     edit: LineEdit;
-    steps: RecipeInstruction[];
+    steps: EditStep[];
     catalog: Ingredient[];
     openKey: number | null;
     showErrors: boolean;
@@ -24,25 +26,10 @@ type IngredientLinesProps = {
 // The recipe's ingredient lines, in order; one at a time is open for editing.
 const IngredientLines = ({ edit, steps, catalog, openKey, showErrors, update, onOpen, onRemove }: IngredientLinesProps) => {
     const [announcement, setAnnouncement] = useState<string>('');
-    const movedRef = useRef<{ id: string; top: number } | null>(null);
-    const listRef = useRef<HTMLUListElement>(null);
-
-    // Moving a row in the page drops its focus and slides it from under the thumb. Give both back, so
-    // a line can be moved several places by tapping one spot.
-    useLayoutEffect(() => {
-        const moved = movedRef.current;
-        const button = moved && document.getElementById(moved.id);
-        movedRef.current = null;
-        if (!moved || !button) return;
-        button.focus({ preventScroll: true });
-        const scroller = listRef.current?.closest('[data-scroller]');
-        if (scroller) scroller.scrollTop += button.getBoundingClientRect().top - moved.top;
-    }, [edit.lines]);
+    const hold = useHeldPlace(edit.lines);
 
     const move = (key: number, index: number, by: -1 | 1) => {
-        const id = moveId(key, by);
-        const button = document.getElementById(id);
-        if (button) movedRef.current = { id, top: button.getBoundingClientRect().top };
+        hold(moveId(rowId(key), by));
         update(state => moveLine(state, key, by));
         setAnnouncement(`${lineText(edit.lines[index])} is now ${index + by + 1} of ${edit.lines.length}.`);
     };
@@ -52,7 +39,7 @@ const IngredientLines = ({ edit, steps, catalog, openKey, showErrors, update, on
             <h4 id={HEADING_ID} className="mb-2 text-lg font-medium text-indigo-400">Ingredients</h4>
             <p role="status" className="sr-only">{announcement}</p>
             {edit.lines.length === 0 && <p className="mb-2 text-gray-400">No ingredients yet.</p>}
-            <ul ref={listRef} aria-labelledby={HEADING_ID} className="mb-3 flex flex-col gap-2">
+            <ul aria-labelledby={HEADING_ID} className="mb-3 flex flex-col gap-2">
                 {edit.lines.map((line, index) => (
                     <IngredientLineRow
                         key={line.key}
@@ -61,7 +48,7 @@ const IngredientLines = ({ edit, steps, catalog, openKey, showErrors, update, on
                         count={edit.lines.length}
                         open={line.key === openKey}
                         showError={showErrors}
-                        uses={line.stored ? stepsUsing(steps, edit.base, line.stored.id) : []}
+                        uses={stepsUsing(steps, edit.lines, line.key)}
                         catalog={catalog}
                         onOpen={open => onOpen(open ? line.key : null)}
                         onEdit={patch => update(state => editLine(state, line.key, patch))}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     addLine, editLine, isEdited, isLineChanged, LineEdit, lineError, lineText, lineUnits, mergeLatest, moveLine,
-    removeLine, startLineEdit, stepsUsing, toLineSave
+    removeLine, startLineEdit, toLineSave
 } from '@/lib/recipeLineEdit';
 import type { RecipeIngredient } from '@/types/MealPlanTypes';
 
@@ -260,22 +260,6 @@ describe('a save that got no answer', () => {
         expect(toLineSave(merged)).toEqual(toLineSave(sent));
         expect(merged.lines.every(({ notice }) => notice === null)).toBe(true);
     });
-});
-
-it('names the steps that use a line, with their own amounts', () => {
-    const steps = [
-        { order: 0, content: [{ t: 'text' as const, v: 'Preheat.' }] },
-        { order: 1, content: [
-            { t: 'text' as const, v: 'Mix ' }, { t: 'ref' as const, ri_id: 11, qty: 0.5, unit: 'cup' },
-            { t: 'text' as const, v: ' with ' }, { t: 'ref' as const, ri_id: 12 },
-            { t: 'text' as const, v: ' until it comes together' },
-        ] },
-    ];
-    expect(stepsUsing(steps, LINES, 11)).toEqual([
-        { number: 2, words: 'Mix flour with salt until it comes toget…', amounts: ['0.5 cups'] },
-    ]);
-    expect(stepsUsing(steps, LINES, 12)[0].amounts).toEqual([]);
-    expect(stepsUsing(steps, LINES, 13)).toEqual([]);
 });
 
 describe('substitutes, one more value of their line', () => {

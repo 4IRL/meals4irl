@@ -93,7 +93,7 @@ describe('unit words', () => {
 describe('formatRecipeAmount', () => {
     it.each([
         [18.000048692208434, 'tsp', '18 tsp'], [1 / 3, 'cup', '0.33 cups'], [2, 'ea', '2x'], [0, 'g', '0 g'],
-        [0.0049, 'kg', '<0.01 kg']
+        [0.0049, 'kg', '<0.01 kg'], [2, '', '2']
     ])('shows %s %s as "%s"', (qty, unit, text) => {
         expect(formatRecipeAmount(qty, unit)).toBe(text);
     });

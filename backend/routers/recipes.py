@@ -1,3 +1,4 @@
+import json
 import logging
 from typing import Annotated
 
@@ -6,7 +7,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import ValidationError
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, SQLModel, select
 
 from database import get_session
 from models.ingredient import Ingredient, IngredientPublic
@@ -32,7 +33,7 @@ from services.canonical_recipe import render_canonical
 from services.ingest import extract_draft
 from services.ingest.base import UnreadableSource
 from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, RecipeUrlDraftRequest, load_catalog
-from services.recipe_lines import LineSaveError, check_as_read, remove_lines, save_lines
+from services.recipe_lines import LineSaveError, check_as_read, remove_lines, save_lines, save_steps
 from services.spent_saves import is_spent, spend
 
 logger = logging.getLogger("uvicorn")
@@ -104,6 +105,13 @@ def _substitute_integrity_detail(exc: IntegrityError) -> str:
     return "Database integrity constraint violated."
 
 
+def _refuse_half_characters(body: SQLModel) -> None:
+    """Half an emoji (a lone surrogate) can be sent and stored in a step, but never sent out again: every read
+    of the recipe would fail. Not a model validator, because its 422 quotes the text and fails as well."""
+    if any("\ud800" <= char <= "\udfff" for char in json.dumps(body.model_dump(mode="python"), default=str, ensure_ascii=False)):
+        raise HTTPException(status_code=422, detail="A text has half a character in it. Nothing was saved.")
+
+
 def _lock_for_write(session: Session, recipe_id: int) -> None:
     """Take SQLite's write lock before anything is read, so two writes to one recipe (a double tap,
     two devices) run one after the other and the second sees what the first stored."""
@@ -162,7 +170,7 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
     instruction_rows = session.exec(
         select(RecipeInstruction)
         .where(RecipeInstruction.recipe_id == db_recipe.id)
-        .order_by(RecipeInstruction.order)
+        .order_by(RecipeInstruction.order, RecipeInstruction.id)
     ).all()
     return RecipePublicFull(
         **db_recipe.model_dump(),
@@ -223,6 +231,7 @@ def draft_recipe_from_url(
 
 @router.post("/recipe", response_model=RecipePublicFull)
 def create_recipe(*, session: Session = Depends(get_session), recipe: RecipeCreateWithNested):
+    _refuse_half_characters(recipe)
     _validate_nested_substitutes(recipe)
     db_recipe = Recipe.model_validate(
         recipe.model_dump(exclude={"recipeIngredients", "instructions"})
@@ -316,7 +325,7 @@ def read_recipe_canonical(*, session: Session = Depends(get_session), recipe_id:
     instruction_rows = session.exec(
         select(RecipeInstruction)
         .where(RecipeInstruction.recipe_id == recipe_id)
-        .order_by(RecipeInstruction.order)
+        .order_by(RecipeInstruction.order, RecipeInstruction.id)
     ).all()
     try:
         return render_canonical(recipe, ingredient_rows, instruction_rows)
@@ -334,6 +343,7 @@ def update_recipe(
     recipe_id: int,
     recipe_data: RecipeUpdate,
 ):
+    _refuse_half_characters(recipe_data)
     wanted, base = recipe_data.recipeIngredients, recipe_data.recipeIngredientsBase
     _lock_for_write(session, recipe_id)
     # Before any check below: also when this save is refused, the client has given up the others.
@@ -353,14 +363,25 @@ def update_recipe(
             recipe,
             recipe_data,
             exclude=frozenset(
-                {"recipeIngredients", "recipeIngredientsBase", "asRead", "saveId", "withdraws"}
+                {
+                    "recipeIngredients",
+                    "recipeIngredientsBase",
+                    "instructions",
+                    "instructionsBase",
+                    "asRead",
+                    "saveId",
+                    "withdraws",
+                }
             ),
         )
         session.add(recipe)
         if wanted is not None and base is not None:
             saved = save_lines(session, recipe_id, wanted, base)
-            # Steps saved in the same request (F39) belong here: `saved.ids` turns an
-            # `ingredient_index` into a line id, and remove_lines checks the steps as stored by then.
+            # Between the two: the new lines have their ids, and a step can let go of a removed line.
+            if recipe_data.instructions is not None and recipe_data.instructionsBase is not None:
+                save_steps(
+                    session, recipe_id, recipe_data.instructions, recipe_data.instructionsBase, wanted, saved.ids
+                )
             remove_lines(session, recipe_id, saved.removed)
         session.commit()
         session.refresh(recipe)

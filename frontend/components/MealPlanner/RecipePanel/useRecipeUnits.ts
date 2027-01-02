@@ -49,12 +49,12 @@ export function convertibleUnits({ density, volumeUnit }: Ingredient, unit: stri
 }
 
 // The amount as the recipe stores it: a step's own amount, else its ingredient line's.
-// Null when neither has one ("pepper, to taste"). The API sends null for a missing value.
+// Null when neither has one ("pepper, to taste"). An amount without a unit ("2 egg") has the unit ''. The API sends null for a missing value.
 export function storedAmount(line: RecipeIngredient, ref?: RefSegment): Amount | null {
     const qty = ref?.qty ?? line.qty;
     if (qty == null) return null;
     const unit = ref?.unit ?? line.unit;
-    return { qty, unit: (unit != null ? normalizeUnit(unit) : massUnitsWithoutX[0]) as UnitOption };
+    return { qty, unit: normalizeUnit(unit ?? '') as UnitOption };
 }
 
 const amountKey = (ingredientId: number, { qty, unit }: Amount): string => `${ingredientId}|${qty}|${unit}`;

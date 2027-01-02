@@ -138,7 +138,7 @@ describe('editing lines', () => {
         expect(down()).toHaveFocus();
         await userEvent.keyboard('{Enter}');
         expect(rowTexts()).toEqual(['1x salt', '3 tbsp oil', '2 cups flour']);
-        expect(screen.getByRole('status')).toHaveTextContent('2 cups flour is now 3 of 3.');
+        expect(within(screen.getByRole('region', { name: 'Ingredients' })).getByRole('status')).toHaveTextContent('2 cups flour is now 3 of 3.');
         expect(down()).toHaveFocus();
         expect(down()).toHaveAttribute('aria-disabled', 'true');
         await userEvent.keyboard('{Enter}');
@@ -150,7 +150,7 @@ describe('editing lines', () => {
     it('tells the move buttons of two lines of one ingredient apart', async () => {
         getRecipe.mockResolvedValue({ ...BREAD, recipeIngredients: [line(11, 1, 2, 'cup'), line(12, 1, 5, 'g')] });
         await open();
-        expect(screen.getAllByRole('button', { name: /^Move/ }).map(button => button.getAttribute('aria-label')))
+        expect(screen.getAllByRole('button', { name: /^Move (?!step)/ }).map(button => button.getAttribute('aria-label')))
             .toEqual(['Move 2 cups flour up', 'Move 2 cups flour down', 'Move 5 g flour up', 'Move 5 g flour down']);
     });
 
@@ -166,14 +166,17 @@ describe('editing lines', () => {
         expect(updateRecipe.mock.calls[0][1].recipeIngredientsBase).toHaveLength(3);
     });
 
-    it('refuses to remove a line a step uses, naming the step', async () => {
+    it('removes a line a step uses once the user agrees; the step keeps its words', async () => {
         await open();
         await press('2 cups flour');
         expect(screen.getByText(/step 2 keeps its own 1 cup/)).toBeInTheDocument();
         await press('Remove flour');
-        expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-        expect(screen.getByRole('alert')).toHaveTextContent('Step 2 (“Mix flour in.”) uses flour, so it can’t be removed.');
-        expect(rows()).toHaveLength(3);
+        expect(screen.getByRole('alertdialog')).toHaveTextContent('Step 2 will still name it, as plain words.');
+        await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+        await save();
+        expect(sentLines()?.map(sent => sent.id)).toEqual([12, 13]);
+        expect(updateRecipe.mock.calls[0][1].instructions?.[1]).toEqual({ content: [{ t: 'text', v: 'Mix 1 cup flour in.' }] });
+        expect(updateRecipe.mock.calls[0][1].instructionsBase).toEqual(BREAD.instructions?.map(({ content }) => ({ content })));
     });
 
     it('opens the line that is wrong instead of saving', async () => {
@@ -403,7 +406,7 @@ describe('a save that does not go through', () => {
         // The lost save was not found, so it may still arrive: this one holds only for what was read.
         expect(updateRecipe.mock.calls[1][1]).toEqual({
             title: 'Loaf',
-            asRead: { title: 'Toast', abbreviation: null, recipe_kind_id: 2, recipeIngredients: expect.any(Array) },
+            asRead: { title: 'Toast', abbreviation: null, recipe_kind_id: 2, recipeIngredients: expect.any(Array), instructions: expect.any(Array) },
             saveId: SAVE_ID,
             withdraws: [updateRecipe.mock.calls[0][1].saveId]
         });

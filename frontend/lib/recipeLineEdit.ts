@@ -2,7 +2,7 @@ import { ingredientLineUnitOptions } from '@/assets/constants';
 import { formatQtyUnit } from '@/lib/format';
 import { catalogMatches, ingredientText, lineAmountError, parseAmount, ReviewIngredient, toReviewIngredient } from '@/lib/recipeDraft';
 import type {
-    Ingredient, RecipeIngredient, RecipeInstruction, RecipeLineBase, RecipeLineSubstitute, RecipeLineUpdate, RecipeSubstitute
+    Ingredient, RecipeIngredient, RecipeLineBase, RecipeLineSubstitute, RecipeLineUpdate, RecipeSubstitute
 } from '@/types/MealPlanTypes';
 
 // The state behind the ingredient lines of the recipe edit modal (F38). The backend saves the
@@ -40,13 +40,13 @@ export interface LineEdit {
 // Same limit as the backend's MAX_LINE_QTY.
 const MAX_QTY = 1_000_000;
 
-const qtyText = (qty: number | null | undefined): string => {
+export const qtyText = (qty: number | null | undefined): string => {
     if (qty == null) return '';
     const short = Number(qty.toFixed(3));
     return String(short === 0 ? qty : short);
 };
 
-const fromStored = (stored: RecipeIngredient, key: number, notice: string | null = null): EditLine => ({
+export const fromStored = (stored: RecipeIngredient, key: number, notice: string | null = null): EditLine => ({
     key,
     stored,
     ingredient: toReviewIngredient(stored.ingredient),
@@ -73,24 +73,24 @@ export const toBase = ({ id, ingredient_id, qty, unit, modifiers, substitutes = 
 
 // --- One line --------------------------------------------------------------------
 
-// An amount in the form, a line's or a substitute's, and what it was stored as.
-interface EditAmount {
+// An amount in the form (a line's, a substitute's or a step's own) and what it was stored as.
+export interface EditAmount {
     stored: { qty?: number | null; unit?: string | null } | null;
     qty: string;
     unit: string;
 }
 
-const amountTouched = ({ stored, qty, unit }: EditAmount): boolean =>
+export const amountTouched = ({ stored, qty, unit }: EditAmount): boolean =>
     !stored || qty.trim() !== qtyText(stored.qty) || unit !== (stored.unit ?? '');
 
-const toAmount = (amount: EditAmount): { qty: number | null; unit: string | null } => {
+export const toAmount = (amount: EditAmount): { qty: number | null; unit: string | null } => {
     const { stored, qty: text, unit } = amount;
     const qty = stored && text.trim() === qtyText(stored.qty) ? stored.qty ?? null : parseAmount(text);
     // A unit means nothing without an amount.
     return { qty, unit: stored && !amountTouched(amount) ? stored.unit ?? null : qty === null ? null : unit || null };
 };
 
-const amountError = (amount: EditAmount): string | null => {
+export const amountError = (amount: EditAmount): string | null => {
     if (!amountTouched(amount)) return null;
     return lineAmountError(amount)
         ?? ((parseAmount(amount.qty) ?? 0) > MAX_QTY ? `Enter at most ${MAX_QTY.toLocaleString('en-US')}.` : null);
@@ -166,7 +166,7 @@ export const editedLineName = (line: EditLine): string =>
 
 export const substituteName = ({ ingredient }: { ingredient: Ingredient }): string => ingredientText(toReviewIngredient(ingredient));
 
-const amountAndName = (qty: string, unit: string, name: string): string =>
+export const amountAndName = (qty: string, unit: string, name: string): string =>
     [qty && (unit ? formatQtyUnit(qty, unit) : qty), name].filter(Boolean).join(' ');
 
 export const lineText = (line: EditLine): string =>
@@ -230,11 +230,12 @@ const isReordered = (edit: LineEdit): boolean => {
 export const isEdited = (edit: LineEdit): boolean =>
     edit.lines.some(isLineChanged) || keptIds(edit).length !== edit.base.length || isReordered(edit);
 
-/** The `PUT /recipe/{id}` fields that save the lines; none when nothing changed. */
+/** The `PUT /recipe/{id}` fields that save the lines; none when nothing changed, unless `always`. */
 export const toLineSave = (
-    edit: LineEdit
+    edit: LineEdit,
+    always = false
 ): { recipeIngredients: RecipeLineUpdate[]; recipeIngredientsBase: RecipeLineBase[] } | null =>
-    isEdited(edit)
+    always || isEdited(edit)
         ? { recipeIngredients: edit.lines.map(toUpdate), recipeIngredientsBase: edit.base.map(toBase) }
         : null;
 
@@ -255,6 +256,19 @@ const REMOVED_NOTICE = 'This was removed since you opened the recipe. Saving add
 // A line removed here, or one that got the id of a removed line.
 const STILL_STORED_NOTICE = 'This is stored, but was not on this screen. Remove it if it should go.';
 const MAYBE_STORED_NOTICE = 'This may be one of the other lines already, stored and then changed. Saving adds it as one more.';
+
+/** The new lines of `sent` that `latest` has stored, by key. */
+export const savedLines = (edit: LineEdit, latest: RecipeIngredient[], sent: LineEdit[]): Map<number, RecipeIngredient> => {
+    const before = new Set(edit.base.map(({ id }) => id));
+    const saved = new Map<number, RecipeIngredient>();
+    for (const line of sent.flatMap(({ lines }) => lines.filter(({ stored }) => !stored))) {
+        if (saved.has(line.key) || edit.lines.some(({ key, stored }) => key === line.key && stored)) continue;
+        const match = latest.find(candidate =>
+            !before.has(candidate.id) && ![...saved.values()].includes(candidate) && !isLineChanged({ ...line, stored: candidate }));
+        if (match) saved.set(line.key, match);
+    }
+    return saved;
+};
 
 /**
  * Makes `latest`, the lines as stored now, the lines that were shown; the screen stays what is wanted.
@@ -277,14 +291,7 @@ export const mergeLatest = (edit: LineEdit, latest: RecipeIngredient[], sent: Li
     };
     let { nextKey } = edit;
 
-    // The new lines `sent` stored, by key.
-    const saved = new Map<number, RecipeIngredient>();
-    for (const line of sentAs(({ stored }) => !stored)) {
-        if (saved.has(line.key) || edit.lines.some(({ key, stored }) => key === line.key && stored)) continue;
-        const match = latest.find(candidate =>
-            !before.has(candidate.id) && ![...saved.values()].includes(candidate) && !differs(line, candidate));
-        if (match) saved.set(line.key, match);
-    }
+    const saved = savedLines(edit, latest, sent);
 
     const mine = edit.lines.flatMap((line): EditLine[] => {
         const asSent = sentAs(({ key }) => key === line.key);
@@ -335,31 +342,3 @@ const storedText = (stored: RecipeIngredient, line: EditLine): string => {
         ...(substitutes.length > 0 ? [`or ${substitutes.join(' or ')}`] : line.substitutes.length > 0 ? ['no substitutes'] : [])
     ].join(', ');
 };
-
-// --- Steps -----------------------------------------------------------------------
-
-export interface StepUse {
-    number: number;
-    // The step's first words, since the recipe shows its steps without numbers.
-    words: string;
-    // The step's own amounts of the ingredient; they do not change with the line.
-    amounts: string[];
-}
-
-const WORDS_LENGTH = 40;
-
-/** The steps that refer to a stored line. */
-export const stepsUsing = (steps: RecipeInstruction[], stored: RecipeIngredient[], lineId: number): StepUse[] =>
-    steps.flatMap(({ content }, index) => {
-        const refs = content.flatMap(segment => (segment.t === 'ref' && segment.ri_id === lineId ? [segment] : []));
-        if (refs.length === 0) return [];
-        const text = content.map(segment => segment.t === 'text'
-            ? segment.v
-            : stored.find(({ id }) => id === segment.ri_id)?.ingredient.name ?? '').join('').trim();
-        const unit = stored.find(({ id }) => id === lineId)?.unit ?? '';
-        return [{
-            number: index + 1,
-            words: text.length > WORDS_LENGTH ? `${text.slice(0, WORDS_LENGTH).trimEnd()}…` : text,
-            amounts: refs.flatMap(ref => (ref.qty == null ? [] : [amountAndName(qtyText(ref.qty), ref.unit ?? unit, '')]))
-        }];
-    });

@@ -24,7 +24,7 @@ The difference between the two is what the user changed, and only that is writte
 | A line only someone else changed, moved or removed | Their version stays |
 | A line changed or removed here and changed or removed elsewhere | 409, nothing saved |
 | The same save sent twice | The second changes nothing: a new line equal to one stored since is that line |
-| Removing a line a step refers to | 409 naming the step, nothing saved |
+| Removing a line that a step, as stored by the end of this save, refers to | 409 naming the step, nothing saved |
 | Changing a line's ingredient to one of its own substitutes | 422, nothing saved |
 | Amount of 0, negative, not finite or over 1,000,000 on a new or changed line | 422, nothing saved |
 
@@ -98,21 +98,9 @@ Possible later clean-up, not done:
 - Send the same lost save again, with its id, until it is answered, and only then save later edits as usual.
   That would remove most of the merging, but it is a rewrite of the save flow.
 
-## For F39 (steps in the same save)
+## Steps (F39)
 
-- Add an optional `instructions` to `RecipeUpdate`. A ref names a stored line by `ri_id`, or a line added
-  in the same request by `ingredient_index`, its position in the request's `recipeIngredients`, as
-  `POST /recipe` does.
-- In `update_recipe`, save the steps between `save_lines` and `remove_lines`. `save_lines` returns the
-  line id of every request entry (`SavedLines.ids`). `remove_lines` checks the steps as stored at that
-  point, so one save can take a ref out of a step and remove its line.
-- Steps need the same "as shown" copy as lines (`instructionsBase`), merged the same way. Without it the
-  last device to save would overwrite the other's steps.
-- A step that names a line another device removed is refused and nothing is saved. `SavedLines.ids` is
-  `None` for that line.
-- A step's `ri_id` is checked against the line's shown values, not only its id: a removed line's id can
-  belong to another line by then.
-- The modal already holds the steps (`RecipeEdit.shown`), and the canonical view's key covers them.
+They became one more value of the recipe, under the same rules: `plans/recipe-step-editor/recipe-step-editor.md`.
 
 ## Substitutes (F37)
 
@@ -126,7 +114,8 @@ Held: the owner has not answered; the built default can be flipped in the place 
 1. **Wire shape (held; built: wanted lines plus lines as shown).** Separate line routes cannot save in
    one transaction; a plain full list undoes what another device did.
 2. **Removing a line a step uses (held; built: refuse, naming the step and its first words).** The
-   section's default until F39. Flip: `remove_lines`, and `uses` in `IngredientLineRow.tsx`.
+   section's default until F39, which asks instead: its decision 4. The backend's refusal stays for a save
+   that sends no steps.
 3. **Unit (held; built: the known units, plus the free text an old line was stored with).** A stored
    `x` stays `x` until it is changed. Flip: `lineUnits`.
 4. **Unknown ingredient (held; built: create it inline, on Save).** Flip: `IngredientPicker`.

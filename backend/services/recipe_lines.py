@@ -1,4 +1,4 @@
-"""Saves the ingredient lines of an existing recipe (F38), inside the caller's transaction.
+"""Saves the ingredient lines (F38) and steps (F39) of an existing recipe, inside the caller's transaction.
 
 A save sends the lines as the user wants them and the lines as they were shown. The difference is
 what the user changed, and only that is written:
@@ -10,19 +10,33 @@ what the user changed, and only that is written:
   saved. If the user left it alone, the other device's version stays;
 - a save sent twice (a lost answer, a double tap) changes nothing the second time.
 
+The steps are one value, the whole list: changed here and changed elsewhere since is a conflict,
+whichever steps they were, and nothing is saved. They are saved between `save_lines`, which gives new
+lines their ids, and `remove_lines`, which refuses to remove a line that the steps stored by then use.
+
 Nothing here commits. A `LineSaveError` means the caller must roll back.
 """
 
 from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
+from pydantic import TypeAdapter
 from sqlmodel import Session, select
 
 from models.ingredient import Ingredient
-from models.recipe import Recipe, RecipeAsRead, RecipeLineBase, RecipeLineNewIngredient, RecipeLineUpdate
+from models.recipe import (
+    Recipe,
+    RecipeAsRead,
+    RecipeLineBase,
+    RecipeLineNewIngredient,
+    RecipeLineUpdate,
+    RecipeStepBase,
+    RecipeStepUpdate,
+)
 from models.recipe_ingredient import RecipeIngredientLink, RecipeIngredientSubstituteNestedCreate
 from models.recipe_ingredient_substitute import RecipeIngredientSubstitute
 from models.recipe_instruction import RecipeInstruction
+from models.recipe_instruction_segments import InstructionSegment, RefSegmentCreate
 
 # Far above any household recipe; keeps a slip of the finger out of the grocery sums.
 MAX_LINE_QTY = 1_000_000
@@ -39,7 +53,8 @@ class LineSaveError(Exception):
 
 class SavedLines(NamedTuple):
     # The line id of each wanted entry, in the request's order; None for a line the user left alone
-    # that another device removed.
+    # that another device removed or gave another ingredient. (SQLite hands the id of a removed line
+    # on, so the two look alike.)
     ids: list[int | None]
     # Lines the user removed, still stored: pass them to `remove_lines`.
     removed: list[RecipeIngredientLink]
@@ -116,6 +131,13 @@ def _find_or_create_ingredient(session: Session, new: RecipeLineNewIngredient) -
     return created.id
 
 
+def _check_amount(session: Session, ingredient_id: int, qty: float | None) -> None:
+    # Also refuses NaN, for which every comparison is false.
+    if qty is not None and not 0 < qty <= MAX_LINE_QTY:
+        name = _ingredient_name(session, ingredient_id)
+        raise LineSaveError(422, f"The amount of {name} must be more than 0 and at most {MAX_LINE_QTY:,}.")
+
+
 def _check_target(session: Session, target: _Values, shown: _Values | None) -> None:
     """Refuse a line that may not be stored so. An amount that stays as it was `shown` passes, so odd
     old ones survive."""
@@ -125,12 +147,7 @@ def _check_target(session: Session, target: _Values, shown: _Values | None) -> N
         for substitute in target.substitutes - (shown.substitutes if shown else frozenset())
     ]
     for ingredient_id, qty in amounts:
-        # Also refuses NaN, for which every comparison is false.
-        if qty is not None and not 0 < qty <= MAX_LINE_QTY:
-            name = _ingredient_name(session, ingredient_id)
-            raise LineSaveError(
-                422, f"The amount of {name} must be more than 0 and at most {MAX_LINE_QTY:,}."
-            )
+        _check_amount(session, ingredient_id, qty)
     # No database CHECK can see this (models/recipe_ingredient_substitute.py).
     if any(substitute.ingredient_id == target.ingredient_id for substitute in target.substitutes):
         name = _ingredient_name(session, target.ingredient_id)
@@ -166,15 +183,42 @@ def _stored_lines(session: Session, recipe_id: int) -> list[RecipeIngredientLink
     )
 
 
+# A step's segments as plain values, the optional ones filled in, so that two can be compared.
+_Content = list[dict[str, object]]
+_segments = TypeAdapter(list[InstructionSegment])
+
+
+def _contents(steps: Iterable[RecipeStepBase | RecipeInstruction]) -> list[_Content]:
+    return [
+        [segment.model_dump() for segment in _segments.validate_python(step.content)] for step in steps
+    ]
+
+
+def _stored_steps(session: Session, recipe_id: int) -> list[RecipeInstruction]:
+    return list(
+        session.exec(
+            select(RecipeInstruction)
+            .where(RecipeInstruction.recipe_id == recipe_id)
+            .order_by(RecipeInstruction.order, RecipeInstruction.id)
+        ).all()
+    )
+
+
+def _stored_contents(session: Session, recipe_id: int) -> list[_Content]:
+    return _contents(_stored_steps(session, recipe_id))
+
+
 def check_as_read(session: Session, recipe: Recipe, read: RecipeAsRead) -> None:
     """Refuse the save unless the recipe is stored exactly as the client last read it. A client asks
-    for this while an earlier save of its own may still arrive."""
+    for this while an earlier save of its own may still arrive. One from before F39 sends no steps."""
     stored = list(_stored_values(session, _stored_lines(session, recipe.id)).items())
     if (recipe.title, recipe.abbreviation, recipe.recipe_kind_id) != (
         read.title,
         read.abbreviation,
         read.recipe_kind_id,
-    ) or stored != [(line.id, _values(line)) for line in read.recipeIngredients]:
+    ) or stored != [(line.id, _values(line)) for line in read.recipeIngredients] or (
+        read.instructions is not None and _stored_contents(session, recipe.id) != _contents(read.instructions)
+    ):
         raise LineSaveError(409, "Nothing was saved: this recipe was changed since it was last read.")
 
 
@@ -204,7 +248,7 @@ def save_lines(
     # A line under a shown id never counts, whatever its values: another device may have changed it to
     # just what is added here, and a line the user typed must not vanish.
     unseen = [line for line in stored if line.id not in base_by_id]
-    placed: list[RecipeIngredientLink | None] = []
+    placed: list[tuple[RecipeIngredientLink | None, int]] = []
     changes: dict[int, _Values] = {}
     added: list[tuple[RecipeIngredientLink, _Values]] = []
     for entry in wanted:
@@ -224,11 +268,11 @@ def save_lines(
                 _check_target(session, target, None)
                 line = RecipeIngredientLink(recipe_id=recipe_id, order=0, **target.columns())
                 added.append((line, target))
-            placed.append(line)
+            placed.append((line, ingredient_id))
             continue
         shown = _values(base_by_id[entry.id])
         line = stored_by_id.get(entry.id)
-        placed.append(line)
+        placed.append((line, ingredient_id))
         if target == shown or (line is not None and target == stored_values[line.id]):
             continue
         if line is None or stored_values[line.id] != shown:
@@ -237,13 +281,17 @@ def save_lines(
         changes[line.id] = target
 
     current = [line for line in stored if not _contains(removed, line)]
-    wanted_lines = [line for line in placed if line is not None]
+    wanted_lines = [line for line, _ in placed if line is not None]
     moved = kept_ids != [line.id for line in base if line.id in kept_ids]
     sequence = _merge_order(wanted_lines, current) if moved else _merge_order(current, wanted_lines)
     _write(session, sequence, current, changes, removed)
     for line_id, target in [*changes.items(), *((line.id, target) for line, target in added)]:
         _write_substitutes(session, line_id, target.substitutes)
-    return SavedLines([line.id if line is not None else None for line in placed], removed)
+    ids = [
+        line.id if line is not None and line.ingredient_id == ingredient_id else None
+        for line, ingredient_id in placed
+    ]
+    return SavedLines(ids, removed)
 
 
 def _write(
@@ -310,15 +358,69 @@ def _write_substitutes(session: Session, line_id: int, wanted: frozenset[_Substi
     session.flush()
 
 
+def save_steps(
+    session: Session,
+    recipe_id: int,
+    wanted: Sequence[RecipeStepUpdate],
+    base: Sequence[RecipeStepBase],
+    lines: Sequence[RecipeLineUpdate],
+    line_ids: Sequence[int | None],
+) -> None:
+    """Store `wanted` as the recipe's steps. `line_ids` are those `save_lines` gave for `lines`, the
+    wanted lines of the same request."""
+    shown = _contents(base)
+    shown_refs = [segment for step in shown for segment in step if segment["t"] == "ref"]
+
+    # A step that mentions a line, before or after, can only be judged while the line is the one shown.
+    mentioned = {
+        segment.ingredient_index
+        for step in wanted
+        for segment in step.content
+        if isinstance(segment, RefSegmentCreate)
+    } | {index for index, line in enumerate(lines) if line.id in {ref["ri_id"] for ref in shown_refs}}
+    if any(line_ids[index] is None for index in mentioned):
+        raise LineSaveError(
+            409, "Nothing was saved: an ingredient in the steps was changed since you opened this recipe."
+        )
+
+    target: list[_Content] = []
+    for step in wanted:
+        content: _Content = []
+        for segment in step.content:
+            values = segment.model_dump()
+            if isinstance(segment, RefSegmentCreate):
+                del values["ingredient_index"]
+                values["ri_id"] = line_ids[segment.ingredient_index]
+                # As for a line: an amount that was there before passes, so odd old ones survive.
+                if values not in shown_refs:
+                    line = session.get(RecipeIngredientLink, values["ri_id"])
+                    _check_amount(session, line.ingredient_id, segment.qty)
+            content.append(values)
+        target.append(content)
+
+    rows = _stored_steps(session, recipe_id)
+    stored = _contents(rows)
+    if target in (shown, stored):
+        return
+    if stored != shown:
+        raise LineSaveError(409, "Nothing was saved: the steps were changed since you opened this recipe.")
+    for index, content in enumerate(target):
+        if index == len(rows):
+            rows.append(RecipeInstruction(recipe_id=recipe_id))
+        if index >= len(stored) or content != stored[index]:
+            rows[index].content = content
+        rows[index].order = index
+        session.add(rows[index])
+    for row in rows[len(target) :]:
+        session.delete(row)
+    session.flush()
+
+
 def remove_lines(session: Session, recipe_id: int, removed: Sequence[RecipeIngredientLink]) -> None:
     """Delete the lines (their substitutes cascade), unless a step still refers to one."""
     if not removed:
         return
-    steps = session.exec(
-        select(RecipeInstruction)
-        .where(RecipeInstruction.recipe_id == recipe_id)
-        .order_by(RecipeInstruction.order, RecipeInstruction.id)
-    ).all()
+    steps = _stored_steps(session, recipe_id)
     for line in removed:
         numbers = [
             str(number)

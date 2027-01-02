@@ -58,7 +58,7 @@ describe('parseAmount', () => {
     it.each([['1.5', 1.5], ['1/2', 0.5], ['1 1/2', 1.5], ['1½', 1.5], ['½', 0.5], [' 3 ', 3], ['.5', 0.5]])(
         'reads %s', (text, amount) => expect(parseAmount(text)).toBe(amount));
     it('reads a blank as no amount', () => expect(parseAmount('  ')).toBeNull());
-    it.each(['a few', '0', '-1', '1/0', '1e3', '1 2'])('rejects %s', text => expect(parseAmount(text)).toBeNaN());
+    it.each(['a few', '0', '-1', '1/0', '1e3', '1 2', '½0', '¼20'])('rejects %s', text => expect(parseAmount(text)).toBeNaN());
 });
 
 describe('a link that lost its tracking', () => {
