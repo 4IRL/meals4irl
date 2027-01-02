@@ -123,10 +123,11 @@ it('stores what the box says, whatever is typed, pasted or changed in the list',
             } else {
                 const key = pick(edit.lines).key;
                 const qty = pick(QTYS.slice(0, -1));
+                const unit = pick(UNITS);
                 const name = pick(NAMES);
                 const next = random() < 0.6
                     ? editLine(edit, key, { ingredient: { ...ingredient(name), qualifiers: [] } })
-                    : { ...edit, lines: startLineEdit(stored.map(line => (line.id === 11 + key ? { ...line, qty } as RecipeIngredient : line))).lines.map(
+                    : { ...edit, lines: startLineEdit(stored.map(line => (line.id === 11 + key ? { ...line, qty, unit } as unknown as RecipeIngredient : line))).lines.map(
                         line => (line.key === key ? { ...line, ingredient: edit.lines[key].ingredient } : edit.lines[line.key])) };
                 const [changed] = followLines([step], edit.lines, next.lines);
                 edit = next;
