@@ -173,6 +173,15 @@ def test_a_pack_the_list_counts_for_a_later_meal_is_not_offered(client, session:
     assert _advice(client) == []
 
 
+def test_a_swap_that_turns_out_not_to_help_is_left_out(client, session: Session):
+    _meal(session, TODAY, _recipe(session, "Cake", OIL_FOR_BUTTER))
+    _meal(session, TODAY + timedelta(days=2), _recipe(session, "Pie", (BUTTER, (50, "g"), {OIL: (40, "mL")})))
+    _stock(session, OIL, 500, "mL")
+    # Enough for the cake today, and gone before the pie: replacing it in the cake would not help.
+    _stock(session, BUTTER, 100, expiryDate=TODAY)
+    assert _advice(client) == [("butter", [("Pie", "oil", 1)], True)]
+
+
 def test_butter_that_goes_off_before_the_meal_does_not_count_as_covered(client, session: Session):
     _meal(session, TODAY, _recipe(session, "Cake", OIL_FOR_BUTTER))
     _meal(session, TODAY + timedelta(days=2), _recipe(session, "Pie", (BUTTER, (50, "g"), {})))
