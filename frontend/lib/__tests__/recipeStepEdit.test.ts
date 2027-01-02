@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isRecipeChanged, readAgain, RecipeEdit, startRecipeEdit, STEPS_NOTICE, takeStoredSteps, toAsRead, toRecipeSave, withLines } from '@/lib/recipeEdit';
 import { addLine, editLine, moveLine, removeLine, startLineEdit } from '@/lib/recipeLineEdit';
 import {
-    addStep, editMention, EditStep, insertMention, lostMentions, Mention, mentionsOf, mentionText, moveStep, removeStep, setStepText, splitStep, startSteps,
+    addStep, editMention, EditStep, followLines, insertMention, lostMentions, Mention, mentionsOf, mentionText, moveStep, removeStep, setStepText, splitStep, startSteps,
     stepError, stepsKey, stepsUsing, stepText, toStepSave
 } from '@/lib/recipeStepEdit';
 import type { InstructionSegment, Recipe, RecipeIngredient, RecipeInstruction } from '@/types/MealPlanTypes';
@@ -82,6 +82,28 @@ describe('a step as text', () => {
         expect(toStepSave([typed], LINES)[0].content[0]).toEqual({ t: 'ref', ingredient_index: 2, qty: 2, unit: 'cup' });
         expect(held(setStepText(start(ref(12)), LINES, '3x egg'))).toBe('[12 3 x]');
         expect(held(setStepText(cups, LINES, '2 1/2 cups oil in'))).toBe('[13 2 1/2 cup] in');
+    });
+
+    it.each([
+        ['.5 cups oil', '1.5 cups oil', [{ t: 'ref', ingredient_index: 2, qty: 1.5, unit: 'cup' }], 0],
+        ['0.5 cups oil', '1,0.5 cups oil', [text('1,0.5 cups oil')], 1],
+        ['0.5 cups oil', '½0.5 cups oil', [text('½0.5 cups oil')], 1],
+        ['0.5 cups oil', '1 /0.5 cups oil', [text('1 /0.5 cups oil')], 1],
+        ['0.5 cups oil', '1 / 0.5 cups oil', [text('1 / 0.5 cups oil')], 1],
+        ['½ cup oil', '1 ½ cup oil', [{ t: 'ref', ingredient_index: 2, qty: 1.5, unit: 'cup' }], 0],
+        ['½ cup oil', '½0 cup oil', [text('½0 cup oil')], 1],
+        ['0.5 cups oil', '0,5 cups oil', [text('0,5 cups oil')], 1],
+    ])('never stores another amount than the box says: %s, then %s', (first, next, content, lost) => {
+        const typed = [first, next].reduce((state, each) => setStepText(state, LINES, each), start(ref(13, 0.5, 'cup')));
+        expect(toStepSave([typed], LINES)[0].content).toEqual(content);
+        expect(lostMentions(typed)).toHaveLength(lost);
+        expect(stepText(typed, LINES)).toBe(next);
+    });
+
+    it('shows the new name once the ingredient of its line changes, also after an amount was typed', () => {
+        const named = (name: string) => startLineEdit([line(11, name, 200, 'g')]).lines;
+        const typed = setStepText(startSteps([step(ref(11))], [line(11, 'bread flour', 200, 'g')], named('bread flour'))[0], named('bread flour'), '250 g bread flour');
+        expect(stepText(followLines([typed], named('bread flour'), named('flour'))[0], named('flour'))).toBe('250 g flour');
     });
 
     it('always reads as it was typed, and never changes a mention the typing did not reach', () => {

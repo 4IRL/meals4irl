@@ -1,5 +1,5 @@
 import { editedLineName, isEdited, LineEdit, mergeLatest, savedLines, startLineEdit, toBase, toLineSave } from '@/lib/recipeLineEdit';
-import { EditStep, keepWords, mentionsOf, startSteps, stepsKey, storedStepsKey, toStepSave } from '@/lib/recipeStepEdit';
+import { EditStep, followLines, mentionsOf, startSteps, stepsKey, storedStepsKey, toStepSave } from '@/lib/recipeStepEdit';
 import type { Recipe, RecipeAsRead, RecipeStepBase, RecipeUpdate } from '@/types/MealPlanTypes';
 
 // The recipe edit modal's state: what was shown and what the user wants. A save sends the difference.
@@ -58,7 +58,7 @@ export const isWithoutSteps = (sent: RecipeEdit, saved: Recipe): boolean =>
 export const withLines = (edit: RecipeEdit, lines: LineEdit | null): RecipeEdit => ({
     ...edit,
     lines,
-    steps: edit.steps && edit.lines && lines ? keepWords(edit.steps, edit.lines.lines, lines.lines) : edit.steps
+    steps: edit.steps && edit.lines && lines ? followLines(edit.steps, edit.lines.lines, lines.lines) : edit.steps
 });
 
 const contentsOf = ({ instructions = [] }: Recipe): RecipeStepBase[] => instructions.map(({ content }) => ({ content }));

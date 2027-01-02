@@ -140,7 +140,7 @@ const UNICODE_FRACTIONS: Record<string, string> = {
 
 /** "1.5", "1/2", "1 1/2" or "1½" as a positive number; null for a blank; NaN for anything else. */
 export const parseAmount = (text: string): number | null => {
-    const plain = text.replace(/[½⅓⅔¼¾⅛]/g, fraction => ` ${UNICODE_FRACTIONS[fraction]}`).trim();
+    const plain = text.replace(/[½⅓⅔¼¾⅛]/g, fraction => ` ${UNICODE_FRACTIONS[fraction]} `).trim();
     if (plain === '') return null;
     const match = /^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)$/.exec(plain);
     const amount = match

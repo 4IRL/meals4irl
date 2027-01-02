@@ -1,6 +1,7 @@
-import { unitAfter, unitLabel } from '@/lib/format';
+import { formatQtyUnit, formatRecipeAmount, formatRecipeQty, unitAfter, unitLabel } from '@/lib/format';
+import { parseAmount } from '@/lib/recipeDraft';
 import {
-    amountAndName, amountError, amountTouched, EditAmount, EditLine, fromStored, lineUnits, qtyText, toAmount
+    amountAndName, amountError, EditAmount, EditLine, fromStored, lineUnits, qtyText, toAmount
 } from '@/lib/recipeLineEdit';
 import type { InstructionSegmentCreate, RecipeIngredient, RecipeInstruction, TextSegment } from '@/types/MealPlanTypes';
 
@@ -14,7 +15,7 @@ import type { InstructionSegmentCreate, RecipeIngredient, RecipeInstruction, Tex
 export interface Mention extends EditAmount {
     t: 'ref';
     line: number;
-    // An amount typed in the step's text: the words as typed ("2 cup flour"), and the mention they were.
+    // An amount typed in the step's text, as typed ("2 cup"), and the mention it was before.
     words?: string;
     from?: Mention;
 }
@@ -44,17 +45,22 @@ const join = (content: EditSegment[]): EditSegment[] =>
 
 export const lineOf = (lines: EditLine[], { line }: Mention): EditLine | undefined => lines.find(({ key }) => key === line);
 
-/** The mention as the open recipe words it: "1 cup flour". */
-export const mentionText = (mention: Mention, lines: EditLine[]): string => {
+/** The mention as the open recipe shows it ("1 cup flour"), rounding and units included (`storedAmount`). */
+const shownMention = (mention: Mention, lines: EditLine[]): string => {
     const line = lineOf(lines, mention);
+    const own = toAmount(mention);
+    const whole = line ? toAmount(line) : { qty: null, unit: null };
+    const [{ qty }, typed] = own.qty === null ? [whole, line?.qty ?? ''] : [own, mention.qty];
+    const unit = own.unit ?? whole.unit ?? 'g';
     const name = line?.ingredient?.name ?? 'ingredient';
-    if (mention.words?.endsWith(` ${name}`)) return mention.words;
-    const whole = amountTouched(mention) && !mention.qty.trim();
-    return amountAndName(
-        mention.qty.trim() || (line?.qty.trim() ?? ''),
-        (whole ? '' : mention.unit) || (line?.unit ?? ''),
-        name
-    );
+    if (qty === null) return name;
+    return `${Number.isNaN(qty) ? formatQtyUnit(typed.trim(), unit) : formatRecipeAmount(qty, unit)} ${name}`;
+};
+
+/** The mention as the step's text has it: as the recipe shows it, but an amount typed there as it was typed. */
+export const mentionText = (mention: Mention, lines: EditLine[]): string => {
+    if (!mention.words) return shownMention(mention, lines);
+    return `${mention.words} ${lineOf(lines, mention)?.ingredient?.name ?? 'ingredient'}`;
 };
 
 const segmentText = (segment: EditSegment, lines: EditLine[]): string =>
@@ -96,14 +102,27 @@ const slice = ({ content }: EditStep, lines: EditLine[], from: number, to = Infi
 
 interface Found { start: number; end: number; mention: Mention }
 
-// A number right before an amount is part of it: "2" before "200 g flour" makes 2200 g.
-const inNumber = (before: string, words: string): boolean => /\d[./]?$/.test(before) && /^\d/.test(words);
+// A number however it is written, one that `parseAmount` cannot read too ("1,5", "1⁄2").
+const NUMBER = String.raw`(?:\d+[ \u00a0\u2009\u202f]+(?=\d+[/⁄]|\p{No}))?[\p{N}.,/⁄]+`;
+const IN_NUMBER = /[\p{N}.,/⁄]$|[/⁄]\s+$|\p{N}['’·\u00a0\u2009\u202f]$/u;
+
+/** What a text says: its numbers by value and its units in one form. */
+const meaning = (text: string): string =>
+    text.replace(new RegExp(`(${NUMBER}) *`, 'gu'), (_all, number: string) => {
+        const value = parseAmount(number);
+        return `‹${value === null || Number.isNaN(value) ? number : formatRecipeQty(value)}›`;
+    }).replace(new RegExp(unitAfter(2, 'cup'), 'g'), 'cup');
+
+/**
+ * The guard for every mention in a step that was typed in, however it got there: after the text before it,
+ * the recipe will say what the box says, and its amount is not the end of a longer number.
+ */
+const isSafe = (before: string, mention: Mention, lines: EditLine[]): boolean =>
+    !IN_NUMBER.test(before) && meaning(before + mentionText(mention, lines)) === meaning(before + shownMention(mention, lines));
 
 const placesOf = (text: string, words: string): number[] => {
     const places: number[] = [];
-    for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
-        if (!inNumber(text.slice(0, at), words)) places.push(at);
-    }
+    for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) places.push(at);
     return places;
 };
 
@@ -113,27 +132,24 @@ const escape = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, '
 const withTypedAmount = (text: string, at: number, mention: Mention, lines: EditLine[]): Found | null => {
     const line = lineOf(lines, mention);
     if (!line?.ingredient) return null;
-    const { name } = line.ingredient;
     const unit = mentionUnit(mention, lines);
     const units = [...(unit ? [unit] : []), ...lineUnits({ ...mention, unit })];
     const wordsOf = (each: string) => [unitLabel(each), unitAfter(2, each)];
-    const words = [...new Set(units.flatMap(wordsOf))].sort((first, second) => second.length - first.length);
-    const amount = new RegExp(
-        `((?:\\d+ )?\\d+/\\d+|\\d+(?:\\.\\d+)?|\\.\\d+) ?(${words.map(escape).join('|')}) ${escape(name)}`, 'g');
+    const words = units.flatMap(wordsOf).sort((first, second) => second.length - first.length);
+    const amount = new RegExp(`((${NUMBER}) ?(${words.map(escape).join('|')})) ${escape(line.ingredient.name)}`, 'gu');
     for (const match of text.matchAll(amount)) {
-        const [all, qty, word] = match;
+        const [all, typed, qty, word] = match;
         const [start, end] = [match.index, match.index + all.length];
-        if (at < start || at > end || inNumber(text.slice(0, start), all)) continue;
-        const typed: Mention = {
-            ...mention, qty, unit: units.find(each => wordsOf(each).includes(word)) ?? '', words: all, from: mention.from ?? mention
+        const found: Mention = {
+            ...mention, qty, unit: units.find(each => wordsOf(each).includes(word)) ?? '', words: typed, from: mention.from ?? mention
         };
-        if (!amountError(typed)) return { start, end, mention: typed };
+        if (start <= at && at <= end && !amountError(found)) return { start, end, mention: found };
     }
     return null;
 };
 
-/** Text and marks between two mentions, with the mentions whose words are there again. */
-const mendRun = (run: (TextSegment | Lost)[], lines: EditLine[]): EditSegment[] => {
+/** Text and marks between two mentions, with the mentions whose words are there again. `lead` is the text before it. */
+const mendRun = (run: (TextSegment | Lost)[], lines: EditLine[], lead: string): EditSegment[] => {
     let text = '';
     const marks = run.flatMap(segment => {
         if (segment.t === 'lost') return [{ at: text.length, mention: segment.mention, found: null as Found | null }];
@@ -145,7 +161,8 @@ const mendRun = (run: (TextSegment | Lost)[], lines: EditLine[]): EditSegment[] 
         for (const mention of [mark.mention.from, mark.mention]) {
             if (!mention || mark.found) continue;
             const words = mentionText(mention, lines);
-            const places = placesOf(text, words).filter(place => isFree(place, place + words.length));
+            const places = placesOf(text, words).filter(place =>
+                isFree(place, place + words.length) && isSafe(lead + text.slice(0, place), mention, lines));
             // The last ones are for the marks after this one that had the same words.
             const later = marks.slice(index + 1).filter(other => mentionText(other.mention, lines) === words).length;
             const [start] = places.slice(0, Math.max(1, places.length - later))
@@ -155,7 +172,7 @@ const mendRun = (run: (TextSegment | Lost)[], lines: EditLine[]): EditSegment[] 
     });
     for (const mark of marks) {
         const typed = mark.found ? null : withTypedAmount(text, mark.at, mark.mention, lines);
-        if (typed && isFree(typed.start, typed.end)) mark.found = typed;
+        if (typed && isFree(typed.start, typed.end) && isSafe(lead + text.slice(0, typed.start), typed.mention, lines)) mark.found = typed;
     }
     const outOfFound = (at: number) => marks.find(({ found }) => found && found.start < at && at < found.end)?.found?.end ?? at;
     const pieces = marks
@@ -175,17 +192,19 @@ const mendRun = (run: (TextSegment | Lost)[], lines: EditLine[]): EditSegment[] 
 const mend = (content: EditSegment[], lines: EditLine[]): EditSegment[] => {
     const mended: EditSegment[] = [];
     let run: (TextSegment | Lost)[] = [];
+    let [lead, before] = ['', ''];
     for (const segment of content) {
-        const before = run.map(each => segmentText(each, lines)).join('');
+        const words = segmentText(segment, lines);
         if (segment.t !== 'ref') run.push(segment);
-        else if (inNumber(before, mentionText(segment, lines))) {
-            run.push({ t: 'lost', mention: segment }, { t: 'text', v: mentionText(segment, lines) });
-        } else {
-            mended.push(...mendRun(run, lines), segment);
+        else if (!isSafe(before, segment, lines)) run.push({ t: 'lost', mention: segment }, { t: 'text', v: words });
+        else {
+            mended.push(...mendRun(run, lines, lead), segment);
             run = [];
+            lead = before + words;
         }
+        before += words;
     }
-    return join([...mended, ...mendRun(run, lines)]);
+    return join([...mended, ...mendRun(run, lines, lead)]);
 };
 
 /** The step after its text was changed to `next`. */
@@ -244,7 +263,7 @@ export const insertMention = (
     const spaced = [...before, mention].map(segment => segmentText(segment, lines)).join('').length;
     const content = [...before, mention, ...after];
     const lost = content.findIndex(segment => segment.t === 'lost' && segment.mention.line === line);
-    return { step: { ...step, content: join(content.filter((_segment, index) => index !== lost)) }, caret: spaced };
+    return { step: { ...step, content: mend(content.filter((_segment, index) => index !== lost), lines) }, caret: spaced };
 };
 
 const trimEnds = (content: EditSegment[]): EditSegment[] => {
@@ -315,6 +334,12 @@ export const keepWords = (steps: EditStep[], before: EditLine[], after: EditLine
             return segment.t === 'ref' ? [{ t: 'text', v: mentionText(segment, before) }] : [];
         }))
     }));
+
+/** The steps once the lines went from `before` to `after`; one that reads otherwise now is checked as if typed in. */
+export const followLines = (steps: EditStep[], before: EditLine[], after: EditLine[]): EditStep[] =>
+    keepWords(steps, before, after).map((step, index) => (stepText(step, after) === stepText(steps[index], before)
+        ? step
+        : { ...step, content: mend(step.content, after) }));
 
 // A textarea gives line ends back as "\n", so they are read that way.
 const plain = (text: string): string => text.replace(/\r\n?/g, '\n');
