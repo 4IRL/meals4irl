@@ -11,16 +11,17 @@ import type { RecipeIngredient, RecipeInstruction } from '@/types/MealPlanTypes'
 const KEYSTROKES = Number(import.meta.env.VITE_KEYSTROKES ?? 20_000);
 
 const NAMES = ['flour', 'bread flour', 'oil', 'egg', 'type 00', 'olive oil'];
-const UNITS = ['g', 'cup', 'tbsp', 'ea', 'fl oz', 'x', null];
+const UNITS = ['g', 'cup', 'tbsp', 'ea', 'fl oz', 'x', 'mL', null, null, null];
 const QTYS = [200, 0.5, 1, 1 / 3, 2, 1.25, 20, null];
-const KEYS = [...'0123456789.,/ ½⁄¼-gxcs', '\n', '\u00a0'];
-const PASTES = ['1,5 cups oil', '1 1/2 cups bread flour', '1⁄2 cup oil', '½ ', '1,', '1 /', '0.', '2 cups', '200 g flour', ' and ', '3x egg', '1 ½ tbsp flour'];
+const KEYS = [...'0123456789.,/ ½⁄¼-gxcsGXS', '\n', '\u00a0'];
+const PASTES = ['1,5 cups oil', '1 1/2 cups bread flour', '1⁄2 cup oil', '½ ', '1,', '1 /', '0.', '2 cups', '200 g flour', ' and ', '3x egg', '1 ½ tbsp flour', '3 egg', '2 Cups oil', ' TBSP'];
 
 // What a person reads, worked out apart from the app: numbers by value, "cups" as "cup", the rest as it stands.
 const VULGAR: Record<string, number> = { '½': 1 / 2, '¼': 1 / 4 };
 const read = (text: string): (string | number)[] => {
     const parts: (string | number)[] = [];
-    let rest = text.replace(/⁄/g, '/');
+    // Units count in any letter case; the names here have small letters only.
+    let rest = text.replace(/⁄/g, '/').toLowerCase();
     while (rest) {
         const number = /^(?:(?:(\d+)[ \u00a0]+)?(\d+) ?\/ ?(\d+)|(?:(\d+)[ \u00a0]*)?([½¼])|(\d+(?:,\d{3})+|\d+\.(?!\d)|\d*\.?\d+))/.exec(rest);
         if (number) {
@@ -85,7 +86,7 @@ it('stores what the box says, whatever is typed, pasted or changed in the list',
             const reopened = toStepSave([step], lines)[0].content.map(segment => {
                 if (segment.t === 'text') return segment.v;
                 const line = position(segment.ingredient_index);
-                const amount = { qty: segment.qty ?? (line.qty === '' ? null : line.stored!.qty!), unit: segment.unit ?? (line.unit || 'g') };
+                const amount = { qty: segment.qty ?? (line.qty === '' ? null : line.stored!.qty!), unit: segment.unit ?? line.unit };
                 return `${amount.qty === null ? '' : `${formatQtyUnit(amount.qty, amount.unit)} `}${line.ingredient!.name}`;
             });
             expect(same(read(box), read(reopened.join(''))), fail(`the box says “${box}”, stored is “${reopened.join('|')}”`)).toBe(true);

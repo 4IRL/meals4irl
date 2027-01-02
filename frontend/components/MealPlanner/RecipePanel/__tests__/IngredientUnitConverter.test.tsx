@@ -249,16 +249,15 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         expect(renderedOptions).toEqual([...volumeUnits, ...massUnitsWithoutX]);
     });
 
-    it('falls back to the first mass unit when the ingredient has no unit and no override', () => {
+    it('shows no unit when the ingredient line has none', () => {
         // RecipeIngredient.unit is optional, so an ingredient with no unit
         // recorded is reachable in production. Overriding it to undefined
         // strips the helper's default 'cup' so the fallback path is exercised.
         const unitless = makeRecipeIngredient({ unit: undefined });
         render(<Converter recipeIngredient={unitless} />);
 
-        // The fallback is the first mass unit — never 'undefined' rendered as text.
-        expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(`2 ${massUnitsWithoutX[0]}`);
-        expect(screen.getByTestId('ingredient-unit-1')).not.toHaveTextContent('undefined');
+        // No unit is made up, as in the canonical view, and never 'undefined' rendered as text.
+        expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(/^2$/);
     });
 
     it('offers both families as targets from a mass-family starting unit with a density', async () => {
@@ -458,14 +457,13 @@ describe('IngredientUnitConverter — family-filtered target units', () => {
         expect(screen.queryByText(/ea/)).not.toBeInTheDocument();
     });
 
-    it('falls back to the first mass unit when the API sends a null unit', () => {
+    it('shows no unit when the API sends a null unit', () => {
         // The API sends null for a unit-less link; RecipeIngredient.unit is
         // typed optional, hence the cast.
         const unitless = makeRecipeIngredient({ unit: null as unknown as string });
         render(<Converter recipeIngredient={unitless} />);
 
-        expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(`2 ${massUnitsWithoutX[0]}`);
-        expect(screen.getByTestId('ingredient-unit-1')).not.toHaveTextContent('null');
+        expect(screen.getByTestId('ingredient-unit-1')).toHaveTextContent(/^2$/);
     });
 });
 

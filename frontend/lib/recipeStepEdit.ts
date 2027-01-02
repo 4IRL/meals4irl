@@ -51,7 +51,7 @@ const shownMention = (mention: Mention, lines: EditLine[]): string => {
     const own = toAmount(mention);
     const whole = line ? toAmount(line) : { qty: null, unit: null };
     const [{ qty }, typed] = own.qty === null ? [whole, line?.qty ?? ''] : [own, mention.qty];
-    const unit = own.unit ?? whole.unit ?? 'g';
+    const unit = own.unit ?? whole.unit ?? '';
     const name = line?.ingredient?.name ?? 'ingredient';
     if (qty === null) return name;
     return `${Number.isNaN(qty) ? formatQtyUnit(typed.trim(), unit) : formatRecipeAmount(qty, unit)} ${name}`;
@@ -103,7 +103,7 @@ const slice = ({ content }: EditStep, lines: EditLine[], from: number, to = Infi
 interface Found { start: number; end: number; mention: Mention }
 
 // A number however it is written, one that `parseAmount` cannot read too ("1,5", "1⁄2").
-const NUMBER = String.raw`(?:\d+[ \u00a0\u2009\u202f]+(?=\d+[/⁄]|\p{No}))?[\p{N}.,/⁄]+`;
+const NUMBER = String.raw`[\p{N}.,/⁄]+(?:[ \u00a0\u2009\u202f]+(?:\d+[/⁄]\d+|\p{No}))?`;
 const IN_NUMBER = /[\p{N}.,/⁄]$|[/⁄]\s+$|\p{N}['’·\u00a0\u2009\u202f]$/u;
 
 /** What a text says: its numbers by value and its units in one form. */
@@ -111,7 +111,7 @@ const meaning = (text: string): string =>
     text.replace(new RegExp(`(${NUMBER}) *`, 'gu'), (_all, number: string) => {
         const value = parseAmount(number);
         return `‹${value === null || Number.isNaN(value) ? number : formatRecipeQty(value)}›`;
-    }).replace(new RegExp(unitAfter(2, 'cup'), 'g'), 'cup');
+    }).toLowerCase().replace(new RegExp(unitAfter(2, 'cup'), 'g'), 'cup');
 
 /**
  * The guard for every mention in a step that was typed in, however it got there: after the text before it,
@@ -127,6 +127,13 @@ const placesOf = (text: string, words: string): number[] => {
 };
 
 const escape = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const anyCase = (word: string): string => escape(word).replace(/[a-z]/gi, letter => `[${letter.toLowerCase()}${letter.toUpperCase()}]`);
+
+/** What is wrong with the mention's own amount. It needs no unit where its line has none ("2 egg"). */
+export const mentionError = (mention: Mention, lines: EditLine[]): string | null => {
+    const unit = mentionUnit(mention, lines);
+    return amountError(unit ? mention : { ...mention, unit: 'ea' });
+};
 
 /** The mention's name with an amount before it, around `at`: "250 g flour" where "200 g flour" was. */
 const withTypedAmount = (text: string, at: number, mention: Mention, lines: EditLine[]): Found | null => {
@@ -136,14 +143,15 @@ const withTypedAmount = (text: string, at: number, mention: Mention, lines: Edit
     const units = [...(unit ? [unit] : []), ...lineUnits({ ...mention, unit })];
     const wordsOf = (each: string) => [unitLabel(each), unitAfter(2, each)];
     const words = units.flatMap(wordsOf).sort((first, second) => second.length - first.length);
-    const amount = new RegExp(`((${NUMBER}) ?(${words.map(escape).join('|')})) ${escape(line.ingredient.name)}`, 'gu');
+    const amount = new RegExp(`((${NUMBER})(?: ?(${words.map(anyCase).join('|')}))?) ${escape(line.ingredient.name)}`, 'gu');
     for (const match of text.matchAll(amount)) {
-        const [all, typed, qty, word] = match;
+        const [all, typed, qty] = match;
+        const word = match[3]?.toLowerCase();
         const [start, end] = [match.index, match.index + all.length];
         const found: Mention = {
-            ...mention, qty, unit: units.find(each => wordsOf(each).includes(word)) ?? '', words: typed, from: mention.from ?? mention
+            ...mention, qty, unit: units.find(each => wordsOf(each).some(known => known.toLowerCase() === word)) ?? '', words: typed, from: mention.from ?? mention
         };
-        if (start <= at && at <= end && !amountError(found)) return { start, end, mention: found };
+        if (start <= at && at <= end && !mentionError(found, lines)) return { start, end, mention: found };
     }
     return null;
 };
@@ -282,8 +290,8 @@ export const mentionUnit = (mention: Mention, lines: EditLine[]): string => ment
 /** What is wrong with the step; null when it can be saved. */
 export const stepError = (step: EditStep, lines: EditLine[]): string | null => {
     if (isBlank(step.content)) return 'This step is empty. Write it or remove it.';
-    const wrong = mentionsOf(step).find(amountError);
-    return wrong ? `${lineOf(lines, wrong)?.ingredient?.name ?? 'ingredient'}: ${amountError(wrong)}` : null;
+    const wrong = mentionsOf(step).find(mention => mentionError(mention, lines));
+    return wrong ? `${lineOf(lines, wrong)?.ingredient?.name ?? 'ingredient'}: ${mentionError(wrong, lines)}` : null;
 };
 
 // --- The list --------------------------------------------------------------------
@@ -335,9 +343,9 @@ export const keepWords = (steps: EditStep[], before: EditLine[], after: EditLine
         }))
     }));
 
-/** The steps once the lines went from `before` to `after`; one that reads otherwise now is checked as if typed in. */
+/** The steps once the lines went from `before` to `after`. One that reads otherwise now, or has an amount as it was typed, is checked as if typed in. */
 export const followLines = (steps: EditStep[], before: EditLine[], after: EditLine[]): EditStep[] =>
-    keepWords(steps, before, after).map((step, index) => (stepText(step, after) === stepText(steps[index], before)
+    keepWords(steps, before, after).map((step, index) => (stepText(step, after) === stepText(steps[index], before) && !mentionsOf(step).some(({ words }) => words)
         ? step
         : { ...step, content: mend(step.content, after) }));
 

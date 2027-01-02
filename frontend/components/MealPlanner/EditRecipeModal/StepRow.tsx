@@ -4,9 +4,9 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import AmountFields from '@/components/MealPlanner/RecipeLine/AmountFields';
 import { primaryButtonClasses, secondaryButtonClasses } from '@/components/shared/buttonStyles';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
-import { amountError, EditLine, lineText, lineUnits } from '@/lib/recipeLineEdit';
+import { EditLine, lineText, lineUnits } from '@/lib/recipeLineEdit';
 import {
-    EditStep, insertMention, lineOf, lostMentions, Mention, mentionsOf, mentionText, mentionUnit, setStepText, stepError, stepText
+    EditStep, insertMention, lineOf, lostMentions, Mention, mentionError, mentionsOf, mentionText, mentionUnit, setStepText, stepError, stepText
 } from '@/lib/recipeStepEdit';
 
 import { stepRowId } from './lineIds';
@@ -44,11 +44,11 @@ const StepRow = ({
     const text = stepText(step, lines);
     const mentions = mentionsOf(step);
     const error = stepError(step, lines);
-    const lost = lostMentions(step).map(mention => `“${mentionText(mention, lines)}”`);
+    const lost = lostMentions(step).map(mention => `“${mentionText(mention.from ?? mention, lines)}”`);
     const warning = lost.length > 0
         ? `No longer linked to the ingredient list: ${lost.join(', ')}. Mention it again if the step still uses it.` : '';
     const pickable = lines.filter(line => line.ingredient);
-    const showAmounts = panel === 'amounts' || (showError && mentions.some(amountError));
+    const showAmounts = panel === 'amounts' || (showError && mentions.some(mention => mentionError(mention, lines)));
 
     useLayoutEffect(() => {
         const caret = caretRef.current;
@@ -208,7 +208,7 @@ const StepRow = ({
                                     qty={each.qty}
                                     unit={each.unit}
                                     units={lineUnits({ ...each, unit: mentionUnit(each, lines) })}
-                                    error={amountError(each)}
+                                    error={mentionError(each, lines)}
                                     // An amount starts in the line's unit; one that is typed anew keeps its own.
                                     onQtyChange={qty => onEditMention(each, { qty, unit: qty.trim() ? mentionUnit(each, lines) : each.unit })}
                                     onUnitChange={unit => onEditMention(each, { unit })}

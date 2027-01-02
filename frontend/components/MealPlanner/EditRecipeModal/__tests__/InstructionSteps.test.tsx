@@ -140,6 +140,8 @@ it('puts a mention in place of selected words, and says when changed words stop 
     expect(field(2)).toHaveValue('Mix 250 g flour in, tehn rest.');
     expect(section().queryByText(/^No longer linked/)).not.toBeInTheDocument();
     await userEvent.type(field(2), 'x', { initialSelectionStart: 12, initialSelectionEnd: 12 });
+    // As it was before the amount was typed.
+    expect(section().getByText(warning)).toBeVisible();
     act(() => { field(2).focus(); field(2).setSelectionRange(4, 16); });
     await press('Mention an ingredient');
     await userEvent.click(within(screen.getByRole('group', { name: 'Ingredient to mention' })).getByRole('button', { name: '200 g flour' }));

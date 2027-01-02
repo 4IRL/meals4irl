@@ -84,6 +84,9 @@ All held: the owner has not answered; the built default can be flipped in the pl
 9. **Adding and reordering steps in the import review (built: no).** An imported recipe can be edited as soon as it
    is saved. The review keeps amounts to confirm and warnings on its steps, so it cannot use `StepRow.tsx` as it is.
 
+10. **An amount without a unit (built: shown and stored without one, "2 egg", in the steps and in the open recipe,
+    which said "2 kg egg" before; the canonical view already did so).** Flip: `storedAmount`.
+
 Applies U6–U9, U11, U13–U16 and invariants 6, 7, 10, 13, 14.
 
 ## Limits

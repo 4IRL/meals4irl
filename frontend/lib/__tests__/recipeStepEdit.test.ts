@@ -106,6 +106,30 @@ describe('a step as text', () => {
         expect(stepText(followLines([typed], named('bread flour'), named('flour'))[0], named('flour'))).toBe('250 g flour');
     });
 
+    it('shows and stores no unit where there is none, also when the amount is typed anew', () => {
+        const plain = [line(11, 'egg', 2, null)];
+        const { lines } = startLineEdit(plain);
+        const [eggs] = startSteps([step(text('Beat '), ref(11, 2))], plain, lines);
+        expect(stepText(eggs, lines)).toBe('Beat 2 egg');
+        const stored = (edited: EditStep) => toStepSave([edited], lines)[0].content[1];
+        const typed = setStepText(eggs, lines, 'Beat 3 egg');
+        const amount = editMention([eggs], 0, mentionsOf(eggs)[0], { qty: '3', unit: '' })[0];
+        for (const edited of [typed, amount]) {
+            expect(stepError(edited, lines)).toBeNull();
+            expect(stored(edited)).toEqual({ t: 'ref', ingredient_index: 0, qty: 3, unit: null });
+        }
+        expect(held(followLines([eggs], lines, [])[0])).toBe('Beat 2 egg');
+        // Typed without a unit, it says something else once the line has one.
+        const weighed = startLineEdit([line(11, 'egg', 2, 'g')]).lines;
+        const [after] = followLines([typed], lines, weighed);
+        expect([stepText(after, weighed), mentionsOf(after), lostMentions(after).length]).toEqual(['Beat 3 egg', [], 1]);
+    });
+
+    it('takes a unit in any letter case', () => {
+        const typed = setStepText(start(ref(13, 1, 'mL')), LINES, '5 ml oil');
+        expect(toStepSave([typed], LINES)[0].content).toEqual([{ t: 'ref', ingredient_index: 2, qty: 5, unit: 'mL' }]);
+    });
+
     it('always reads as it was typed, and never changes a mention the typing did not reach', () => {
         let seed = 39;
         const random = (below: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % below; };
