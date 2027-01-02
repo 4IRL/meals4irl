@@ -277,6 +277,26 @@ const playRound = async (seed: number): Promise<void> => {
         if (toggle) click(toggle);
         return row.querySelector('[aria-label="Ingredient to mention"]') ?? document.createElement('div');
     };
+    const rewrite = (row: Element, wanted: string) => {
+        openStep(row);
+        const area = row.querySelector('textarea')!;
+        fireEvent.change(area, { target: { value: '' } });
+        const mentions = wanted.match(/\[[^\]]+\]/g) ?? [];
+        wanted.split(/\[[^\]]+\]/).forEach((text, index) => {
+            fireEvent.change(area, { target: { value: area.value + text } });
+            const name = mentions[index]?.slice(1, -1).split(' ')[0];
+            area.focus();
+            area.setSelectionRange(area.value.length, area.value.length);
+            // One that is no longer on the list stays out.
+            const option = name && button(new RegExp(` ${name}$`), openMentions(row));
+            if (option) click(option);
+        });
+        const groups = amountsIn(row);
+        if (groups.length === mentions.length) mentions.forEach((mention, index) => {
+            const qty = mention.slice(1, -1).split(' ')[1];
+            if (qty) fireEvent.change(amountsIn(row)[index].querySelector('input')!, { target: { value: qty } });
+        });
+    };
     const isStepsTouched = (now: Shown) => now.steps !== null && touched(stepsText, now);
 
     const isOrderTouched = (now: Shown) => now.lines !== null && [[now, read], ...(unread ? [[now, unread]] : []), ...lost.map(save => [save.sent, save.read])]
@@ -484,16 +504,15 @@ const playRound = async (seed: number): Promise<void> => {
             return;
         }
         if (save && takeBack && chance(0.4) && button('Add step')) {
-            // The steps as they were before that save; a mention comes back as a mention at the end.
-            stepRows().forEach((row, index) => {
-                const old = save.read.steps?.[index];
-                if (!old || stepIn(row) === old) return;
-                const mention = /\[(\w+)\]$/.exec(old);
-                openStep(row);
-                fireEvent.change(row.querySelector('textarea')!, { target: { value: old.slice(0, mention?.index).replace(/[[\]]/g, '') } });
-                const option = mention && button(new RegExp(` ${mention[1]}$`), openMentions(row));
-                if (option) click(option);
-            });
+            // The steps as they were before that save, rewritten where they differ.
+            const old = save.read.steps ?? [];
+            while (stepRows().length > old.length) {
+                click(button(/^Remove step/, (openStep(stepRows().at(-1)!), stepRows().at(-1)!)));
+                const question = document.querySelector('[role=alertdialog]');
+                if (question) click(button('Remove', question));
+            }
+            while (stepRows().length < old.length) click(button('Add step'));
+            old.forEach((wanted, index) => { if (stepIn(stepRows()[index]) !== wanted) rewrite(stepRows()[index], wanted); });
             await settle();
             log.push(`edit steps back: ${JSON.stringify(screen())}`);
             return;
