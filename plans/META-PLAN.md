@@ -685,8 +685,8 @@ Targeted by F25 (replaces the parser F53 improved, and brings the client F26's r
 and F28 (sources), F39 (the review's step cards) and F48 (saves the folded fields). The contract:
 - **Fetching.** `ingest/page_fetch.py` is the only code that opens an address from outside; its rules are
   in `plans/recipe-url-import/recipe-url-import.md`, *Reading an address someone typed*: public IPv4
-  addresses only, checked at every redirect; 10 s and 5 MB in all; one message for every refusal. An
-  adapter raises `UnreadableSource` with a message for the user, which the route answers as a 422.
+  addresses only, checked at every redirect; 10 s and 5 MB in all. An address that is refused, unknown,
+  closed or too slow gives one and the same message; other failures have their own. An adapter raises `UnreadableSource` with a message for the user, which the route answers as a 422.
 - **Links.** `extract_draft` strips tracking parameters from every adapter's `sources`, so a new adapter
   wires in nothing. `DraftSource.originalUrl` keeps the link as written; the review blocks saving until
   the user confirms the short link or puts the original back.
