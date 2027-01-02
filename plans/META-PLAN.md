@@ -88,30 +88,27 @@ database once F16 has shipped, so it costs one more backed-up manual step, not a
 | ★ 1 | **F16** — Household deployment at `meals.milarachi.app` (go-live) **[FOCUS]** | M | homelab#F4 (HTTPS on milarachi-factory), homelab#F17 (nightly off-site backup of this app, restore rehearsed) | 4 |
 | 2 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16, homelab#F6 (the deploy poller) | 4 |
 | 3 | **F25** — Ingest source: pasted text (LLM parser) | M | cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 4 | **F53** — Prep-word extraction in the recipe parser | M | — | 5 |
-| 5 | **F51** — Strip tracking params from recipe source URLs | S | — | 5 |
-| 6 | **F55** — Grocery list follows the plan: generate takes off what is no longer needed | M | — | 3 |
-| 7 | **F37** — Substitute swap UI (manage in the modal, swap in the open recipe) | M | — | 3 |
 | 8 | **F39** — Recipe instruction editor (saved recipes) | M | — | 3 |
-| 9 | **F41** — Grocery substitute suggestions on generate | M | soft: F37 | 3 |
-| 10 | **F15** — Per-day planner notes in the Days column | M | — | 6 |
+| 9 | **F41** — Grocery substitute suggestions on generate | M | — | 3 |
 | 11 | **F35** — Per-user meals in the planner (split slot) | M | — | 6 |
 | 12 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
-| 13 | **F21** — Planner outside-click via React refs | S | — | 6 |
 | 14 | **F22** — Permanent founding user | M | — | 6 |
-| 15 | **F52** — Pluralize unit words in display | S | — | 6 |
-| 16 | **F26** — Ingest source: recipe website URLs | M | soft: F25 | 5 |
+| 16 | **F26** — Ingest source: recipe web pages without recipe data (pages with it shipped, #100) | M | F25 | 5 |
 | 17 | **F27** — Ingest source: cooking videos | L | soft: F25 | 5 |
 | 18 | **F28** — Ingest source: photos / screenshots | M | soft: F25 | 5 |
 | 19 | **F48** — Optional Recipe columns for F23's draft-only fields | M | — | 5 |
 
-**Effort tally (remaining).** 36 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived from the
+**Effort tally (remaining).** 25 pts (S=1 / M=2 / L=3 / XL=5). Each Effort is derived from the
 feature's **Sizing** line (score → effort per
 /home/rmila/Code/_STRONGHOLD/example/ROADMAP-META-PLAN-PROMPT.md §4.1; a range's Effort is its
 bolded band); an unscored line's Effort is its intake estimate. Re-score at the planning step, not
 on every reconcile.
 
-**Shipped (Phase 3):** 4 pts since 2026-12-30, last F38.
+**Shipped (Phase 3):** 8 pts since 2026-12-30, last F37.
+
+**Shipped (Phase 5):** 3 pts since 2027-01-02, last F51.
+
+**Shipped (Phase 6):** 4 pts since 2027-01-02, last F52.
 
 ---
 
@@ -130,25 +127,18 @@ into F29 (schema) and F30 (UI) after scoring 7/14 → L with Data 2 (§4.2). F49
 toggle, added 2026-12-14) shipped inside F24 (#81, its plan's DD-14). These IDs are retired, never
 reused.
 
-- [ ] **F15** (added 2026-10-13): capture free-text notes about each day that will help inform what recipes to select for the mealplan. For example, if a user adds a note 'Kids have soccer this evening' then they may select a less involved recipe for that day's dinner. notes should be displayed within the corresponding 'Days' column cell.
 - [ ] **F16** (added 2026-10-14): Household deployment at meals.milarachi.app. Run meals4irl on the household Pi 5, following the hosting decision `_STRONGHOLD/decisions/2026-10-11-milarachi-app-hosting.md`: Caddy serves the built frontend and proxies /api to uvicorn on loopback, stripping the prefix (F1's contract, with no VITE_API_BASE_URL needed); uvicorn runs in a Docker container; M4I.db moves to the Pi using an online backup, with a verified restore; Caddy gets a Let's Encrypt certificate via Cloudflare DNS-01, and the name is reachable over Tailscale; the hostname m4i gives a plain-http m4i.local fallback; retires F1's self-signed certificate for phone use. Exit check: camera scanning on iOS Safari and Android Chrome via https://meals.milarachi.app, both on the LAN and over cellular.
 - [ ] **F17** (added 2026-10-14): Deploy-on-merge for meals4irl, split from F16: a GitHub Actions test job, and the per-app deploy script the `homelab` poller runs (pre-deploy online backup, migrations, `/api/healthz` check, roll back to the previous image), per the rollout record §3.
-- [ ] **F21** (added 2026-10-19): DOM-ID-based outside-click detection.
 - [ ] **F22** (added 2026-10-19): empty-state UI for users.
 - [ ] **F25** (added 2026-10-19): Recipe ingestion source: pasted text (split from F23's intake), an LLM-backed parser replacing the deterministic `/recipe/draft` stub.
 - [ ] **F26** (added 2026-10-19): Recipe ingestion source: recipe website URLs (split from F23's intake).
 - [ ] **F27** (added 2026-10-19): Recipe ingestion source: cooking videos such as YouTube, Instagram Reels and TikTok (split from F23's intake).
 - [ ] **F28** (added 2026-10-19): Recipe ingestion source: photos and screenshots of recipe cards, cookbook pages and screens (split from F23's intake).
 - [ ] **F35** (added 2026-12-09): Per-user meals in the planner: wire the stub "Separate Meals" button (MealSelectionPanel/SplitMealButton.tsx, which today only opens the create-recipe modal) so a day-meal slot can hold a different recipe per user. A split cell renders one sub-cell per user (name or initial plus recipe, kind color); an unsplit cell keeps today's single shared view. Toggling back to shared asks which recipe to keep and collapses to one recipe for every user. No schema change expected (MealPlan rows are already per user; invariant 8's broadcast stays the default for shared meals); per-person serving scaling stays out of scope; F30's leftover offer must handle a split dinner (leftovers only for that recipe's users). Phase 6, effort M.
-- [ ] **F37** (added 2026-12-10): Substitute swap UI: show, add and remove a recipe line's substitutes inside the recipe create/edit page, per line, not on a separate screen. The picker is a dropdown that excludes the line's own ingredient. GET /recipe/{id} carries each line's substitutes with their qty and unit, so a cook who has the recipe open can swap live based on what is actually in the kitchen; substitutes stay hidden unless the user chooses to see and swap them.
 - [ ] **F39** (added 2026-12-10): Recipe instruction editor, split from F38's intake: add, change, reorder and remove a recipe's instruction steps, with their ingredient references, in create and edit.
 - [ ] **F41** (added 2026-12-10): Grocery generation uses substitutes.
 - [ ] **F42** (added 2026-12-10): Capture the need to add login. Likely we can implement a similar Cloudflare methodology as `chores4irl`, serving only to authorized users.
 - [ ] **F48** (added 2026-12-14): Optional Recipe columns for the F23 draft-only fields (recipeYield, times, multiple sources, ingredient/instruction groups, qtyMax/qtyText), chosen from docs/recipe-format.md's candidate-columns section and added through a table-rebuild script; until then F24 folds them into notes.
-- [ ] **F51** (added 2026-12-14): Strip tracking query params (YouTube si=, utm_*) from recipe source URLs at ingest, and have review ask the user to confirm the stripped link still reaches the recipe/video; urls4irl has prior art.
-- [ ] **F52** (added 2026-12-14): Pluralize unit words for every quantity except 1 on ingest and display (2 cups, 1 cup); stored units stay singular enum values.
-- [ ] **F53** (added 2026-12-14): Prep-word extraction in the recipe parser: leading prep words stay in the ingredient name today ('freshly ground pepper', 'chopped fresh parsley'), and comma-part prep and temperatures land in qualifiers ('butterflied', 'pounded to 1/4-inch thickness', '800g water, 90F'), which blocks catalog matches; add a prep vocabulary (including temperatures) that moves them to the line's modifiers (DD-10: kind belongs to the Ingredient, prep to the line).
-- [ ] **F55** (added 2026-12-30): The grocery list follows the plan. Clearing a meal or changing a recipe leaves its ingredients on a list already made, even when it is generated again: take off what is no longer needed, and never touch what the user typed or already checked off.
 
 ---
 
@@ -164,25 +154,18 @@ reused.
 
 | Feature | Status | Branch | PR |
 |---|---|---|---|
-| **F15 — Per-day planner notes** | pending | `feature/daily-notes` | — |
 | **F16 — Household deployment** | pending | `feature/household-deploy` | — |
 | **F17 — Deploy-on-merge** | pending | `feature/deploy-on-merge` | — |
-| **F21 — Planner outside-click via refs** | pending | `feature/planner-outside-click` | — |
 | **F22 — Permanent founding user** | pending | `feature/founding-user` | — |
 | **F25 — Ingest: pasted text** | pending | `feature/ingest-text` | — |
 | **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
 | **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
 | **F35 — Per-user meals (split slot)** | pending | `feature/planner-meal-split` | — |
-| **F37 — Substitute swap UI** | pending | `feature/substitute-swap-ui` | — |
 | **F39 — Recipe instruction editor** | pending | `feature/recipe-instruction-editor` | — |
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
 | **F48 — Optional Recipe columns (draft-only fields)** | pending | `feature/recipe-draft-columns` | — |
-| **F51 — Strip tracking params from source URLs** | pending | `feature/source-url-cleanup` | — |
-| **F52 — Pluralize unit words** | pending | `feature/unit-plurals` | — |
-| **F53 — Prep-word extraction** | pending | `feature/prep-word-extraction` | — |
-| **F55 — Grocery list follows the plan** | pending | `feature/grocery-follows-plan` | — |
 
 **Status-ledger update protocol (per session):** set `in-progress` on start, then `in-review` plus
 the PR link after `/git-push`. After the PR is verified merged, the fold-back deletes the
@@ -197,7 +180,7 @@ is still the merge check, not `git branch --merged`.
 
 ---
 
-## Baseline: the codebase as it exists today (`main` at #91 / `e668bfa`)
+## Baseline: the codebase as it exists today (`main` at #102 / `d85037d`)
 
 > The literal current state and the **Assumed starting state for every remaining
 > feature** unless a feature section says otherwise. Rewritten (not appended to) at every
@@ -217,8 +200,9 @@ null, not unique; `UNIQUE(title)`) ↔ `Ingredient` through `RecipeIngredientLin
 `recipeIngredients`); `RecipeInstruction.content` is `text`/`ref` segments (`ref` by `ri_id`,
 or `ingredient_index` on create); `RecipeKind`; `MealPlan` (`user_id` optional on create:
 absent broadcasts to every user; `leftover` bool NOT NULL with no DDL DEFAULT, so every writer
-sets it); `User` (only `id` and a unique `name`); `DailyNote` (table only, no router or
-frontend; nullable `day`/`notes`, no unique `day`; the live table is empty); `Product`
+sets it); `User` (only `id` and a unique `name`); `DailyNote` (the household's one
+note per date; nullable `day`/`notes` and no unique `day`, so `routers/daily_notes.py` keeps it to
+one); `Product`
 (nullable unique barcode, `brand`, `containerSize`/`containerUnit`, nullable `ingredient_id`,
 nullable `store_id`, nullable finite `storeOrder` meaningful only within its store, null =
 top); `Store` (`name` unique and non-blank, `color` required `#rrggbb`); `Room`
@@ -232,26 +216,31 @@ line that restocked, kept for its Undo; cascades with its line or pantry row);
 `RecipeIngredientSubstitute` (F8: one recipe line's stand-in ingredient, one direction;
 composite PK `recipe_ingredient_id` + `substitute_id`, both `ON DELETE CASCADE`; its own
 nullable `qty`/free-text `unit`; no CHECK, so only the router rejects a self-substitute).
-Grocery generation and the frontend do not read substitutes. `services/unit_conversion.py`'s
+Grocery generation does not read substitutes. `services/unit_conversion.py`'s
 `convert_quantity` bridges mass ↔ volume through a per-volume density and mass ↔ `ea` through
 a per-`ea` density, and raises `ValueError` (a 400 from `GET /ingredient/{id}/convert`) for
 count ↔ volume. `models/_validators.reject_non_finite` is the shared NaN/Infinity validator.
 
 **Interfaces.** Besides the CRUD routes: `GET /product/by_barcode/{barcode}`,
 `POST /product/{id}/barcode` (moves a barcode onto the Product, clearing it on any other
-owner), `GET /ingredient/{id}/convert`, `POST /recipe/draft` (`{rawText}` → the F23 draft,
-read-only, through the extractor seam),
+owner), `GET /ingredient/{id}/convert`, `POST /recipe/draft` (`{rawText}`) and `POST
+/recipe/draft/url` (`{url}`; 422 with a message for the user when the page gives no recipe), both
+read-only, through the extractor seam to the F23 draft,
 `GET /recipe/{id}/canonical`, `GET /healthz` (503 when a dependency is unhealthy). Recipe
 POST/PUT 409s name the cause (orphan FK, duplicate title or other); `PUT /recipe/{id}` returns
 422 for an explicit null `title` or `recipe_kind_id` (null `abbreviation` clears it) and saves
-ingredient lines only when it carries both line lists; `PUT /meal_plan/{id}` returns 422 for an
+ingredient lines, each with its substitutes, only when it carries both line lists; `PUT
+/meal_plan/{id}` returns 422 for an
 explicit null `leftover`.
 Substitutes: `GET /recipe/{recipe_id}/ingredient-line/{line_id}/substitutes/` and
 `POST|DELETE /recipe/{recipe_id}/ingredient-line/{line_id}/substitute/{substitute_id}` (POST
 takes an optional `{qty, unit}`; no PUT): 404 for an unknown recipe or a line not in it, 422
 for the line's own ingredient, 409 for a duplicate or unknown substitute. `POST /recipe` also
-takes `substitutes` per `recipeIngredients` entry, saved atomically. `GET /recipe/{id}` does not
-carry substitutes. `DELETE /ingredient/{id}` is a 409 while a recipe line uses it as its main
+takes `substitutes` per `recipeIngredients` entry, saved atomically. `GET /recipe/{id}` carries
+each line's substitutes with their amounts. Day notes: `GET /daily_notes/?start_date=` (seven days),
+the usual routes by
+id, and `GET|PUT /daily_note/by_day/{day}`, which the planner uses (409 when the date holds another
+note than the one shown). `DELETE /ingredient/{id}` is a 409 while a recipe line uses it as its main
 ingredient (invariant 15; the detail names the recipes) or a Product references it.
 `DELETE /store/{id}` is a 409 while Products reference it. The grocery list has
 `GET /grocery_items/` (unchecked only unless `include_checked=true`), `POST /grocery_item` (an
@@ -260,10 +249,11 @@ upsert: an existing line is unchecked and takes the posted `qty`/`unit`, never s
 or `unit` makes the line `manual`; a PUT whose `checked` actually changes restocks the pantry
 (false→true, with request-only `restock_product_id` + `restockQty` on an ingredient line) or
 reverses that restock (true→false). A `unit` on a product line is a 422; a UNIQUE race is a 409
-whose detail says to retry. `POST /grocery_items/generate?start_date=YYYY-MM-DD` writes the
-week's shortfall (needs − listed pantry stock − unchecked lines) as `generated` lines, never
-touching an unchecked `manual` line, and returns `{lines, manualConflicts, unresolved,
-sufficient, reset}`. CORS allows only the four
+whose detail says to retry. `POST /grocery_items/generate?start_date=YYYY-MM-DD&take_off=true` raises
+the list to what the generated week and the meals still ahead before it need, then lowers or takes off
+`generated` lines beyond what any planned meal from this week on needs, and never changes an unchecked
+`manual` line. Any route answers 503 with "try again" when the database stays locked for 5 s.
+CORS allows only the four
 `localhost` origins (invariant 10).
 
 **Key modules / UI.**
@@ -297,11 +287,12 @@ sufficient, reset}`. CORS allows only the four
   comes back at the next generate (accepted). Every row action is locked while a write is in
   flight (`pendingWrites`, a count). Reorder is same-store up/down buttons. Manual add searches
   Products and Ingredients. Generate notices (`manualConflicts`, `reset`, `unresolved`) stay until
-  dismissed.
+  dismissed, and so do the lines taken off or lowered, the user's own lines nothing needs, and the dates
+  counted; a list of more than eight folds (`NoticeList.tsx`), and the notice takes the focus once.
 - `backend/services/grocery_generation.py`: the pure generation engine (no Session, no
   queries: `collate_needs`, `shortfall`, `availability_from`, `rank_products`,
   `plan_generation`); the generate route loads the rows, applies the writes and commits.
-- `frontend/components/MealPlanner/`: planner grid, recipe panel, recipe import and edit modal;
+- `frontend/components/MealPlanner/`: planner grid, day notes, recipe panel, recipe import and edit modal;
   logic in `_MealPlannerFunctions/`. The recipe panel's `RecipePanel/InstructionsListItem.tsx` keys
   every segment by its index (`text-${index}`, `missing-${ri_id}-${index}`,
   `ref-${ri_id}-${index}`), so a step may ref one line twice. A step reads as plain text with each
@@ -310,26 +301,31 @@ sufficient, reset}`. CORS allows only the four
   stored amount and shown to two decimals; an amount that cannot convert keeps its own unit;
   nothing is saved, and the canonical view keeps stored units. Previous/Next week arrows and "This
   week"; the grid shows seven rows of one height, with recipe titles cut to two or three lines, and
-  its day cells show a weekday (short on a phone) and an `M/D` line, and the Days cell's `onClick`
-  is unwired (`// onClick={}`). The meal-plan fetch follows `week.start` with a ticket guard
+  each day cell (`DayCell.tsx`) shows a weekday (short on a phone), an `M/D` line and the date's note,
+  cut to a line or two; a tap opens `DayNoteDialog.tsx`, and a failed notes load leaves the meals. The
+  meal-plan fetch follows `week.start` with a ticket guard
   (`fetchSeqRef`); a week change closes the selection and recipe panels and clears the leftover and
   generate errors. `MealPlanCell` labels a leftover row "<abbreviation> LO" (the title when there
   is none). `_MealPlanGrid.tsx`'s `getMealPlan` shows only a slot's first row, so there are no
   per-user cells. A pick replaces what the slot holds and "Clear Assigned Meal" empties it, with a
   15 s Undo line above the grid; `mealplan` has no unique constraint, so a slot stacked earlier, or
   by two devices at once, can still hold several rows for one user. `EditRecipeModal` edits a saved
-  recipe's title, kind, abbreviation and ingredient lines in one `PUT /recipe/{id}`; it has no
-  instruction editing. **Recipe import** (`ImportRecipe/_ImportRecipe.tsx`,
-  rules in the pure `lib/recipeDraft.ts`): a full-screen paste → review → save dialog, opened by
+  recipe's title, kind, abbreviation and ingredient lines, substitutes included, in one `PUT
+  /recipe/{id}`; it has no instruction editing. In the open recipe a line can be swapped for one of its
+  substitutes until the panel closes (`recipeSwap.ts`); nothing is sent. **Recipe import**
+  (`ImportRecipe/_ImportRecipe.tsx`,
+  rules in the pure `lib/recipeDraft.ts`): a full-screen dialog that takes pasted text or a page's
+  address, then
+  review → save, opened by
   "Add New Recipe" in the meal selection panel (and by "Separate Meals", `SplitMealButton.tsx`, a
   stub until F35). It is the only way to create a recipe. Its review edits lines and step text,
   amounts and links, and can remove both, but cannot add or reorder them. **Leftover offer:** after
   a Dinner saves, `findLeftoverOffer` targets Lunch two days later for the dinner's users
   (`[user_id]`, or everyone for a broadcast), skipping users whose lunch is filled;
   `LeftoverOfferDialog` (on `ConfirmDialog`) offers one checkbox per user, and confirm POSTs a
-  `leftover: true` Lunch each. The no-duplicate rule is client-side only. Outside-click detection
-  uses `getElementById('recipePanelHeader')` (no element has that id); the meal-selection panel's
-  `useOutsideClick` callback only logs.
+  `leftover: true` Lunch each. The no-duplicate rule is client-side only. A click or tap beside the recipe
+  panel or the meal picker closes it: both sit in `PlannerPanel.tsx` (`hooks/useOutsideClick.ts`), for
+  which menus opened from the panel and any open modal dialog count as inside.
 - `frontend/components/shared/ConfirmDialog.tsx`: the app's one confirmation dialog
   (`role="alertdialog"`, `aria-modal`, z-50 above every modal, a `loading` state); it backs the
   leftover offer and the archive confirms (invariant 14).
@@ -351,15 +347,18 @@ sufficient, reset}`. CORS allows only the four
 - `backend/services/recipe_draft.py`: the recipe draft format (spec `docs/recipe-format.md`) and
   its deterministic parser behind `POST /recipe/draft`: the camelCase draft models
   (`RecipeDraftRequest.rawText`, 50k cap; `RecipeDraftResponse` with sources, grouped ingredient
-  lines with ranges and an `alt` measure, `text`/`ref` steps by `ingredientIndex`, and 11 warning
+  lines with ranges and an `alt` measure, `text`/`ref` steps by `ingredientIndex`, an `offer` or
+  `extraAmount` the user must confirm, and 13 warning
   codes), `parse_recipe_draft(raw_text, catalog=None)` (pure) and `load_catalog(session)` (a
   read-only `Ingredient` select the route passes in for catalog identification). The schema is
   pinned by `backend/tests/snapshots/recipe_draft_schema.json`; the TS mirror is
   `frontend/types/RecipeDraftTypes.ts`. `services/canonical_recipe.py` renders canonical text that
   the parser reads back (round-trip tests, owner-recipe fixtures). `draft_from_lines` applies the
   same line grammar, catalog identification and ref recovery to lines a source already split.
+  `services/prep_words.py` holds the words that move from a name to the line's prep note.
 - `backend/services/ingest/`: the extractor seam. `extract_draft(kind, content, catalog)` picks the
-  adapter registered in `ADAPTERS` by source kind; `text` (the parser above) is the only one.
+  adapter registered in `ADAPTERS` by source kind, `text` (the parser above) or `url` (a page's JSON-LD),
+  and strips tracking parameters from every source link (`source_urls.py`).
 - `docker/`: the deployment package (F54's contract below).
 - `vite.config.ts` (also Vitest's config, no `test.include`): the `/api` proxy (invariant
   10); mode `lan` (`npm run dev:lan`) adds the LAN bind, `@vitejs/plugin-basic-ssl` and a
@@ -380,10 +379,10 @@ sufficient, reset}`. CORS allows only the four
   `.bak`). All act on `M4I_DB_PATH` when it is set, else on `M4I.db` in the current directory.
   `app.py`'s `instantiate_db_users` seeds Emily and Rehan.
 
-**Tests & CI.** Backend 1155 passed / 5 skipped (the deferred DailyNote contracts in
-`backend/tests/test_deferred_features.py`); frontend 65 files / 1139 tests; typecheck and
-lint at zero; `npm run e2e` green (169 tests, no known defects; last run with
-`iphone-webkit` in Chromium, see Deferred follow-ups). The Project facts `Verification`
+**Tests & CI.** Backend 3619 passed, no skips; frontend 71 files / 1271 tests; typecheck and
+lint at zero; `npm run e2e` lists 220 tests and no known defects (the features merged since #91 each ran
+their own specs, `iphone-webkit` in Chromium; no full run on this commit, see Deferred follow-ups). The
+Project facts `Verification`
 row does not run `npm run e2e`; UI features run it. `docker/smoke-test.sh` rehearses a deploy on
 throwaway data, by hand. No CI workflow and no `.github/`; `main` is protected and changes land by
 PR.
@@ -456,6 +455,9 @@ deploy poller come from `homelab`.
 15. **Deleting an ingredient never removes recipe lines.** `DELETE /ingredient/{id}` refuses
     with a 409 while any recipe line uses it as the main ingredient; only substitute rows and
     grocery lines cascade (F40, #66).
+16. **Only the app's own pages can write.** `app.py`'s `SameOriginWrites` refuses a browser's write
+    from another site on every route, so no GET may change data, and every proxy or login in front
+    passes `Host` on unchanged (#99).
 
 ### Assumptions to revisit at planning time
 
@@ -518,19 +520,25 @@ serial. Monitor between sessions with `gh pr list`, `gh pr checks <n>` and
 > Only the implemented contract of a merged feature that a **remaining** feature builds
 > on, edits or must remove. When the last dependent feature ships, delete the entry.
 
-**F12 — Grocery generation engine** (#49). Targeted by F55 (lets it lower and delete `generated`
-lines), F41 (adds substitute suggestions to the result) and the recipe-sufficiency views (Deferred
-follow-ups; they reuse the shortfall function). The contract: `POST
-/grocery_items/generate?start_date=YYYY-MM-DD` (required; a 7-day half-open window from
+**F12 + F55 — Grocery generation engine** (#49, #101). Targeted by F41 (adds substitute suggestions to
+the result) and the recipe-sufficiency views (Deferred follow-ups; they reuse the shortfall function).
+The rule, its cases and where it guesses: `plans/grocery-follows-plan/grocery-follows-plan.md`. The
+contract: `POST /grocery_items/generate?start_date=YYYY-MM-DD` (required; a 7-day half-open window from
 `start_date`, Sunday not enforced; 422 when missing or malformed; a UNIQUE race with a concurrent
-write is a 409 with the retry hint) returns `GroceryGenerateResult {lines, manualConflicts,
-unresolved, sufficient, reset}`. Generation is a diff: shortfall = the week's needs − listed pantry
-stock − unchecked list lines, with a shared (broadcast) meal counted once and `leftover` meals and
-"to taste" (null `qty`) links skipped. It never modifies an unchecked `manual` line, which it
-reports in `manualConflicts` (`qty`, `neededQty`, `unit`) instead, and apart from the reset below it
-never lowers or deletes a line. A checked line with a positive shortfall is unchecked and reset to
-the shortfall as `generated`, and is listed in both `reset` (ids) and `lines` (every line written);
-a checked line with no shortfall stays as it is. Product targets: the first Product, ranked by its
+write is a 409 with the retry hint) returns `GroceryGenerateResult {lines, lowered, removed, notNeeded,
+coversFrom, coversTo, manualConflicts, unresolved, sufficient, reset}`. The list is first raised until it
+covers *needed* (the week's meals plus those before it from today on), then lowered until it covers no
+more than *kept* (the week's meals plus every one from this week on). Listed pantry stock and the
+unchecked
+lines count once against each sum, with a shared (broadcast) meal counted once and `leftover` meals and
+"to taste" (null `qty`) links skipped. Only an unchecked `generated` line is ever lowered or deleted, and
+only with `take_off=true`, sent by a page that shows it. An unchecked `manual` line is never changed: too
+little is reported in `manualConflicts` (`qty`, `neededQty`, `unit`), one nothing needs in `notNeeded`.
+A checked line with a positive shortfall is unchecked and reset to
+the shortfall as `generated`, and is listed in both `reset` (ids) and `lines` (every line added or
+raised); a checked line with no shortfall stays as it is. A second run changes nothing. Every write in
+`routers/grocery_items.py` takes the write lock first, and a deleted line's id is not reused while the
+process runs. Product targets: the first Product, ranked by its
 latest `PantryItem.lastStocked` (listed or archived rows) then `id` desc with never-stocked Products
 after, that a need converts to; it gets whole containers, at least 1 while a shortfall remains.
 Without one, an ingredient line takes the shortfall in the existing unchecked line's unit, else in
@@ -538,15 +546,15 @@ the base unit g / mL / `ea`, rounded up (`ea` to a whole count, mass and volume 
 differences are rounded to 4 decimals so conversion drift adds nothing. A need or stock amount that
 cannot convert goes to `unresolved` (one entry per distinct `(ingredient_id, recipe_id, qty, unit,
 reason)`), never silently dropped or stored as free text. `sufficient` is true only with no lines,
-conflicts or unresolved entries. The pure, reusable functions live in
+conflicts or unresolved entries; lines may still have been lowered. The pure, reusable functions live in
 `services/grocery_generation.py` (`shortfall`, `availability_from`, `plan_generation`). **Bought
 lines** (F14, #68): a checked-off line that restocked counts through the pantry it stocked. A bought
 ingredient line still counts nowhere, so regenerating resets it while the plan needs it, when it was
 checked off with "Check off only" or stocked with a Product not linked to its ingredient or whose
 container unit does not convert (Deferred follow-ups).
 
-**F13 — Groceries tab** (#56; delete and qty edit added by F34, #82). Targeted by F55 and F41 (each
-adds a notice to the generate result). The contract: the tab's check-off is one `PUT /grocery_item/{id}`
+**F13 — Groceries tab** (#56; delete and qty edit added by F34, #82). Targeted by F41 (adds to the
+generate notice). The contract: the tab's check-off is one `PUT /grocery_item/{id}`
 `{checked: true}`, sent at once with no confirmation; its Undo, offered for 15 s, is `PUT
 /grocery_item/{id}` `{checked: false}`. Both go through `groceryAPI.updateGroceryItem` in
 `frontend/components/Groceries/_Groceries.tsx`, which reloads the list (unchecked lines
@@ -586,17 +594,17 @@ total; the route passes `load_catalog(session)`, which reads the `Ingredient` ta
 Catalog identification takes the longest catalog name at the start of the line and turns the
 rest into qualifiers; `ingredientId` is set only on a unique exact name + qualifier-set match,
 never guessed. Step refs are discriminated `text`/`ref` segments, a ref pointing at a line by
-`ingredientIndex`. `draftWarningCodeEnum` has 11 codes: `UNPARSED_INGREDIENT`,
+`ingredientIndex`. `draftWarningCodeEnum` has 13 codes: `UNPARSED_INGREDIENT`,
 `AMBIGUOUS_UNIT`, `PRE_HEADER_TEXT`, `UNKNOWN_SECTION`, `WARNINGS_TRUNCATED`,
 `REF_UNIT_MISMATCH`, `REF_AMOUNT_RESTATED`, `SUSPECT_SIZE_WORD`, `ALT_MEASURE`,
-`REF_NAME_PARTIAL`, `UNMATCHED_INGREDIENT`. **Never drop:** content that cannot be normalized
+`REF_NAME_PARTIAL`, `UNMATCHED_INGREDIENT`, `SEVERAL_RECIPES`, `PAGE_PARTLY_READ`. **Never drop:**
+content that cannot be normalized
 is kept and flagged (spec §4). A source that needs a new field amends the spec, models,
 snapshot and TS mirror in its own PR (spec §9, *Changing the contract*). The
 save mapping is F24's contract, next.
 
 **F24 — Recipe import: review → save, and the extractor seam** (#81). Targeted by F25–F28 (each adds
-a source adapter), F48 (saves the folded fields), F51 (adds a source-link check to the review) and
-F39 (step editing). The contract:
+a source adapter), F48 (saves the folded fields) and F39 (step editing). The contract:
 - **Seam.** A source is one adapter in `backend/services/ingest/` with `extract(content, catalog)`,
   registered in `ADAPTERS` under its `DraftSource.kind`. It returns the F23 draft, never writes the
   database and flags what it cannot normalize. One that finds lines and steps itself hands them to
@@ -609,26 +617,29 @@ F39 (step editing). The contract:
   it needs a sidecar. The RecipeExtractor API was not chosen: no published API, price or terms were
   found, and the site could not be re-checked.
 - **Review** (`frontend/lib/recipeDraft.ts`). `openItems` lists what blocks saving: every warning,
-  partial step amount, unmatched or unread line, and the `alt` choice. Lines and steps are found by
+  partial step amount, unmatched or unread line, offer, second amount, shortened link, and the `alt`
+  choice. Lines and steps are found by
   key; refs become `ingredient_index` only in `toRecipeCreate`.
 - **Save.** Nothing is written before Save, new Ingredients included. A save that got no answer is
   looked up before anything is sent again. A duplicate title must be renamed. The draft-only fields
   fold into `notes` as labelled lines (`foldedNotes`; spec §5–§6).
 
-**F36 — Clear a planned meal, replace on swap** (#88). Targeted by F35 (the same writes, per user),
-F21 (the panels they close) and F55 (takes the cleared meal's lines off at the next generate). The contract:
+**F36 — Clear a planned meal, replace on swap** (#88, #92). Targeted by F35 (the same writes, per user).
+The contract:
 - **Slot writes.** Every pick, clear and Undo goes through `_MealPlannerFunctions/slotWrites.ts`, one
   at a time (`runSlotWrite` in `_MealPlanner.tsx`; "Generate grocery list" is disabled meanwhile). It
   stops when the slot no longer holds the rows shown. `replaceSlot` already takes a `user_id`: that
   pick replaces only that user's rows. `handleMealSelect` keeps `reloadMealPlans` / `isWeekCurrent`
   and its guard after the reload (F33, #69).
 - **Never touched** by a pick, a clear or an Undo: the leftover Lunch a Dinner created, and the grocery
-  list. A list already made keeps the cleared meal's lines, even after the next generate.
+  list, which follows at the next generate.
+- **Clear sits on both panels** (`ClearMealButton`, one `clearSelectedSlot`). The recipe panel shows it
+  only while the slot holds the recipe on screen; Edit and Change meal are disabled during a slot write.
 - **Stacked slots can remain:** the cleanup script never deletes from a slot mixing a leftover with a
   fresh meal. The grid shows a slot's oldest row; the script keeps each person's newest.
 
-**F38 — Recipe ingredient-line editor** (#89). Targeted by F37 (substitutes on a line), F39 (steps in
-the same save), F41 (reads a line's substitutes) and F48 (new line columns). Reasons and limits:
+**F38 — Recipe ingredient-line editor** (#89). Targeted by F39 (steps in the same save), F41 (reads a
+line's substitutes) and F48 (new line columns). Reasons and limits:
 `plans/recipe-line-editor/recipe-line-editor.md`. The contract:
 - **Save.** `PUT /recipe/{id}` takes `recipeIngredients` (the lines wanted) and `recipeIngredientsBase`
   (the lines as shown), both or neither, and writes only the difference, in one transaction that takes
@@ -650,15 +661,38 @@ the same save), F41 (reads a line's substitutes) and F48 (new line columns). Rea
   `remove_lines` checks the steps as stored by then, so one save can take a ref out of a step and
   remove its line. SQLite reuses ids, so check an `ri_id` against the line's shown values too. The
   modal already holds the steps (`RecipeEdit.shown`), and `CanonicalView`'s key covers them.
-- **For F37.** `create_line_substitute` checks the line without the write lock, so a race with a save
-  can still leave a line that is its own substitute. Take the lock first and test it with two
-  connections.
 - **For F41.** A line's ingredient, amount and unit can change at any time and its `id` stays, so read
   lines and substitutes when generating. The unit is free text (a legacy `x` stays until changed). A
   recipe save never touches the plan or the grocery list.
 - **Modal.** The rules are pure (`frontend/lib/recipeEdit.ts`, `recipeLineEdit.ts`); the ingredient
   picker and amount fields shared with the import are in `MealPlanner/RecipeLine/`.
-  `randomSaves.test.tsx` plays random edits and lost answers; what F37 and F39 add to the save joins it.
+  `randomSaves.test.tsx` plays random edits and lost answers; what F39 adds to the save joins it.
+
+**F37 — Substitutes in the recipe editor and the open recipe** (#95). Targeted by F39 (the same modal and
+save), F41 (reads a line's substitutes) and F48 (rebuilds the line table). The contract
+(`plans/substitute-swap/substitute-swap.md`):
+- A line's substitutes are its fifth value: the whole unordered set, each with ingredient, `qty` and
+  `unit`, in `recipeIngredients`, `recipeIngredientsBase` and `asRead`, compared and saved as one. A page
+  that does not send them counts as "none shown".
+- Refused with a 422: a line's own ingredient, one listed twice, and a new amount of 0, below 0 or over
+  1,000,000. An amount or unit may be missing, and older rows may hold any value.
+- **For F39.** A swap in the open recipe is applied to a copy of the recipe first (`recipeSwap.ts`), steps
+  included: a step that uses the whole line takes the substitute's name and amount, one with its own
+  amount names both. The canonical view ignores swaps.
+
+**F26 — Recipes from a web address, F51 — clean source links, F53 — prep words** (#100, #94, #102).
+Targeted by F25 (replaces the parser F53 improved, and brings the client F26's rest waits for), F26, F27
+and F28 (sources), F39 (the review's step cards) and F48 (saves the folded fields). The contract:
+- **Fetching.** `ingest/page_fetch.py` is the only code that opens an address from outside; its rules are
+  in `plans/recipe-url-import/recipe-url-import.md`, *Reading an address someone typed*: public IPv4
+  addresses only, checked at every redirect; 10 s and 5 MB in all; one message for every refusal. An
+  adapter raises `UnreadableSource` with a message for the user, which the route answers as a 422.
+- **Links.** `extract_draft` strips tracking parameters from every adapter's `sources`, so a new adapter
+  wires in nothing. `DraftSource.originalUrl` keeps the link as written; the review blocks saving until
+  the user confirms the short link or puts the original back.
+- **Prep.** Only the reading of a line as written may set `ingredientId`. A match found by setting words
+  aside is an `offer` (the catalog row, the prep note and the words) that the user confirms, and a second
+  amount goes in `extraAmount`. An AI-backed adapter must keep both: never a silent match.
 
 **F54 — Deployment package** (#86). Targeted by F16 (deploys it), F17 (automates it), F27 (a possible
 sidecar) and F42 (sits in front of it). The contract, with the steps in README "Deployment":
@@ -716,25 +750,61 @@ features run it.
   Promote what is still wanted through `/new-feature`. Accepted as is (#67): a reverse drag
   still closes the pantry-row modal, and a Product whose ingredient is missing from the list
   shows an empty "+ New ingredient" that blocks Save.
-- **Checks on real phones** *(F45 #78, F46 #79, F47 #80, F24 #81, F34 #82, F36 #88, F38 #89)*: `npm
+- **Checks on real phones** *(F45 #78, F46 #79, F47 #80, F24 #81, F34 #82, F36 #88 and #92, F38 #89, F15
+  #98, F21 #97, F26 #100, F37 #95, F51 #94, F53 #102, F55 #101)*: `npm
   run e2e` on a machine with WebKit (the cloud runs used Chromium with the iPhone 13 profile); both
   swipe styles on a real iPhone and a real Android phone; a recipe import from paste to save, which
   is also Phase 5's exit check; a grocery quantity edit with the phone keyboard open; a planned meal
   cleared, brought back with Undo, and swapped; and in the recipe editor an amount changed with the
   keyboard open (Save must stay visible), a line moved several places and one added, once also with
-  a screen reader. Not confirmed by the owner yet; when they are, tick the open Status items in
+  a screen reader. Also: a day note typed with the keyboard open; a tap beside an open recipe; a
+  substitute added, used while cooking and swapped back; two or three recipes imported by address from
+  the deployed server (no real site was ever contacted); a link shared from YouTube, shortened and opened;
+  the prep-word offers on a real recipe; and the first Generate on the real list, which may take off
+  several old lines at once. Not confirmed by the owner yet; when they are, tick the open Status items in
   `plans/mobile-layout-fixes/`, `plans/swipe-row-actions/`, `plans/mobile-audit/` and
   `plans/recipe-draft-review/`.
 - **Stacked planner slots in the real database** *(F36, #88)*: no run of `clean_stacked_meal_slots` on
   it is recorded. List first, back up, then `--delete` (README); a slot it only lists is cleared or
   picked again in the app. Until then such a slot feeds every recipe it holds to the grocery list.
 - **Left over from the line editor** *(F38, #89)*: `DELETE /recipe/{id}` is a 500 for a recipe with one
-  ingredient on two lines (no screen calls it); the open recipe does not show a line's prep note;
+  ingredient on two lines (no screen calls it); after a save without an answer and another device's
+  reorder, the wrong line order can be stored without a word (about 1 in 2,000 random rounds); the open
+  recipe does not show a line's prep note;
   and the clean-ups its plan lists under *Possible later clean-up*. S.
-- **Two weeks on one grocery list** *(checked at F36's fold-back; on `main` since F12, #49)*: generating
-  counts the whole list as available, whatever week a line was made for. When this week's flour is
-  still on the list, generating next week, which needs as much again, adds none and says nothing is
-  needed. F55 reads the same amounts; decide there whether to fix it with it. S.
+- **Built defaults waiting for the owner** *(#92, #94–#98, #100–#102)*: each plan's *Decisions* (F55:
+  *Where it
+  must guess*) lists what was built without an answer and where to flip it. The ones that change daily
+  use:
+  a grocery bought with "Check off only", or deleted by hand, comes back when a later week is generated; a
+  tap beside the open recipe also drops the cook's swaps; a tap on another meal first only closes the
+  panel; no "add both ways" for substitutes; a collapsed Days column shows no notes.
+- **Left over from the grocery list** *(F55, #101)*: "Back on the list" names items without amounts, and a
+  line made again after a hand delete is only counted; with large text Dismiss sits far below a long
+  notice; and a meal added to this week after both weeks were generated waits for next week's Generate. S.
+- **Left over from substitutes** *(F37, #95)*: at 175% text on a 360 px phone a recipe line with
+  substitutes is squeezed to a narrow column; one very long unbroken ingredient name in a step makes the
+  open recipe scroll sideways; one unidentified Vitest test failed once in 11 full runs. S.
+- **Left over from the planner panels** *(F36 #92, F21 #97)*: after a half-failed clear of a slot holding
+  two recipes, the recipe panel can say "Clear it again to finish" without a Clear button; and only the
+  e2e
+  spec, not Vitest, protects "the opening click does not close the panel". S.
+- **Left over from day notes** *(F15, #98)*: after a 409 the focus falls to the dialog's container, and
+  Tab in
+  "Discard your changes?" reaches the editor behind it; of two hand-made rows for one date, clearing
+  removes only the first; a save that got no answer and was discarded can still land if the date holds the
+  same old text by then (accepted); at 200% text the planner's column headers and the tab bar overlap on a
+  360 px phone (older than this feature). S.
+- **Left over from recipe import** *(F51 #94, F26 #100, F53 #102)*: text glued to a tracking value (a
+  closing
+  `**` or `]`, or a comma and a second link) is cut from the notes with it; "Use the pasted link" also
+  adds
+  tracking to a clean copy of the link in the notes; parameters after a `;` that follows a tracking one
+  are dropped; a second reference to the same step or ingredient of a page is flagged by its internal id;
+  a page author's label is lost in two rare shapes; pages with microdata only are not read; and a cooked
+  amount is saved as written, so "3 cups cooked rice" buys 3 cups of rice. S.
+- **Unit list without the plural** *(F52, #96)*: with the recipe panel's unit list open, the line reads
+  "2 [cup]". S.
 - **Left over from the unit toggle** *(F49, shipped in F24 #81)*: the canonical view keeps the stored
   units, and amounts show as decimals (`1.67 tbsp`), not fractions (`5/3 tbsp`). Take up only if the
   household misses them. S.
@@ -792,7 +862,8 @@ features run it.
 - **Bought ingredient lines that count nowhere** *(F14 plan DD-7)*: restock does not check that
   the chosen Product is linked to the line's ingredient, and "Check off only", an unlinked
   Product or a container unit that does not convert leave the purchase uncounted, so
-  regenerating resets the line (the F12 contract). Undo of a restock that created a row
+  regenerating, for a later week too, resets the line (the F12 + F55 contract). Undo of a restock that
+  created a row
   leaves its `lastStocked` at today, nudging generation's product ranking. Decide whether to
   validate the link or warn in the dialog. S.
 
@@ -804,64 +875,6 @@ features run it.
 > says otherwise. A section is deleted at its feature's fold-back. A superseded feature's
 > section is deleted too; the Feature list's "Superseded, never built" note keeps its ID
 > resolvable.
-
-## F15 — Per-day planner notes in the Days column · Phase 6 · Effort M · (added 2026-10-13)
-
-**Goal.** The household can write one free-text note per calendar date (e.g. "Kids have
-soccer this evening") and see it in that day's **Days** cell of the meal planner, so a
-busy day prompts a less involved recipe ([Feature list](#feature-list-intake-record)).
-The note is a judgment aid beside the plan, not a calendar. Owner decisions, 2026-10-13:
-notes are household-wide (one per date, no `user_id`); tapping the Days cell opens a small
-editor; the feature keeps its Phase 6 citation but has no prerequisites, so it can run at
-any time without moving ★FOCUS.
-
-**Rank rationale.** Last by phase, but free-floating: it touches no catalog or grocery
-surface and can run in a worktree beside the Phase 3 chain whenever the owner wants it.
-
-**Dependencies.** None. The `DailyNote` table already exists.
-
-**Sizing.** unscored (intake estimate M); split check pending.
-
-**Assumed starting state** = **Baseline**. Verify:
-- `ls backend/routers | grep -i note` prints nothing.
-- `grep -n "TestDailyNoteRouterDeferred" backend/tests/test_deferred_features.py` hits (5
-  skipped contracts).
-- `grep -n "// onClick={}" frontend/components/MealPlanner/MealPlanGrid/_MealPlanGrid.tsx`
-  hits the unwired Days cell.
-
-**Expected end state** (repo-checkable):
-- `backend/routers/daily_notes.py`, registered in `app.py`, with house-convention routes:
-  `GET /daily_notes/` filtered by a date range (the planner's visible week),
-  `POST /daily_note`, `GET|PUT|DELETE /daily_note/{id}`, plus a by-date lookup if the plan
-  needs one (fixed paths registered before parameterized siblings). `DailyNoteUpdate`
-  exists and PUT uses `routers/_utils.apply_update`.
-- At most one note per date: creating a note for a date that already has one returns 409
-  or updates it (the plan picks one and tests it). `day` is required on create; an empty
-  note deletes or clears it.
-- The five `TestDailyNoteRouterDeferred` skips become real passing tests (or are replaced
-  by `backend/tests/test_daily_notes_router.py` and the deferred class deleted). In the
-  same PR, invariant 4 here and the "Five pytest skips are expected" line in `CLAUDE.md` drop
-  the expected-skip count, and the `daily_note.py` docstring stops calling the router
-  deferred.
-- `frontend/api/DailyNoteAPI.ts` extends `BaseAPI` (endpoint literals match the backend's
-  trailing-slash form, invariant 10); a `DailyNote` type in `frontend/types/`.
-- The planner fetches the visible week's notes along with its meal plans; each Days cell
-  shows the day name plus its note (truncated when long, full text in the editor). Tapping
-  the cell opens a small dialog or popover to add, edit or clear the note. A failed notes
-  fetch does not hide the week's meals.
-- All suites green.
-
-**Test-suite deltas.** Router tests (CRUD, week-range filter, one-per-date rule, 404s);
-Vitest for the API client, the Days cell display and the editor (save, clear, error).
-
-**Open risks / decisions.** (a) Enforcing one note per date: router-level only (the table
-is empty and `create_all` won't add a unique index to an existing table), or a unique index
-through an idempotent rebuild script (invariant 2, relaxed by F18). (b) The Days column can be
-collapsed to `w-16`; whether a collapsed cell shows a "has note" marker. (c) The grid's
-leftover labels (`MealPlanCell`, F30 #58) are in the Baseline; F15 keeps them working when it
-edits the grid.
-
----
 
 ## F16 — Household deployment at `meals.milarachi.app` · Phase 4 · Effort M · ★FOCUS · (added 2026-10-14)
 
@@ -999,52 +1012,6 @@ one-time value migrations go through the manual deploy with the app paused, neve
 
 ---
 
-## F21 — Planner outside-click via React refs · Phase 6 · Effort S · (added 2026-10-19)
-
-**Goal.** A click or tap outside an open planner panel (meal selection or recipe) closes it,
-detected through React refs instead of DOM-id lookups ([Feature list](#feature-list-intake-record)).
-Today the handler in `useApplyHooks` needs both `#mealSelectionPanelHeader` and
-`#recipePanelHeader`, and no element has the second id, so it never fires: panels close only
-through Escape or their own buttons. Owner decisions, 2026-10-19: make outside-click work
-(a behaviour change), ref-based, and delete the copied handler in `Utils/_Utils.tsx`, whose
-own panels are modals.
-
-**Rank rationale.** Phase 6 "accumulated meal-planner UX debt"; small and free-floating, so
-it runs in a worktree whenever the owner wants it without moving ★FOCUS.
-
-**Dependencies.** None.
-
-**Sizing.** unscored (intake estimate S); split check pending.
-
-**Assumed starting state** = **Baseline**. Verify:
-- `grep -rn "getElementById('recipePanelHeader')" frontend/components` hits
-  `_MealPlannerFunctions/useEffectFunctions.tsx` and `Utils/_Utils.tsx`.
-- `grep -rn 'id="recipePanelHeader"' frontend` prints nothing.
-- `_MealSelectionPanel.tsx` already attaches `useOutsideClick`'s ref (`UIFunctions.tsx`),
-  but its callback only `console.log`s; `RecipePanel/` attaches no ref.
-
-**Expected end state** (repo-checkable):
-- No `getElementById('recipePanelHeader')` or `('mealSelectionPanelHeader')` remains in
-  `frontend/components` (other lookups there move focus or scroll, and stay).
-- Both panels attach a ref, through `useOutsideClick` (reused or reshaped, its placeholder
-  `console.log` callback gone) or a single planner-level handler. A click outside every open
-  panel calls `closeAllPanels(panelSetters)`; a click inside either panel does not.
-- The click that opens a panel (a grid cell, a recipe pick) does not close it in the same
-  event, and clicks inside MUI portals the panels open (popovers, menus) count as inside.
-- `Utils/_Utils.tsx` no longer has an outside-click handler; its Escape handler stays.
-- Vitest covers outside-click closing, inside-click staying open, and the opening click not
-  closing; all suites green.
-
-**Test-suite deltas.** Planner Vitest cases for the three click paths above; a `Utils`
-test only if removing the handler changes something observable.
-
-**Open risks / decisions.** (a) `mousedown`/`touchstart` (what `useOutsideClick` listens to)
-versus `click` (what the dead handler used): pick the one that does not swallow the opening
-tap on phones. (b) Whether the meal-selection and recipe panels close independently or
-together (`closeAllPanels` closes both today).
-
----
-
 ## F22 — Permanent founding user · Phase 6 · Effort M · (added 2026-10-19)
 
 **Goal.** A household always has at least one user: the founding user is permanent and the
@@ -1113,7 +1080,7 @@ missing key falls back to the deterministic parser, per ROADMAP's external-depen
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
-**Assumed starting state** = **Baseline** with the F23 and F24 contracts.
+**Assumed starting state** = **Baseline** with the F23, F24 and F26 contracts.
 
 **Expected end state** (repo-checkable):
 - A Claude-backed text adapter (model and prompt chosen at planning, structured output
@@ -1135,33 +1102,36 @@ reviews, so the blast radius is the draft itself.
 
 ---
 
-## F26 — Ingest source: recipe website URLs · Phase 5 · Effort M · (added 2026-10-19)
+## F26 — Ingest source: recipe website URLs, pages without recipe data · Phase 5 · Effort M · (added 2026-10-19)
 
-**Goal.** A recipe page URL becomes an F23 draft ([Feature list](#feature-list-intake-record)).
+**Goal.** A recipe page URL becomes an F23 draft ([Feature list](#feature-list-intake-record)). Pages that
+carry schema.org `Recipe` JSON-LD are read since #100; what is left is the pages that don't, through
+Claude.
 
-**Rank rationale.** The most common household source; most recipe sites carry schema.org
-`Recipe` JSON-LD, so many pages need no LLM.
+**Rank rationale.** Most recipe sites carry JSON-LD, so this covers the rest; until then such a page
+gets a
+message that says to paste the recipe's text.
 
-**Dependencies.** None open: the seam shipped with F24 (#81). Soft: F25 (its Claude client for
-pages without JSON-LD).
+**Dependencies.** F25 (hard: its Claude client).
 
-**Sizing.** unscored (intake estimate M); split check pending.
+**Sizing.** unscored (intake estimate M); split check pending. The estimate was for the whole feature, so
+what is left is likely smaller.
 
-**Assumed starting state** = **Baseline** with the F23 and F24 contracts (plus F25's *Expected end
-state*, if it landed first).
+**Assumed starting state** = **Baseline** with the F23, F24 and F26 contracts and F25's *Expected end
+state*. Verify:
+- `grep -n "F25's Claude client would read the page here" backend/services/ingest/url.py` hits.
 
 **Expected end state** (repo-checkable):
-- A `url` adapter per F24's extractor decision: JSON-LD mapped to F23 per its mapping table through
-  `draft_from_lines`, with Claude only for pages without it.
-- Server-side fetching is restricted to `http(s)` with a timeout and size cap, and refuses
-  private/loopback addresses (SSRF), with tests.
-- The draft records the source URL. All suites green.
+- A page without usable JSON-LD is read by Claude into an F23 draft, through the same fetch, limits and
+  review. With no key or on an API failure, the paste-instead message stays as it is today.
+- A page with JSON-LD never calls Claude. The draft records the source URL. All suites green.
 
-**Test-suite deltas.** Adapter tests over saved HTML fixtures (JSON-LD, microdata-less,
-malformed); fetch-guard tests.
+**Test-suite deltas.** Adapter tests over saved HTML without JSON-LD and with microdata only, with a fake
+client (valid, invalid, failing, no key).
 
-**Open risks / decisions.** (a) Paywalled or bot-blocked sites: report, don't retry.
-(b) Copyright: recipes are stored for household use only.
+**Open risks / decisions.** (a) What of the page is sent: its text only, and how much (cost). (b) Prompt
+injection from a page: the output is only a draft the user reviews. (c) Copyright: recipes are stored for
+household use only.
 
 ---
 
@@ -1177,7 +1147,7 @@ transcription), so it comes after text and URLs.
 
 **Sizing.** unscored (intake estimate L); split check pending.
 
-**Assumed starting state** = **Baseline** with the F23 and F24 contracts.
+**Assumed starting state** = **Baseline** with the F23, F24 and F26 contracts.
 
 **Expected end state** (repo-checkable):
 - A `video` adapter per F24's decision: sleeper/recipe-extractor's pipeline with Claude in place of
@@ -1207,7 +1177,7 @@ vision reads images).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
-**Assumed starting state** = **Baseline** with the F23 and F24 contracts.
+**Assumed starting state** = **Baseline** with the F23, F24 and F26 contracts.
 
 **Expected end state** (repo-checkable):
 - An image upload route (size and type caps; multiple pages per recipe if the plan keeps
@@ -1284,48 +1254,6 @@ treat any new per-user picker as inside the panel.
 
 ---
 
-## F37 — Substitute swap UI · Phase 3 · Effort M · (added 2026-12-10)
-
-**Goal.** Let the household manage a recipe line's substitutes inside the recipe edit modal, and
-let a cook with the recipe open swap one in on the spot ([Feature
-list](#feature-list-intake-record)). It puts a UI on F8's table and API (#60).
-
-**Rank rationale.** F8's data is unreachable without it. F16 never waits on it.
-
-**Dependencies.** F38, merged (#89): the modal's ingredient lines, which substitutes attach to.
-
-**Sizing.** unscored (intake estimate M); split check pending.
-
-**Assumed starting state** = **Baseline** with the F38 contract. Verify:
-- `grep -n "ingredient-line/{line_id}/substitute" backend/routers/recipes.py` hits.
-- `grep -rni "substitute" frontend/components frontend/api` prints nothing.
-
-**Expected end state** (repo-checkable):
-- `GET /recipe/{id}` carries each `recipeIngredients` entry's substitutes with their ingredient,
-  `qty` and `unit`; the frontend types mirror it.
-- In the recipe edit modal, each ingredient line can show, add and remove its substitutes, each with
-  its own amount. They are hidden until the user opens them. The picker is a
-  dropdown that excludes the line's own ingredient; the router's 422 stays as the backstop.
-- In the open recipe (`RecipePanel`), a line that has substitutes offers them on request, with
-  their amounts. Choosing one shows it in place of the line, and it can be swapped back. The
-  swap lasts only while that recipe is open: it sends no write and never changes the recipe,
-  the plan or the grocery list.
-- All suites green.
-
-**Test-suite deltas.** Pytest for the enriched `GET /recipe/{id}`; Vitest for hidden by default,
-add and remove, the picker's exclusion, swap and swap back (no request sent), and a save failure.
-
-**Open risks / decisions.** (a) An "add both ways" action: a substitute is one-way and belongs to
-one recipe line, so the reverse exists only where another line uses the other ingredient. (b)
-Whether substitutes save with the line through the recipe save (F38, #89) or through F8's standalone
-routes, which have no PUT (an amount changes by DELETE then POST). (c) Whether a live swap also
-changes the ingredient's name and amount where instruction steps reference the line (F24, #81,
-prints the name there), and in the canonical view. A live swap also meets `useRecipeUnits`, which
-keys the shown unit by ingredient. (d) No self-substitute may be stored, and no database CHECK
-prevents it: the save refuses one, but the race in the F38 contract is still open.
-
----
-
 ## F39 — Recipe instruction editor · Phase 3 · Effort M · (added 2026-12-10)
 
 **Goal.** Add, change, reorder and remove a saved recipe's instruction steps, including their
@@ -1338,7 +1266,7 @@ Split from F38 at intake (owner, 2026-12-10).
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
-**Assumed starting state** = **Baseline** with the F38 contract. Verify:
+**Assumed starting state** = **Baseline** with the F37 and F38 contracts. Verify:
 - `grep -n "ingredient_index" backend/models/recipe_instruction_segments.py` hits.
 - `grep -n "instructions" frontend/components/MealPlanner/EditRecipeModal/_EditRecipeModal.tsx`
   hits only the read-only `steps` that tell a line which steps use it.
@@ -1370,14 +1298,13 @@ recipe line that needs it, say so ([Feature list](#feature-list-intake-record)),
 olive oil, which can replace the butter in X". Owner decision, 2026-12-10: suggest only;
 generation still adds the main ingredient, and the user decides whether to skip buying.
 
-**Rank rationale.** Useful only once recipes have substitutes, so it follows F37; nothing waits
-on it.
+**Rank rationale.** Useful now that substitutes can be entered (F37, #95); nothing waits on it.
 
-**Dependencies.** Soft: F37 (without its UI, substitutes exist only through the API).
+**Dependencies.** None open.
 
 **Sizing.** unscored (intake estimate M); split check pending.
 
-**Assumed starting state** = **Baseline** plus the F12, F13 and F38 contracts. Verify:
+**Assumed starting state** = **Baseline** plus the F12 + F55, F13, F37 and F38 contracts. Verify:
 - `grep -ni "substitute" backend/services/grocery_generation.py` prints nothing.
 
 **Expected end state** (repo-checkable):
@@ -1385,7 +1312,8 @@ on it.
   line's ingredient and the substitute. A suggestion appears only for an ingredient the run is
   short of, and only when listed pantry stock covers the substitute's own amount.
 - Suggestions are advice only: the lines written, conflicts, `unresolved`, `reset` and `sufficient`
-  are exactly what they are without substitutes (the F12 contract).
+  are exactly what they are without substitutes (the F12 + F55 contract); so are `lowered`, `removed` and
+  `notNeeded`.
 - The Groceries tab shows the suggestions with the generate result until it is dismissed.
 - The matching logic is pure and lives beside `shortfall` in `services/grocery_generation.py`. No
   schema change. All suites green.
@@ -1520,255 +1448,28 @@ runs after its pre-deploy backup; if this lands after F16 it runs first against
 
 ---
 
-## F51 — Strip tracking params from recipe source URLs · Phase 5 · Effort S · (added 2026-12-14)
-
-**Goal.** Source URLs lose their tracking query parameters (YouTube `si=`, `utm_*`) at ingest,
-and the review screen asks the user to confirm the stripped link still reaches the recipe or
-video ([Feature list](#feature-list-intake-record)). Owner request, 2026-12-14
-(`plans/recipe-format/recipe-format.md` *Fold-back intakes* 4): backlog it as its own
-feature.
-
-**Rank rationale.** Small ingestion polish right after F25 and F53, ahead of
-the URL and video sources (F26, F27), whose links carry the most tracking parameters.
-
-**Dependencies.** None open: the review screen the confirmation lives on shipped with F24 (#81).
-
-**Sizing.** unscored (intake estimate S); split check pending.
-
-**Assumed starting state** = **Baseline** with the F23 and F24 contracts. Verify:
-- `grep -n "URLs are kept as written" docs/recipe-format.md` hits §3 *Sources* [5], which
-  calls stripping `si=`/`utm_*` a later feature.
-- `grep -n "class DraftSource" -A4 backend/services/recipe_draft.py` shows `url: str | None`
-  with no cleaning.
-
-**Expected end state** (repo-checkable):
-- One pure helper strips a fixed list of tracking parameters (exact names such as `si`,
-  `fbclid`, `gclid` and the `utm_` prefix family, case-insensitive), keeps every other
-  parameter in order with its original encoding, and returns the URL untouched when nothing
-  matches. Every source adapter's URLs go through it (spec §3 *Sources* updated in the same
-  PR, spec §9 if a draft field changes, e.g. the original URL kept for review).
-- The review screen shows each stripped source URL beside a "confirm it still opens the
-  recipe/video" step (a link the user opens), and lets the user restore the original.
-- pytest covers the helper (YouTube `si=`, `utm_*`, mixed, none, encoded values); Vitest
-  covers the confirmation. All suites green.
-
-**Test-suite deltas.** Helper unit tests; draft tests for a URL source with tracking
-parameters; F24 review Vitest for the confirm/restore step.
-
-**Open risks / decisions.** (a) Prior art, read-only: urls4irl's
-`/home/rmila/Code/urls4irl/backend/extensions/url_validation/url_validator.py`
-(`_is_tracking_param`, `_strip_tracking_params`) with the lists in
-`/home/rmila/Code/urls4irl/backend/extensions/url_validation/constants.py`
-(`TRACKING_QUERY_PARAMS`, `TRACKING_QUERY_PARAM_PREFIXES = ("utm_",)`); it uses the `ada_url`
-library and does not list YouTube's `si`. Port the idea with `urllib.parse` or add `ada_url`;
-the plan decides. (`_STRONGHOLD/docs/PATTERNS.md` has no URL-normalization entry; the
-urls4irl line in `PROJECTS.md` mentions links being "validated and canonicalized".)
-(b) Stripping is per host or global (`si` is safe to strip on YouTube but may be meaningful
-elsewhere). (c) Coupled with F26 and F27, which produce `url` and `video` sources; whichever
-lands second wires its adapter through the helper.
-
----
-
-## F52 — Pluralize unit words in display · Phase 6 · Effort S · (added 2026-12-14)
-
-**Goal.** Unit words read as plurals for every quantity except 1, on ingest and display
-(`2 cups`, `1 cup`); stored units stay singular enum values
-([Feature list](#feature-list-intake-record)). Owner request, 2026-12-14
-(`plans/recipe-format/recipe-format.md` *Fold-back intakes* 6).
-
-**Rank rationale.** Phase 6 display polish, placed after F22.
-
-**Dependencies.** None.
-
-**Sizing.** unscored (intake estimate S); split check pending.
-
-**Assumed starting state** = **Baseline**. Verify:
-- `grep -n "export const formatQtyUnit\|export const unitLabel" frontend/lib/format.ts` hits
-  both; `formatQtyUnit` returns `${qty}x` for a count and `${qty} ${unit}` otherwise, with no
-  plural.
-- `grep -n 'unit_str = ' backend/services/canonical_recipe.py` hits `_format_ingredient_line`:
-  the backend canonical renderer does render unit words, glued to the quantity
-  (`2cup`, `30g`), and `x` for `ea`.
-- `grep -n '"cups": "cup"' backend/services/recipe_draft.py` hits: the draft parser already
-  reads plurals back to the singular value, so pluralized canonical text still round-trips.
-
-**Expected end state** (repo-checkable):
-- One pluralization rule per side (frontend `frontend/lib/format.ts`, backend canonical
-  renderer) applied to whole-word units only (in today's vocabulary, `cup`); abbreviations
-  (`g`, `tbsp`, `fl oz`, `lbm`, …) and the count display `x` are unchanged (invariant 13).
-  Quantity exactly 1 stays singular; every other quantity, fractions included, is plural.
-- Stored unit columns and API payloads are unchanged (invariant 6); `unitLabel` for option
-  lists stays singular unless the plan says otherwise.
-- The canonical round-trip tests (`backend/tests/test_recipe_draft_roundtrip.py`,
-  `test_canonical_recipe.py`) pass with plural output. All suites green.
-
-**Test-suite deltas.** `format.ts` unit tests (1, 2, 0.5, `x`, abbreviations);
-`test_canonical_recipe.py` rows for `2cups`/`1cup`; affected RecipePanel and Pantry Vitest
-text assertions.
-
-**Open risks / decisions.** (a) Whether `lbm`/`ozm` should display as `lb`/`oz` (a separate
-display question, not pluralization). (b) "On ingest" means the review screen's display of
-draft amounts (F24) and the canonical text; the draft's `unit` stays the enum value.
-(c) The recipe panel shows amounts through `formatRecipeAmount`, and both the import review and the
-panel's unit list show unit words, so all three follow the one rule or say why not.
-
----
-
-## F53 — Prep-word extraction in the recipe parser · Phase 5 · Effort M · (added 2026-12-14)
-
-**Goal.** Prep words stop blocking catalog matches: leading prep words (`freshly ground
-pepper`, `chopped fresh parsley`) leave the ingredient name, and comma-part prep and
-temperatures (`butterflied`, `pounded to 1/4-inch thickness`, `800g water, 90F`) leave the
-qualifiers; both move to the line's `modifiers` (DD-10: kind belongs to the Ingredient, prep
-to the line) ([Feature list](#feature-list-intake-record)). Owner request, 2026-12-14
-(ledger `dd-261214-097`; `plans/recipe-format/recipe-format.md` *Fold-back intakes* 7).
-
-**Rank rationale.** Improves every source's catalog identification (fewer
-`UNMATCHED_INGREDIENT` lines to fix in review), so it follows F25
-and precedes F51 and the other sources.
-
-**Dependencies.** None (the parser and spec shipped with F23, #72). It runs after F25 by
-order.
-
-**Sizing.** unscored (intake estimate M); split check pending.
-
-**Assumed starting state** = **Baseline**. Verify (run from `backend/`):
-- `grep -n "^_PREP_WORDS\|^_PREP_PREPOSITIONS" services/recipe_draft.py` hits both; the
-  prep words (26, including `freshly`) are checked only against comma parts after the name.
-- `.venv/bin/python -c "from services.recipe_draft import _parse_ingredient_line as p; d=p('2 chicken breasts, butterflied, pounded to 1/4-inch thickness'); print(d.name, d.qualifiers, d.modifiers)"`
-  prints `chicken breasts ['butterflied', 'pounded to 1/4-inch thickness'] None`; the same
-  for `1 tsp freshly ground pepper` gives name `freshly ground pepper`, and `800g water, 90F`
-  gives qualifiers `['90F']`.
-- `grep -n "butterflied\|freshly ground pepper\|chopped fresh parsley" tests/recipe_ingest_samples.py`
-  hits the Lemon Chicken fixture lines.
-
-**Expected end state** (repo-checkable):
-- A prep vocabulary (words, participles such as `butterflied`/`pounded`/`ground`, and
-  temperatures such as `90F`/`200°C`) in `services/recipe_draft.py`; leading prep words are
-  removed from `name` and comma-part prep from `qualifiers`, both landing in `modifiers` in
-  written order, with the `;` tail still last (spec §3 *Qualifiers vs modifiers*).
-- Never drop holds: every word removed from `name` or `qualifiers` appears in `modifiers`.
-- `docs/recipe-format.md` §3 is updated in the same PR, and the schema snapshot and
-  `RecipeDraftTypes.ts` too if a field changes (spec §9); the worked examples (§8) and the
-  snapshot-backed fixture expectations are regenerated.
-- Catalog identification (§3 *Catalog identification*) and ref-name matching (rule 9's
-  suffix names, which derive from `name`) are re-checked: the Lemon Chicken roundtrip
-  assertions in `tests/test_recipe_draft_roundtrip.py` are updated deliberately, not
-  loosened.
-- All suites green.
-
-**Test-suite deltas.** `test_recipe_draft.py` rows for leading prep, comma-part prep,
-temperatures, a name that is only prep words (kept, flagged), and a non-prep word that looks
-like one; roundtrip and contract test updates.
-
-**Open risks / decisions.** (a) A name word that is identity, not prep (`ground beef`,
-`crushed tomatoes`, `smoked paprika`): the vocabulary needs exceptions or a catalog check
-first. (b) Leading-word stripping changes ref names, so a step's mention may stop or start
-matching (`REF_NAME_PARTIAL`). (c) LLM adapters (F25+) may do this themselves; the
-deterministic rule stays the fallback.
-
----
-
-## F55 — Grocery list follows the plan · Phase 3 · Effort M · (added 2026-12-30)
-
-**Goal.** Generating the grocery list also takes off what is no longer needed ([Feature
-list](#feature-list-intake-record)). Today it only adds: when a meal is cleared or swapped (F36, #88)
-or a recipe line is lowered or removed (F38, #89), what they put on the list stays there, also after
-the next generate, until someone deletes it by hand. What the user typed, and what is checked off, is
-never touched (owner, 2026-12-29).
-
-**Rank rationale.** First of the Phase 3 features. The phase promises a correct list, and this is the
-one item that repairs a wrong one; since F36 and F38, clearing a meal and editing a recipe take a few
-taps, so it will come up more. It goes before F41, which adds to the same result and would otherwise be
-reworked. F37 and F39 only edit recipes and wait for nothing here. F16 never waits on it.
-
-**Dependencies.** None open: the engine (F12, #49), the tab (F13, #56), clearing (F36, #88) and the
-line editor (F38, #89) have shipped.
-
-**Sizing.** 5/14 (surfaces 1 — API and UI: `backend/services/grocery_generation.py`,
-`backend/routers/grocery_items.py`, `backend/models/grocery_list_item.py`,
-`frontend/components/Groceries/_Groceries.tsx`, `frontend/types/MealPlanTypes.ts`, unknowns 0, data 2 —
-deletes stored list lines, gates 0, test-infra 0, coupling 2 — changes the F12 contract, capabilities 0)
-→ **M**; split check pass. Scored 2026-12-30 at `e668bfa`.
-
-**Assumed starting state** = **Baseline** plus the F12–F14, F36 and F38 contracts. Verify:
-- `grep -n 'kind: Literal' backend/services/grocery_generation.py` hits `"create", "raise", "reset"`:
-  no write lowers or deletes a line.
-- `grep -n "source" backend/models/grocery_list_item.py` hits the only thing a line remembers about
-  where it came from, `generated` or `manual`: no week, meal or recipe.
-- `grep -n "Nothing to buy for this week" frontend/components/Groceries/_Groceries.tsx` hits.
-
-**Expected end state** (repo-checkable):
-- `POST /grocery_items/generate` lowers an unchecked `generated` line to what is still needed and
-  deletes it when nothing is. A second run changes nothing. No schema change.
-- A line that another planned week still needs stays, whichever week is on screen.
-- A `manual` line and a checked line are never changed or deleted by this, nor is the pantry; a line
-  checked off or edited while a generate runs survives it.
-- A line whose need cannot be worked out stays: an amount of its ingredient that does not convert, or a
-  Product no longer linked to an ingredient.
-- The result names every line lowered or taken off, and the Groceries tab shows them until dismissed,
-  including those its store filter hides.
-- "Nothing to buy for this week." never stands above lines still to buy, and the message says which week
-  it is about. All suites green.
-
-**Test-suite deltas.** Pytest for a cleared meal, a swapped one, a lowered and a removed recipe line, two
-recipes sharing an ingredient, another week's need, whole containers, several lines for one ingredient,
-an amount that does not convert, manual and checked lines, a check-off during a run, and a second run;
-Vitest for the notice and the message.
-
-**Open risks / decisions.** Facts first: one line serves every recipe and week that needs the ingredient,
-so a line can only be compared with a new sum. A quantity edit or a manual re-add makes a `generated`
-line `manual` for good; a `manual` line that was checked off and then reset by a generate is `generated`
-from then on. Held for the owner, with the recommended answer:
-(a) When: at the next generate (recommended; clearing a meal says nothing about groceries today and can
-still be undone), or at once when the plan changes.
-(b) Lower an amount too, or only take off lines nothing needs (recommended: lower too).
-(c) Other weeks: keep what any planned meal from this week on needs (recommended: no schema change, and it
-errs towards keeping), or remember which weeks were generated, which needs a new table. Looking only at the
-week on screen would delete another week's groceries.
-(d) Take lines off at once and name them (recommended: a generate brings back what the plan needs again),
-or list them first and ask.
-(e) A line whose amount the user edited and that nothing needs any more: leave it and say so
-(recommended), or leave it silently.
-For the plan: (f) the loader reads only the week's ingredients and their Products, so it must also load
-those of every `generated` line. (g) The need minus pantry stock and `manual` lines is what `generated`
-lines must cover; with several of them for one ingredient (two Products, or a Product and the ingredient),
-choose which goes first. A Product line counts whole containers, so lower it only by whole ones. (h) The
-delete must be conditional (`checked = 0` and still `generated`), because deleting a line cascades its
-`pantryrestock` record and with it the Undo of a check-off. (i) Deleted lines need their names in the
-result, since the tab can no longer look them up. (j) `sufficient` is true when a run writes nothing
-and finds no manual conflict or unresolved amount, so it says nothing about lines already on the list; stores only sort and filter and play no part.
-
----
-
 ## Dependencies & couplings (remaining work)
 
 ```
 Planner:        F35                                  (independent; Phase 6 per-user split)
-Groceries:      F55                                  (Phase 3; same generate result as F41, so one at a time)
-Recipes:        F37 ··► F41                          (Phase 3 substitutes, then the grocery suggestions)
-                F39                                  (Phase 3 step editor; same modal as F37)
-Day notes:      F15                                  (independent; Phase 6, runnable anytime)
-Planner UX:     F21                                  (independent; Phase 6, runnable anytime)
+Groceries:      F41                                  (independent; Phase 3 substitute suggestions)
+Recipes:        F39                                  (independent; Phase 3 step editor)
 Users:          F22                                  (independent; Phase 6, runnable anytime)
 Deployment:     ★ F16 ──► F17                        (Phase 4; F54 merged, #86; F16 waits on homelab#F4 and homelab#F17,
                                                       F17 on homelab#F6)
                 F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
                 F16 ──► F42                          (login; cond: public-tier hosting decision + Cloudflare Tunnel)
 Ingestion:      F25 (text; cond: Anthropic API key)  (Phase 5; the draft contract F23 #72 and the seam F24 #81 merged)
-                  ··► F26 (URLs), F27 (videos), F28 (photos)   (soft: its Claude client)
-                F51                                  (source-URL tracking strip; coupled with F26, F27)
+                  ──► F26 (pages without recipe data)          (its Claude client)
+                  ··► F27 (videos), F28 (photos)               (soft: its Claude client)
                 F48                                  (optional Recipe columns; recipe-table rebuild, last)
-                F53                                  (prep-word extraction; independent, after F25 by order)
                 [human gate, still open from F24: paste → review → save on a real phone]
-Recipe polish:  F52                                  (Phase 6 unit plurals; independent)
 ```
 
-- **Hard chains:** F16 → {F17, F42}.
-- **Soft preferences:** F15, F21, F22, F35, F37, F39, F48, F51, F52, F53 and F55 are free-floating and
+- **Hard chains:** F16 → {F17, F42}; F25 → F26.
+- **Soft preferences:** F22, F35, F39, F41 and F48 are free-floating and
   can run while F16 waits on `homelab`. F16 is ★FOCUS (owner, 2026-12-27); no ingestion, recipe, grocery or
-  planner feature gates it. F41 prefers F37 first (recipes need substitutes). F26–F28 prefer F25
-  first, for its Claude client.
+  planner feature gates it. F27 and F28 prefer F25 first, for its Claude client.
 - **Couplings to honor (mobile UI):** Pantry and Utilities rows keep edit and delete in
   `SwipeableRow`, never as visible buttons; the Groceries tab keeps its buttons by owner decision
   (2026-12-13), delete with Undo included. F44's harness must keep running once F42 adds
@@ -1780,32 +1481,22 @@ Recipe polish:  F52                                  (Phase 6 unit plurals; inde
   field amends the spec in its own PR (spec §9). Saving goes through the existing recipe POST
   (`recipeIngredients`, invariant 7), and any new `Recipe` column (source URL, servings, times,
   image) needs a recipe-table rebuild script (invariants 2–3), which F17's deploy script then runs.
-  A sidecar extractor (F27, possibly F26) joins F54's compose file and `milarachi-factory`'s memory
+  A sidecar extractor (F27) joins F54's compose file and `milarachi-factory`'s memory
   budget. Every API key comes from the host environment, never the repo, and missing keys degrade
-  to the deterministic parser or manual entry (ROADMAP *External dependencies*). F53 changes the
-  F23 draft output (names, qualifiers, modifiers), so it amends `docs/recipe-format.md`, the schema
-  snapshot if a field changes, and its own tests in one PR (spec §9), and it re-checks catalog
-  identification and ref-name matching. F48 is that recipe-table rebuild script (invariants 2–3,
+  to the deterministic parser or manual entry (ROADMAP *External dependencies*). F48 is that
+  recipe-table rebuild script (invariants 2–3,
   and 12 for `recipeingredientlink`); after it, the import's save writes the columns instead of
-  folding them into `notes`. F51's URL helper must cover the `url` and `video` sources F26 and F27
-  produce; whichever of them lands second wires it in.
-- **Couplings to honor (recipes):** F37 and F39 both edit the recipe edit modal (`EditRecipeModal/`)
-  and `backend/routers/recipes.py`; run them one at a time. Line ids are the contract between them:
-  substitutes and instruction `ref`s both point at `RecipeIngredientLink.id`, so no save may delete
-  and re-add a kept line. F37's live swap edits `RecipePanel/`, which F21 also touches. F41 extends
-  the generate result that the Groceries tab renders.
+  folding them into `notes`.
+- **Couplings to honor (recipes):** F39 edits the recipe edit modal (`EditRecipeModal/`) and
+  `backend/routers/recipes.py`. Substitutes and instruction `ref`s both point at
+  `RecipeIngredientLink.id`, so no save may delete and re-add a kept line. F41 extends the generate
+  result that the Groceries tab renders.
 - **Couplings to honor (planner):** F35 changes how a pick writes rows (through `slotWrites.ts`:
-  replace, never stack) and splits the grid's cells; it keeps the leftover offer and labels working
-  and never runs in a parallel worktree with F15. F15 also edits the planner grid
-  (`frontend/components/MealPlanner/MealPlanGrid/`), whose day cells now hold a weekday and
-  an `M/D` line (F33, #69); keep the leftover labels and offer (Baseline). F15 lowers
-  invariant 4's expected-skip count to zero. F21 edits the planner's panel wiring
-  (`_MealPlannerFunctions/`, `MealSelectionPanel/`, `RecipePanel/`); F15's Days-cell editor
-  must count as "inside" if it lands second. The planner's week is selectable (F33, #69):
-  every planner feature reads the `week` prop, never "today's Sunday". F15's notes fetch
-  keys on `toDateKey(week.start)` with the same ticket guard as the meal-plan fetch and
-  clears in the week-change effect; new panels close on a week change; new dialogs carry
-  `aria-modal`; and F21's outside-click must not treat the week arrows as outside a panel.
+  replace, never stack) and splits the grid's cells; it keeps the leftover offer and labels working. The
+  planner's week is selectable (F33, #69):
+  every planner feature reads the `week` prop, never "today's Sunday", and its fetches key on
+  `toDateKey(week.start)` with the meal-plan fetch's ticket guard. New panels close on a week change and
+  sit in `PlannerPanel` (a click beside them closes them, #97), and new dialogs carry `aria-modal`.
 - **Couplings to honor (users):** F22's user-table rebuild joins the scripts F17's deploy
   script runs after its pre-deploy backup; if F22 lands after F16, it runs first against
   `milarachi-factory`'s `M4I.db`. Invariant 8's broadcast relies on F22's "never zero users".
@@ -1813,13 +1504,12 @@ Recipe polish:  F52                                  (Phase 6 unit plurals; inde
   to Grocery List" (#56), F10's "Attach barcode" (#61) and F32's product edit (#67); keep all
   three working.
 - **Couplings to honor (grocery):** every grocery feature keeps the rules in Baseline *Interfaces*
-  (and, while they remain, the F12–F14 contracts): one line per Product/Ingredient; generation
+  (and, while they remain, the F12 + F55, F13 and F14 contracts): one line per Product/Ingredient;
+  generation
   writes only `generated` lines and never an unchecked `manual` one; only a PUT whose `checked`
-  changes restocks or reverses. F55 and F41 both extend `plan_generation`, the generate result and the
-  Groceries tab's notices: never in parallel, and F55 first by order. Sort and filter come from `product.store_id`/`storeOrder`. The
+  changes restocks or reverses. Sort and filter come from `product.store_id`/`storeOrder`. The
   tab's delete and qty edit (F34, #82) never send `checked`, and share the tab-wide row lock.
-- **Couplings to honor (API clients):** every new client (e.g. F15's `DailyNoteAPI`) keeps
-  invariant 10.
+- **Couplings to honor (API clients):** every new client keeps invariant 10.
 - **Couplings to honor (deployment):** `homelab`'s `app` Caddy snippet is the production form of
   invariant 10's dev proxy, so both strip `/api` the same way. F18/F7's table-rebuild
   scripts and F29's recipe/mealplan rebuild are what F17's deploy script runs after its pre-deploy
