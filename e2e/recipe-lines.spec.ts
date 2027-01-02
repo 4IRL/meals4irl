@@ -76,11 +76,11 @@ test('lines are changed, added, reordered and removed in one save', async ({ pag
   await dialog.getByLabel('Unit').selectOption('tsp')
   await dialog.getByLabel('Amount').press('Enter')
 
-  // Removing the line the step uses is refused; the third may go.
+  // Removing the line the step uses is asked about, naming the step; taken back here.
   await rows.nth(0).getByRole('button', { expanded: false }).click()
   await dialog.getByRole('button', { name: /^Remove/ }).click()
-  await expect(dialog.getByRole('alert')).toContainText('Step 1')
-  await checkSurface(page, testInfo, 'recipe-line-refused', DIALOG)
+  await expect(page.getByRole('alertdialog')).toContainText('Step 1 will still name it')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
   await rows.nth(2).getByRole('button', { expanded: false }).click()
   await dialog.getByRole('button', { name: /^Remove/ }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
@@ -100,7 +100,7 @@ test('lines are changed, added, reordered and removed in one save', async ({ pag
   await up.focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
-  await expect(dialog.getByRole('status')).toContainText('is now 1 of 4')
+  await expect(dialog.getByRole('region', { name: 'Ingredients' }).getByRole('status')).toContainText('is now 1 of 4')
   await page.keyboard.press('Enter')
   // Moving down takes the row out of the page and puts it back, which would drop the focus.
   const down = rows.nth(0).getByRole('button', { name: /^Move .* down$/ })

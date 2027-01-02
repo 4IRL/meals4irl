@@ -6,15 +6,19 @@ import { ingredientsAPI } from '@/api/ingredientsAPI';
 import { recipesAPI } from '@/api/recipesAPI';
 import EditRecipeModal from '@/components/MealPlanner/EditRecipeModal/_EditRecipeModal';
 import { FakeRecipeServer } from '@/test-utils/fakeRecipeServer';
-import type { Ingredient, Recipe, RecipeIngredient, RecipeLineBase, RecipeUpdate } from '@/types/MealPlanTypes';
+import { RealRecipeServer } from '@/test-utils/realRecipeServer';
+import type { Ingredient, InstructionSegmentCreate, Recipe, RecipeIngredient, RecipeLineBase, RecipeUpdate } from '@/types/MealPlanTypes';
 
-// The edit modal under random edits, saves, lost answers, failed reads and another device's changes.
+// The edit modal under random edits of its lines, steps and fields, saves, lost answers, failed reads and another device's changes.
 // Whenever it closes or says something, what it did and said is compared with what is stored.
 // More rounds by hand: VITE_RANDOM_ROUNDS=3000 npx vitest run randomSaves
 const ROUNDS = Number(import.meta.env.VITE_RANDOM_ROUNDS ?? 60);
 const FIRST_SEED = Number(import.meta.env.VITE_RANDOM_SEED ?? 1);
 // Counts failing rounds instead of stopping at the first.
 const COUNT = Boolean(import.meta.env.VITE_RANDOM_COUNT);
+// The address of a backend on a throwaway database that has recipe kinds 1 and 2 and CATALOG as its first
+// ingredients: plays against that one instead of FakeRecipeServer.
+const BACKEND = import.meta.env.VITE_RANDOM_BACKEND as string | undefined;
 
 vi.mock('@/api/recipesAPI', () => ({ recipesAPI: { getRecipe: vi.fn(), updateRecipe: vi.fn() } }));
 vi.mock('@/api/ingredientsAPI', () => ({ ingredientsAPI: { getIngredients: vi.fn() } }));
@@ -26,12 +30,15 @@ const CATALOG: Ingredient[] = ['flour', 'salt', 'oil', 'butter', 'egg', 'milk', 
 const MINE = ['butter', 'egg', 'sugar'];
 const THEIRS = ['milk', 'rice', 'sugar'];
 const QTYS = [1, 5, 6];
+const MY_WORDS = ['Stir', 'Chop', 'Fry'];
+const THEIR_WORDS = ['Rest', 'Cool', 'Serve'];
 // No unit word: the screen puts those in the plural (F52).
 const UNITS = ['g', 'tbsp'];
 const KINDS = [{ id: 1, name: 'Baking', color: '#3366ff' }, { id: 2, name: 'Fish', color: '#33ff66' }];
 
 type Lines = Record<string, string[]>;
-type Shown = { title: string; kind: number; lines: Lines | null; order: string[] };
+// The steps in words, "Mix [flour] in" and "Mix [flour 5 g] in" for a mention without and with its own amount.
+type Shown = { title: string; kind: number; lines: Lines | null; order: string[]; steps: string[] | null };
 
 const linesOf = (list: { name: string; amount: string }[]): Lines => {
     const lines: Lines = {};
@@ -45,17 +52,21 @@ const amountOf = (qty: unknown, unit: unknown, substitutes: string[] = []): stri
     [`${qty} ${unit}`, ...[...substitutes].sort()].join('/');
 const substitutesOf = ({ substitutes }: Pick<RecipeLineBase, 'substitutes'>): string[] =>
     (substitutes ?? []).map(({ substitute_id, qty, unit }) => `${CATALOG[substitute_id - 1].name} ${qty} ${unit}`);
+const mentionOf = (name: string, qty?: unknown, unit?: unknown) => `[${[name, ...(qty ? [qty, unit] : [])].join(' ')}]`;
+const stepsOf = ({ instructions = [], recipeIngredients = [] }: Recipe): string[] => instructions.map(({ content }) => content.map(segment =>
+    segment.t === 'text' ? segment.v : mentionOf(recipeIngredients.find(({ id }) => id === segment.ri_id)?.ingredient.name ?? '?', segment.qty, segment.unit)).join(''));
 const stateOf = (recipe: Recipe): Shown => {
     const list = (recipe.recipeIngredients ?? []).map(({ qty, unit, ingredient, substitutes = [] }) => ({
         name: ingredient.name, amount: amountOf(qty, unit, substitutes.map(({ ingredient, qty, unit }) => `${ingredient.name} ${qty} ${unit}`))
     }));
-    return { title: recipe.title, kind: recipe.recipe_kind_id, lines: linesOf(list), order: list.map(({ name }) => name) };
+    return { title: recipe.title, kind: recipe.recipe_kind_id, lines: linesOf(list), order: list.map(({ name }) => name), steps: stepsOf(recipe) };
 };
 // The order the first has the lines in that both have; an ingredient that is there twice says nothing.
 const common = (first: Shown, second: Shown): string => {
     const once = ({ order }: Shown) => order.filter(name => order.indexOf(name) === order.lastIndexOf(name));
     return once(first).filter(name => once(second).includes(name)).join();
 };
+const stepsText = ({ steps }: Shown): string => JSON.stringify(steps);
 const at = (lines: Lines | null, name: string): string => (lines?.[name] ?? []).join('+');
 
 const playRound = async (seed: number): Promise<void> => {
@@ -74,10 +85,18 @@ const playRound = async (seed: number): Promise<void> => {
     const check = (holds: boolean, what: string) => {
         if (!holds) throw new Error(`seed ${seed}: ${what}\n${log.join('\n')}`);
     };
-    const server = new FakeRecipeServer({ id: 5, title: 'Bread', recipe_kind_id: 1, abbreviation: null, lastAssigned: '2026-09-01' }, CATALOG);
+    const first: Recipe = { id: 5, title: 'Bread', recipe_kind_id: 1, abbreviation: null, lastAssigned: '2026-09-01' };
+    const server = BACKEND ? new RealRecipeServer(BACKEND) : new FakeRecipeServer(first, CATALOG);
+    if (server instanceof RealRecipeServer) await server.create(first);
     await server.put({
         recipeIngredients: [1, 2, 3].map(ingredient_id => ({ ingredient_id, qty: 1, unit: 'g', modifiers: null })),
-        recipeIngredientsBase: []
+        recipeIngredientsBase: [],
+        instructions: [
+            { content: [{ t: 'text', v: 'Mix ' }, { t: 'ref', ingredient_index: 0, qty: null, unit: null }, { t: 'text', v: ' well' }] },
+            { content: [{ t: 'text', v: 'Add ' }, { t: 'ref', ingredient_index: 1, qty: 5, unit: 'g' }, { t: 'text', v: ' and ' }, { t: 'ref', ingredient_index: 2, qty: null, unit: null }] },
+            { content: [{ t: 'text', v: 'Bake' }] },
+        ],
+        instructionsBase: []
     });
     const stored = async () => stateOf(await server.read());
 
@@ -118,7 +137,9 @@ const playRound = async (seed: number): Promise<void> => {
             title: body.title ?? read.title,
             kind: body.recipe_kind_id ?? read.kind,
             lines: list ? linesOf(list) : read.lines,
-            order: list ? list.map(({ name }) => name) : read.order
+            order: list ? list.map(({ name }) => name) : read.order,
+            steps: list && body.instructions ? body.instructions.map(({ content }) => content.map(segment =>
+                segment.t === 'text' ? segment.v : mentionOf(list[segment.ingredient_index].name, segment.qty, segment.unit)).join('')) : read.steps
         };
         const saving = { sent, read, done: false };
         const store = async () => {
@@ -172,6 +193,22 @@ const playRound = async (seed: number): Promise<void> => {
         return [...row.querySelectorAll('[aria-label^="Substitute "]')].map(group =>
             `${group.getAttribute('aria-label')!.split(' ')[1]} ${group.querySelector('input')!.value} ${group.querySelector('select')!.value}`);
     };
+    const stepRows = () => [...dialog().querySelectorAll('li')].filter(row => row.querySelector('[id^=recipe-step-]'));
+    const openStep = (row: Element) => { if (!row.querySelector('textarea')) fireEvent.click(row.querySelector('button')!); };
+    const amountsIn = (row: Element) => {
+        openStep(row);
+        const toggle = button('Amounts', row);
+        if (toggle?.getAttribute('aria-expanded') === 'false') fireEvent.click(toggle);
+        return [...row.querySelectorAll('[aria-label^="Amount of "]')];
+    };
+    // Closed, a step shows its mentions apart from its text; open, their own amounts.
+    const stepIn = (row: Element): string => {
+        const amounts = amountsIn(row).map(group => mentionOf(
+            group.getAttribute('aria-label')!.split(' ')[2], group.querySelector('input')!.value, group.querySelector('select')!.value));
+        fireEvent.click(row.querySelector('button')!);
+        return [...row.querySelectorAll('button span.whitespace-pre-wrap > span')]
+            .map(part => (part.className ? amounts.shift() : part.textContent)).join('');
+    };
     const screen = (): Shown => {
         const list = rows().map(row => {
             const [, qty, unit, name] = /^(\d+) (\w+) (\w+)$/.exec(row.querySelector('button span.block')?.textContent ?? '')!;
@@ -181,7 +218,8 @@ const playRound = async (seed: number): Promise<void> => {
             title: dialog().querySelector<HTMLInputElement>('#title')!.value,
             kind: Number(dialog().querySelector<HTMLSelectElement>('#recipe_kind_id')!.value),
             lines: button('Add ingredient') ? linesOf(list) : null,
-            order: list.map(({ name }) => name)
+            order: list.map(({ name }) => name),
+            steps: button('Add step') ? stepRows().map(stepIn) : null
         };
     };
     const settle = async () => {
@@ -221,6 +259,19 @@ const playRound = async (seed: number): Promise<void> => {
     const touched = (what: (state: Shown) => unknown, now: Shown) =>
         what(now) !== what(read) || lost.some(save => what(save.sent) !== what(save.read));
 
+    const write = (row: Element, text: string) => {
+        openStep(row);
+        // A step without words cannot be saved.
+        fireEvent.change(row.querySelector('textarea')!, { target: { value: text.trim() ? text : 'Wait' } });
+    };
+    const openMentions = (row: Element): Element => {
+        openStep(row);
+        const toggle = button('Mention an ingredient', row);
+        if (toggle) click(toggle);
+        return row.querySelector('[aria-label="Ingredient to mention"]') ?? document.createElement('div');
+    };
+    const isStepsTouched = (now: Shown) => now.steps !== null && touched(stepsText, now);
+
     const isOrderTouched = (now: Shown) => now.lines !== null && [[now, read], ...(unread ? [[now, unread]] : []), ...lost.map(save => [save.sent, save.read])]
         .some(([first, second]) => first.lines && second.lines && common(first, second) !== common(second, first));
 
@@ -237,6 +288,12 @@ const playRound = async (seed: number): Promise<void> => {
             `it says all is stored, but it is not: ${JSON.stringify(shown)}`);
         if (/not all saved/.test(alert)) check(JSON.stringify({ ...now, order: 0 }) !== JSON.stringify({ ...shown, order: 0 })
             || now.order.join() !== shown.order.join(), 'it says not all saved, but it is');
+        const box = dialog().querySelector('[aria-label="Stored steps"]');
+        if (online && /the steps were changed since/i.test(alert)) check(box !== null, 'it says that the steps were changed without showing them');
+        if (box) {
+            check(everTheirs.has('steps'), 'it says that the steps were changed, but nobody did');
+            check(box.querySelectorAll('li').length === read.steps!.length, 'it does not show the stored steps');
+        }
         for (const row of rows()) {
             const notice = [...row.querySelectorAll('p')].map(element => element.textContent ?? '').find(text => /stored|device|removed|changed/i.test(text));
             if (!notice) continue;
@@ -257,6 +314,8 @@ const playRound = async (seed: number): Promise<void> => {
         const names = CATALOG.map(({ name }) => name);
         const mine = names.filter(name => before.lines && touched(({ lines }) => at(lines, name), before));
         const ordered = isOrderTouched(before);
+        const stepped = isStepsTouched(before);
+        const sentSteps = lost.map(({ sent }) => stepsText(sent));
         const fields = { title: touched(({ title }) => title, before), kind: touched(({ kind }) => kind, before) };
         const since = theirs;
         puts = 0;
@@ -295,9 +354,13 @@ const playRound = async (seed: number): Promise<void> => {
             }
         }
         // Nobody else moved a line since the last read, so every line has its place on screen, new ones too.
-        const onlyMine = common(untouchedBefore, known.read) === common(known.read, untouchedBefore);
+        const onlyMine = !since.has('move') && common(untouchedBefore, known.read) === common(known.read, untouchedBefore);
         if (ordered || onlyMine) check(common(now, before) === common(before, now), 'the order is not the one shown');
         else check(common(now, untouchedBefore) === common(untouchedBefore, now), 'their order is gone');
+        check(stepsText(now) === stepsText(stepped ? before : untouchedBefore), `the steps are stored as ${stepsText(now)}`);
+        if (stepped && stepsText(untouchedBefore) !== stepsText(known.read)) {
+            check([stepsText(before), ...sentSteps].includes(stepsText(untouchedBefore)), 'their steps were replaced without a word');
+        }
         check(now.title === (fields.title ? before.title : untouchedBefore.title), `the title is stored as "${now.title}"`);
         check(now.kind === (fields.kind ? before.kind : untouchedBefore.kind), 'the wrong kind is stored');
         check(given !== null && JSON.stringify(stateOf(given)) === JSON.stringify(now), 'the open recipe is not shown as stored');
@@ -312,7 +375,7 @@ const playRound = async (seed: number): Promise<void> => {
     const cancel = async () => {
         const before = screen();
         const dirty = touched(({ title }) => title, before) || touched(({ kind }) => kind, before)
-            || isOrderTouched(before)
+            || isOrderTouched(before) || isStepsTouched(before)
             || (before.lines !== null && CATALOG.some(({ name }) => touched(({ lines }) => at(lines, name), before)));
         click(button('Cancel', dialog()));
         await settle();
@@ -341,12 +404,29 @@ const playRound = async (seed: number): Promise<void> => {
             substitutes: substitutes.map(({ ingredient, qty, unit }) => ({ substitute_id: ingredient.id, qty: qty ?? null, unit: unit ?? null }))
         }));
         const wanted: NonNullable<RecipeUpdate['recipeIngredients']> = base.map(line => ({ ...line }));
+        const instructionsBase = (recipe.instructions ?? []).map(({ content }) => ({ content }));
+        // Their steps, each mention by the line's place in `base`.
+        const steps = instructionsBase.map(({ content }) => content.map((segment): InstructionSegmentCreate => (segment.t === 'text'
+            ? segment
+            : { t: 'ref', ingredient_index: base.findIndex(({ id }) => id === segment.ri_id), qty: segment.qty ?? null, unit: segment.unit ?? null })));
         const position = Math.floor(random() * wanted.length);
-        const what = pick(['change', 'change', 'substitutes', 'remove', 'add', 'move', 'title', 'kind']);
+        const what = pick(['change', 'change', 'substitutes', 'remove', 'add', 'move', 'title', 'kind', 'step', 'step', 'step out', 'step last']);
         const nameAt = () => CATALOG[base[position].ingredient_id - 1].name;
         if (what === 'title') await server.put({ title: pick(['Bread', 'Loaf', 'Toast']) });
         else if (what === 'kind') await server.put({ recipe_kind_id: pick([1, 2]) });
-        else if (what === 'add') {
+        else if (what.startsWith('step')) {
+            const place = Math.floor(random() * steps.length);
+            if (what === 'step') {
+                const mention: InstructionSegmentCreate[] = base.length > 0 && chance(0.6)
+                    ? [{ t: 'ref', ingredient_index: Math.floor(random() * base.length), qty: chance(0.5) ? pick(QTYS) : null, unit: 'g' }] : [];
+                if (mention[0]?.t === 'ref' && mention[0].qty === null) mention[0].unit = null;
+                steps.splice(place, chance(0.5) ? 1 : 0, [{ t: 'text', v: `${pick(THEIR_WORDS)} ` }, ...mention]);
+            } else if (steps.length > 0) {
+                const [step] = steps.splice(place, 1);
+                if (what === 'step last') steps.push(step);
+            }
+            await server.put({ recipeIngredients: base, recipeIngredientsBase: base, instructions: steps.map(content => ({ content })), instructionsBase });
+        } else if (what === 'add') {
             const name = pick(THEIRS);
             wanted.push({ ingredient_id: CATALOG.findIndex(ingredient => ingredient.name === name) + 1, qty: pick(QTYS), unit: pick(UNITS), modifiers: null });
             await server.put({ recipeIngredients: wanted, recipeIngredientsBase: base });
@@ -356,7 +436,16 @@ const playRound = async (seed: number): Promise<void> => {
         } else if (wanted.length > 0) {
             // Their hands stay off sugar, which cannot be told apart by name.
             if (nameAt() === 'sugar') return;
-            if (what === 'remove') wanted.splice(position, 1);
+            if (what === 'remove') {
+                // A step that mentions it gets a plain word.
+                wanted.splice(position, 1);
+                const without = steps.map(step => step.map((segment): InstructionSegmentCreate => (segment.t === 'text' ? segment
+                    : segment.ingredient_index === position ? { t: 'text', v: 'some' }
+                        : { ...segment, ingredient_index: segment.ingredient_index - Number(segment.ingredient_index > position) })));
+                await server.put({
+                    recipeIngredients: wanted, recipeIngredientsBase: base, instructions: without.map(content => ({ content })), instructionsBase
+                });
+            }
             else if (what === 'substitutes') {
                 wanted[position].substitutes = pickSubstitutes(nameAt()).map(substitute => {
                     const [name, qty, unit] = substitute.split(' ');
@@ -364,9 +453,10 @@ const playRound = async (seed: number): Promise<void> => {
                 });
             }
             else wanted[position].qty = pick(QTYS);
-            await server.put({ recipeIngredients: wanted, recipeIngredientsBase: base });
+            if (what !== 'remove') await server.put({ recipeIngredients: wanted, recipeIngredientsBase: base });
         }
         const after = await stored();
+        if (stepsText(before) !== stepsText(after)) { theirs.add('steps'); everTheirs.add('steps'); }
         const changed = CATALOG.map(({ name }) => name).filter(name => at(before.lines, name) !== at(after.lines, name));
         if (before.title !== after.title || before.kind !== after.kind || before.order.join() !== after.order.join()) changed.push(what);
         for (const name of changed) { theirs.add(name); everTheirs.add(name); }
@@ -374,7 +464,8 @@ const playRound = async (seed: number): Promise<void> => {
     };
 
     const edit = async (takeBack = false) => {
-        const what = pick(['amount', 'amount', 'amount', 'substitutes', 'substitutes', 'add', 'remove', 'move', 'title', 'kind']);
+        const what = pick(['amount', 'amount', 'amount', 'substitutes', 'substitutes', 'add', 'remove', 'move', 'title', 'kind',
+            'step', 'step', 'step', 'mention', 'mention', 'step amount', 'step move', 'step split', 'step add', 'step out']);
         const row = rows().length > 0 ? pick(rows()) : null;
         const save = lost.at(-1);
         if (save && takeBack && row && chance(0.4)) {
@@ -383,6 +474,21 @@ const playRound = async (seed: number): Promise<void> => {
             for (let step = 0; step < steps; step += 1) click(document.getElementById(`${row.querySelector('button')!.id}-${direction}`)!);
             await settle();
             log.push(`edit move ${direction} ${steps}: ${JSON.stringify(screen())}`);
+            return;
+        }
+        if (save && takeBack && chance(0.4) && button('Add step')) {
+            // The steps as they were before that save; a mention comes back as a mention at the end.
+            stepRows().forEach((row, index) => {
+                const old = save.read.steps?.[index];
+                if (!old || stepIn(row) === old) return;
+                const mention = /\[(\w+)\]$/.exec(old);
+                openStep(row);
+                fireEvent.change(row.querySelector('textarea')!, { target: { value: mention ? old.slice(0, mention.index) : old.replace(/[[\]]/g, '') } });
+                const option = mention && button(new RegExp(` ${mention[1]}$`), openMentions(row));
+                if (option) click(option);
+            });
+            await settle();
+            log.push(`edit steps back: ${JSON.stringify(screen())}`);
             return;
         }
         if (save && takeBack) {
@@ -412,6 +518,31 @@ const playRound = async (seed: number): Promise<void> => {
             pickOption(added.querySelector('input[role=combobox]')!, name);
             setAmount(added, pick(QTYS), pick(UNITS));
             if (chance(0.3)) setSubstitutes(added, pickSubstitutes(name));
+        } else if (what === 'step add') {
+            click(button('Add step'));
+            write(stepRows().at(-1)!, `${pick(MY_WORDS)} `);
+        } else if (what.startsWith('step') || what === 'mention') {
+            const step = stepRows().length > 0 ? pick(stepRows()) : null;
+            if (!step) return;
+            openStep(step);
+            const area = step.querySelector('textarea')!;
+            const place = Math.floor(random() * (area.value.length + 1));
+            area.focus();
+            area.setSelectionRange(place, chance(0.3) ? area.value.length : place);
+            if (what === 'step') write(step, chance(0.8) ? `${area.value.slice(0, place)}${pick(MY_WORDS)}${area.value.slice(place)}` : `${pick(MY_WORDS)} ${area.value.slice(place)}`);
+            else if (what === 'step move') click(step.querySelector(`[id$=${pick(['up', 'down'])}]`)!);
+            else if (what === 'step split') click(button(/^Split/, step));
+            else if (what === 'step amount') {
+                const groups = amountsIn(step);
+                if (groups.length > 0) fireEvent.change(pick(groups).querySelector('input')!, { target: { value: chance(0.3) ? '' : String(pick(QTYS)) } });
+            } else if (what === 'step out') {
+                click(button(/^Remove step/, step));
+                const question = document.querySelector('[role=alertdialog]');
+                if (question) click(button('Remove', question));
+            } else {
+                const options = [...openMentions(step).querySelectorAll('button')];
+                if (options.length > 0) click(pick(options));
+            }
         } else if (!row) return;
         else if (what === 'substitutes') setSubstitutes(row, pickSubstitutes(rowName(row)));
         else if (what === 'amount') setAmount(row, pick(QTYS), chance(0.8) ? 'g' : 'cup');

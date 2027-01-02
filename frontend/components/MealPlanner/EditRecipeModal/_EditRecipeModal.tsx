@@ -208,7 +208,9 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         if (current && answered) unansweredRef.current = [];
         if (!current) setSaveError(failed);
         else if (hasNews(current)) {
-            setSaveError([failed === UNKNOWN_SAVE_ERROR ? '' : failed, ...current.notices, CHANGED_SINCE_ERROR].join(' ').trim());
+            // The refusal can say the same as a notice.
+            const notices = current.notices.filter(notice => !failed.toLowerCase().includes(notice.toLowerCase()));
+            setSaveError([failed === UNKNOWN_SAVE_ERROR ? '' : failed, ...notices, CHANGED_SINCE_ERROR].join(' ').trim());
         }
         return !current || hasNews(current);
     };

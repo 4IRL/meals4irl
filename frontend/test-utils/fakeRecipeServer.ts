@@ -1,14 +1,18 @@
 import { APIError } from '@/api/baseAPI';
-import type { Ingredient, Recipe, RecipeLineBase, RecipeLineUpdate, RecipeUpdate } from '@/types/MealPlanTypes';
+import type { Ingredient, InstructionSegment, Recipe, RecipeLineBase, RecipeLineUpdate, RecipeStepBase, RecipeUpdate } from '@/types/MealPlanTypes';
 
 // The substitutes in one order; they come in any.
 const sorted = ({ substitutes = [] }: RecipeLineBase) => [...substitutes].sort((first, second) => first.substitute_id - second.substitute_id);
 const valuesOf = (line: RecipeLineBase) =>
     [line.ingredient_id, line.qty, line.unit, line.modifiers, sorted(line).map(({ substitute_id, qty, unit }) => [substitute_id, qty, unit])];
 
+const contentsOf = (steps: RecipeStepBase[]) => JSON.stringify(steps.map(({ content }) =>
+    content.map(segment => (segment.t === 'text' ? segment.v : [segment.ri_id, segment.qty ?? null, segment.unit ?? null]))));
+
 /**
  * One stored recipe behind `PUT /recipe/{id}`, with the line rules of the backend's
- * `services/recipe_lines.py`: only the difference between the two lists is saved, or nothing.
+ * `services/recipe_lines.py`: only the difference between the two lists is saved, or nothing. The steps
+ * are one value.
  */
 export class FakeRecipeServer {
     recipe: Recipe;
@@ -25,20 +29,43 @@ export class FakeRecipeServer {
         return structuredClone(this.recipe);
     }
 
-    async put({ recipeIngredients: wanted, recipeIngredientsBase: base, asRead, saveId, withdraws, ...fields }: RecipeUpdate): Promise<Recipe> {
+    async put({
+        recipeIngredients: wanted, recipeIngredientsBase: base, instructions, instructionsBase, asRead, saveId, withdraws, ...fields
+    }: RecipeUpdate): Promise<Recipe> {
         withdraws?.forEach(id => this.spent.add(id));
         if (saveId && this.spent.has(saveId)) throw new APIError('This save was already received or given up.', 503);
         if (saveId) this.spent.add(saveId);
         const { title, abbreviation, recipe_kind_id } = this.recipe;
         const all = (lines: RecipeLineBase[]) => lines.map(line => [line.id, valuesOf(line)]);
-        const now = [title, abbreviation ?? null, recipe_kind_id, all(this.lines())];
+        const now = [title, abbreviation ?? null, recipe_kind_id, all(this.lines()), contentsOf(this.recipe.instructions ?? [])];
         if (asRead && JSON.stringify(now) !== JSON.stringify(
-            [asRead.title, asRead.abbreviation, asRead.recipe_kind_id, all(asRead.recipeIngredients)]
+            [asRead.title, asRead.abbreviation, asRead.recipe_kind_id, all(asRead.recipeIngredients), contentsOf(asRead.instructions)]
         )) throw new APIError('Nothing was saved: this recipe was changed since it was last read.', 409);
-        const lines = wanted && base ? this.merge(wanted, base) : this.lines();
+        const { lines, ids } = wanted && base ? this.merge(wanted, base) : { lines: this.lines(), ids: [] };
+        let steps = this.recipe.instructions ?? [];
+        if (instructions && instructionsBase) {
+            const target = instructions.map(({ content }, order) => ({
+                order,
+                content: content.map((segment): InstructionSegment => {
+                    if (segment.t === 'text') return segment;
+                    const id = ids[segment.ingredient_index];
+                    if (id === null) throw new APIError('Nothing was saved: an ingredient in the steps was changed since you opened this recipe.', 409);
+                    return { t: 'ref', ri_id: id, qty: segment.qty, unit: segment.unit };
+                })
+            }));
+            const [stored, shown, next] = [steps, instructionsBase, target].map(contentsOf);
+            if (next !== shown && next !== stored) {
+                if (stored !== shown) throw new APIError('Nothing was saved: the steps were changed since you opened this recipe.', 409);
+                steps = target;
+            }
+        }
+        // A line that was removed, or is under another ingredient's id by now.
+        const broken = steps.flatMap(({ content }) => content).some(segment => segment.t === 'ref' && !lines.some(({ id }) => id === segment.ri_id));
+        if (broken) throw new APIError('Nothing was saved: a step uses it, so it cannot be removed.', 409);
         this.recipe = {
             ...this.recipe,
             ...fields,
+            instructions: steps,
             abbreviation: (fields.abbreviation === undefined ? this.recipe.abbreviation : fields.abbreviation)?.trim() || null,
             recipeIngredients: lines.map((line, order) => ({
                 ...line, order, ingredient: this.ingredient(line.ingredient_id),
@@ -59,7 +86,7 @@ export class FakeRecipeServer {
         }));
     }
 
-    private merge(wanted: RecipeLineUpdate[], base: RecipeLineBase[]): RecipeLineBase[] {
+    private merge(wanted: RecipeLineUpdate[], base: RecipeLineBase[]): { lines: RecipeLineBase[]; ids: (number | null)[] } {
         const stored = this.lines();
         const find = (lines: RecipeLineBase[], id: number) => lines.find(line => line.id === id);
         const target = ({ id, ...line }: RecipeLineUpdate): RecipeLineBase =>
@@ -79,20 +106,22 @@ export class FakeRecipeServer {
         });
         let nextId = Math.max(0, ...stored.map(({ id }) => id));
         let unseen = stored.filter(({ id }) => !find(base, id));
-        const placed = wanted.flatMap((entry): RecipeLineBase[] => {
+        const found = wanted.map((entry): RecipeLineBase | null => {
             const line = target(entry);
             if (entry.id === undefined) {
                 const twin = unseen.find(candidate => same(candidate, line));
                 unseen = unseen.filter(candidate => candidate !== twin);
-                return [twin ?? { ...line, id: ++nextId }];
+                return twin ?? { ...line, id: ++nextId };
             }
             const shown = find(base, entry.id)!;
             const now = find(stored, entry.id);
-            if (same(line, shown)) return now ? [now] : [];
-            if (now && same(now, line)) return [now];
+            if (same(line, shown)) return now ?? null;
+            if (now && same(now, line)) return now;
             if (!now || !same(now, shown)) throw refuse(shown);
-            return [line];
+            return line;
         });
+        const placed = found.flatMap(line => line ?? []);
+        const ids = found.map((line, index) => (line && line.ingredient_id === target(wanted[index]).ingredient_id ? line.id : null));
         const current = stored.filter(({ id }) => !removed.includes(id));
         const moved = keptIds.join() !== base.filter(({ id }) => keptIds.includes(id)).map(({ id }) => id).join();
         const [lead, other] = moved ? [placed, current] : [current, placed];
@@ -100,6 +129,6 @@ export class FakeRecipeServer {
         other.forEach(({ id }, index) => {
             if (!merged.includes(id)) merged.splice(index === 0 ? 0 : merged.indexOf(other[index - 1].id) + 1, 0, id);
         });
-        return merged.map(id => find(placed, id) ?? find(current, id)!);
+        return { lines: merged.map(id => find(placed, id) ?? find(current, id)!), ids };
     }
 }
