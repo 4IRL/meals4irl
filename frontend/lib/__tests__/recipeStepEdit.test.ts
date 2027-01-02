@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRecipeChanged, readAgain, RecipeEdit, startRecipeEdit, STEPS_NOTICE, takeStoredSteps, toRecipeSave, withLines } from '@/lib/recipeEdit';
-import { addLine, editLine, removeLine, startLineEdit } from '@/lib/recipeLineEdit';
+import { isRecipeChanged, readAgain, RecipeEdit, startRecipeEdit, STEPS_NOTICE, takeStoredSteps, toAsRead, toRecipeSave, withLines } from '@/lib/recipeEdit';
+import { addLine, editLine, moveLine, removeLine, startLineEdit } from '@/lib/recipeLineEdit';
 import {
     addStep, editMention, EditStep, insertMention, mentionsOf, mentionText, moveStep, removeStep, setStepText, splitStep, startSteps,
     stepError, stepsUsing, stepText, toStepSave
@@ -177,6 +177,24 @@ describe('in the recipe', () => {
         expect([words(mine), mine.notices]).toEqual([['Mix 200 g flour.', 'Bake longer.'], [STEPS_NOTICE]]);
         const taken = takeStoredSteps(mine);
         expect([words(taken), taken.notices, isRecipeChanged(taken)]).toEqual([['Mix 200 g flour.', 'Bake hot.'], [], false]);
+    });
+
+    it('points into the lines in the order they are sent in', () => {
+        const moved = withLines(open(), moveLine(open().lines!, 0, 1));
+        expect(toRecipeSave(moved)).not.toHaveProperty('instructions');
+        const body = toRecipeSave(write(moved, 1, 'Bake longer.'));
+        expect(body?.recipeIngredients?.map(({ id }) => id)).toEqual([12, 11, 13]);
+        expect(body?.instructions?.[0].content[1]).toEqual({ t: 'ref', ingredient_index: 1, qty: null, unit: null });
+    });
+
+    it('keeps what was put back after a lost save changed it, stored or not, without a word', () => {
+        const sent = write(open(), 1, 'Bake longer.');
+        const back = write(sent, 1, 'Bake.');
+        const stored = recipe([BREAD.instructions![0], step(text('Bake longer.'))]);
+        const read = readAgain(back, stored, [sent]);
+        expect([words(read), read.notices, isRecipeChanged(read)]).toEqual([['Mix 200 g flour.', 'Bake.'], [], true]);
+        expect(toAsRead(read).instructions).toEqual(stored.instructions!.map(({ content }) => ({ content })));
+        expect(isRecipeChanged(readAgain(back, BREAD, [sent]))).toBe(false);
     });
 
     it('finds a lost save that mentions the line it added, also when that line is gone again here', () => {
