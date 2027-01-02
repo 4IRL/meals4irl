@@ -1,19 +1,31 @@
+import { unitAfter, unitLabel } from '@/lib/format';
 import {
-    amountAndName, amountError, amountTouched, EditAmount, EditLine, fromStored, qtyText, toAmount
+    amountAndName, amountError, amountTouched, EditAmount, EditLine, fromStored, lineUnits, qtyText, toAmount
 } from '@/lib/recipeLineEdit';
 import type { InstructionSegmentCreate, RecipeIngredient, RecipeInstruction, TextSegment } from '@/types/MealPlanTypes';
 
 // The state behind the steps of the recipe edit modal (F39). A step is edited as plain text in which a
 // mention of an ingredient line reads as its amount and name. Only the segments are kept: the text is
-// made from them and the lines, and a change to the text is put back into them.
+// made from them and the lines, and a change to the text is put back into them. Where a mention's words were
+// changed, a `Lost` mark stays at its place: the form warns while there is one, and the mention is back as
+// soon as its words, or its name with another amount, are. A mark is never saved.
 
 /** A mention of a line, by the line's `key`. Without an amount of its own it has the whole line's. */
 export interface Mention extends EditAmount {
     t: 'ref';
     line: number;
+    // An amount typed in the step's text: the words as typed ("2 cup flour"), and the mention they were.
+    words?: string;
+    from?: Mention;
 }
 
-export type EditSegment = TextSegment | Mention;
+/** The place where the words of a mention were changed; it has no words itself. */
+export interface Lost {
+    t: 'lost';
+    mention: Mention;
+}
+
+export type EditSegment = TextSegment | Mention | Lost;
 
 export interface EditStep {
     key: number;
@@ -26,7 +38,7 @@ const join = (content: EditSegment[]): EditSegment[] =>
     content.reduce<EditSegment[]>((joined, segment) => {
         const last = joined.at(-1);
         if (segment.t === 'text' && last?.t === 'text') joined[joined.length - 1] = { t: 'text', v: last.v + segment.v };
-        else if (segment.t === 'ref' || segment.v) joined.push(segment);
+        else if (segment.t !== 'text' || segment.v) joined.push(segment);
         return joined;
     }, []);
 
@@ -35,21 +47,27 @@ export const lineOf = (lines: EditLine[], { line }: Mention): EditLine | undefin
 /** The mention as the open recipe words it: "1 cup flour". */
 export const mentionText = (mention: Mention, lines: EditLine[]): string => {
     const line = lineOf(lines, mention);
+    const name = line?.ingredient?.name ?? 'ingredient';
+    if (mention.words?.endsWith(` ${name}`)) return mention.words;
     const whole = amountTouched(mention) && !mention.qty.trim();
     return amountAndName(
         mention.qty.trim() || (line?.qty.trim() ?? ''),
         (whole ? '' : mention.unit) || (line?.unit ?? ''),
-        line?.ingredient?.name ?? 'ingredient'
+        name
     );
 };
 
 const segmentText = (segment: EditSegment, lines: EditLine[]): string =>
-    segment.t === 'text' ? segment.v : mentionText(segment, lines);
+    segment.t === 'text' ? segment.v : segment.t === 'ref' ? mentionText(segment, lines) : '';
 
 export const stepText = ({ content }: EditStep, lines: EditLine[]): string =>
     content.map(segment => segmentText(segment, lines)).join('');
 
 export const mentionsOf = ({ content }: EditStep): Mention[] => content.filter(segment => segment.t === 'ref');
+
+/** The mentions whose words were changed, so that they are plain words now. */
+export const lostMentions = ({ content }: EditStep): Mention[] =>
+    content.flatMap(segment => (segment.t === 'lost' ? [segment.mention] : []));
 
 /** The places in the step's text that a mention takes. */
 const mentionRanges = ({ content }: EditStep, lines: EditLine[]): [number, number][] => {
@@ -68,12 +86,109 @@ const slice = ({ content }: EditStep, lines: EditLine[], from: number, to = Infi
         const text = segmentText(segment, lines);
         const start = end;
         end += text.length;
+        if (segment.t === 'lost') return from <= start && start < to ? [segment] : [];
         if (from <= start && end <= to) return [segment];
         return end <= from || start >= to ? [] : [{ t: 'text', v: text.slice(Math.max(0, from - start), to - start) }];
     });
 };
 
-/** The step after its text was changed to `next`. A mention whose words changed becomes plain words. */
+// --- Mentions whose words are back ---
+
+interface Found { start: number; end: number; mention: Mention }
+
+// A number right before an amount is part of it: "2" before "200 g flour" makes 2200 g.
+const inNumber = (before: string, words: string): boolean => /\d[./]?$/.test(before) && /^\d/.test(words);
+
+const placesOf = (text: string, words: string): number[] => {
+    const places: number[] = [];
+    for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
+        if (!inNumber(text.slice(0, at), words)) places.push(at);
+    }
+    return places;
+};
+
+const escape = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** The mention's name with an amount before it, around `at`: "250 g flour" where "200 g flour" was. */
+const withTypedAmount = (text: string, at: number, mention: Mention, lines: EditLine[]): Found | null => {
+    const line = lineOf(lines, mention);
+    if (!line?.ingredient) return null;
+    const { name } = line.ingredient;
+    const unit = mentionUnit(mention, lines);
+    const units = [...(unit ? [unit] : []), ...lineUnits({ ...mention, unit })];
+    const wordsOf = (each: string) => [unitLabel(each), unitAfter(2, each)];
+    const words = [...new Set(units.flatMap(wordsOf))].sort((first, second) => second.length - first.length);
+    const amount = new RegExp(
+        `((?:\\d+ )?\\d+/\\d+|\\d+(?:\\.\\d+)?|\\.\\d+) ?(${words.map(escape).join('|')}) ${escape(name)}`, 'g');
+    for (const match of text.matchAll(amount)) {
+        const [all, qty, word] = match;
+        const [start, end] = [match.index, match.index + all.length];
+        if (at < start || at > end || inNumber(text.slice(0, start), all)) continue;
+        const typed: Mention = {
+            ...mention, qty, unit: units.find(each => wordsOf(each).includes(word)) ?? '', words: all, from: mention.from ?? mention
+        };
+        if (!amountError(typed)) return { start, end, mention: typed };
+    }
+    return null;
+};
+
+/** Text and marks between two mentions, with the mentions whose words are there again. */
+const mendRun = (run: (TextSegment | Lost)[], lines: EditLine[]): EditSegment[] => {
+    let text = '';
+    const marks = run.flatMap(segment => {
+        if (segment.t === 'lost') return [{ at: text.length, mention: segment.mention, found: null as Found | null }];
+        text += segment.v;
+        return [];
+    });
+    const isFree = (start: number, end: number) => marks.every(({ found }) => !found || end <= found.start || start >= found.end);
+    marks.forEach((mark, index) => {
+        for (const mention of [mark.mention.from, mark.mention]) {
+            if (!mention || mark.found) continue;
+            const words = mentionText(mention, lines);
+            const places = placesOf(text, words).filter(place => isFree(place, place + words.length));
+            // The last ones are for the marks after this one that had the same words.
+            const later = marks.slice(index + 1).filter(other => mentionText(other.mention, lines) === words).length;
+            const [start] = places.slice(0, Math.max(1, places.length - later))
+                .sort((first, second) => Math.abs(first - mark.at) - Math.abs(second - mark.at));
+            if (start !== undefined) mark.found = { start, end: start + words.length, mention };
+        }
+    });
+    for (const mark of marks) {
+        const typed = mark.found ? null : withTypedAmount(text, mark.at, mark.mention, lines);
+        if (typed && isFree(typed.start, typed.end)) mark.found = typed;
+    }
+    const outOfFound = (at: number) => marks.find(({ found }) => found && found.start < at && at < found.end)?.found?.end ?? at;
+    const pieces = marks
+        .map(({ at, mention, found }): { start: number; end: number; segment: EditSegment } => (found
+            ? { start: found.start, end: found.end, segment: found.mention }
+            : { start: outOfFound(at), end: outOfFound(at), segment: { t: 'lost', mention } }))
+        .sort((first, second) => first.start - second.start || first.end - second.end);
+    let from = 0;
+    const mended = pieces.flatMap(({ start, end, segment }): EditSegment[] => {
+        const before = text.slice(from, start);
+        from = end;
+        return [{ t: 'text', v: before }, segment];
+    });
+    return [...mended, { t: 'text', v: text.slice(from) }];
+};
+
+const mend = (content: EditSegment[], lines: EditLine[]): EditSegment[] => {
+    const mended: EditSegment[] = [];
+    let run: (TextSegment | Lost)[] = [];
+    for (const segment of content) {
+        const before = run.map(each => segmentText(each, lines)).join('');
+        if (segment.t !== 'ref') run.push(segment);
+        else if (inNumber(before, mentionText(segment, lines))) {
+            run.push({ t: 'lost', mention: segment }, { t: 'text', v: mentionText(segment, lines) });
+        } else {
+            mended.push(...mendRun(run, lines), segment);
+            run = [];
+        }
+    }
+    return join([...mended, ...mendRun(run, lines)]);
+};
+
+/** The step after its text was changed to `next`. */
 export const setStepText = (step: EditStep, lines: EditLine[], next: string): EditStep => {
     const before = stepText(step, lines);
     let start = 0;
@@ -96,9 +211,17 @@ export const setStepText = (step: EditStep, lines: EditLine[], next: string): Ed
         const last = Math.max(end, nextEnd) - back - 1;
         if (start - back <= 0 || only[start - back - 1] !== only[last]) break;
     }
+    let place = 0;
+    const marks = step.content.flatMap((segment): Lost[] => {
+        const first = place;
+        place += segmentText(segment, lines).length;
+        if (segment.t === 'ref') return first < end && start < place && !(start === end && start === first) ? [{ t: 'lost', mention: segment }] : [];
+        return segment.t === 'lost' && start <= first && first < end ? [segment] : [];
+    });
     return {
         ...step,
-        content: join([...slice(step, lines, 0, start), { t: 'text', v: next.slice(start, nextEnd) }, ...slice(step, lines, end)])
+        content: mend(
+            [...slice(step, lines, 0, start), ...marks, { t: 'text', v: next.slice(start, nextEnd) }, ...slice(step, lines, end)], lines)
     };
 };
 
@@ -108,7 +231,7 @@ const beside = (step: EditStep, lines: EditLine[], place: number): number =>
 
 /**
  * Puts a mention of the line in place of the text from `from` to `to`, with the spaces it needs.
- * `caret` is the place after it.
+ * `caret` is the place after it. A mention of this line that was lost in the step is made good by it.
  */
 export const insertMention = (
     step: EditStep, lines: EditLine[], line: number, from: number, to: number
@@ -119,17 +242,21 @@ export const insertMention = (
     const before = [...slice(step, lines, 0, start), { t: 'text' as const, v: /[\s(]$|^$/.test(text.slice(0, start)) ? '' : ' ' }];
     const after = [{ t: 'text' as const, v: /^[\s.,;:!?)]|^$/.test(text.slice(end)) ? '' : ' ' }, ...slice(step, lines, end)];
     const spaced = [...before, mention].map(segment => segmentText(segment, lines)).join('').length;
-    return { step: { ...step, content: join([...before, mention, ...after]) }, caret: spaced };
+    const content = [...before, mention, ...after];
+    const lost = content.findIndex(segment => segment.t === 'lost' && segment.mention.line === line);
+    return { step: { ...step, content: join(content.filter((_segment, index) => index !== lost)) }, caret: spaced };
 };
 
-const trimEnds = (content: EditSegment[]): EditSegment[] =>
-    join(content.map((segment, index): EditSegment => {
-        if (segment.t === 'ref') return segment;
-        const v = index === 0 ? segment.v.trimStart() : segment.v;
-        return { t: 'text', v: index === content.length - 1 ? v.trimEnd() : v };
+const trimEnds = (content: EditSegment[]): EditSegment[] => {
+    const wordy = content.filter(({ t }) => t !== 'lost');
+    return join(content.map((segment): EditSegment => {
+        if (segment.t !== 'text') return segment;
+        const v = segment === wordy[0] ? segment.v.trimStart() : segment.v;
+        return { t: 'text', v: segment === wordy.at(-1) ? v.trimEnd() : v };
     }));
+};
 
-const isBlank = (content: EditSegment[]): boolean => content.every(segment => segment.t === 'text' && !segment.v.trim());
+const isBlank = (content: EditSegment[]): boolean => content.every(segment => segment.t === 'lost' || (segment.t === 'text' && !segment.v.trim()));
 
 export const mentionUnit = (mention: Mention, lines: EditLine[]): string => mention.unit || lineOf(lines, mention)?.unit || '';
 
@@ -149,7 +276,7 @@ export const editStep = withStep;
 
 export const editMention = (steps: EditStep[], key: number, mention: Mention, patch: Partial<Pick<Mention, 'qty' | 'unit'>>): EditStep[] =>
     withStep(steps, key, step => ({
-        ...step, content: step.content.map(segment => (segment === mention ? { ...mention, ...patch } : segment))
+        ...step, content: step.content.map(segment => (segment === mention ? { ...mention, words: undefined, from: undefined, ...patch } : segment))
     }));
 
 /** The key that the next step added gets. */
@@ -181,10 +308,12 @@ export const splitStep = (steps: EditStep[], lines: EditLine[], key: number, pla
 
 /** The steps once `after` are the lines: a mention of a line that is gone keeps its words. */
 export const keepWords = (steps: EditStep[], before: EditLine[], after: EditLine[]): EditStep[] =>
-    steps.map(step => (mentionsOf(step).every(mention => lineOf(after, mention)) ? step : {
+    steps.map(step => ([...mentionsOf(step), ...lostMentions(step)].every(mention => lineOf(after, mention)) ? step : {
         ...step,
-        content: join(step.content.map(segment =>
-            segment.t === 'text' || lineOf(after, segment) ? segment : { t: 'text', v: mentionText(segment, before) }))
+        content: join(step.content.flatMap((segment): EditSegment[] => {
+            if (segment.t === 'text' || lineOf(after, segment.t === 'ref' ? segment : segment.mention)) return [segment];
+            return segment.t === 'ref' ? [{ t: 'text', v: mentionText(segment, before) }] : [];
+        }))
     }));
 
 // A textarea gives line ends back as "\n", so they are read that way.
@@ -212,9 +341,13 @@ export const startSteps = (stored: RecipeInstruction[], storedLines: RecipeIngre
 
 // --- Comparing and saving ----------------------------------------------------------
 
+/** What the step is without its marks. */
+const settled = ({ content }: EditStep): (TextSegment | Mention)[] =>
+    join(content.filter(({ t }) => t !== 'lost')).filter(segment => segment.t !== 'lost');
+
 /** One text for the same steps, whoever holds them. `idOf` gives what a mention's line is stored as. */
 export const stepsKey = (steps: EditStep[], idOf: (line: number) => number | string): string =>
-    JSON.stringify(steps.map(({ content }) => content.map(segment => {
+    JSON.stringify(steps.map(step => settled(step).map(segment => {
         if (segment.t === 'text') return segment.v;
         const { qty, unit } = toAmount(segment);
         // JSON has no NaN: an amount that cannot be read must not look like none.
@@ -232,13 +365,28 @@ export const storedStepsKey = (stored: RecipeInstruction[] = []): string =>
         return parts;
     }));
 
-/** The steps for `PUT /recipe/{id}`, beside `lines` in this order. Call only without a `stepError`. */
-export const toStepSave = (steps: EditStep[], lines: EditLine[]): { content: InstructionSegmentCreate[] }[] =>
-    steps.map(({ content }) => ({
-        content: content.map(segment => (segment.t === 'text'
-            ? segment
-            : { t: 'ref', ingredient_index: lines.findIndex(({ key }) => key === segment.line), ...toAmount(segment) }))
-    }));
+/**
+ * The steps for `PUT /recipe/{id}`, beside `lines` in this order. Call only without a `stepError`. A step that
+ * is still one of `shown` goes back exactly as it was stored, line ends and split text included.
+ */
+export const toStepSave = (
+    steps: EditStep[], lines: EditLine[], shown: RecipeInstruction[] = []
+): { content: InstructionSegmentCreate[] }[] => {
+    const storedAs = (line: number) => lines.find(({ key }) => key === line)?.stored?.id ?? `new ${line}`;
+    return steps.map((step): { content: InstructionSegmentCreate[] } => {
+        const same = shown.find(stored => storedStepsKey([stored]) === stepsKey([step], storedAs));
+        return {
+            content: same
+                ? same.content.map(segment => (segment.t === 'text' ? segment : {
+                    t: 'ref', ingredient_index: lines.findIndex(({ stored }) => stored?.id === segment.ri_id),
+                    qty: segment.qty ?? null, unit: segment.unit ?? null
+                }))
+                : settled(step).map(segment => (segment.t === 'text'
+                    ? segment
+                    : { t: 'ref', ingredient_index: lines.findIndex(({ key }) => key === segment.line), ...toAmount(segment) }))
+        };
+    });
+};
 
 // --- What the lines tell of the steps ------------------------------------------------
 

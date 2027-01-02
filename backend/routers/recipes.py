@@ -1,3 +1,4 @@
+import json
 import logging
 from typing import Annotated
 
@@ -6,7 +7,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import ValidationError
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from sqlmodel import Session, SQLModel, select
 
 from database import get_session
 from models.ingredient import Ingredient, IngredientPublic
@@ -102,6 +103,13 @@ def _substitute_integrity_detail(exc: IntegrityError) -> str:
     if "UNIQUE" in str(exc.orig).upper():
         return "Ingredient substitute already exists."
     return "Database integrity constraint violated."
+
+
+def _refuse_half_characters(body: SQLModel) -> None:
+    """Half an emoji (a lone surrogate) can be sent and stored in a step, but never sent out again: every read
+    of the recipe would fail. Not a model validator, because its 422 quotes the text and fails as well."""
+    if any("\ud800" <= char <= "\udfff" for char in json.dumps(body.model_dump(mode="python"), default=str, ensure_ascii=False)):
+        raise HTTPException(status_code=422, detail="A text has half a character in it. Nothing was saved.")
 
 
 def _lock_for_write(session: Session, recipe_id: int) -> None:
@@ -223,6 +231,7 @@ def draft_recipe_from_url(
 
 @router.post("/recipe", response_model=RecipePublicFull)
 def create_recipe(*, session: Session = Depends(get_session), recipe: RecipeCreateWithNested):
+    _refuse_half_characters(recipe)
     _validate_nested_substitutes(recipe)
     db_recipe = Recipe.model_validate(
         recipe.model_dump(exclude={"recipeIngredients", "instructions"})
@@ -334,6 +343,7 @@ def update_recipe(
     recipe_id: int,
     recipe_data: RecipeUpdate,
 ):
+    _refuse_half_characters(recipe_data)
     wanted, base = recipe_data.recipeIngredients, recipe_data.recipeIngredientsBase
     _lock_for_write(session, recipe_id)
     # Before any check below: also when this save is refused, the client has given up the others.

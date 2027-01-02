@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { isRecipeChanged, readAgain, RecipeEdit, startRecipeEdit, STEPS_NOTICE, takeStoredSteps, toAsRead, toRecipeSave, withLines } from '@/lib/recipeEdit';
 import { addLine, editLine, moveLine, removeLine, startLineEdit } from '@/lib/recipeLineEdit';
 import {
-    addStep, editMention, EditStep, insertMention, mentionsOf, mentionText, moveStep, removeStep, setStepText, splitStep, startSteps,
-    stepError, stepsUsing, stepText, toStepSave
+    addStep, editMention, EditStep, insertMention, lostMentions, Mention, mentionsOf, mentionText, moveStep, removeStep, setStepText, splitStep, startSteps,
+    stepError, stepsKey, stepsUsing, stepText, toStepSave
 } from '@/lib/recipeStepEdit';
 import type { InstructionSegment, Recipe, RecipeIngredient, RecipeInstruction } from '@/types/MealPlanTypes';
 
@@ -19,7 +19,9 @@ const LINES = startLineEdit(STORED).lines;
 const start = (...content: InstructionSegment[]): EditStep => startSteps([step(...content)], STORED, LINES)[0];
 // What the step holds, "[11]" for a mention of line 11.
 const held = ({ content }: EditStep): string =>
-    content.map(part => (part.t === 'text' ? part.v : `[${LINES[part.line].stored?.id}${part.qty && ` ${part.qty} ${part.unit}`}]`)).join('');
+    content.map(part => (part.t === 'text' ? part.v : part.t === 'lost' ? '' : `[${LINES[part.line].stored?.id}${part.qty && ` ${part.qty} ${part.unit}`}]`)).join('');
+
+const stepsKeyOf = (edited: EditStep) => stepsKey([edited], String);
 
 describe('a step as text', () => {
     it('words a mention as the open recipe does', () => {
@@ -33,7 +35,10 @@ describe('a step as text', () => {
         ['a typo before a mention', 'Mixx 200 g flour in.', 'Mixx [11] in.'],
         ['a typo after a mention', 'Mix 200 g flour inn.', 'Mix [11] inn.'],
         ['words right after a mention', 'Mix 200 g floury in.', 'Mix [11]y in.'],
-        ['a number right before a mention', 'Mix 2200 g flour in.', 'Mix 2[11] in.'],
+        ['a number right before an amount', 'Mix 2200 g flour in.', 'Mix [11 2200 g] in.'],
+        ['another amount', 'Mix 250 g flour in.', 'Mix [11 250 g] in.'],
+        ['another unit', 'Mix 200 tsp flour in.', 'Mix [11 200 tsp] in.'],
+        ['an amount that is none', 'Mix 0 g flour in.', 'Mix 0 g flour in.'],
         ['a new line', 'Mix\n200 g flour in.', 'Mix\n[11] in.'],
         ['the mention taken out', 'Mix  in.', 'Mix  in.'],
         ['a letter of the mention taken out', 'Mix 200 g flou in.', 'Mix 200 g flou in.'],
@@ -50,6 +55,35 @@ describe('a step as text', () => {
         expect(held(setStepText(start(text('2 '), ref(11)), LINES, '200 g flour'))).toBe('[11]');
     });
 
+    it('takes a mention back when its words are, whatever came between', () => {
+        const shown = 'Mix 200 g flour and 2x egg.';
+        const before = start(text('Mix '), ref(11), text(' and '), ref(12), text('.'));
+        for (const between of [['Mix 200 xg flour and 2x egg.'], ['Mix 20 g flour and 2x egg.', 'Mix 2 g flour and 2x egg.', 'Mix  g flour and 2x egg.'],
+            ['Mix  and 2x egg.'], [''], ['Rest.', 'Re'], ['Mix 200 g flouand 2x egg.']]) {
+            const away = between.reduce((state, next) => setStepText(state, LINES, next), before);
+            expect(stepsKeyOf(setStepText(away, LINES, shown)), between.join()).toBe(stepsKeyOf(before));
+            expect(lostMentions(setStepText(away, LINES, shown))).toEqual([]);
+        }
+    });
+
+    it('marks a mention whose words are gone until it is mentioned again, and never saves the mark', () => {
+        let edited = setStepText(start(text('Mix '), ref(11), text(' in.')), LINES, 'Mix 200 g flouur in.');
+        for (const next of ['Mix 200 g flouur in. N', 'Mix 200 g flouur in. No']) edited = setStepText(edited, LINES, next);
+        expect(lostMentions(edited).map(mention => mentionText(mention, LINES))).toEqual(['200 g flour']);
+        expect(toStepSave([edited], LINES)[0].content).toEqual([text('Mix 200 g flouur in. No')]);
+        const again = insertMention(edited, LINES, 0, 4, 16).step;
+        expect([held(again), lostMentions(again)]).toEqual(['Mix [11] in. No', []]);
+    });
+
+    it('reads an amount as it was typed, and stores what it says', () => {
+        const cups = start(ref(13, 1, 'cup'), text(' in'));
+        const typed = ['1 cup oi in', ' cup oil in', '2 cup oil in'].reduce((state, next) => setStepText(state, LINES, next), cups);
+        expect([stepText(typed, LINES), lostMentions(typed)]).toEqual(['2 cup oil in', []]);
+        expect(toStepSave([typed], LINES)[0].content[0]).toEqual({ t: 'ref', ingredient_index: 2, qty: 2, unit: 'cup' });
+        expect(held(setStepText(start(ref(12)), LINES, '3x egg'))).toBe('[12 3 x]');
+        expect(held(setStepText(cups, LINES, '2 1/2 cups oil in'))).toBe('[13 2 1/2 cup] in');
+    });
+
     it('always reads as it was typed, and never changes a mention the typing did not reach', () => {
         let seed = 39;
         const random = (below: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % below; };
@@ -63,10 +97,11 @@ describe('a step as text', () => {
             const after = setStepText(before, LINES, next);
             expect(stepText(after, LINES)).toBe(next);
             let end = 0;
-            const whole = before.content.filter(segment => {
+            const whole = before.content.filter((segment): segment is Mention => {
                 const first = end;
-                end += segment.t === 'text' ? segment.v.length : mentionText(segment, LINES).length;
-                return segment.t === 'ref' && (end <= from || first >= to);
+                end += segment.t === 'text' ? segment.v.length : segment.t === 'ref' ? mentionText(segment, LINES).length : 0;
+                // A number typed right before an amount belongs to it.
+                return segment.t === 'ref' && (end <= from || (first >= to && !/\d$/.test(next.slice(0, first - shown.length + next.length))));
             });
             expect(mentionsOf(after), `${shown} -> ${next}`).toEqual(expect.arrayContaining(whole));
         }
@@ -148,6 +183,19 @@ describe('in the recipe', () => {
             instructionsBase: BREAD.instructions!.map(({ content }) => ({ content }))
         });
         expect(isRecipeChanged(write(edit, 1, 'Bake.'))).toBe(false);
+    });
+
+    it('sends the steps that were not touched exactly as they were stored', () => {
+        const odd = recipe([step(text('a\r\nb'), text('c'), { t: 'ref', ri_id: 11 }), step(text('Bake.'))]);
+        expect(toRecipeSave(write(open(odd), 1, 'Bake longer.'))?.instructions?.[0].content).toEqual(
+            [text('a\r\nb'), text('c'), { t: 'ref', ingredient_index: 0, qty: null, unit: null }]);
+    });
+
+    it('says when a line that a step here mentions was removed elsewhere', () => {
+        const mine = write(open(), 1, 'Bake longer.');
+        const read = readAgain(mine, recipe([step(text('Mix.'))], STORED.slice(1)), [mine]);
+        expect(words(read)).toEqual(['Mix 200 g flour.', 'Bake longer.']);
+        expect(read.notices).toContain('flour was removed from the recipe since you opened it; your steps name it as plain words.');
     });
 
     it('does not take odd stored text for a change', () => {

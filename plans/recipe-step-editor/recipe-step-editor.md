@@ -19,6 +19,8 @@ beside the lines. `save_steps` in `backend/services/recipe_lines.py` runs betwee
 | The same save sent twice | The second changes nothing |
 | A mentioned line that another device removed or gave another ingredient | 409, nothing saved |
 | A line removed in the same save | The steps are checked as stored by then, so a step that let go of it is no obstacle |
+| A page from this feature on a backend from before it | The answer still has the old steps: the form stays open and says that the steps were not saved |
+| Half an emoji (a lone surrogate) in any text, here or in `POST /recipe` | 422, nothing saved: stored, it would make every read of the recipe fail |
 | No `instructions` (a page from before this feature) | The steps are left alone, also by its `asRead`; removing a line a step uses is still refused |
 | A new amount of 0, negative or over 1,000,000 in a step | 422, nothing saved; an odd one stored before passes |
 
@@ -40,8 +42,15 @@ made once, for a line, in `save_lines`: `SavedLines.ids` is `None` for one that 
 
 The open step is one text box. A mention reads there as in the open recipe: "Mix 200 g flour in". Only the
 segments are kept (`frontend/lib/recipeStepEdit.ts`); the text is made from them and the lines, and a change to
-it is put back into them: what was typed beside a mention is text, and a mention whose own words were changed
-becomes plain words, which the form says at once. Nothing has to be learned to fix a typo.
+it is put back into them. Nothing has to be learned to fix a typo.
+
+- What is typed beside a mention is text.
+- Another amount or unit typed over a mention's own ("250 g flour") is the mention's own amount from then on. It is
+  shown as it was typed ("2 cup flour") until the recipe is read again.
+- A mention whose words were changed otherwise becomes plain words. The step says so, open and closed, for as
+  long as that is so: a mark (`Lost`) in the segments keeps the place, and the mention is back when its words are
+  there again (undo, or taken back letter by letter) or when the ingredient is mentioned again. The mark is the only
+  addition to the segments; it is never compared or saved, and the warning is read from it.
 
 - **Mention an ingredient** puts one in at the cursor, or in place of selected words.
 - **Split** cuts the step at the cursor, never through a mention.
@@ -75,6 +84,11 @@ Applies U6–U9, U11, U13–U16 and invariants 6, 7, 10, 13, 14.
 
 ## Limits
 
+- A step that was not touched goes back exactly as it was stored, split text and line ends included. One that was
+  changed is stored with its text joined and plain line ends.
+- A number typed right before an amount ("2" before "200 g flour") is read as part of it.
+- When another device removed an ingredient that a step changed here mentions, the mention becomes plain words, and the
+  form says so before the next Save.
 - Typing a letter next to an equal one cannot tell which of the two is new; the reading that leaves mentions
   whole is taken.
 - A late save, a lost answer and two devices behave as F38 describes, its limits included.

@@ -1,5 +1,5 @@
-import { isEdited, LineEdit, mergeLatest, savedLines, startLineEdit, toBase, toLineSave } from '@/lib/recipeLineEdit';
-import { EditStep, keepWords, startSteps, stepsKey, storedStepsKey, toStepSave } from '@/lib/recipeStepEdit';
+import { editedLineName, isEdited, LineEdit, mergeLatest, savedLines, startLineEdit, toBase, toLineSave } from '@/lib/recipeLineEdit';
+import { EditStep, keepWords, mentionsOf, startSteps, stepsKey, storedStepsKey, toStepSave } from '@/lib/recipeStepEdit';
 import type { Recipe, RecipeAsRead, RecipeStepBase, RecipeUpdate } from '@/types/MealPlanTypes';
 
 // The recipe edit modal's state: what was shown and what the user wants. A save sends the difference.
@@ -50,6 +50,10 @@ export const isRecipeChanged = (edit: RecipeEdit): boolean =>
 /** The steps to check before saving: none when they are not sent. */
 export const stepsToSave = (edit: RecipeEdit): EditStep[] => (edit.steps && isStepsChanged(edit) ? edit.steps : []);
 
+/** `saved`, the answer to a save of `sent`, still has the steps as shown: a backend from before F39 skips them. */
+export const isWithoutSteps = (sent: RecipeEdit, saved: Recipe): boolean =>
+    isStepsChanged(sent) && storedStepsKey(saved.instructions) === storedStepsKey(sent.shown.instructions);
+
 /** The edit with other lines. A step that mentions one that is gone keeps its words. */
 export const withLines = (edit: RecipeEdit, lines: LineEdit | null): RecipeEdit => ({
     ...edit,
@@ -64,7 +68,7 @@ export const toRecipeSave = (edit: RecipeEdit): RecipeUpdate | null => {
     const changed = FIELDS.filter(field => isFieldChanged(edit, field))
         .map(field => [field, field === 'recipe_kind_id' ? edit.fields[field] : valueOf(edit.fields, field)]);
     const steps = isStepsChanged(edit) && edit.lines && edit.steps
-        ? { instructions: toStepSave(edit.steps, edit.lines.lines), instructionsBase: contentsOf(edit.shown) }
+        ? { instructions: toStepSave(edit.steps, edit.lines.lines, edit.shown.instructions), instructionsBase: contentsOf(edit.shown) }
         : null;
     const lines = edit.lines && toLineSave(edit.lines, steps !== null);
     return changed.length > 0 || lines ? { ...Object.fromEntries(changed), ...lines, ...steps } : null;
@@ -105,6 +109,14 @@ export const readAgain = (edit: RecipeEdit, latest: Recipe, sent: RecipeEdit[], 
         + `${field === 'recipe_kind_id' ? '' : `, to “${now[field]}”`}.`) };
     if (!edit.steps || ![edit, ...sent].some(isStepsChanged)) {
         read.steps = startSteps(latest.instructions ?? [], stored, lines.lines);
+    } else if (edit.lines) {
+        // Mentions that `withLines` has just made plain words, as their line was removed elsewhere.
+        const gone = edit.lines.lines.filter(({ key }) => !lines.lines.some(line => line.key === key)
+            && edit.steps?.some(step => mentionsOf(step).some(mention => mention.line === key)));
+        if (gone.length > 0) {
+            read.notices.push(`${gone.map(editedLineName).join(' and ')} ${gone.length === 1 ? 'was' : 'were'} removed from the recipe since `
+                + 'you opened it; your steps name it as plain words.');
+        }
     }
     // By now a new line can have an id, also one that is gone from the screen again.
     const saved = edit.lines ? savedLines(edit.lines, stored, linesOf(sent)) : null;

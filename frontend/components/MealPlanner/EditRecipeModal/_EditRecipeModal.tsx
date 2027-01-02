@@ -14,7 +14,7 @@ import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { undefinedRecipeKindColor } from '@/assets/constants';
 import { useVisibleViewport } from '@/hooks/useVisibleViewport';
 import {
-    hasNews, isFound, isRecipeChanged, readAgain, RecipeEdit, startRecipeEdit, STEPS_NOTICE, stepsToSave, takeStoredSteps, toAsRead, toRecipeSave,
+    hasNews, isFound, isRecipeChanged, isWithoutSteps, readAgain, RecipeEdit, startRecipeEdit, STEPS_NOTICE, stepsToSave, takeStoredSteps, toAsRead, toRecipeSave,
     withLines
 } from '@/lib/recipeEdit';
 import { editedLineName, isLineChanged, LineEdit, lineError, removeLine } from '@/lib/recipeLineEdit';
@@ -43,6 +43,8 @@ const UNKNOWN_SAVE_ERROR = 'The last save got no answer, so it may be stored or 
     + 'Press Save to check first; until then nothing more is sent.';
 const NOT_ALL_SAVED_ERROR = 'Your changes are not all saved. They are still here; save again.';
 const MAY_ARRIVE_ERROR = 'What you see is stored, but an earlier save got no answer and may still arrive. Save again to make sure.';
+const NO_STEPS_ERROR = 'The steps were not saved: the server still runs an older version of this app. '
+    + 'Any other changes are saved. Your steps are still here; save again once the server is updated.';
 const CHANGED_SINCE_ERROR = 'Check the changes, then save again.';
 
 const focusLater = (id: string) => setTimeout(() => {
@@ -221,13 +223,17 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         const sent = editRef.current;
         try {
             // A title another recipe has comes back as a 409 and shows through the catch.
-            await finish(await recipesAPI.updateRecipe(recipe.id, {
+            const saved = await recipesAPI.updateRecipe(recipe.id, {
                 ...toRecipeSave(sent),
                 saveId: id,
                 // An earlier save may be stored by now, so this one only holds for what was read; one
                 // that is not stored yet never will be.
                 ...(isInDoubt() && { asRead: toAsRead(sent), withdraws: unansweredRef.current.map(save => save.id) }),
-            }));
+            });
+            if (!isWithoutSteps(sent, saved)) return await finish(saved);
+            unansweredRef.current = [];
+            updateEdit(current => readAgain(current, saved, [sent]));
+            setSaveError(NO_STEPS_ERROR);
         } catch (error) {
             console.error('Error handling recipe item:', error);
             if (error instanceof APIError && error.status < 500) {

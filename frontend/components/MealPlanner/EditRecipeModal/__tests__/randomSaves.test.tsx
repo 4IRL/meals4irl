@@ -52,7 +52,7 @@ const amountOf = (qty: unknown, unit: unknown, substitutes: string[] = []): stri
     [`${qty} ${unit}`, ...[...substitutes].sort()].join('/');
 const substitutesOf = ({ substitutes }: Pick<RecipeLineBase, 'substitutes'>): string[] =>
     (substitutes ?? []).map(({ substitute_id, qty, unit }) => `${CATALOG[substitute_id - 1].name} ${qty} ${unit}`);
-const mentionOf = (name: string, qty?: unknown, unit?: unknown) => `[${[name, ...(qty ? [qty, unit] : [])].join(' ')}]`;
+const mentionOf = (name: string, qty?: unknown, unit?: unknown) => `[${[name, ...(qty ? [Number(qty), unit] : [])].join(' ')}]`;
 const stepsOf = ({ instructions = [], recipeIngredients = [] }: Recipe): string[] => instructions.map(({ content }) => content.map(segment =>
     segment.t === 'text' ? segment.v : mentionOf(recipeIngredients.find(({ id }) => id === segment.ri_id)?.ingredient.name ?? '?', segment.qty, segment.unit)).join(''));
 const stateOf = (recipe: Recipe): Shown => {
@@ -297,6 +297,45 @@ const playRound = async (seed: number): Promise<void> => {
             if (qty) fireEvent.change(amountsIn(row)[index].querySelector('input')!, { target: { value: qty } });
         });
     };
+    // Key by key, as a phone does it: what is typed is what the box says, and every mention that is no longer
+    // one is named once the step is closed.
+    const typeInto = (row: Element) => {
+        const before = stepIn(row);
+        const warned = [...(row.querySelector('p.text-yellow-400')?.textContent ?? '').matchAll(/“[^”]*?(\w+)”/g)].map(([, name]) => name);
+        const namesIn = (step: string) => [...step.matchAll(/\[(\w+)/g)].map(([, name]) => name);
+        openStep(row);
+        const area = row.querySelector('textarea')!;
+        const history = [area.value];
+        // Most often inside a mention.
+        const words = /\d+ \w+ \w+/.exec(area.value);
+        let cursor = words && chance(0.7) ? words.index + Math.floor(random() * (words[0].length + 1)) : Math.floor(random() * (area.value.length + 1));
+        for (let key = 1 + Math.floor(random() * 6); key > 0; key -= 1) {
+            const text = area.value;
+            const what = pick(['type', 'type', 'back', 'back', 'replace', 'undo', 'undo']);
+            let next = text;
+            if (what === 'type') {
+                next = `${text.slice(0, cursor)}${pick(['1', '5', '0', ' ', 'x', 'g', 'r'])}${text.slice(cursor)}`;
+                cursor += 1;
+            } else if (what === 'back' && cursor > 0) {
+                cursor -= 1;
+                next = text.slice(0, cursor) + text.slice(cursor + 1);
+            } else if (what === 'replace') next = `${text.slice(0, cursor)}${pick(['5', 'Rub', ''])}${text.slice(Math.min(text.length, cursor + pick([1, 3, 100])))}`;
+            else if (what === 'undo' && history.length > 1) next = history.splice(-2)[0];
+            if (next === text || !next.trim()) continue;
+            fireEvent.change(area, { target: { value: next } });
+            check(area.value === next, `typed “${next}”, the box says “${area.value}”`);
+            history.push(next);
+            cursor = Math.min(cursor, next.length);
+        }
+        const after = stepIn(row);
+        if (history.length === 1 || area.value === history[0]) check(before === after || area.value !== history[0], `“${before}” became “${after}” without a change`);
+        const left = namesIn(after);
+        const named = [...(row.querySelector('p.text-yellow-400')?.textContent ?? '').matchAll(/“[^”]*?(\w+)”/g)].map(([, name]) => name);
+        for (const name of new Set([...namesIn(before), ...warned])) {
+            const count = (names: string[]) => names.filter(each => each === name).length;
+            check(count(left) + count(named) >= count(namesIn(before)) + count(warned), `a mention of ${name} ended without a word: “${before}” -> “${after}”`);
+        }
+    };
     const isStepsTouched = (now: Shown) => now.steps !== null && touched(stepsText, now);
 
     const isOrderTouched = (now: Shown) => now.lines !== null && [[now, read], ...(unread ? [[now, unread]] : []), ...lost.map(save => [save.sent, save.read])]
@@ -492,7 +531,7 @@ const playRound = async (seed: number): Promise<void> => {
 
     const edit = async (takeBack = false) => {
         const what = pick(['amount', 'amount', 'amount', 'substitutes', 'substitutes', 'add', 'remove', 'move', 'title', 'kind',
-            'step', 'step', 'step', 'mention', 'mention', 'step amount', 'step move', 'step split', 'step add', 'step out']);
+            'step', 'step', 'step', 'mention', 'mention', 'step amount', 'step move', 'step split', 'step add', 'step out', 'keys', 'keys', 'keys', 'keys']);
         const row = rows().length > 0 ? pick(rows()) : null;
         const save = lost.at(-1);
         if (save && takeBack && row && chance(0.4)) {
@@ -544,6 +583,8 @@ const playRound = async (seed: number): Promise<void> => {
             pickOption(added.querySelector('input[role=combobox]')!, name);
             setAmount(added, pick(QTYS), pick(UNITS));
             if (chance(0.3)) setSubstitutes(added, pickSubstitutes(name));
+        } else if (what === 'keys') {
+            if (stepRows().length > 0) typeInto(pick(stepRows()));
         } else if (what === 'step add') {
             click(button('Add step'));
             write(stepRows().at(-1)!, `${pick(MY_WORDS)} `);
@@ -560,7 +601,16 @@ const playRound = async (seed: number): Promise<void> => {
             else if (what === 'step split') click(button(/^Split/, step));
             else if (what === 'step amount') {
                 const groups = amountsIn(step);
-                if (groups.length > 0) fireEvent.change(pick(groups).querySelector('input')!, { target: { value: chance(0.3) ? '' : String(pick(QTYS)) } });
+                if (groups.length > 0) {
+                    // Emptied first, as with Backspace; its unit is to stay.
+                    const at = Math.floor(random() * groups.length);
+                    const unitNow = () => amountsIn(step)[at].querySelector('select')!.value;
+                    const unit = unitNow();
+                    for (const qty of ['', ...(chance(0.3) ? [] : [String(pick(QTYS))])]) {
+                        fireEvent.change(amountsIn(step)[at].querySelector('input')!, { target: { value: qty } });
+                    }
+                    check(!unit || unitNow() === unit, `typing an amount changed its unit from ${unit} to ${unitNow()}`);
+                }
             } else if (what === 'step out') {
                 click(button(/^Remove step/, step));
                 const question = document.querySelector('[role=alertdialog]');

@@ -6,7 +6,7 @@ import { primaryButtonClasses, secondaryButtonClasses } from '@/components/share
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { amountError, EditLine, lineText, lineUnits } from '@/lib/recipeLineEdit';
 import {
-    EditStep, insertMention, lineOf, Mention, mentionsOf, mentionText, mentionUnit, setStepText, stepError, stepText
+    EditStep, insertMention, lineOf, lostMentions, Mention, mentionsOf, mentionText, mentionUnit, setStepText, stepError, stepText
 } from '@/lib/recipeStepEdit';
 
 import { stepRowId } from './lineIds';
@@ -44,6 +44,9 @@ const StepRow = ({
     const text = stepText(step, lines);
     const mentions = mentionsOf(step);
     const error = stepError(step, lines);
+    const lost = lostMentions(step).map(mention => `“${mentionText(mention, lines)}”`);
+    const warning = lost.length > 0
+        ? `No longer linked to the ingredient list: ${lost.join(', ')}. Mention it again if the step still uses it.` : '';
     const pickable = lines.filter(line => line.ingredient);
     const showAmounts = panel === 'amounts' || (showError && mentions.some(amountError));
 
@@ -74,11 +77,8 @@ const StepRow = ({
     };
 
     const write = (next: string) => {
-        const changed = setStepText(step, lines, next);
-        const left = mentionsOf(changed);
-        const gone = mentions.find(mention => !left.includes(mention));
-        setHint(gone ? `“${mentionText(gone, lines)}” no longer follows the ingredient list. Mention it again if it should.` : '');
-        onEdit(() => changed);
+        setHint('');
+        onEdit(current => setStepText(current, lines, next));
     };
 
     const mention = (line: number) => {
@@ -112,9 +112,9 @@ const StepRow = ({
                         <span className="block text-sm text-gray-400">{`Step ${index + 1}`}</span>
                         {!open && (
                             <span className="block whitespace-pre-wrap">
-                                {step.content.map((segment, position) => (segment.t === 'text'
-                                    ? <span key={position}>{segment.v}</span>
-                                    : <span key={position} className="rounded bg-indigo-900 px-1">{mentionText(segment, lines)}</span>))}
+                                {step.content.map((segment, position) => (segment.t === 'ref'
+                                    ? <span key={position} className="rounded bg-indigo-900 px-1">{mentionText(segment, lines)}</span>
+                                    : segment.t === 'text' && <span key={position}>{segment.v}</span>))}
                             </span>
                         )}
                         {isChanged && <span className="block text-sm text-indigo-300">Not saved yet</span>}
@@ -122,6 +122,7 @@ const StepRow = ({
                 </button>
                 <MoveButtons row={stepRowId(step.key)} name={name} index={index} count={count} onMove={onMove} />
             </div>
+            {warning && !open && <p className="px-3 pb-2 text-sm text-yellow-400">{warning}</p>}
             {showError && error && !open && <p className="px-3 pb-2 text-sm text-red-400">{error}</p>}
             {open && (
                 <div id={`${fieldId}-editor`} role="group" aria-label={`Edit ${name}`} className="flex flex-col gap-3 border-t border-gray-600 p-3">
@@ -144,6 +145,7 @@ const StepRow = ({
                             {mentions.length > 0 && (
                                 <p>{`From the ingredient list: ${mentions.map(each => mentionText(each, lines)).join(', ')}.`}</p>
                             )}
+                            <p role="status" className="text-yellow-400">{warning}</p>
                             <p role="status" className="text-yellow-400">{hint}</p>
                         </div>
                         {showError && error && <p role="alert" className="text-sm text-red-400">{error}</p>}
@@ -207,8 +209,8 @@ const StepRow = ({
                                     unit={each.unit}
                                     units={lineUnits({ ...each, unit: mentionUnit(each, lines) })}
                                     error={amountError(each)}
-                                    // An amount starts in the line's own unit.
-                                    onQtyChange={qty => onEditMention(each, { qty, unit: qty.trim() ? mentionUnit(each, lines) : '' })}
+                                    // An amount starts in the line's unit; one that is typed anew keeps its own.
+                                    onQtyChange={qty => onEditMention(each, { qty, unit: qty.trim() ? mentionUnit(each, lines) : each.unit })}
                                     onUnitChange={unit => onEditMention(each, { unit })}
                                 />
                                 <p className="text-sm text-gray-300">{`Empty: the whole amount${whole}.`}</p>

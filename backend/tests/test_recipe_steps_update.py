@@ -1,5 +1,6 @@
 """PUT /recipe/{id} with steps (F39): saved as one value with the lines they mention, or nothing."""
 
+import json
 import random
 import threading
 from typing import Any
@@ -391,3 +392,28 @@ def test_two_saves_of_the_steps_at_once_store_one_and_refuse_the_other(tmp_path)
     finally:
         app.dependency_overrides.clear()
         engine.dispose()
+
+
+@pytest.mark.parametrize("field", ["step", "title", "modifiers"])
+def test_half_an_emoji_is_refused_everywhere(bread, field):
+    page = _Page(bread)
+    before = _recipe(bread)
+    half = "\ud83d"
+    lines = [{**page.lines[0], "modifiers": half if field == "modifiers" else None}, *page.lines[1:]]
+    body = {
+        "title": half if field == "title" else "Loaf",
+        "recipe_kind_id": 1,
+        "recipeIngredients": lines,
+        "instructions": [_step(half if field == "step" else "Eat.")],
+    }
+    created = {**body, "recipeIngredients": [{**line, "order": index} for index, line in enumerate(lines)]}
+    edited = {**body, "recipeIngredientsBase": page.lines, "instructionsBase": page.steps}
+    headers = {"Content-Type": "application/json"}
+    for response in (
+        bread.put("/recipe/1", content=json.dumps(edited), headers=headers),
+        bread.post("/recipe", content=json.dumps(created), headers=headers),
+    ):
+        _assert_refused(bread, before, response, 422, "half a character")
+    assert len(bread.get("/recipes/").json()) == 1
+    assert page.save([_step("Eat \U0001f600.")]).status_code == 200
+    assert _words(bread) == ["Eat \U0001f600."]

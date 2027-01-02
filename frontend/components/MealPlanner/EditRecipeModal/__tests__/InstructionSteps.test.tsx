@@ -41,7 +41,8 @@ const open = async () => {
 beforeEach(() => {
     vi.clearAllMocks();
     getRecipe.mockReset().mockResolvedValue(BREAD);
-    updateRecipe.mockReset().mockResolvedValue(BREAD);
+    // Other steps than were shown, as an answer to a save of steps has.
+    updateRecipe.mockReset().mockResolvedValue({ ...BREAD, instructions: [] });
     vi.mocked(ingredientsAPI.getIngredients).mockReset().mockResolvedValue(CATALOG);
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -88,11 +89,57 @@ it('adds a step that mentions a new ingredient, with an amount of its own', asyn
     expect(sent()?.[2]).toEqual([text('Melt '), { t: 'ref', ingredient_index: 2, qty: 20, unit: 'g' }, text(' slowly')]);
 });
 
+it('keeps the unit of a mention whose amount is typed anew; empty is the whole line', async () => {
+    const butter: Recipe = { ...BREAD, recipeIngredients: [line(11, 3, 1, 'cup')],
+        instructions: [{ order: 0, content: [{ t: 'text', v: 'Melt ' }, { t: 'ref', ri_id: 11, qty: 2, unit: 'tbsp' }] }] };
+    getRecipe.mockResolvedValue(butter);
+    await open();
+    await openStep(1);
+    await press('Amounts');
+    await userEvent.type(screen.getByLabelText('Amount'), '{Backspace}3');
+    expect(field(1)).toHaveValue('Melt 3 tbsp butter');
+    await userEvent.type(screen.getByLabelText('Amount'), '{Backspace}');
+    expect(field(1)).toHaveValue('Melt 1 cup butter');
+    await userEvent.type(screen.getByLabelText('Amount'), '4');
+    await press('Save');
+    expect(sent()).toEqual([[text('Melt '), { t: 'ref', ingredient_index: 0, qty: 4, unit: 'tbsp' }]]);
+});
+
+it('says that an older server did not save the steps, and keeps them', async () => {
+    await open();
+    await openStep(1);
+    await userEvent.type(field(1), ' Wait.');
+    await userEvent.type(screen.getByLabelText('Recipe Title'), '!');
+    updateRecipe.mockResolvedValueOnce({ ...BREAD, title: 'Bread!' });
+    await press('Save');
+    expect(await screen.findByText(/^The steps were not saved: the server still runs an older version/)).toBeVisible();
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(field(1)).toHaveValue('Preheat. Wait.');
+    updateRecipe.mockResolvedValueOnce({ ...BREAD, instructions: [{ order: 0, content: [{ t: 'text', v: 'Preheat. Wait.' }] }, MIX] });
+    await press('Save');
+    expect(updateRecipe.mock.calls[1][1]).not.toHaveProperty('title');
+    expect(sent(1)?.[0]).toEqual([text('Preheat. Wait.')]);
+    expect(props.onClose).toHaveBeenCalled();
+});
+
 it('puts a mention in place of selected words, and says when changed words stop following the list', async () => {
     await open();
     await openStep(2);
+    const warning = 'No longer linked to the ingredient list: “200 g flour”. Mention it again if the step still uses it.';
+    await userEvent.type(field(2), 'xy', { initialSelectionStart: 12, initialSelectionEnd: 12 });
+    await userEvent.type(field(2), ' Eat.');
+    expect(section().getByText(warning)).toBeVisible();
+    await press('Done');
+    expect(within(rows()[1]).getByText(warning)).toBeVisible();
+    await openStep(2);
+    await userEvent.type(field(2), '{Backspace>5/}');
+    // Taken back letter by letter, it is a mention again; another amount is one too.
+    await userEvent.type(field(2), '{Backspace>2/}', { initialSelectionStart: 14, initialSelectionEnd: 14 });
+    expect(section().queryByText(warning)).not.toBeInTheDocument();
+    await userEvent.type(field(2), '{Backspace>2/}50', { initialSelectionStart: 7, initialSelectionEnd: 7 });
+    expect(field(2)).toHaveValue('Mix 250 g flour in, tehn rest.');
+    expect(section().queryByText(/^No longer linked/)).not.toBeInTheDocument();
     await userEvent.type(field(2), 'x', { initialSelectionStart: 12, initialSelectionEnd: 12 });
-    expect(section().getByText('“200 g flour” no longer follows the ingredient list. Mention it again if it should.')).toBeVisible();
     act(() => { field(2).focus(); field(2).setSelectionRange(4, 16); });
     await press('Mention an ingredient');
     await userEvent.click(within(screen.getByRole('group', { name: 'Ingredient to mention' })).getByRole('button', { name: '200 g flour' }));
