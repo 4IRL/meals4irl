@@ -13,12 +13,17 @@ import ColorPicker from '@/components/shared/ColorPicker';
 import ConfirmDialog from '@/components/shared/ConfirmDialog';
 import { undefinedRecipeKindColor } from '@/assets/constants';
 import { useVisibleViewport } from '@/hooks/useVisibleViewport';
-import { hasNews, isFound, readAgain, RecipeEdit, startRecipeEdit, toAsRead, toRecipeSave } from '@/lib/recipeEdit';
+import {
+    hasNews, isFound, isRecipeChanged, readAgain, RecipeEdit, startRecipeEdit, STEPS_NOTICE, stepsToSave, takeStoredSteps, toAsRead, toRecipeSave,
+    withLines
+} from '@/lib/recipeEdit';
 import { editedLineName, isLineChanged, LineEdit, lineError, removeLine } from '@/lib/recipeLineEdit';
+import { EditStep, removeStep, startSteps, stepError, stepsUsing } from '@/lib/recipeStepEdit';
 import { newSaveId } from '@/lib/saveId';
 
 import IngredientLines from './IngredientLines';
-import { ADD_LINE_ID, rowId } from './lineIds';
+import InstructionSteps from './InstructionSteps';
+import { ADD_LINE_ID, ADD_STEP_ID, rowId, stepRowId } from './lineIds';
 
 type EditRecipeModalProps = {
     recipe: Recipe;
@@ -46,7 +51,7 @@ const focusLater = (id: string) => setTimeout(() => {
     element?.focus({ preventScroll: true });
 });
 
-// Edits a recipe's title, abbreviation, kind and ingredient lines. New recipes come from ImportRecipe.
+// Edits a recipe's title, abbreviation, kind, ingredient lines and steps. New recipes come from ImportRecipe.
 const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeSaved }: EditRecipeModalProps) => {
     const [edit, setEdit] = useState<RecipeEdit>(() => startRecipeEdit(recipe));
     // The same, for what continues after a request.
@@ -54,10 +59,11 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     const [catalog, setCatalog] = useState<Ingredient[] | null>(null);
     const [loadError, setLoadError] = useState<boolean>(false);
     const [openKey, setOpenKey] = useState<number | null>(null);
+    const [openStep, setOpenStep] = useState<number | null>(null);
     const [showErrors, setShowErrors] = useState<boolean>(false);
     const [loading, setLoading] = useState<boolean>(false);
     const [saveError, setSaveError] = useState<string | null>(null);
-    const [asking, setAsking] = useState<{ kind: 'close' } | { kind: 'remove'; key: number } | null>(null);
+    const [asking, setAsking] = useState<{ kind: 'close' } | { kind: 'remove' | 'remove step'; key: number } | null>(null);
     // The control that opened the question, to return to when it is taken back.
     const askedFromRef = useRef<Element | null>(null);
     const savingRef = useRef(false);
@@ -123,7 +129,12 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
 
     const updateLines = (change: (lines: LineEdit) => LineEdit) => {
         setSaveError(null);
-        updateEdit(current => ({ ...current, lines: current.lines && change(current.lines) }));
+        updateEdit(current => withLines(current, current.lines && change(current.lines)));
+    };
+
+    const updateSteps = (change: (steps: EditStep[]) => EditStep[]) => {
+        setSaveError(null);
+        updateEdit(current => ({ ...current, steps: current.steps && change(current.steps) }));
     };
 
     const ask = (question: NonNullable<typeof asking>) => {
@@ -140,7 +151,7 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         if (loading) return;
         // MUI keeps Escape from reaching the question's own listener.
         if (asking) takeBack();
-        else if (toRecipeSave(edit) || isInDoubt()) ask({ kind: 'close' });
+        else if (isRecipeChanged(edit) || isInDoubt()) ask({ kind: 'close' });
         else leave();
     };
 
@@ -166,6 +177,21 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
         // A line just added and still blank has nothing to lose.
         if (line && !line.stored && !isLineChanged(line)) removeAsked(key);
         else ask({ kind: 'remove', key });
+    };
+
+    const removeStepAsked = (key: number) => {
+        const index = edit.steps?.findIndex(step => step.key === key) ?? -1;
+        const rest = removeStep(edit.steps ?? [], key);
+        const next = rest[Math.min(index, rest.length - 1)];
+        updateSteps(steps => removeStep(steps, key));
+        setAsking(null);
+        setOpenStep(null);
+        focusLater(next ? stepRowId(next.key) : ADD_STEP_ID);
+    };
+
+    const requestRemoveStep = (key: number) => {
+        if (edit.steps?.some(step => step.key === key && step.content.length === 0)) removeStepAsked(key);
+        else ask({ kind: 'remove step', key });
     };
 
     const finish = async (saved: Recipe) => {
@@ -206,14 +232,14 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                 const refusal = refusalText(error);
                 setSaveError(refusal);
                 if (error.status !== 409 || error.message === DUPLICATE_TITLE_DETAIL || await settle(refusal, true)) return;
-                if (!toRecipeSave(editRef.current)) await finish(editRef.current.shown);
+                if (!isRecipeChanged(editRef.current)) await finish(editRef.current.shown);
                 return;
             }
             // No answer, or a server error that may come from the proxy.
             unansweredRef.current = [...unansweredRef.current, { id, sent, found: false }];
             unreadRef.current = true;
             if (await settle(UNKNOWN_SAVE_ERROR)) return;
-            if (toRecipeSave(editRef.current)) setSaveError(NOT_ALL_SAVED_ERROR);
+            if (isRecipeChanged(editRef.current)) setSaveError(NOT_ALL_SAVED_ERROR);
             else if (again) setSaveError(MAY_ARRIVE_ERROR);
             else await send(true);
         }
@@ -248,6 +274,15 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
             focusLater(rowId(wrong.key));
             return;
         }
+        const lines = edit.lines?.lines ?? [];
+        const wrongStep = stepsToSave(edit).find(step => stepError(step, lines) !== null);
+        if (wrongStep) {
+            setShowErrors(true);
+            setOpenStep(wrongStep.key);
+            setSaveError(`Check step ${(edit.steps?.indexOf(wrongStep) ?? 0) + 1}: ${stepError(wrongStep, lines)}`);
+            focusLater(stepRowId(wrongStep.key));
+            return;
+        }
 
         savingRef.current = true;
         setLoading(true);
@@ -261,6 +296,21 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
     };
 
     const askedLine = asking?.kind === 'remove' ? edit.lines?.lines.find(line => line.key === asking.key) : undefined;
+    const removing = asking && asking.kind !== 'close' ? asking.kind : null;
+    const askedUses = askedLine ? stepsUsing(edit.steps ?? [], edit.lines?.lines ?? [], askedLine.key) : [];
+    const question = (): string => {
+        if (asking?.kind === 'remove step') {
+            return `Step ${(edit.steps?.findIndex(step => step.key === asking.key) ?? 0) + 1} will be taken out of the recipe when you save.`;
+        }
+        if (askedLine) {
+            const numbers = askedUses.map(({ number }) => number);
+            return `${editedLineName(askedLine)}${askedLine.substitutes.length > 0 ? ' and its substitutes' : ''} will be taken out of the recipe when you save.`
+                + (numbers.length > 0 ? ` ${numbers.length === 1 ? 'Step' : 'Steps'} ${numbers.join(' and ')} will still name it, as plain words.` : '');
+        }
+        return isInDoubt()
+            ? 'The last save got no answer, so it may be stored or not. Later changes are not saved.'
+            : 'The changes to this recipe have not been saved.';
+    };
 
     return (
         <Dialog
@@ -369,17 +419,31 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
                         </div>
                     </div>
 
-                        {edit.lines && catalog ? (
-                            <IngredientLines
-                                edit={edit.lines}
-                                steps={edit.shown.instructions ?? []}
-                                catalog={catalog}
-                                openKey={openKey}
-                                showErrors={showErrors}
-                                update={updateLines}
-                                onOpen={setOpenKey}
-                                onRemove={requestRemove}
-                            />
+                        {edit.lines && edit.steps && catalog ? (
+                            <>
+                                <IngredientLines
+                                    edit={edit.lines}
+                                    steps={edit.steps}
+                                    catalog={catalog}
+                                    openKey={openKey}
+                                    showErrors={showErrors}
+                                    update={updateLines}
+                                    onOpen={setOpenKey}
+                                    onRemove={requestRemove}
+                                />
+                                <InstructionSteps
+                                    steps={edit.steps}
+                                    lines={edit.lines.lines}
+                                    stored={startSteps(edit.shown.instructions ?? [], edit.shown.recipeIngredients ?? [], edit.lines.lines)}
+                                    isNews={edit.notices.includes(STEPS_NOTICE)}
+                                    openKey={openStep}
+                                    showErrors={showErrors}
+                                    update={updateSteps}
+                                    onTakeStored={() => { setSaveError(null); setOpenStep(null); updateEdit(takeStoredSteps); }}
+                                    onOpen={setOpenStep}
+                                    onRemove={requestRemoveStep}
+                                />
+                            </>
                         ) : loadError ? (
                             <div className="flex flex-wrap items-center gap-2">
                                 <p role="alert" className="text-red-400">Could not load the ingredients.</p>
@@ -412,19 +476,17 @@ const EditRecipeModal = ({ recipe, recipeKinds, onClose, fetchRecipes, onRecipeS
 
             <ConfirmDialog
                 open={asking !== null}
-                title={asking?.kind === 'remove' ? 'Remove ingredient?' : 'Discard your changes?'}
-                confirmLabel={asking?.kind === 'remove' ? 'Remove' : 'Discard'}
-                cancelLabel={asking?.kind === 'remove' ? 'Cancel' : 'Keep editing'}
-                onConfirm={() => { if (asking?.kind === 'remove') removeAsked(asking.key); else leave(); }}
+                title={removing === 'remove' ? 'Remove ingredient?' : removing ? 'Remove step?' : 'Discard your changes?'}
+                confirmLabel={removing ? 'Remove' : 'Discard'}
+                cancelLabel={removing ? 'Cancel' : 'Keep editing'}
+                onConfirm={() => {
+                    if (asking?.kind === 'remove') removeAsked(asking.key);
+                    else if (asking?.kind === 'remove step') removeStepAsked(asking.key);
+                    else leave();
+                }}
                 onCancel={takeBack}
             >
-                <p>
-                    {askedLine
-                        ? `${editedLineName(askedLine)}${askedLine.substitutes.length > 0 ? ' and its substitutes' : ''} will be taken out of the recipe when you save.`
-                        : isInDoubt()
-                            ? 'The last save got no answer, so it may be stored or not. Later changes are not saved.'
-                            : 'The changes to this recipe have not been saved.'}
-                </p>
+                <p>{question()}</p>
             </ConfirmDialog>
         </Dialog>
     )

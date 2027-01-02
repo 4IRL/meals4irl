@@ -1,15 +1,17 @@
-import { ChevronDown, ChevronUp, Pencil } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import AmountFields from '@/components/MealPlanner/RecipeLine/AmountFields';
 import IngredientPicker from '@/components/MealPlanner/RecipeLine/IngredientPicker';
-import { iconButtonClasses, primaryButtonClasses, secondaryButtonClasses } from '@/components/shared/buttonStyles';
+import { primaryButtonClasses, secondaryButtonClasses } from '@/components/shared/buttonStyles';
 import { inputClasses, labelClasses } from '@/components/shared/formStyles';
 import { ingredientText } from '@/lib/recipeDraft';
-import { EditLine, editedLineName, isLineChanged, lineError, LinePatch, lineText, lineUnits, ownLineError, StepUse } from '@/lib/recipeLineEdit';
+import { EditLine, editedLineName, isLineChanged, lineError, LinePatch, lineText, lineUnits, ownLineError } from '@/lib/recipeLineEdit';
+import type { StepUse } from '@/lib/recipeStepEdit';
 import type { Ingredient } from '@/types/MealPlanTypes';
 
-import { moveId, rowId } from './lineIds';
+import { rowId } from './lineIds';
+import MoveButtons from './MoveButtons';
 import SubstituteFields from './SubstituteFields';
 
 type IngredientLineRowProps = {
@@ -27,15 +29,12 @@ type IngredientLineRowProps = {
     onRemove: () => void;
 };
 
-const stepText = ({ number, words }: StepUse): string => (words ? `Step ${number} (“${words}”)` : `Step ${number}`);
-
 // One ingredient line: a row with its move buttons, which opens to edit the line.
 const IngredientLineRow = ({
     line, index, count, open, showError, uses, catalog, onOpen, onEdit, onMove, onRemove
 }: IngredientLineRowProps) => {
     const fieldId = useId();
     const [picking, setPicking] = useState<boolean>(false);
-    const [refused, setRefused] = useState<boolean>(false);
     const name = editedLineName(line);
     const error = lineError(line);
     const ownAmounts = uses.flatMap(use => use.amounts.map(amount => `step ${use.number} keeps its own ${amount}`));
@@ -43,25 +42,6 @@ const IngredientLineRow = ({
     const finish = () => {
         onOpen(false);
         document.getElementById(rowId(line.key))?.focus();
-    };
-
-    const renderMove = (by: -1 | 1) => {
-        const possible = by === 1 ? index < count - 1 : index > 0;
-        const Icon = by === 1 ? ChevronDown : ChevronUp;
-        return (
-            <button
-                type="button"
-                id={moveId(line.key, by)}
-                // With the amount, since one ingredient can be on two lines.
-                aria-label={`Move ${lineText(line)} ${by === 1 ? 'down' : 'up'}`}
-                // Not `disabled`: a line that reaches the end would drop the keyboard's focus.
-                aria-disabled={!possible}
-                className={`${iconButtonClasses} aria-disabled:opacity-30`}
-                onClick={() => { if (possible) onMove(by); }}
-            >
-                <Icon size={20} aria-hidden="true" />
-            </button>
-        );
     };
 
     return (
@@ -73,7 +53,7 @@ const IngredientLineRow = ({
                     aria-expanded={open}
                     aria-controls={open ? `${fieldId}-editor` : undefined}
                     className="flex flex-1 min-w-0 min-h-12 items-center gap-3 px-3 py-2 rounded-lg bg-transparent text-left hover:bg-gray-700"
-                    onClick={() => { setPicking(false); setRefused(false); onOpen(!open); }}
+                    onClick={() => { setPicking(false); onOpen(!open); }}
                 >
                     <Pencil size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
                     <span className="min-w-0">
@@ -84,8 +64,8 @@ const IngredientLineRow = ({
                         )}
                     </span>
                 </button>
-                {renderMove(-1)}
-                {renderMove(1)}
+                {/* With the amount, since one ingredient can be on two lines. */}
+                <MoveButtons row={rowId(line.key)} name={lineText(line)} index={index} count={count} onMove={onMove} />
             </div>
             {line.notice && <p className="px-3 pb-2 text-sm text-yellow-400">{line.notice}</p>}
             {showError && error && !open && <p className="px-3 pb-2 text-sm text-red-400">{error}</p>}
@@ -169,18 +149,12 @@ const IngredientLineRow = ({
                     {ownAmounts.length > 0 && (
                         <p className="text-sm text-gray-300">{`A new amount here does not reach the steps: ${ownAmounts.join(', ')}.`}</p>
                     )}
-                    {refused && uses.length > 0 && (
-                        <p role="alert" className="text-sm text-red-400">
-                            {`${uses.map(stepText).join(' and ')} ${uses.length === 1 ? 'uses' : 'use'} ${name}, so it can’t be removed. `
-                                + 'You can change its ingredient or amount instead.'}
-                        </p>
-                    )}
                     <div className="flex flex-wrap justify-between gap-2">
                         <button
                             type="button"
                             aria-label={`Remove ${name}`}
                             className={secondaryButtonClasses}
-                            onClick={() => { if (uses.length > 0) setRefused(true); else onRemove(); }}
+                            onClick={onRemove}
                         >
                             Remove
                         </button>

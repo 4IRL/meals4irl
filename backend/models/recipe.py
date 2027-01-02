@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import date
 from typing import TYPE_CHECKING, Annotated
 
@@ -17,7 +18,7 @@ from .recipe_instruction import (
     RecipeInstructionNestedCreate,
     RecipeInstructionPublic,
 )
-from .recipe_instruction_segments import RefSegmentCreate
+from .recipe_instruction_segments import InstructionSegment, InstructionSegmentCreate, RefSegmentCreate
 
 if TYPE_CHECKING:
     from .ingredient import Ingredient
@@ -131,17 +132,44 @@ class RecipeLineUpdate(SQLModel):
         return self
 
 
+class RecipeStepBase(SQLModel):
+    """One step as the client last read it (an entry of `GET /recipe/{id}`'s `instructions`)."""
+
+    content: list[InstructionSegment]
+
+
+class RecipeStepUpdate(SQLModel):
+    """One step as the user wants it. The list's order is the steps' order. As in `POST /recipe`, a
+    ref names its line by position in the same request's `recipeIngredients`, new lines included."""
+
+    content: list[InstructionSegmentCreate]
+
+
+def _reject_unknown_line_index(
+    instructions: Sequence[RecipeInstructionNestedCreate | RecipeStepUpdate], line_count: int
+) -> None:
+    for inst_idx, instr in enumerate(instructions):
+        for seg_idx, seg in enumerate(instr.content):
+            if isinstance(seg, RefSegmentCreate) and not 0 <= seg.ingredient_index < line_count:
+                raise ValueError(
+                    f"instructions[{inst_idx}].content[{seg_idx}].ingredient_index="
+                    f"{seg.ingredient_index} is out of range for recipeIngredients (len={line_count})"
+                )
+
+
 # Made by the client, new for every save it sends.
 SaveId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{32}$")]
 
 
 class RecipeAsRead(SQLModel):
-    """What `PUT /recipe/{id}` can change, exactly as the client last read it, lines in order."""
+    """What `PUT /recipe/{id}` can change, exactly as the client last read it, lines and steps in order.
+    A page from before F39 sends no `instructions`, and never changes them."""
 
     title: str
     abbreviation: str | None = None
     recipe_kind_id: int
     recipeIngredients: list[RecipeLineBase]
+    instructions: list[RecipeStepBase] | None = None
 
 
 class RecipeUpdate(SQLModel):
@@ -150,6 +178,9 @@ class RecipeUpdate(SQLModel):
     The ingredient lines are saved only when both lists are sent: `recipeIngredients` is what the
     user wants, `recipeIngredientsBase` what they were shown. The difference is what they changed
     (`services/recipe_lines.py`); a line in neither list is left alone, never removed.
+
+    The steps are saved the same way, as one value, by `instructions` and `instructionsBase`. They need
+    the lines beside them, which their refs point into.
 
     With `asRead` the save, even an empty one, succeeds only if the recipe is still stored exactly so.
     `withdraws` names earlier saves of this client that got no answer: any that arrives later is refused.
@@ -163,6 +194,8 @@ class RecipeUpdate(SQLModel):
     abbreviation: str | None = None
     recipeIngredients: list[RecipeLineUpdate] | None = None
     recipeIngredientsBase: list[RecipeLineBase] | None = None
+    instructions: list[RecipeStepUpdate] | None = None
+    instructionsBase: list[RecipeStepBase] | None = None
     asRead: RecipeAsRead | None = None
     saveId: SaveId | None = None
     withdraws: Annotated[list[SaveId], Len(max_length=200)] = Field(default_factory=list)
@@ -172,7 +205,14 @@ class RecipeUpdate(SQLModel):
     normalize_abbreviation = field_validator("abbreviation", mode="before")(_normalize_abbreviation)
 
     @field_validator(
-        "title", "recipe_kind_id", "recipeIngredients", "recipeIngredientsBase", "asRead", mode="before"
+        "title",
+        "recipe_kind_id",
+        "recipeIngredients",
+        "recipeIngredientsBase",
+        "instructions",
+        "instructionsBase",
+        "asRead",
+        mode="before",
     )
     @classmethod
     def reject_null_for_required_field(cls, raw_value: object, info: ValidationInfo) -> object:
@@ -190,6 +230,12 @@ class RecipeUpdate(SQLModel):
             raise ValueError("an ingredient line is listed twice")
         if not set(kept) <= set(shown):
             raise ValueError("recipeIngredients has a line id that is not in recipeIngredientsBase")
+        if (self.instructions is None) != (self.instructionsBase is None):
+            raise ValueError("instructions and instructionsBase go together")
+        if self.instructions is not None:
+            if self.recipeIngredients is None:
+                raise ValueError("instructions need recipeIngredients beside them")
+            _reject_unknown_line_index(self.instructions, len(self.recipeIngredients))
         return self
 
 
@@ -244,13 +290,5 @@ class RecipeCreateWithNested(RecipeBase):
 
     @model_validator(mode="after")
     def _validate_ref_segment_indices(self):
-        num_ingredients = len(self.recipeIngredients)
-        for inst_idx, instr in enumerate(self.instructions):
-            for seg_idx, seg in enumerate(instr.content):
-                if isinstance(seg, RefSegmentCreate):
-                    if not (0 <= seg.ingredient_index < num_ingredients):
-                        raise ValueError(
-                            f"instructions[{inst_idx}].content[{seg_idx}].ingredient_index="
-                            f"{seg.ingredient_index} is out of range for recipeIngredients (len={num_ingredients})"
-                        )
+        _reject_unknown_line_index(self.instructions, len(self.recipeIngredients))
         return self

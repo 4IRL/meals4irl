@@ -32,7 +32,7 @@ from services.canonical_recipe import render_canonical
 from services.ingest import extract_draft
 from services.ingest.base import UnreadableSource
 from services.recipe_draft import RecipeDraftRequest, RecipeDraftResponse, RecipeUrlDraftRequest, load_catalog
-from services.recipe_lines import LineSaveError, check_as_read, remove_lines, save_lines
+from services.recipe_lines import LineSaveError, check_as_read, remove_lines, save_lines, save_steps
 from services.spent_saves import is_spent, spend
 
 logger = logging.getLogger("uvicorn")
@@ -162,7 +162,7 @@ def _build_recipe_public_full(session: Session, db_recipe: Recipe) -> RecipePubl
     instruction_rows = session.exec(
         select(RecipeInstruction)
         .where(RecipeInstruction.recipe_id == db_recipe.id)
-        .order_by(RecipeInstruction.order)
+        .order_by(RecipeInstruction.order, RecipeInstruction.id)
     ).all()
     return RecipePublicFull(
         **db_recipe.model_dump(),
@@ -316,7 +316,7 @@ def read_recipe_canonical(*, session: Session = Depends(get_session), recipe_id:
     instruction_rows = session.exec(
         select(RecipeInstruction)
         .where(RecipeInstruction.recipe_id == recipe_id)
-        .order_by(RecipeInstruction.order)
+        .order_by(RecipeInstruction.order, RecipeInstruction.id)
     ).all()
     try:
         return render_canonical(recipe, ingredient_rows, instruction_rows)
@@ -353,14 +353,25 @@ def update_recipe(
             recipe,
             recipe_data,
             exclude=frozenset(
-                {"recipeIngredients", "recipeIngredientsBase", "asRead", "saveId", "withdraws"}
+                {
+                    "recipeIngredients",
+                    "recipeIngredientsBase",
+                    "instructions",
+                    "instructionsBase",
+                    "asRead",
+                    "saveId",
+                    "withdraws",
+                }
             ),
         )
         session.add(recipe)
         if wanted is not None and base is not None:
             saved = save_lines(session, recipe_id, wanted, base)
-            # Steps saved in the same request (F39) belong here: `saved.ids` turns an
-            # `ingredient_index` into a line id, and remove_lines checks the steps as stored by then.
+            # Between the two: the new lines have their ids, and a step can let go of a removed line.
+            if recipe_data.instructions is not None and recipe_data.instructionsBase is not None:
+                save_steps(
+                    session, recipe_id, recipe_data.instructions, recipe_data.instructionsBase, wanted, saved.ids
+                )
             remove_lines(session, recipe_id, saved.removed)
         session.commit()
         session.refresh(recipe)

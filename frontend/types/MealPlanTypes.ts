@@ -104,7 +104,7 @@ export interface RecipeIngredient {
 // `InstructionSegment` Pydantic union. `TextSegment` carries plain text; `RefSegment`
 // references a junction row by surrogate `ri_id` with optional qty/unit overrides.
 export type TextSegment = { t: "text"; v: string };
-export type RefSegment = { t: "ref"; ri_id: number; qty?: number; unit?: string };
+export type RefSegment = { t: "ref"; ri_id: number; qty?: number | null; unit?: string | null };
 export type InstructionSegment = TextSegment | RefSegment;
 
 export interface RecipeInstruction {
@@ -180,6 +180,9 @@ export interface RecipeUpdate {
   // all. The backend saves the difference, so lines changed elsewhere in the meantime survive.
   recipeIngredients?: RecipeLineUpdate[];
   recipeIngredientsBase?: RecipeLineBase[];
+  // The steps, in the same way but as one value; only beside the lines, which their refs point into.
+  instructions?: { content: InstructionSegmentCreate[] }[];
+  instructionsBase?: RecipeStepBase[];
   // The save succeeds only if the recipe is still stored exactly like this.
   asRead?: RecipeAsRead;
   // 32 hex digits, new for every save; one that arrives twice is applied once.
@@ -194,7 +197,11 @@ export interface RecipeAsRead {
   abbreviation: string | null;
   recipe_kind_id: number;
   recipeIngredients: RecipeLineBase[];
+  instructions: RecipeStepBase[];
 }
+
+// Wire mirror of backend `RecipeStepBase`: a step as GET /recipe/{id} gave it.
+export type RecipeStepBase = Pick<RecipeInstruction, 'content'>;
 
 // Wire mirror of backend `RecipeIngredientSubstituteNestedCreate`.
 export interface RecipeLineSubstitute {
