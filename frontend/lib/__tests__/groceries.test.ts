@@ -8,9 +8,10 @@ import {
     lineStoreId,
     parseLineQty,
     planMove,
-    sortGroceryLines
+    sortGroceryLines,
+    substitutesText
 } from '@/lib/groceries';
-import { GroceryListItem, Ingredient, Product, Store } from '@/types/MealPlanTypes';
+import { GroceryListItem, GrocerySwap, Ingredient, Product, Store } from '@/types/MealPlanTypes';
 
 const aldi: Store = { id: 1, name: 'Aldi', color: '#0000ff' };
 const costco: Store = { id: 2, name: 'Costco', color: '#ff0000' };
@@ -324,5 +325,34 @@ describe('groceryAddMatches', () => {
         const many = Array.from({ length: 10 }, (_unused, index) => makeProduct(100 + index, `Tea ${index}`, null, null));
         expect(groceryAddMatches('tea', many, [], [])).toHaveLength(8);
         expect(groceryAddMatches('tea', many, [], [], 3)).toHaveLength(3);
+    });
+});
+
+describe('substitutesText', () => {
+    const butter: Ingredient = { id: 1, name: 'butter', qualifiers: ['salted'] };
+    const oil: Ingredient = { id: 2, name: 'oil' };
+    const lard: Ingredient = { id: 3, name: 'lard' };
+    const swap = (recipeTitle: string, substitute: Ingredient, more: Partial<GrocerySwap> = {}): GrocerySwap => ({
+        recipe_id: 1, recipeTitle, qty: 100, unit: 'g', substitute, substituteQty: 75, substituteUnit: 'mL', times: 1, ...more
+    });
+
+    it('names the substitute, the recipe and both amounts', () => {
+        expect(substitutesText({ ingredient: butter, swaps: [swap('Cake', oil)], buyNone: true })).toBe(
+            'You have oil, which can replace the butter (salted) in Cake (75 mL for 100 g). '
+            + 'Then you need not buy butter (salted) for these meals.'
+        );
+    });
+
+    it('groups recipes by substitute, and says when some must still be bought', () => {
+        const swaps = [
+            swap('Cake', oil, { times: 2 }),
+            swap('Pie', lard, { qty: 3, unit: null, substituteQty: 2, substituteUnit: 'ea' }),
+            swap('Bread', oil, { qty: 2, unit: 'cup', substituteQty: 0.001 })
+        ];
+        expect(substitutesText({ ingredient: butter, swaps, buyNone: false })).toBe(
+            'You have oil, which can replace the butter (salted) in Cake (75 mL for 100 g, each of 2 times) '
+            + 'and Bread (<0.01 mL for 2 cups); and lard, which can replace it in Pie (2x for 3). '
+            + 'Still buy butter (salted) for the rest.'
+        );
     });
 });

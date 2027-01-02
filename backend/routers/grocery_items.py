@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -16,13 +17,17 @@ from models.grocery_list_item import (
     GroceryListItemPublic,
     GroceryListItemUpdate,
     GroceryLowered,
+    GrocerySubstitutes,
+    GrocerySwap,
 )
-from models.ingredient import Ingredient
+from models.ingredient import Ingredient, IngredientPublic
 from models.meal_plan import MealPlan
 from models.pantry import PantryItem
 from models.pantry_restock import PantryRestock
 from models.product import Product
+from models.recipe import Recipe
 from models.recipe_ingredient import RecipeIngredientLink
+from models.recipe_ingredient_substitute import RecipeIngredientSubstitute
 from routers._utils import apply_update, is_fk_violation
 from services import line_ids  # noqa: F401 — registers the id numbering of new lines
 from services.grocery_generation import (
@@ -33,10 +38,16 @@ from services.grocery_generation import (
     MealSlot,
     NeedLine,
     ProductInfo,
+    ReplaceableLine,
     StockRow,
+    SubstituteOption,
+    advise_substitutes,
     plan_generation,
+    short_ingredients,
 )
 from services.pantry_restock import RestockRecord, StockRowState, plan_restock, plan_reversal
+
+logger = logging.getLogger("uvicorn")
 
 router = APIRouter(tags=["grocery_items"])
 
@@ -108,58 +119,20 @@ class _GenerationInputs:
     lines_by_id: dict[int, GroceryListItem]
 
 
-def _load_generation_inputs(session: Session, start_date: date, today: date) -> _GenerationInputs:
-    """Load the generated week and all from this week on, in a fixed number of queries."""
-    # Accepted (dd-261127-012): a start_date within 7 days of date.max overflows
-    # here (OverflowError, a 500), the same idiom and limit as read_meal_plans.
-    end_date = start_date + timedelta(days=7)
-    # This week starts on the same weekday as the generated one.
-    this_week = today - timedelta(days=(today.weekday() - start_date.weekday()) % 7)
-    meal_rows = session.exec(
-        select(MealPlan).where(
-            or_(MealPlan.date >= this_week, and_(MealPlan.date >= start_date, MealPlan.date < end_date))
-        )
-    ).all()
-    meals: list[MealSlot] = []
-    earlier_meals: list[MealSlot] = []
-    kept_meals: list[MealSlot] = []
-    for meal in meal_rows:
-        if start_date <= meal.date < end_date:
-            group = meals
-        elif today <= meal.date < start_date:
-            group = earlier_meals
-        else:
-            group = kept_meals
-        group.append(
-            MealSlot(date=meal.date, mealOfDay=meal.mealOfDay, recipe_id=meal.recipe_id, leftover=meal.leftover)
-        )
+def _need_line(link: RecipeIngredientLink) -> NeedLine:
+    return NeedLine(
+        recipe_id=link.recipe_id,
+        ingredient_id=link.ingredient_id,
+        order=link.order,
+        qty=link.qty,
+        unit=link.unit,
+    )
 
-    recipe_ids = {meal.recipe_id for meal in meal_rows}
-    link_rows = session.exec(
-        select(RecipeIngredientLink).where(RecipeIngredientLink.recipe_id.in_(recipe_ids))
-    ).all()
-    links = [
-        NeedLine(
-            recipe_id=link.recipe_id,
-            ingredient_id=link.ingredient_id,
-            order=link.order,
-            qty=link.qty,
-            unit=link.unit,
-        )
-        for link in link_rows
-    ]
 
-    # The lines' ingredients too: a line nothing needs any more must be judged.
-    line_rows = session.exec(select(GroceryListItem)).all()
-    line_product_ids = {line.product_id for line in line_rows if line.product_id is not None}
-    line_product_ingredients = session.exec(
-        select(Product.ingredient_id).where(Product.id.in_(line_product_ids)).where(Product.ingredient_id.is_not(None))
-    ).all()
-    ingredient_ids = {
-        *(link.ingredient_id for link in link_rows),
-        *(line.ingredient_id for line in line_rows if line.ingredient_id is not None),
-        *line_product_ingredients,
-    }
+def _load_stock(
+    session: Session, ingredient_ids: set[int]
+) -> tuple[dict[int, IngredientInfo], list[ProductInfo], list[StockRow]]:
+    """The ingredients, their Products and the listed pantry rows of those, in three queries."""
     ingredient_rows = session.exec(select(Ingredient).where(Ingredient.id.in_(ingredient_ids))).all()
     ingredients = {
         ingredient.id: IngredientInfo(
@@ -196,7 +169,54 @@ def _load_generation_inputs(session: Session, start_date: date, today: date) -> 
         .where(PantryItem.product_id.in_(product_ids))
         .where(PantryItem.listed == True)  # noqa: E712 — SQLAlchemy expression
     ).all()
-    stock = [StockRow(product_id=item.product_id, qty=item.qty) for item in stock_rows]
+    stock = [StockRow(product_id=item.product_id, qty=item.qty, expires=item.expiryDate) for item in stock_rows]
+    return ingredients, products, stock
+
+
+def _load_generation_inputs(session: Session, start_date: date, today: date) -> _GenerationInputs:
+    """Load the generated week and all from this week on, in a fixed number of queries."""
+    # Accepted (dd-261127-012): a start_date within 7 days of date.max overflows
+    # here (OverflowError, a 500), the same idiom and limit as read_meal_plans.
+    end_date = start_date + timedelta(days=7)
+    # This week starts on the same weekday as the generated one.
+    this_week = today - timedelta(days=(today.weekday() - start_date.weekday()) % 7)
+    meal_rows = session.exec(
+        select(MealPlan).where(
+            or_(MealPlan.date >= this_week, and_(MealPlan.date >= start_date, MealPlan.date < end_date))
+        )
+    ).all()
+    meals: list[MealSlot] = []
+    earlier_meals: list[MealSlot] = []
+    kept_meals: list[MealSlot] = []
+    for meal in meal_rows:
+        if start_date <= meal.date < end_date:
+            group = meals
+        elif today <= meal.date < start_date:
+            group = earlier_meals
+        else:
+            group = kept_meals
+        group.append(
+            MealSlot(date=meal.date, mealOfDay=meal.mealOfDay, recipe_id=meal.recipe_id, leftover=meal.leftover)
+        )
+
+    recipe_ids = {meal.recipe_id for meal in meal_rows}
+    link_rows = session.exec(
+        select(RecipeIngredientLink).where(RecipeIngredientLink.recipe_id.in_(recipe_ids))
+    ).all()
+    links = [_need_line(link) for link in link_rows]
+
+    # The lines' ingredients too: a line nothing needs any more must be judged.
+    line_rows = session.exec(select(GroceryListItem)).all()
+    line_product_ids = {line.product_id for line in line_rows if line.product_id is not None}
+    line_product_ingredients = session.exec(
+        select(Product.ingredient_id).where(Product.id.in_(line_product_ids)).where(Product.ingredient_id.is_not(None))
+    ).all()
+    ingredient_ids = {
+        *(link.ingredient_id for link in link_rows),
+        *(line.ingredient_id for line in line_rows if line.ingredient_id is not None),
+        *line_product_ingredients,
+    }
+    ingredients, products, stock = _load_stock(session, ingredient_ids)
 
     lines = [
         ListLine(
@@ -281,6 +301,90 @@ def _shrink_line(session: Session, write: LineWrite) -> None:
         raise HTTPException(status_code=409, detail="The grocery list changed meanwhile; generate it again.")
 
 
+@dataclass
+class _SubstituteInputs:
+    """All that the advice on substitutes reads, as plain values: it is worked out after the commit."""
+
+    short: dict[int, str]
+    replaceable: list[ReplaceableLine]
+    ingredients: dict[int, IngredientInfo]
+    products: list[ProductInfo]
+    stock: list[StockRow]
+    public: dict[int, IngredientPublic]
+    titles: dict[int, str]
+
+
+def _load_substitutes(session: Session, inputs: _GenerationInputs, plan: GenerationPlan) -> _SubstituteInputs | None:
+    """The substitutes of the recipe lines this run is short of, with their stock; None without any."""
+    short = short_ingredients(plan, inputs.products)
+    recipe_ids = {meal.recipe_id for meal in [*inputs.meals, *inputs.earlier_meals] if not meal.leftover}
+    rows = session.exec(
+        select(RecipeIngredientLink, RecipeIngredientSubstitute)
+        .join(RecipeIngredientSubstitute, RecipeIngredientSubstitute.recipe_ingredient_id == RecipeIngredientLink.id)
+        .where(RecipeIngredientLink.recipe_id.in_(recipe_ids))
+        .where(RecipeIngredientLink.ingredient_id.in_(short))
+    ).all()
+    if not rows:
+        return None
+    replaceable: dict[int, ReplaceableLine] = {}
+    for link, substitute in rows:
+        line = replaceable.setdefault(link.id, ReplaceableLine(need=_need_line(link), options=[]))
+        line.options.append(
+            SubstituteOption(ingredient_id=substitute.substitute_id, qty=substitute.qty, unit=substitute.unit)
+        )
+    ingredient_ids = {*short, *(substitute.substitute_id for _link, substitute in rows)}
+    # Loaded apart from the plan's own inputs, which substitutes must not change.
+    ingredients, products, stock = _load_stock(session, ingredient_ids)
+    ingredient_rows = session.exec(select(Ingredient).where(Ingredient.id.in_(ingredient_ids))).all()
+    title_rows = session.exec(select(Recipe.id, Recipe.title).where(Recipe.id.in_(recipe_ids))).all()
+    return _SubstituteInputs(
+        short=short,
+        replaceable=list(replaceable.values()),
+        ingredients=ingredients,
+        products=products,
+        stock=stock,
+        public={ingredient.id: IngredientPublic.model_validate(ingredient) for ingredient in ingredient_rows},
+        titles=dict(title_rows),
+    )
+
+
+def _advise(inputs: _GenerationInputs, options: _SubstituteInputs, today: date) -> list[GrocerySubstitutes]:
+    """What the pantry holds to replace the ingredients this run was short of (F41); no database."""
+    advice = advise_substitutes(
+        options.short,
+        inputs.meals,
+        inputs.links,
+        options.replaceable,
+        options.ingredients,
+        options.products,
+        options.stock,
+        inputs.lines,
+        today=today,
+        earlier_meals=inputs.earlier_meals,
+        kept_meals=inputs.kept_meals,
+    )
+    return [
+        GrocerySubstitutes(
+            ingredient=options.public[entry.ingredient_id],
+            swaps=[
+                GrocerySwap(
+                    recipe_id=swap.line.recipe_id,
+                    recipeTitle=options.titles[swap.line.recipe_id],
+                    qty=swap.line.qty,
+                    unit=swap.line.unit,
+                    substitute=options.public[swap.option.ingredient_id],
+                    substituteQty=swap.option.qty,
+                    substituteUnit=swap.option.unit,
+                    times=swap.times,
+                )
+                for swap in entry.swaps
+            ],
+            buyNone=entry.buy_none,
+        )
+        for entry in advice
+    ]
+
+
 @router.post("/grocery_items/generate", response_model=GroceryGenerateResult)
 def generate_grocery_items(
     *, session: Session = Depends(get_session), start_date: date = Query(), take_off: bool = Query(default=False)
@@ -303,6 +407,12 @@ def generate_grocery_items(
         kept_meals=inputs.kept_meals,
         take_off=take_off,
     )
+    try:
+        options = _load_substitutes(session, inputs, plan)
+    except LookupError:
+        # A stored unit outside the vocabulary (CLAUDE.md, "Unit columns") must not cost the list.
+        logger.exception("No advice on substitutes")
+        options = None
     lowered_from = {write.line_id: inputs.lines_by_id[write.line_id].qty for write in plan.writes if write.kind == "lower"}
     # Read before the delete, which leaves nothing to name.
     removed = _public_lines(session, [write.line_id for write in plan.writes if write.kind == "delete"])
@@ -326,11 +436,19 @@ def generate_grocery_items(
             unresolved=plan.unresolved,
             sufficient=plan.sufficient,
             reset=[write.line_id for write in plan.writes if write.kind == "reset"],
+            substitutes=[],
         )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
         raise HTTPException(status_code=409, detail=_integrity_detail(exc)) from exc
+    # After the commit, so working it out keeps no other device waiting for the write lock.
+    if options is not None:
+        try:
+            result.substitutes = _advise(inputs, options, today)
+        except Exception:
+            # The list is saved, and the answer must still say what was taken off it.
+            logger.exception("No advice on substitutes")
     return result
 
 

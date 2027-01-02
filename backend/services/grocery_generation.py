@@ -12,12 +12,17 @@ The shortfall function is reusable with any availability source: pantry stock
 plus the unchecked grocery list for generation now, pantry stock alone for the
 later recipe explorer.
 
+`advise_substitutes` (F41) then says which recipe lines of a short ingredient
+could use a substitute from the pantry. It runs on a finished plan: what generation writes never depends on substitutes.
+
 All units on the input models are plain `str` values (the loader passes ORM
 columns through `enums.unit_value`).
 """
 
 import math
+from collections import Counter
 from datetime import date
+from functools import cache
 from typing import Literal
 
 from pydantic import BaseModel
@@ -66,10 +71,14 @@ class ProductInfo(BaseModel):
 
 
 class StockRow(BaseModel):
-    """A listed (not archived) pantry row; `qty` counts the Product's containers."""
+    """A listed (not archived) pantry row; `qty` counts the Product's containers.
+
+    Generation counts a row whatever its `expires`; only the advice reads it.
+    """
 
     product_id: int
     qty: float
+    expires: date | None = None
 
 
 class ListLine(BaseModel):
@@ -139,6 +148,37 @@ class GenerationPlan(BaseModel):
     not_needed: list[int] = []
 
 
+class SubstituteOption(BaseModel):
+    """One substitute of a recipe line, with its own amount."""
+
+    ingredient_id: int
+    qty: float | None
+    unit: str | None
+
+
+class ReplaceableLine(BaseModel):
+    """A recipe line that has substitutes."""
+
+    need: NeedLine
+    options: list[SubstituteOption]
+
+
+class Swap(BaseModel):
+    """A recipe line the pantry can replace, each of the `times` the recipe is cooked."""
+
+    line: NeedLine
+    option: SubstituteOption
+    times: int
+
+
+class SubstituteAdvice(BaseModel):
+    """What can replace one short ingredient; `buy_none` says none of it has to be bought then."""
+
+    ingredient_id: int
+    swaps: list[Swap]
+    buy_none: bool
+
+
 class _Target(BaseModel):
     """Where an ingredient's shortfall goes: a Product's line, or the ingredient's line."""
 
@@ -154,6 +194,11 @@ _BASE_UNITS: dict[str, str] = {
 }
 
 
+def _meal_keys(meals: list[MealSlot]) -> list[tuple[date, str, int]]:
+    """Each time a recipe is cooked: leftovers dropped, a meal shared by several users once."""
+    return sorted({(meal.date, meal.mealOfDay, meal.recipe_id) for meal in meals if not meal.leftover})
+
+
 def collate_needs(meals: list[MealSlot], links: list[NeedLine]) -> list[NeedLine]:
     """Return the week's needs, one per link per distinct planned meal.
 
@@ -162,13 +207,6 @@ def collate_needs(meals: list[MealSlot], links: list[NeedLine]) -> list[NeedLine
     Links with no `qty` are skipped. The result is ordered by `(date,
     mealOfDay, recipe_id, order)`.
     """
-    meal_keys = sorted(
-        {
-            (meal.date, meal.mealOfDay, meal.recipe_id)
-            for meal in meals
-            if not meal.leftover
-        }
-    )
     links_by_recipe: dict[int, list[NeedLine]] = {}
     for link in links:
         if link.qty is not None:
@@ -178,7 +216,7 @@ def collate_needs(meals: list[MealSlot], links: list[NeedLine]) -> list[NeedLine
 
     return [
         link
-        for _meal_date, _meal_of_day, recipe_id in meal_keys
+        for _meal_date, _meal_of_day, recipe_id in _meal_keys(meals)
         for link in links_by_recipe.get(recipe_id, [])
     ]
 
@@ -726,3 +764,204 @@ def plan_generation(
         sufficient=not missing and not manual_conflicts and not unresolved,
         not_needed=not_needed,
     )
+
+
+def short_ingredients(plan: GenerationPlan, products: list[ProductInfo]) -> dict[int, str]:
+    """The ingredients the run was short of, each with the unit it is counted in."""
+    products_by_id = {product.id: product for product in products}
+    short: dict[int, str] = {}
+    raised = [write for write in plan.writes if write.kind in ("create", "raise", "reset")]
+    for entry in [*raised, *plan.manual_conflicts]:
+        if entry.product_id is not None:
+            product = products_by_id[entry.product_id]
+            short[product.ingredient_id] = product.containerUnit
+        elif entry.ingredient_id is not None and entry.unit is not None:
+            short[entry.ingredient_id] = entry.unit
+    return short
+
+
+# What one cooking of a recipe takes of an ingredient: the day, the recipe, the amount and its unit.
+_Use = tuple[date, int, float | None, str | None]
+
+
+def _dated_needs(meals: list[MealSlot], links: list[NeedLine]) -> dict[int, Counter[_Use]]:
+    """Every use of each ingredient in the meals, those without an amount ("to taste") included."""
+    links_by_recipe: dict[int, list[NeedLine]] = {}
+    for link in links:
+        links_by_recipe.setdefault(link.recipe_id, []).append(link)
+    needs: dict[int, Counter[_Use]] = {}
+    for day, _meal_of_day, recipe_id in _meal_keys(meals):
+        for link in links_by_recipe.get(recipe_id, []):
+            needs.setdefault(link.ingredient_id, Counter())[(day, recipe_id, link.qty, link.unit)] += 1
+    return needs
+
+
+def _spare(packs: list[tuple[date, float]], uses: dict[date, float], until: date) -> float:
+    """What the pantry has left at its tightest once the `uses` up to `until` are served; negative if short.
+
+    A pack (last good day, amount) serves only uses up to that day, so the latest use is served first:
+    whatever it can take, the earlier ones could take too. A use after `until` that the packs cannot
+    serve is no concern here, but what it can take is gone.
+    """
+    unopened = sorted(packs)
+    free, spare = 0.0, math.inf
+    for day in sorted({*uses, until}, reverse=True):
+        while unopened and unopened[-1][0] >= day:
+            free += unopened.pop()[1]
+        free -= uses.get(day, 0.0)
+        if day <= until:
+            spare = min(spare, free)
+        free = free if day <= until else max(0.0, free)
+    return round(spare, 4)
+
+
+def advise_substitutes(
+    short: dict[int, str],
+    meals: list[MealSlot],
+    links: list[NeedLine],
+    replaceable: list[ReplaceableLine],
+    ingredients: dict[int, IngredientInfo],
+    products: list[ProductInfo],
+    stock: list[StockRow],
+    lines: list[ListLine],
+    *,
+    today: date,
+    earlier_meals: list[MealSlot] | None = None,
+    kept_meals: list[MealSlot] | None = None,
+) -> list[SubstituteAdvice]:
+    """Say what the pantry holds to replace the ingredients a run was `short` of (F41).
+
+    The meals are those of `plan_generation`, `lines` the list as it was before the
+    run. `ingredients`, `products` and `stock` must cover the short ingredients and
+    every option. All swaps returned hold together: a substitute's stock counts once,
+    after what every planned meal needs of it, and is still good on each day the
+    recipe is cooked. Largest needs are replaced first, and none in vain once none of
+    the ingredient has to be bought. The rules and why:
+    `plans/grocery-substitute-hints/grocery-substitute-hints.md`.
+    """
+    needed_meals = [*(earlier_meals or []), *meals]
+    needed = _dated_needs(needed_meals, links)
+    kept = _dated_needs([*needed_meals, *(kept_meals or [])], links)
+    cooked: dict[int, list[date]] = {}
+    for day, _meal_of_day, recipe_id in _meal_keys(needed_meals):
+        cooked.setdefault(recipe_id, []).append(day)
+    products_by_id = {product.id: product for product in products}
+    listed = {_line_ingredient(line, products_by_id) for line in lines if not line.checked}
+
+    @cache
+    def converted(ingredient_id: int, qty: float, amount_unit: str | None, unit: str) -> float | None:
+        uncounted: list[UnresolvedAmount] = []
+        total = _convert_total([Amount(qty=qty, unit=amount_unit)], unit, ingredients[ingredient_id], uncounted)
+        return None if uncounted else total
+
+    @cache
+    def packs(ingredient_id: int, unit: str) -> list[tuple[date, float]]:
+        """The stock still good today, as (last good day, amount); what does not convert counts as none."""
+        found: list[tuple[date, float]] = []
+        for row in stock:
+            product = products_by_id.get(row.product_id)
+            if product is None or product.ingredient_id != ingredient_id:
+                continue
+            last_day = row.expires or date.max
+            amount = converted(ingredient_id, row.qty * product.containerSize, product.containerUnit, unit)
+            if last_day >= today and amount is not None:
+                found.append((last_day, amount))
+        return found
+
+    def by_day(ingredient_id: int, needs: Counter[_Use], unit: str) -> dict[date, float] | None:
+        """The amounts needed on each day; None when one does not convert."""
+        days: dict[date, float] = {}
+        for (day, _recipe_id, qty, amount_unit), count in needs.items():
+            if qty is None or count == 0:
+                continue
+            amount = converted(ingredient_id, qty, amount_unit, unit)
+            if amount is None:
+                return None
+            days[day] = days.get(day, 0.0) + amount * count
+        return days
+
+    @cache
+    def planned(ingredient_id: int, unit: str) -> dict[date, float] | None:
+        return by_day(ingredient_id, kept.get(ingredient_id, Counter()), unit)
+
+    def fits(option: SubstituteOption, days: list[date], taken: list[Swap]) -> bool:
+        """Whether the pantry surely has enough of the substitute on all `days`, beside the swaps `taken`."""
+        if option.qty is None or not 0 < option.qty < math.inf or option.unit is None:
+            return False
+        if _family_error(Amount(qty=option.qty, unit=option.unit)) is not None:
+            return False
+        unit = _BASE_UNITS[unit_family(option.unit)]
+        uses = planned(option.ingredient_id, unit)
+        if uses is None:
+            return False
+        uses = dict(uses)
+        others = [(swap.option, cooked[swap.line.recipe_id]) for swap in taken]
+        for other, other_days in [*others, (option, days)]:
+            if other.ingredient_id != option.ingredient_id:
+                continue
+            amount = converted(other.ingredient_id, other.qty or 0, other.unit, unit)
+            if amount is None:
+                return False
+            for day in other_days:
+                uses[day] = uses.get(day, 0.0) + amount
+        on_hand = packs(option.ingredient_id, unit)
+        # Generation ignores expiry dates: without the sum it would then ask for more of the substitute.
+        enough = round(sum(amount for _last_day, amount in on_hand) - sum(uses.values()), 4) >= 0
+        return enough and _spare(on_hand, uses, max(days)) >= 0
+
+    def need_none(ingredient_id: int, unit: str, swaps: list[Swap]) -> bool:
+        """Whether the pantry covers all that the swaps leave, a use without an amount by having some over."""
+        # A line already on the list may also be for a later week's meals.
+        remaining = Counter((kept if ingredient_id in listed else needed)[ingredient_id])
+        for swap in swaps:
+            for day in cooked[swap.line.recipe_id]:
+                remaining[(day, swap.line.recipe_id, swap.line.qty, swap.line.unit)] -= 1
+        uses = by_day(ingredient_id, remaining, unit)
+        if uses is None:
+            return False
+        on_hand = packs(ingredient_id, unit)
+        to_taste = [day for (day, _recipe_id, qty, _unit) in remaining if qty is None]
+        if to_taste and _spare(on_hand, uses, max(to_taste)) <= 0:
+            return False
+        return not uses or _spare(on_hand, uses, max(uses)) >= 0
+
+    def advise(ingredient_id: int, unit: str, taken: list[Swap]) -> SubstituteAdvice:
+        def size(line: ReplaceableLine) -> float:
+            amount = converted(ingredient_id, line.need.qty or 0, line.need.unit, unit)
+            return (amount or 0) * len(cooked[line.need.recipe_id])
+
+        candidates = [
+            line
+            for line in replaceable
+            if line.need.ingredient_id == ingredient_id
+            and line.need.qty is not None
+            and line.need.recipe_id in cooked
+        ]
+        swaps: list[Swap] = []
+        for line in sorted(candidates, key=lambda line: (-size(line), line.need.recipe_id, line.need.order)):
+            days = cooked[line.need.recipe_id]
+            for option in sorted(line.options, key=lambda option: option.ingredient_id):
+                if fits(option, days, [*taken, *swaps]):
+                    swaps.append(Swap(line=line.need, option=option, times=len(days)))
+                    break
+            else:
+                continue
+            if need_none(ingredient_id, unit, swaps):
+                # With packs of different dates an earlier, larger swap may not have helped.
+                for swap in list(swaps):
+                    fewer = [other for other in swaps if other is not swap]
+                    if need_none(ingredient_id, unit, fewer):
+                        swaps = fewer
+                return SubstituteAdvice(ingredient_id=ingredient_id, swaps=swaps, buy_none=True)
+        return SubstituteAdvice(ingredient_id=ingredient_id, swaps=swaps, buy_none=False)
+
+    # Ingredients that need not be bought at all get the substitutes first.
+    advice: dict[int, SubstituteAdvice] = {}
+    for only_buy_none in (True, False):
+        for ingredient_id, unit in sorted(short.items()):
+            if ingredient_id in advice:
+                continue
+            found = advise(ingredient_id, unit, [swap for entry in advice.values() for swap in entry.swaps])
+            if found.swaps and (found.buy_none or not only_buy_none):
+                advice[ingredient_id] = found
+    return [advice[ingredient_id] for ingredient_id in sorted(advice)]

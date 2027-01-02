@@ -16,9 +16,11 @@ import {
     canMove,
     filterGroceryLines,
     groceryLineName,
+    isLineFor,
     MoveDirection,
     planMove,
-    sortGroceryLines
+    sortGroceryLines,
+    substitutesText
 } from '@/lib/groceries';
 import { ingredientOptionLabel } from '@/lib/ingredients';
 import { productLabel } from '@/lib/products';
@@ -600,6 +602,10 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
         const listedIds = new Set(listedLines.map(line => line.id));
         // Only those still there: the user may take one off while reading this.
         const notNeeded = generateResult.notNeeded.filter(line => !loaded || listedIds.has(line.id));
+        // Likewise: advice on what to buy is of no use once the ingredient is off the list.
+        const substitutes = (generateResult.substitutes ?? []).filter(({ ingredient }) =>
+            !loaded || listedLines.some(line => isLineFor(line, ingredient.id))
+        );
         return (
             <section
                 ref={noticeRef}
@@ -622,6 +628,11 @@ const Groceries = ({ generateResult, onDismissGenerateResult }: GroceriesProps) 
                             Grocery list updated: {writtenCount} {writtenCount === 1 ? 'line' : 'lines'} added or updated.
                         </p>
                     )}
+                    <NoticeList
+                        sentences
+                        label="You have a substitute at home"
+                        items={substitutes.map(substitutesText)}
+                    />
                     <NoticeList
                         label="Taken off, no longer needed"
                         items={generateResult.removed.map(line => `${groceryLineName(line)} (${lineQtyLabel(line)})`)}
