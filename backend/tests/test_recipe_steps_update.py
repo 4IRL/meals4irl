@@ -372,7 +372,7 @@ def test_two_saves_of_the_steps_at_once_store_one_and_refuse_the_other(tmp_path)
     try:
         client = TestClient(app)
         _seed(client)
-        for _ in range(10):
+        for round_number in range(10):
             page = _Page(client)
             answers: dict[str, int] = {}
             barrier = threading.Barrier(2)
@@ -381,7 +381,8 @@ def test_two_saves_of_the_steps_at_once_store_one_and_refuse_the_other(tmp_path)
                 barrier.wait()
                 answers[words] = page.save([_step(words)]).status_code
 
-            texts = [f"Bake {len(page.steps)} {page.steps[0]['content'][0]['v'][-9:]} {who}" for who in "ab"]
+            # New every round: a save that changes nothing is a 200 too.
+            texts = [f"Bake {round_number} {who}" for who in "ab"]
             threads = [threading.Thread(target=send, args=(words,)) for words in texts]
             for thread in threads:
                 thread.start()
