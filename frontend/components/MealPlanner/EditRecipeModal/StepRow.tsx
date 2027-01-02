@@ -97,13 +97,14 @@ const StepRow = ({
 
     return (
         <li className="rounded-lg border border-gray-600 bg-gray-900/40 wrap-anywhere">
-            <div className="flex items-center">
+            {/* With large text the move buttons go below, or the words would have no room. */}
+            <div className="flex flex-wrap items-center">
                 <button
                     type="button"
                     id={stepRowId(step.key)}
                     aria-expanded={open}
                     aria-controls={open ? `${fieldId}-editor` : undefined}
-                    className="flex flex-1 min-w-0 min-h-12 items-center gap-3 px-3 py-2 rounded-lg bg-transparent text-left hover:bg-gray-700"
+                    className="flex grow shrink basis-40 min-w-0 min-h-12 items-center gap-3 px-3 py-2 rounded-lg bg-transparent text-left hover:bg-gray-700"
                     onClick={toggle}
                 >
                     <Pencil size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
