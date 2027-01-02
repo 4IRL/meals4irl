@@ -23,14 +23,18 @@ named only when the pantry surely has enough:
 | A planned need "to taste" | Counts as nothing, as everywhere in generation |
 | The substitute has no amount or no unit, or stock that does not convert | Not offered |
 | The substitute is on the list, archived, or past its expiry date | Does not count as stock |
+| A pack that expires before the day of a meal | Does not count for that meal; planned meals and swaps share the packs so that each gets one it can use. The sum must fit too, as Generate itself counts packs without looking at dates |
 | A recipe cooked twice | The stock must cover both times |
 | One meal shared by two people | Cooked once |
+| A counted meal lists the ingredient without an amount | It is never replaced; "you need not buy" only if the pantry has some left over |
 | Several lines that could use the same stock | Each amount is given out once: all advice can be followed together |
 | Several substitutes for one line | The first that is enough, by ingredient number |
 
 **Is there still some to buy?** A swap in one recipe does not help another that needs the same ingredient, so
 the notice ends with one of two sentences. "Then you need not buy butter" is said only when the meals left
-over are covered by butter in the pantry, and every amount converts. If butter was on the list before this run,
+over are covered by butter in the pantry that lasts until their day, and every amount converts. A meal that
+lists butter without an amount ("to taste") and keeps it needs some left over after all of that, so with no
+butter in the house it is never said. If butter was on the list before this run,
 that line may be for a later week, so then all planned meals must be covered. Otherwise: "Still buy butter for
 the rest."
 
@@ -40,7 +44,9 @@ all get the stock before those that must be bought anyway.
 
 ## Writes stay as they were
 
-`_substitutes` in the router only reads, and loads what it needs apart from the plan's own inputs. The result
+`_load_substitutes` in the router only reads, apart from the plan's own inputs. The advice itself is worked out
+after the commit, from those plain values, so it keeps no other device waiting for the write lock; should it
+fail, the answer comes without it. The result
 gains one field, `substitutes`; a page or backend without it works as before.
 
 ## The notice
@@ -53,9 +59,9 @@ list (bought or deleted), and comes back with Undo.
 
 All held: the owner has not answered; each built default flips in the place named.
 
-1. **Stock the plan needs elsewhere (built: only what is left over).** Flip: `uses` in `advise`.
+1. **Stock the plan needs elsewhere (built: only what is left over).** Flip: `planned` in `fits`.
 2. **A substitute without an amount, or that does not convert (built: no advice).** The owner's rule is never to
-   claim enough when it isn't. Flip: the `continue` in `advise`, and a third sentence in `substitutesText`.
+   claim enough when it isn't. Flip: the first lines of `fits`, and a third sentence in `substitutesText`.
 3. **Repeats (built: one entry per recipe line, stock for every time, all advice together).**
 4. **Offer to take the line off the list (built: no; each line has its own delete).**
 5. **Say whether the ingredient must still be bought (built: yes).** Flip: the last sentence in `substitutesText`.

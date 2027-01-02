@@ -5,7 +5,6 @@ real endpoint. `TODAY` is a Wednesday, so `THIS_WEEK` (a Sunday) has days on bot
 """
 
 import random
-from collections import Counter
 from datetime import date, timedelta
 
 import pytest
@@ -143,6 +142,59 @@ def test_expired_stock_is_not_offered(client, session: Session, days: int, found
     assert bool(_advice(client)) is found
 
 
+@pytest.mark.parametrize(("good_until", "found"), [(2, True), (1, False)])
+def test_stock_must_last_until_the_day_of_the_meal(client, session: Session, good_until: int, found: bool):
+    cake = _recipe(session, "Cake", OIL_FOR_BUTTER)
+    _meal(session, TODAY, cake)
+    _meal(session, TODAY + timedelta(days=2), cake)
+    _stock(session, OIL, 500, "mL", expiryDate=TODAY + timedelta(days=good_until))
+    assert bool(_advice(client)) is found
+
+
+def test_packs_go_to_the_meals_they_last_for(client, session: Session):
+    cake = _recipe(session, "Cake", OIL_FOR_BUTTER)
+    _meal(session, TODAY, cake)
+    _meal(session, TODAY + timedelta(days=2), cake)
+    _meal(session, NEXT_WEEK, _recipe(session, "Salad", (OIL, (300, "mL"), {})))
+    _stock(session, OIL, 80, "mL", expiryDate=TODAY)
+    fresh = _stock(session, OIL, 380, "mL")
+    assert _advice(client) == [("butter", [("Cake", "oil", 2)], True)]
+    session.exec(delete(GroceryListItem))  # type: ignore[call-overload]
+    session.get(Product, fresh).containerSize = 379  # next week's salad needs the rest
+    session.commit()
+    assert _advice(client) == []
+
+
+def test_a_pack_the_list_counts_for_a_later_meal_is_not_offered(client, session: Session):
+    _meal(session, TODAY, _recipe(session, "Cake", OIL_FOR_BUTTER))
+    _meal(session, NEXT_WEEK, _recipe(session, "Salad", (OIL, (100, "mL"), {})))
+    # It goes off before the salad, but Generate does not look at dates and would ask for more oil.
+    _stock(session, OIL, 179, "mL", expiryDate=TODAY)
+    assert _advice(client) == []
+
+
+def test_butter_that_goes_off_before_the_meal_does_not_count_as_covered(client, session: Session):
+    _meal(session, TODAY, _recipe(session, "Cake", OIL_FOR_BUTTER))
+    _meal(session, TODAY + timedelta(days=2), _recipe(session, "Pie", (BUTTER, (50, "g"), {})))
+    butter = _stock(session, BUTTER, 60, expiryDate=TODAY + timedelta(days=1))
+    _stock(session, OIL, 500, "mL")
+    assert _advice(client) == [("butter", [("Cake", "oil", 1)], False)]
+    session.exec(delete(GroceryListItem))  # type: ignore[call-overload]
+    session.exec(select(PantryItem).where(PantryItem.product_id == butter)).one().expiryDate = TODAY + timedelta(days=2)
+    session.commit()
+    assert _advice(client) == [("butter", [("Cake", "oil", 1)], True)]
+
+
+@pytest.mark.parametrize(("butter", "buy_none"), [(0, False), (20, False), (21, True)])
+def test_butter_to_taste_needs_some_left_over(client, session: Session, butter: float, buy_none: bool):
+    _meal(session, TODAY, _recipe(session, "Cake", OIL_FOR_BUTTER, (BUTTER, (None, None), {OIL: (5, "mL")})))
+    _meal(session, TODAY, _recipe(session, "Pie", (BUTTER, (20, "g"), {OIL: (20, "mL")})), mealOfDay="Lunch")
+    _stock(session, OIL, 90, "mL")
+    if butter:
+        _stock(session, BUTTER, butter)
+    assert _advice(client) == [("butter", [("Cake", "oil", 1)], buy_none)]
+
+
 def test_no_suggestion_without_a_shortfall_or_from_another_recipe(client, session: Session):
     _meal(session, TODAY, _recipe(session, "Cake", (BUTTER, (100, "g"), {}), (LARD, (50, "g"), {OIL: (10, "mL")})))
     _recipe(session, "Not planned", OIL_FOR_BUTTER)
@@ -237,6 +289,23 @@ def test_a_need_that_does_not_convert_is_never_called_covered(client, session: S
     assert _advice(client) == [("butter", [("Cake", "oil", 1)], False)]
 
 
+def test_the_advice_is_worked_out_after_the_commit_and_its_failure_costs_nothing(
+    client, session: Session, monkeypatch: pytest.MonkeyPatch
+):
+    _meal(session, TODAY, _recipe(session, "Cake", OIL_FOR_BUTTER))
+    _stock(session, OIL, 500, "mL")
+    open_transactions = []
+
+    def broken(*_args: object, **_kwargs: object) -> None:
+        open_transactions.append(session.in_transaction())
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr("routers.grocery_items.advise_substitutes", broken)
+    body = _generate(client)
+    assert open_transactions == [False]
+    assert ([line["qty"] for line in body["lines"]], body["substitutes"]) == ([100], [])
+
+
 # --- random households ----------------------------------------------------------
 
 GRAMS = {BUTTER: {"g": 1, "kg": 1000}, OIL: {"g": 1, "kg": 1000, "mL": 0.9, "cup": 236.588 * 0.9}}
@@ -250,7 +319,7 @@ def _grams(ingredient_id: int, qty: float, unit: str | None) -> float | None:
 
 def _random_amount(rng: random.Random) -> Amount:
     if rng.random() < 0.08:
-        return rng.choice([(None, None), (None, "g"), (2, None), (1, "x"), (1, "cup")])
+        return rng.choice([(None, None), (None, None), (None, "g"), (2, None), (1, "x"), (1, "cup")])
     return rng.choice([(rng.randrange(10, 400, 10), "g"), (rng.choice([0.1, 0.25]), "kg"), (rng.randrange(10, 400, 10), "g")])
 
 
@@ -263,7 +332,7 @@ def _random_household(rng: random.Random, session: Session) -> list[tuple[int, i
             _stock(
                 session, ingredient_id, rng.choice([50, 200] if ingredient_id in scarce else [400, 700, 1000]), "g",
                 qty=rng.choice([0.5, 1, 1, 2]), listed=rng.random() < 0.9,
-                expiryDate=rng.choice([None, None, None, None, THIS_WEEK, NEXT_WEEK]),
+                expiryDate=rng.choice([None, None, None, TODAY + timedelta(days=rng.randrange(-2, 12))]),
             )
     substitutes = []
     for recipe in range(4):
@@ -304,48 +373,86 @@ class _Model:
             (sub.recipe_ingredient_id, sub.substitute_id): (sub.qty, sub.unit)
             for sub in session.exec(select(RecipeIngredientSubstitute)).all()
         }
-        self.stock = dict.fromkeys(range(1, 5), 0.0)
+        # [last good day, grams] of each pack
+        self.packs: dict[int, list[tuple[date, float]]] = {ingredient_id: [] for ingredient_id in range(1, 5)}
         for row in _rows(session, PantryItem):
             if row["listed"] and (row["expiryDate"] is None or row["expiryDate"] >= TODAY):
                 product = self.products[row["product_id"]]
-                self.stock[product["ingredient_id"]] += row["qty"] * product["containerSize"]
+                grams = row["qty"] * product["containerSize"]
+                self.packs[product["ingredient_id"]].append((row["expiryDate"] or date.max, grams))
         self.lines = {row["id"]: row for row in _rows(session, GroceryListItem)}
         self.listed = {self.ingredient(row) for row in self.lines.values() if not row["checked"]}
         cooked = {(row["date"], row["mealOfDay"], row["recipe_id"]) for row in _rows(session, MealPlan) if not row["leftover"]}
         in_week = {meal for meal in cooked if week <= meal[0] < week + timedelta(days=7)}
-        self.needed = Counter(meal[2] for meal in in_week | {meal for meal in cooked if TODAY <= meal[0] < week})
-        self.kept = Counter(meal[2] for meal in in_week | {meal for meal in cooked if meal[0] >= THIS_WEEK})
+        self.needed = in_week | {meal for meal in cooked if TODAY <= meal[0] < week}
+        self.kept = in_week | {meal for meal in cooked if meal[0] >= THIS_WEEK}
+
+    def days(self, recipe_id: int) -> list[date]:
+        return [meal[0] for meal in self.needed if meal[2] == recipe_id]
 
     def ingredient(self, line: dict) -> int:
         return line["ingredient_id"] or self.products[line["product_id"]]["ingredient_id"]
 
-    def needs(self, ingredient_id: int, cooked: Counter, replaced: set[int]) -> float | None:
-        """Grams those meals need, None when a part cannot be compared. `replaced` lines count for the later meals only."""
-        total = 0.0
+    def uses(self, ingredient_id: int, cooked: set, replaced: set[int], taste: float = 0) -> list[tuple[date, float]] | None:
+        """(day, grams) of each use in those meals, None when one cannot be compared. `replaced` lines count
+        for the later meals only; an amount "to taste" counts as `taste` grams."""
+        uses = []
         for link in self.links:
-            times = cooked[link["recipe_id"]] - (self.needed[link["recipe_id"]] if link["id"] in replaced else 0)
-            if link["ingredient_id"] != ingredient_id or link["qty"] is None or times == 0:
-                continue
-            grams = _grams(ingredient_id, link["qty"], link["unit"])
-            if grams is None:
-                return None
-            total += grams * times
-        return total
+            for meal in cooked:
+                if link["ingredient_id"] != ingredient_id or link["recipe_id"] != meal[2]:
+                    continue
+                if link["id"] in replaced and meal in self.needed:
+                    continue
+                grams = taste if link["qty"] is None else _grams(ingredient_id, link["qty"], link["unit"])
+                if grams is None:
+                    return None
+                uses.append((meal[0], grams))
+        return uses
 
-    def enough(self, ingredient_id: int, extra: float) -> bool:
-        needs = self.needs(ingredient_id, self.kept, set())
-        return needs is not None and needs + extra <= self.stock[ingredient_id] + 1e-3
+    def serve(self, ingredient_id: int, uses: list[tuple[date, float]]) -> list[tuple[date, float]]:
+        """Cooks day by day, from the pack that goes off first; returns what each use got."""
+        packs = sorted(self.packs[ingredient_id])
+        got = []
+        for day, grams in sorted(uses):
+            served = 0.0
+            for index, (last_day, left) in enumerate(packs):
+                if last_day >= day:
+                    taken = min(left, grams - served)
+                    packs[index] = (last_day, left - taken)
+                    served += taken
+            got.append((day, served))
+        return got
+
+    def enough(self, ingredient_id: int, extra: list[tuple[date, float]]) -> bool:
+        """Whether the `extra` uses get all they need, all before them too, and no planned use loses anything."""
+        planned = self.uses(ingredient_id, self.kept, set())
+        if planned is None:
+            return False
+        until = max(day for day, _grams in extra)
+        all_uses = [*planned, *extra]
+        if sum(grams for _day, grams in all_uses) > sum(grams for _day, grams in self.packs[ingredient_id]) + 1e-3:
+            return False
+        got = self.serve(ingredient_id, all_uses)
+        early = sum(grams for day, grams in all_uses if day <= until)
+        total = sum(grams for _day, grams in self.serve(ingredient_id, planned)) + sum(grams for _day, grams in extra)
+        return (
+            sum(grams for day, grams in got if day <= until) >= early - 1e-3
+            and sum(grams for _day, grams in got) >= total - 1e-3
+        )
 
     def buy_none(self, ingredient_id: int, replaced: set[int]) -> bool:
-        needs = self.needs(ingredient_id, self.kept if ingredient_id in self.listed else self.needed, replaced)
-        return needs is not None and needs <= self.stock[ingredient_id] + 1e-3
+        cooked = self.kept if ingredient_id in self.listed else self.needed
+        uses = self.uses(ingredient_id, cooked, replaced, taste=0.05)
+        if uses is None:
+            return False
+        return sum(grams for _day, grams in self.serve(ingredient_id, uses)) >= sum(grams for _day, grams in uses) - 1e-3
 
 
 def _check_advice(model: _Model, body: dict) -> dict[int, tuple[bool, dict[int, int]]]:
     """Returns {ingredient: (buyNone, {replaced line: substitute})}."""
     short = {model.ingredient(line) for line in body["lines"]}
     short |= {model.ingredient(model.lines[entry["grocery_item_id"]]) for entry in body["manualConflicts"]}
-    used = dict.fromkeys(range(1, 5), 0.0)
+    used: dict[int, list[tuple[date, float]]] = {ingredient_id: [] for ingredient_id in range(1, 5)}
     found: dict[int, tuple[bool, dict[int, int]]] = {}
     for entry in body["substitutes"]:
         replaced: dict[int, int] = {}
@@ -361,13 +468,13 @@ def _check_advice(model: _Model, body: dict) -> dict[int, tuple[bool, dict[int, 
                 and model.options.get((link["id"], substitute_id)) == amount
                 and link["id"] not in replaced
             )
-            assert swap["times"] == model.needed[swap["recipe_id"]] > 0
-            used[substitute_id] += _grams(substitute_id, *amount) * swap["times"]
+            assert swap["times"] == len(model.days(swap["recipe_id"])) > 0
+            used[substitute_id] += [(day, _grams(substitute_id, *amount)) for day in model.days(swap["recipe_id"])]
             replaced[link_id] = substitute_id
         found[entry["ingredient"]["id"]] = (entry["buyNone"], replaced)
     assert found.keys() <= short and all(replaced for _none, replaced in found.values())
     # Everything named can be done together.
-    assert all(model.enough(ingredient_id, grams) for ingredient_id, grams in used.items() if grams)
+    assert all(model.enough(ingredient_id, uses) for ingredient_id, uses in used.items() if uses)
 
     for ingredient_id in short:
         buy_none, replaced = found.get(ingredient_id, (False, {}))
@@ -379,11 +486,13 @@ def _check_advice(model: _Model, body: dict) -> dict[int, tuple[bool, dict[int, 
         # Nothing that would fit as well was left out.
         for (link_id, substitute_id), (qty, unit) in model.options.items():
             link = next(link for link in model.links if link["id"] == link_id)
-            times = model.needed[link["recipe_id"]]
-            if link["ingredient_id"] != ingredient_id or link_id in replaced or not times or None in (link["qty"], qty):
+            days = model.days(link["recipe_id"])
+            if link["ingredient_id"] != ingredient_id or link_id in replaced or not days or None in (link["qty"], qty):
                 continue
             grams = _grams(substitute_id, qty, unit)
-            assert grams is None or not model.enough(substitute_id, used[substitute_id] + grams * times)
+            assert grams is None or grams <= 0 or not model.enough(
+                substitute_id, [*used[substitute_id], *((day, grams) for day in days)]
+            )
     return found
 
 

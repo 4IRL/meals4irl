@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -42,8 +43,11 @@ from services.grocery_generation import (
     SubstituteOption,
     advise_substitutes,
     plan_generation,
+    short_ingredients,
 )
 from services.pantry_restock import RestockRecord, StockRowState, plan_restock, plan_reversal
+
+logger = logging.getLogger("uvicorn")
 
 router = APIRouter(tags=["grocery_items"])
 
@@ -126,12 +130,9 @@ def _need_line(link: RecipeIngredientLink) -> NeedLine:
 
 
 def _load_stock(
-    session: Session, ingredient_ids: set[int], *, not_expired_on: date | None = None
+    session: Session, ingredient_ids: set[int]
 ) -> tuple[dict[int, IngredientInfo], list[ProductInfo], list[StockRow]]:
-    """The ingredients, their Products and the listed pantry rows of those, in three queries.
-
-    Generation counts stock past its expiry date; with `not_expired_on` it is left out.
-    """
+    """The ingredients, their Products and the listed pantry rows of those, in three queries."""
     ingredient_rows = session.exec(select(Ingredient).where(Ingredient.id.in_(ingredient_ids))).all()
     ingredients = {
         ingredient.id: IngredientInfo(
@@ -163,17 +164,12 @@ def _load_stock(
     ]
 
     product_ids = {product.id for product in products}
-    stock_query = (
+    stock_rows = session.exec(
         select(PantryItem)
         .where(PantryItem.product_id.in_(product_ids))
         .where(PantryItem.listed == True)  # noqa: E712 — SQLAlchemy expression
-    )
-    if not_expired_on is not None:
-        stock_query = stock_query.where(
-            or_(PantryItem.expiryDate.is_(None), PantryItem.expiryDate >= not_expired_on)
-        )
-    stock_rows = session.exec(stock_query).all()
-    stock = [StockRow(product_id=item.product_id, qty=item.qty) for item in stock_rows]
+    ).all()
+    stock = [StockRow(product_id=item.product_id, qty=item.qty, expires=item.expiryDate) for item in stock_rows]
     return ingredients, products, stock
 
 
@@ -305,58 +301,78 @@ def _shrink_line(session: Session, write: LineWrite) -> None:
         raise HTTPException(status_code=409, detail="The grocery list changed meanwhile; generate it again.")
 
 
-def _substitutes(
-    session: Session, inputs: _GenerationInputs, plan: GenerationPlan, today: date
-) -> list[GrocerySubstitutes]:
-    """What the pantry holds to replace the ingredients this run is short of (F41); only reads."""
-    if plan.sufficient:
-        return []
+@dataclass
+class _SubstituteInputs:
+    """All that the advice on substitutes reads, as plain values: it is worked out after the commit."""
+
+    short: dict[int, str]
+    replaceable: list[ReplaceableLine]
+    ingredients: dict[int, IngredientInfo]
+    products: list[ProductInfo]
+    stock: list[StockRow]
+    public: dict[int, IngredientPublic]
+    titles: dict[int, str]
+
+
+def _load_substitutes(session: Session, inputs: _GenerationInputs, plan: GenerationPlan) -> _SubstituteInputs | None:
+    """The substitutes of the recipe lines this run is short of, with their stock; None without any."""
+    short = short_ingredients(plan, inputs.products)
     recipe_ids = {meal.recipe_id for meal in [*inputs.meals, *inputs.earlier_meals] if not meal.leftover}
     rows = session.exec(
         select(RecipeIngredientLink, RecipeIngredientSubstitute)
         .join(RecipeIngredientSubstitute, RecipeIngredientSubstitute.recipe_ingredient_id == RecipeIngredientLink.id)
         .where(RecipeIngredientLink.recipe_id.in_(recipe_ids))
+        .where(RecipeIngredientLink.ingredient_id.in_(short))
     ).all()
     if not rows:
-        return []
+        return None
     replaceable: dict[int, ReplaceableLine] = {}
     for link, substitute in rows:
         line = replaceable.setdefault(link.id, ReplaceableLine(need=_need_line(link), options=[]))
         line.options.append(
             SubstituteOption(ingredient_id=substitute.substitute_id, qty=substitute.qty, unit=substitute.unit)
         )
+    ingredient_ids = {*short, *(substitute.substitute_id for _link, substitute in rows)}
     # Loaded apart from the plan's own inputs, which substitutes must not change.
-    ingredients, products, stock = _load_stock(
-        session,
-        {*inputs.ingredients, *(substitute.substitute_id for _link, substitute in rows)},
-        not_expired_on=today,
+    ingredients, products, stock = _load_stock(session, ingredient_ids)
+    ingredient_rows = session.exec(select(Ingredient).where(Ingredient.id.in_(ingredient_ids))).all()
+    title_rows = session.exec(select(Recipe.id, Recipe.title).where(Recipe.id.in_(recipe_ids))).all()
+    return _SubstituteInputs(
+        short=short,
+        replaceable=list(replaceable.values()),
+        ingredients=ingredients,
+        products=products,
+        stock=stock,
+        public={ingredient.id: IngredientPublic.model_validate(ingredient) for ingredient in ingredient_rows},
+        titles=dict(title_rows),
     )
+
+
+def _advise(inputs: _GenerationInputs, options: _SubstituteInputs, today: date) -> list[GrocerySubstitutes]:
+    """What the pantry holds to replace the ingredients this run was short of (F41); no database."""
     advice = advise_substitutes(
-        plan,
+        options.short,
         inputs.meals,
         inputs.links,
-        list(replaceable.values()),
-        ingredients,
-        products,
-        stock,
+        options.replaceable,
+        options.ingredients,
+        options.products,
+        options.stock,
         inputs.lines,
+        today=today,
         earlier_meals=inputs.earlier_meals,
         kept_meals=inputs.kept_meals,
     )
-
-    def public(ingredient_id: int) -> IngredientPublic:
-        return IngredientPublic.model_validate(session.get(Ingredient, ingredient_id))
-
     return [
         GrocerySubstitutes(
-            ingredient=public(entry.ingredient_id),
+            ingredient=options.public[entry.ingredient_id],
             swaps=[
                 GrocerySwap(
                     recipe_id=swap.line.recipe_id,
-                    recipeTitle=session.get(Recipe, swap.line.recipe_id).title,
+                    recipeTitle=options.titles[swap.line.recipe_id],
                     qty=swap.line.qty,
                     unit=swap.line.unit,
-                    substitute=public(swap.option.ingredient_id),
+                    substitute=options.public[swap.option.ingredient_id],
                     substituteQty=swap.option.qty,
                     substituteUnit=swap.option.unit,
                     times=swap.times,
@@ -391,7 +407,7 @@ def generate_grocery_items(
         kept_meals=inputs.kept_meals,
         take_off=take_off,
     )
-    substitutes = _substitutes(session, inputs, plan, today)
+    options = _load_substitutes(session, inputs, plan)
     lowered_from = {write.line_id: inputs.lines_by_id[write.line_id].qty for write in plan.writes if write.kind == "lower"}
     # Read before the delete, which leaves nothing to name.
     removed = _public_lines(session, [write.line_id for write in plan.writes if write.kind == "delete"])
@@ -415,12 +431,19 @@ def generate_grocery_items(
             unresolved=plan.unresolved,
             sufficient=plan.sufficient,
             reset=[write.line_id for write in plan.writes if write.kind == "reset"],
-            substitutes=substitutes,
+            substitutes=[],
         )
         session.commit()
     except IntegrityError as exc:
         session.rollback()
         raise HTTPException(status_code=409, detail=_integrity_detail(exc)) from exc
+    # After the commit, so working it out keeps no other device waiting for the write lock.
+    if options is not None:
+        try:
+            result.substitutes = _advise(inputs, options, today)
+        except Exception:
+            # The list is saved, and the answer must still say what was taken off it.
+            logger.exception("No advice on substitutes")
     return result
 
 
