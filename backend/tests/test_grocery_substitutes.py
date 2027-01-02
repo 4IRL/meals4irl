@@ -8,6 +8,7 @@ import random
 from datetime import date, timedelta
 
 import pytest
+from sqlalchemy import text
 from sqlmodel import Session, SQLModel, delete, select
 
 from enums import grocerySourceEnum
@@ -314,6 +315,17 @@ def test_the_advice_is_worked_out_after_the_commit_and_its_failure_costs_nothing
     assert open_transactions == [False]
     assert ([line["qty"] for line in body["lines"]], body["substitutes"]) == ([100], [])
 
+
+
+@pytest.mark.parametrize("change", ["UPDATE product SET containerUnit = 'jar'", "UPDATE ingredient SET massUnit = 'lb' WHERE id = 2"])
+def test_a_stored_unit_the_app_does_not_know_costs_the_advice_not_the_list(client, session: Session, change: str):
+    _meal(session, TODAY, _recipe(session, "Cake", OIL_FOR_BUTTER))
+    _stock(session, OIL, 500, "mL")
+    session.exec(text(change))
+    session.commit()
+    session.expire_all()
+    body = _generate(client)
+    assert ([line["qty"] for line in body["lines"]], body["substitutes"]) == ([100], [])
 
 # --- random households ----------------------------------------------------------
 

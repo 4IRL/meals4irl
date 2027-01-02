@@ -407,7 +407,12 @@ def generate_grocery_items(
         kept_meals=inputs.kept_meals,
         take_off=take_off,
     )
-    options = _load_substitutes(session, inputs, plan)
+    try:
+        options = _load_substitutes(session, inputs, plan)
+    except LookupError:
+        # A stored unit outside the vocabulary (CLAUDE.md, "Unit columns") must not cost the list.
+        logger.exception("No advice on substitutes")
+        options = None
     lowered_from = {write.line_id: inputs.lines_by_id[write.line_id].qty for write in plan.writes if write.kind == "lower"}
     # Read before the delete, which leaves nothing to name.
     removed = _public_lines(session, [write.line_id for write in plan.writes if write.kind == "delete"])
