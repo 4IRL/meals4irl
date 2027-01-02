@@ -4,15 +4,17 @@ import DayCell from './DayCell';
 import MealPlanCell from './MealPlanCell';
 import { HiddenColumnsState } from '@/types/UITypes';
 import { daysOfWeek, mealsOfDay } from '@/assets/constants';
-import { MealPlan, Recipe } from "@/types/MealPlanTypes";
+import { Recipe } from "@/types/MealPlanTypes";
 import MealPlanHeader from "./MealPlanHeaders";
+import type { SlotBox } from '@/lib/mealSlots';
 import { addDays } from '@/lib/weeks';
 
 type MealPlanGridProps = {
     getRecipeFromId: (recipe_id: number) => Recipe | null;
-    getMealPlan: (dayOfWeek: string, mealOfDay: string) => MealPlan | null;
+    // One box for a shared meal, one per person for separate meals.
+    getSlotBoxes: (day: Date, mealOfDay: string) => SlotBox[];
     getRecipeKindColor: (recipe: Recipe) => string;
-    handleCellClick: (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string) => void
+    handleCellClick: (cellDate: Date, mealOfDay: string, recipe?: Recipe, recipeKindColor?: string, user_id?: number) => void
     getDayNote: (day: Date) => string | null;
     handleDayClick: (day: Date) => void;
     dateWeekStartsWith: Date,
@@ -21,7 +23,7 @@ type MealPlanGridProps = {
     retryFetchMealPlans: () => void,
 }
 
-function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handleCellClick, getDayNote, handleDayClick, dateWeekStartsWith, mealPlansLoading, mealPlansError, retryFetchMealPlans }: MealPlanGridProps) {
+function MealPlanGrid({ getRecipeFromId, getSlotBoxes, getRecipeKindColor, handleCellClick, getDayNote, handleDayClick, dateWeekStartsWith, mealPlansLoading, mealPlansError, retryFetchMealPlans }: MealPlanGridProps) {
 
     // Start with all columns visible
     const [hiddenColumns, setHiddenColumns] = useState<HiddenColumnsState>({
@@ -91,23 +93,25 @@ function MealPlanGrid({ getRecipeFromId, getMealPlan, getRecipeKindColor, handle
                                     className={`${getColumnWidth(mealOfDay)} transition-all duration-300 ease-in-out`}
                                 >
                                     {!hiddenColumns[mealOfDay] && (() => {
-                                        const mealPlan: MealPlan | null = getMealPlan(dayOfWeek, mealOfDay);
-                                        const recipe: Recipe | null = mealPlan ? getRecipeFromId(mealPlan.recipe_id) : null;
-                                        // A slot with several rows shows getMealPlan's first row, so a
-                                        // slot mixing one user's leftover with another's fresh meal shows
-                                        // whichever comes first (per-user cells are out of scope).
-                                        return (
-                                            <MealPlanCell
-                                                handleCellClick={handleCellClick}
-                                                dateWeekStartsWith={dateWeekStartsWith}
-                                                dayOffset={dayIndex}
-                                                mealOfDay={mealOfDay}
-                                                recipe={recipe}
-                                                recipeKindColor={recipe ? getRecipeKindColor(recipe) : ''}
-                                                leftover={mealPlan?.leftover ?? false}
-                                            />
-                                        );
-
+                                        const boxes = getSlotBoxes(addDays(dateWeekStartsWith, dayIndex), mealOfDay).map(({ person, plan }) => {
+                                            const recipe = plan ? getRecipeFromId(plan.recipe_id) : null;
+                                            return (
+                                                <MealPlanCell
+                                                    key={person?.id ?? 'everyone'}
+                                                    handleCellClick={handleCellClick}
+                                                    dateWeekStartsWith={dateWeekStartsWith}
+                                                    dayOffset={dayIndex}
+                                                    mealOfDay={mealOfDay}
+                                                    recipe={recipe}
+                                                    recipeKindColor={recipe ? getRecipeKindColor(recipe) : ''}
+                                                    leftover={plan?.leftover ?? false}
+                                                    person={person}
+                                                />
+                                            );
+                                        });
+                                        // Side by side, so a split row stays as high as the others; on a phone
+                                        // a third person wraps below.
+                                        return boxes.length === 1 ? boxes : <div className="flex flex-wrap gap-0.5 w-full h-full sm:gap-1">{boxes}</div>;
                                     })()}
                                 </div>
                             ))}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeSlot, sameSlotRows, slotLabel, slotRows } from '@/lib/mealSlots';
+import { describeSlot, sameSlotRows, slotBoxes, slotLabel, slotRows } from '@/lib/mealSlots';
 import { mealRow } from '@/test-utils/fakeMealPlans';
 import type { MealPlan, Recipe, User } from '@/types/MealPlanTypes';
 
@@ -17,6 +17,17 @@ describe('slotRows', () => {
             mealRow(5, '2026-01-04', 'Dinner', 1, 1),
         ];
         expect(slotRows([...mine, ...others], slot)).toEqual(mine);
+    });
+
+    it('finds a row on its stored date across a year boundary', () => {
+        const row = mealRow(1, '2027-01-01', 'Dinner', 1, 1);
+        expect(slotRows([row], { date: new Date(2027, 0, 1), mealOfDay: 'Dinner' })).toEqual([row]);
+        expect(slotRows([row], { date: new Date(2027, 0, 2), mealOfDay: 'Dinner' })).toEqual([]);
+    });
+
+    it("keeps one person's rows when the slot names a user", () => {
+        const rows = [mealRow(1, '2026-01-05', 'Dinner', 1, 1), mealRow(2, '2026-01-05', 'Dinner', 2, 1)];
+        expect(slotRows(rows, { ...slot, user_id: 2 })).toEqual([rows[1]]);
     });
 
     it('reads a Date in UTC, like the grid', () => {
@@ -51,4 +62,38 @@ describe('describeSlot', () => {
     it('says empty', () => expect(describeRows()).toBe('empty'));
 });
 
-it('labels a slot with its date', () => expect(slotLabel(slot)).toBe('Mon 1/5 Dinner'));
+it('labels a slot with its date, and the person it is for', () => {
+    expect(slotLabel(slot, users)).toBe('Mon 1/5 Dinner');
+    expect(slotLabel({ ...slot, user_id: 2 }, users)).toBe('Mon 1/5 Dinner for Alex');
+});
+
+describe('slotBoxes', () => {
+    const row = (id: number, user_id: number, recipe_id: number, leftover = false) => mealRow(id, '2026-01-05', 'Dinner', user_id, recipe_id, leftover);
+    // 'Sam:1' per box, 'everyone:…' for a shared one.
+    const boxes = (rows: MealPlan[], split = false, people = users) =>
+        slotBoxes(rows, people, split).map(({ person, plan }) => `${person?.name ?? 'everyone'}:${plan?.id ?? '-'}`);
+
+    it.each([
+        ['an empty slot', [], ['everyone:-']],
+        ['one meal for everyone', [row(1, 1, 1), row(2, 2, 1)], ['everyone:1']],
+        ['two meals', [row(2, 2, 2), row(1, 1, 1)], ['Sam:1', 'Alex:2']],
+        ['a leftover beside the same recipe fresh', [row(1, 1, 1, true), row(2, 2, 1)], ['Sam:1', 'Alex:2']],
+        ['someone without a meal', [row(2, 2, 1)], ['Sam:-', 'Alex:2']],
+        ['the same stacked rows for everyone', [row(1, 1, 1), row(2, 2, 1), row(3, 1, 2), row(4, 2, 2)], ['everyone:1']],
+    ])('shows %s', (_name, rows, expected) => expect(boxes(rows)).toEqual(expected));
+
+    it('has a box per person when asked to split, whatever the slot holds', () => {
+        expect(boxes([], true)).toEqual(['Sam:-', 'Alex:-']);
+        expect(boxes([row(1, 1, 1), row(2, 2, 1)], true)).toEqual(['Sam:1', 'Alex:2']);
+    });
+
+    it('gives each of three people a box when two share a meal', () => {
+        const three = [...users, { id: 3, name: 'Kim' }] as User[];
+        expect(boxes([row(1, 1, 1), row(2, 2, 1), row(3, 3, 2)], false, three)).toEqual(['Sam:1', 'Alex:2', 'Kim:3']);
+    });
+
+    it('never splits with one user or none loaded', () => {
+        expect(boxes([row(1, 1, 1)], true, [users[0]])).toEqual(['everyone:1']);
+        expect(boxes([row(1, 1, 1), row(2, 2, 2)], false, [])).toEqual(['everyone:1']);
+    });
+});
