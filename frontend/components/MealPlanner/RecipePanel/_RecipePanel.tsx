@@ -14,6 +14,8 @@ interface RecipePanelProps {
     changeMeal: () => void;
     getRecipeKindColor: (recipe: Recipe) => string;
     recipe: Recipe;
+    // Whose meal this is, in a split slot: "Sunday's Dinner for Sam".
+    mealLabel?: string;
     onEdit: () => void;
     // Clears the planned slot; left out when it no longer holds this recipe.
     clearMeal?: () => void;
@@ -23,7 +25,7 @@ interface RecipePanelProps {
     error: string | null;
 }
 
-const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit, clearMeal, saving, error }: RecipePanelProps) => {
+const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, mealLabel, onEdit, clearMeal, saving, error }: RecipePanelProps) => {
     const [showCanonical, setShowCanonical] = useState(false);
     // Gone when the panel closes (F37).
     const [swaps, setSwaps] = useState<Swaps>(new Map());
@@ -48,6 +50,8 @@ const RecipePanel = ({ hidePanel, changeMeal, getRecipeKindColor, recipe, onEdit
                     clearMeal={clearMeal}
                     saving={saving}
                 />
+
+                {mealLabel && <p className="-mt-4 mb-4 text-gray-300 [overflow-wrap:anywhere]">{mealLabel}</p>}
 
                 {error && <p role="alert" className="mb-4 text-red-400 [overflow-wrap:anywhere]">{error}</p>}
 

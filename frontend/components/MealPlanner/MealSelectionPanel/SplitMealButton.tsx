@@ -1,19 +1,23 @@
-import { Split } from 'lucide-react';
+import { Merge, Split } from 'lucide-react';
 
 type SplitMealButtonProps = {
     onClick: () => void;
+    // The slot already holds a meal per person, so the button leads back to one.
+    split: boolean;
+    disabled: boolean;
 };
 
-// A stub until F35 (per-user meals): it does the same as "Add New Recipe".
-const SplitMealButton = ({ onClick }: SplitMealButtonProps) => {
+const SplitMealButton = ({ onClick, split, disabled }: SplitMealButtonProps) => {
+    const Icon = split ? Merge : Split;
     return (
         <button
             type="button"
             onClick={onClick}
-            className="w-full bg-indigo-600 text-white py-3 rounded-lg font-medium flex items-center justify-center hover:bg-indigo-700 transition-colors"
+            disabled={disabled}
+            className="w-full bg-indigo-600 text-white py-3 rounded-lg font-medium flex items-center justify-center hover:bg-indigo-700 transition-colors disabled:opacity-40"
         >
-            <Split size={18} className="mr-2" />
-            Separate Meals
+            <Icon size={18} className="mr-2" />
+            {split ? 'Same Meal for Everyone' : 'Separate Meals'}
         </button>
     )
 }

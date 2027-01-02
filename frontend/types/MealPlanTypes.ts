@@ -243,6 +243,8 @@ export type MealPlanCreate = MealPlanBase;
 export interface MealPlanCellSelection {
   date: Date;
   mealOfDay: string;
+  // One person's part of a split slot; left out for the whole slot.
+  user_id?: number;
 }
 
 // The household's note for one calendar date, 'YYYY-MM-DD'. At most one per date.

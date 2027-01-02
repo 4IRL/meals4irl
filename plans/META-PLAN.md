@@ -43,27 +43,30 @@
 
 ## Where the work stands
 
-**★FOCUS: `F16` — Household deployment at `meals.milarachi.app`** (owner, 2026-12-27: the app is
+**★FOCUS: `F35` — Per-user meals in the planner (split slot)** (owner, 2027-01-01: shift the focus
+to assigning and showing separate meals). It depends on nothing open.
+
+**Next: `F16` — Household deployment at `meals.milarachi.app`** (owner, 2026-12-27: the app is
 essentially at MVP, and the household can use it once it is deployed with its database on the home
 server). Everything it needs from this repo has shipped (F54, #86: the container, the compose file
-and a rehearsed database move). It now waits only on `homelab`. See *Shortest path to the focus
-feature* below.
+and a rehearsed database move). It now waits only on `homelab`, so F35 does not delay it, and F35's
+fold-back re-evaluates the focus. See *Shortest path to go-live* below.
 
-While it waits, nothing else gates it and it gates only F17 and F42: go-live deploys whatever
-`main` holds that day. The rest, by order, is the Backlog summary, and its shape is the diagram
-under *Dependencies & couplings*. Phase 4's kiosk mode and PWA work, and the rest of Phases 5–6,
-get F-IDs through `/new-feature` when they come up.
+Nothing else gates F16 and it gates only F17 and F42: go-live deploys whatever `main` holds that
+day. The rest, by order, is the Backlog summary, and its shape is the diagram under *Dependencies &
+couplings*. Phase 4's kiosk mode and PWA work, and the rest of Phases 5–6, get F-IDs through
+`/new-feature` when they come up.
 
 **Shipped work is recorded by git**, not tabulated here (`gh pr list --state merged`,
 `git log --oneline main`). What each merge left behind that still matters lives in the
 Baseline, the Standing invariants and, only where a remaining feature targets it, the
 Completed-feature contracts below.
 
-### Shortest path to the focus feature
+### Shortest path to go-live
 
 One feature here, 2 points, after the `homelab` work:
 
-1. **F16** (M, ★FOCUS): go-live on `milarachi-factory`: the first deploy, the real database move,
+1. **F16** (M): go-live on `milarachi-factory`: the first deploy, the real database move,
    and the phone checks, on F54's package. Needs `homelab#F4` (HTTPS) and `homelab#F17` (a nightly
    backup of this app with a rehearsed restore). What each must deliver is F16's table *What
    `homelab` must have ready*.
@@ -85,12 +88,12 @@ database once F16 has shipped, so it costs one more backed-up manual step, not a
 
 | Order | Feature | Effort | Depends on | Phase |
 |---|---|---|---|---|
-| ★ 1 | **F16** — Household deployment at `meals.milarachi.app` (go-live) **[FOCUS]** | M | homelab#F4 (HTTPS on milarachi-factory), homelab#F17 (nightly off-site backup of this app, restore rehearsed) | 4 |
-| 2 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16, homelab#F6 (the deploy poller) | 4 |
-| 3 | **F25** — Ingest source: pasted text (LLM parser) | M | cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
-| 8 | **F39** — Recipe instruction editor (saved recipes) | M | — | 3 |
-| 9 | **F41** — Grocery substitute suggestions on generate | M | — | 3 |
-| 11 | **F35** — Per-user meals in the planner (split slot) | M | — | 6 |
+| ★ 1 | **F35** — Per-user meals in the planner (split slot) **[FOCUS]** | M | — | 6 |
+| 2 | **F16** — Household deployment at `meals.milarachi.app` (go-live) | M | homelab#F4 (HTTPS on milarachi-factory), homelab#F17 (nightly off-site backup of this app, restore rehearsed) | 4 |
+| 3 | **F17** — Deploy-on-merge (CI + poller deploy script) | M | F16, homelab#F6 (the deploy poller) | 4 |
+| 4 | **F25** — Ingest source: pasted text (LLM parser) | M | cond: an Anthropic API key available to the backend from the environment, never the repo | 5 |
+| 9 | **F39** — Recipe instruction editor (saved recipes) | M | — | 3 |
+| 10 | **F41** — Grocery substitute suggestions on generate | M | — | 3 |
 | 12 | **F42** — Login: Cloudflare Access sign-in + public access through a tunnel | M | F16; cond: a stronghold hosting decision moves meals to the public tier, and a Cloudflare Tunnel runs on milarachi-factory | 4 |
 | 14 | **F22** — Permanent founding user | M | — | 6 |
 | 16 | **F26** — Ingest source: recipe web pages without recipe data (pages with it shipped, #100) | M | F25 | 5 |
@@ -161,7 +164,7 @@ reused.
 | **F26 — Ingest: website URLs** | pending | `feature/ingest-url` | — |
 | **F27 — Ingest: cooking videos** | pending | `feature/ingest-video` | — |
 | **F28 — Ingest: photos / screenshots** | pending | `feature/ingest-photo` | — |
-| **F35 — Per-user meals (split slot)** | pending | `feature/planner-meal-split` | — |
+| **F35 — Per-user meals (split slot)** | in-review | `claude/project-thread-t3qahw` | [#103](https://github.com/4IRL/meals4irl/pull/103) |
 | **F39 — Recipe instruction editor** | pending | `feature/recipe-instruction-editor` | — |
 | **F41 — Grocery substitute suggestions** | pending | `feature/grocery-substitutes` | — |
 | **F42 — Login (Cloudflare Access)** | pending | `feature/access-login` | — |
@@ -876,7 +879,7 @@ features run it.
 > section is deleted too; the Feature list's "Superseded, never built" note keeps its ID
 > resolvable.
 
-## F16 — Household deployment at `meals.milarachi.app` · Phase 4 · Effort M · ★FOCUS · (added 2026-10-14)
+## F16 — Household deployment at `meals.milarachi.app` · Phase 4 · Effort M · (added 2026-10-14)
 
 **Goal.** The household's meals4irl runs on `milarachi-factory` (the Beelink mini PC) at
 `https://meals.milarachi.app`, on its real data: F54's package (Completed-feature contracts) is deployed there, the live `M4I.db`
@@ -893,7 +896,7 @@ private tier, app contract) and the 2026-10-13 rollout record (step 5; deploymen
 - 2026-12-27: what needs no server moved to F54. `dev:lan` goes here, not there: it is the only way
   to use the app on a phone until go-live.
 
-**Rank rationale.** ★FOCUS by owner decision, 2026-12-27. The kiosk, PWA and in-store use all need
+**Rank rationale.** Next after F35 (★FOCUS 2026-12-27 to 2027-01-01, owner). The kiosk, PWA and in-store use all need
 the app on the household server, and the rollout record's own gate, the grocery chain, closed with
 F14 (#68).
 
@@ -1195,7 +1198,7 @@ recipe's picture (needs storage and a column, invariant 2).
 
 ---
 
-## F35 — Per-user meals in the planner (split slot) · Phase 6 · Effort M · (added 2026-12-09)
+## F35 — Per-user meals in the planner (split slot) · Phase 6 · Effort M · ★FOCUS · (added 2026-12-09)
 
 **Goal.** A day-meal slot can hold a different recipe per user ([Feature
 list](#feature-list-intake-record)). The stub "Separate Meals" button
@@ -1209,8 +1212,8 @@ generation counts each distinct recipe in a slot once, as the F12 engine already
 (`grocery_generation.py` keys on `(date, mealOfDay, recipe_id)`), never once per user eating it;
 per-person serving scaling stays out of scope (ROADMAP).
 
-**Rank rationale.** Planner UX (Phase 6), free-floating: it gates nothing and nothing in
-Phase 3's chain waits on it. ★FOCUS is unchanged.
+**Rank rationale.** ★FOCUS by owner decision, 2027-01-01. Planner UX (Phase 6), free-floating: it
+gates nothing, and F16 keeps waiting on `homelab` meanwhile.
 
 **Dependencies.** None open: replace-on-pick and clearing for a whole slot shipped with F36 (#88),
 and F35 adds the per-user forms. F30 merged (#58: the leftover offer and per-cell `leftover` label it must
@@ -1244,6 +1247,8 @@ keep working).
 rendering (names, LO labels, kind colours), collapse-to-shared with its dialog, and the
 leftover offer on a split dinner; pytest for generation over split and partially split
 slots.
+
+**Decisions as built:** `plans/planner-meal-split/planner-meal-split.md` answers (a) to (c) below.
 
 **Open risks / decisions.** (a) How a partially split slot displays (2 of 3 users share a
 recipe). (b) Sub-cell layout on the kiosk versus a phone. (c) Whether a cell click opens the
@@ -1451,11 +1456,11 @@ runs after its pre-deploy backup; if this lands after F16 it runs first against
 ## Dependencies & couplings (remaining work)
 
 ```
-Planner:        F35                                  (independent; Phase 6 per-user split)
+Planner:        ★ F35                                (independent; Phase 6 per-user split)
 Groceries:      F41                                  (independent; Phase 3 substitute suggestions)
 Recipes:        F39                                  (independent; Phase 3 step editor)
 Users:          F22                                  (independent; Phase 6, runnable anytime)
-Deployment:     ★ F16 ──► F17                        (Phase 4; F54 merged, #86; F16 waits on homelab#F4 and homelab#F17,
+Deployment:     F16 ──► F17                          (Phase 4; F54 merged, #86; F16 waits on homelab#F4 and homelab#F17,
                                                       F17 on homelab#F6)
                 F16 ──► [human gate: iOS + Android scan at meals.milarachi.app, LAN + cellular]
                 F16 ──► F42                          (login; cond: public-tier hosting decision + Cloudflare Tunnel)
@@ -1468,7 +1473,7 @@ Ingestion:      F25 (text; cond: Anthropic API key)  (Phase 5; the draft contrac
 
 - **Hard chains:** F16 → {F17, F42}; F25 → F26.
 - **Soft preferences:** F22, F35, F39, F41 and F48 are free-floating and
-  can run while F16 waits on `homelab`. F16 is ★FOCUS (owner, 2026-12-27); no ingestion, recipe, grocery or
+  can run while F16 waits on `homelab`. F35 is ★FOCUS (owner, 2027-01-01) and F16 is next; no ingestion, recipe, grocery or
   planner feature gates it. F27 and F28 prefer F25 first, for its Claude client.
 - **Couplings to honor (mobile UI):** Pantry and Utilities rows keep edit and delete in
   `SwipeableRow`, never as visible buttons; the Groceries tab keeps its buttons by owner decision
