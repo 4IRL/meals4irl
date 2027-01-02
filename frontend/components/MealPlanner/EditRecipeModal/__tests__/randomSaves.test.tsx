@@ -111,6 +111,7 @@ const playRound = async (seed: number): Promise<void> => {
     let lost: { sent: Shown; read: Shown; done: boolean }[] = [];
     const late: { body: RecipeUpdate; store: () => Promise<Recipe> }[] = [];
     let everLost = false;
+    let refused = false;
     let online = true;
     let puts = 0;
     let lastPutStored = false;
@@ -119,11 +120,14 @@ const playRound = async (seed: number): Promise<void> => {
 
     vi.mocked(ingredientsAPI.getIngredients).mockResolvedValue(CATALOG);
     vi.mocked(recipesAPI.getRecipe).mockImplementation(async () => {
+        const settled = refused;
+        refused = false;
         if (!online) throw new Error('offline');
         const recipe = await server.read();
         read = stateOf(recipe);
         unread = null;
-        lost = lost.filter(({ done }) => !done);
+        // A refused save withdrew the ones before it, so this read shows all they did.
+        lost = settled ? [] : lost.filter(({ done }) => !done);
         theirs = new Set();
         return recipe;
     });
@@ -149,7 +153,10 @@ const playRound = async (seed: number): Promise<void> => {
         if (answer === 'never sent' || answer === 'late') {
             if (answer === 'late') late.push({ body, store });
         } else {
-            const saved = await store();
+            const saved = await store().catch((error: APIError) => {
+                refused = answer === 'ok';
+                throw error;
+            });
             lastPutStored = true;
             if (answer === 'ok') return saved;
             // As a browser does by itself when the connection closes: the page sees the second answer.
@@ -483,7 +490,7 @@ const playRound = async (seed: number): Promise<void> => {
                 if (!old || stepIn(row) === old) return;
                 const mention = /\[(\w+)\]$/.exec(old);
                 openStep(row);
-                fireEvent.change(row.querySelector('textarea')!, { target: { value: mention ? old.slice(0, mention.index) : old.replace(/[[\]]/g, '') } });
+                fireEvent.change(row.querySelector('textarea')!, { target: { value: old.slice(0, mention?.index).replace(/[[\]]/g, '') } });
                 const option = mention && button(new RegExp(` ${mention[1]}$`), openMentions(row));
                 if (option) click(option);
             });
