@@ -335,6 +335,7 @@ def test_generate_result_round_trips_every_field_name():
         ],
         "sufficient": False,
         "reset": [7],
+        "substitutes": [],
     }
 
     result = GroceryGenerateResult.model_validate(payload)

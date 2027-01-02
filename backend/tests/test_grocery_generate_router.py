@@ -31,6 +31,7 @@ _NOTHING_TO_DO = {
     "unresolved": [],
     "sufficient": True,
     "reset": [],
+    "substitutes": [],
 }
 
 

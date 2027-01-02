@@ -135,6 +135,33 @@ class GroceryLowered(SQLModel):
     previousQty: float
 
 
+class GrocerySwap(SQLModel):
+    """A recipe line a substitute in the pantry can replace (F41).
+
+    Both amounts are those of the recipe, for cooking it once; the stock covers all
+    `times` the counted meals cook it.
+    """
+    recipe_id: int
+    recipeTitle: str
+    qty: float
+    unit: str | None
+    substitute: IngredientPublic
+    substituteQty: float
+    substituteUnit: str
+    times: int
+
+
+class GrocerySubstitutes(SQLModel):
+    """What can replace an ingredient the run was short of: advice, nothing is written for it.
+
+    All swaps of a result can be made together. With those of `buyNone`, the counted
+    meals need none of the ingredient from the shop.
+    """
+    ingredient: IngredientPublic
+    swaps: list[GrocerySwap]
+    buyNone: bool
+
+
 class GroceryGenerateResult(SQLModel):
     """Response schema for `POST /grocery_items/generate` (plain, non-table).
 
@@ -154,6 +181,7 @@ class GroceryGenerateResult(SQLModel):
     unresolved: list[GroceryUnresolved]
     sufficient: bool
     reset: list[int]
+    substitutes: list[GrocerySubstitutes]
 
 
 class GroceryListItemUpdate(SQLModel):

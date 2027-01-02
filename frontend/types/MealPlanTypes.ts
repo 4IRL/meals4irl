@@ -448,6 +448,25 @@ export interface GroceryLowered {
   line: GroceryListItem;
   previousQty: number;
 }
+// A recipe line a substitute in the pantry can replace (F41). Both amounts are
+// for cooking the recipe once; the stock covers all `times`.
+export interface GrocerySwap {
+  recipe_id: number;
+  recipeTitle: string;
+  qty: number;
+  unit: string | null;
+  substitute: Ingredient;
+  substituteQty: number;
+  substituteUnit: string;
+  times: number;
+}
+// Advice for an ingredient the run was short of: all swaps of a result can be
+// made together, and with those of buyNone it need not be bought.
+export interface GrocerySubstitutes {
+  ingredient: Ingredient;
+  swaps: GrocerySwap[];
+  buyNone: boolean;
+}
 export interface GroceryGenerateResult {
   lines: GroceryListItem[]; // added or raised
   lowered: GroceryLowered[];
@@ -459,6 +478,7 @@ export interface GroceryGenerateResult {
   unresolved: GroceryUnresolved[];
   sufficient: boolean;
   reset: number[];
+  substitutes?: GrocerySubstitutes[]; // missing from a backend older than the page
 }
 
 export interface UserBase {

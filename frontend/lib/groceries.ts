@@ -1,4 +1,5 @@
-import { GroceryListItem, Ingredient, Product, Store } from '@/types/MealPlanTypes';
+import { GroceryListItem, GrocerySubstitutes, GrocerySwap, Ingredient, Product, Store } from '@/types/MealPlanTypes';
+import { formatRecipeAmount, formatRecipeQty } from '@/lib/format';
 import { ingredientOptionLabel } from '@/lib/ingredients';
 import { productLabel } from '@/lib/products';
 
@@ -45,6 +46,31 @@ export const groceryLineName = (line: GroceryListItem): string => {
     if (line.product) return productLabel(line.product);
     if (line.ingredient) return ingredientOptionLabel(line.ingredient);
     return `Item #${line.id}`;
+};
+
+// Whether a line is for the ingredient: its own line, or one of its Products'.
+export const isLineFor = (line: GroceryListItem, ingredientId: number): boolean =>
+    line.ingredient_id === ingredientId || line.product?.ingredient_id === ingredientId;
+
+const swapText = ({ recipeTitle, qty, unit, substituteQty, substituteUnit, times }: GrocerySwap): string => {
+    const replaced = unit === null ? formatRecipeQty(qty) : formatRecipeAmount(qty, unit);
+    const each = times > 1 ? `, each of ${times} times` : '';
+    return `${recipeTitle} (${formatRecipeAmount(substituteQty, substituteUnit)} for ${replaced}${each})`;
+};
+
+// "You have oil, which can replace the butter in Cake (75 mL for 100 g). ...":
+// one ingredient's advice after a generate, with whether it must still be bought.
+export const substitutesText = ({ ingredient, swaps, buyNone }: GrocerySubstitutes): string => {
+    const name = ingredientOptionLabel(ingredient);
+    const bySubstitute = new Map<number, GrocerySwap[]>();
+    for (const swap of swaps) {
+        bySubstitute.set(swap.substitute.id, [...(bySubstitute.get(swap.substitute.id) ?? []), swap]);
+    }
+    const parts = [...bySubstitute.values()].map((group, index) =>
+        `${ingredientOptionLabel(group[0].substitute)}, which can replace ${index === 0 ? `the ${name}` : 'it'} in ${group.map(swapText).join(' and ')}`
+    );
+    const rest = buyNone ? `Then you need not buy ${name} for these meals.` : `Still buy ${name} for the rest.`;
+    return `You have ${parts.join('; and ')}. ${rest}`;
 };
 
 // The line's store id, or null for ingredient lines, store-less products and

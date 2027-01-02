@@ -1856,6 +1856,53 @@ describe('Groceries tab: generate notices', () => {
         expect(within(summary.closest('details')!).getAllByRole('listitem', { hidden: true })).toHaveLength(9);
     });
 
+    describe('substitutes in the pantry', () => {
+        const oil = { ...flour, id: 90, name: 'oil' };
+        const swap = {
+            recipe_id: 7, recipeTitle: 'Cake', qty: 100, unit: 'g',
+            substitute: oil, substituteQty: 75, substituteUnit: 'mL', times: 1
+        };
+        const flourLine = ingredientLine(5, flour, 100, 'g');
+        const advised = { ...emptyResult, substitutes: [{ ingredient: flour, swaps: [swap], buyNone: true }] };
+        const TEXT = 'You have oil, which can replace the flour in Cake (75 mL for 100 g). '
+            + 'Then you need not buy flour for these meals.';
+
+        it('names one until its ingredient is off the list, and reads it out with the notice', async () => {
+            const user = userEvent.setup();
+            mockedGrocery.getGroceryItems.mockResolvedValue([milkLine, flourLine]);
+            renderGroceries({ generateResult: advised });
+
+            const region = await notices();
+            expect(within(region).getByText(TEXT)).toBeInTheDocument();
+            expect(region).toHaveAccessibleDescription(/You have oil, which can replace/);
+            expect(within(region).getAllByRole('button')).toHaveLength(1); // Dismiss only
+
+            await user.click(button('Delete flour'));
+            expect(within(region).queryByText(TEXT)).not.toBeInTheDocument();
+            await user.click(button('Undo'));
+            expect(within(region).getByText(TEXT)).toBeInTheDocument();
+        });
+
+        it('counts a line for a Product of the ingredient', async () => {
+            mockedGrocery.getGroceryItems.mockResolvedValue([productLine(8, { ...eggs, ingredient_id: flour.id }, 1)]);
+            renderGroceries({ generateResult: advised });
+            expect(within(await notices()).getByText(TEXT)).toBeInTheDocument();
+        });
+
+        it('folds more than two', async () => {
+            const names = ['rye', 'spelt', 'oats'].map((name, index) => ({ ...flour, id: 60 + index, name }));
+            mockedGrocery.getGroceryItems.mockResolvedValue(
+                names.map((ingredient, index) => ingredientLine(20 + index, ingredient, 100, 'g'))
+            );
+            const substitutes = names.map(ingredient => ({ ingredient, swaps: [swap], buyNone: false }));
+            renderGroceries({ generateResult: { ...emptyResult, substitutes } });
+
+            const summary = within(await notices()).getByText('You have a substitute at home: 3 items');
+            expect(summary.closest('details')).not.toHaveAttribute('open');
+            expect(within(summary.closest('details')!).getAllByRole('listitem', { hidden: true })).toHaveLength(3);
+        });
+    });
+
     it('says in words when meals before the generated week were counted', async () => {
         const dayKey = (days: number) => toDateKey(addDays(startOfWeek(new Date()), days));
         const { unmount } = renderGroceries({
